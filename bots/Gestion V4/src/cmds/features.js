@@ -43,30 +43,6 @@ module.exports = [
     }
   },
   {
-    name: 'ticketclose', description: 'Fermer le ticket du salon actuel', category: 'features', usage: '[raison]',
-    execute: ctx => require('../ticketrun').onCommand(ctx.message, 'close', ctx.args)
-  },
-  {
-    name: 'ticketadd', description: 'Ajouter un membre au ticket actuel', category: 'features', usage: '<@membre>',
-    execute: ctx => require('../ticketrun').onCommand(ctx.message, 'ticketadd', ctx.args)
-  },
-  {
-    name: 'ticketremove', description: 'Retirer un membre du ticket actuel', category: 'features', usage: '<@membre>',
-    execute: ctx => require('../ticketrun').onCommand(ctx.message, 'ticketremove', ctx.args)
-  },
-  {
-    name: 'ticketclaim', description: 'Réclamer le ticket du salon actuel', category: 'features',
-    execute: ctx => require('../ticketrun').onCommand(ctx.message, 'claim', ctx.args)
-  },
-  {
-    name: 'ticketrename', description: 'Renommer le salon du ticket actuel', category: 'features', usage: '<nom>',
-    execute: ctx => require('../ticketrun').onCommand(ctx.message, 'rename', ctx.args)
-  },
-  {
-    name: 'tickettranscript', description: 'Créer une transcription du ticket actuel', category: 'features',
-    execute: ctx => require('../ticketrun').onCommand(ctx.message, 'transcript', ctx.args)
-  },
-  {
     name: 'ticketlist', description: 'Lister les tickets ouverts du serveur', category: 'features',
     execute: ctx => {
       if (!ctx.can([P.ManageChannels])) return deny(ctx);
@@ -105,21 +81,6 @@ module.exports = [
       if (!ch?.isTextBased()) return ctx.fail('Salon textuel introuvable.');
       await ch.send(verify.renderPanel(ctx.guild));
       return ctx.ok('Panneau envoyé', `Le panneau de vérification a été envoyé dans <#${ch.id}>.`);
-    }
-  },
-  {
-    name: 'verifytoggle', description: 'Activer ou désactiver la vérification', category: 'features', usage: '<on|off>',
-    execute: ctx => {
-      if (!ctx.can([P.ManageRoles])) return deny(ctx);
-      const cfg = verify.config(ctx.guild.id);
-      const arg = (ctx.args[0] || '').toLowerCase();
-      let enabled;
-      if (['on', 'activer', 'oui'].includes(arg)) enabled = true;
-      else if (['off', 'desactiver', 'non'].includes(arg)) enabled = false;
-      else enabled = !cfg.enabled;
-      if (enabled && !cfg.roleId) return ctx.fail(`Définis d'abord le rôle : \`${ctx.prefix}verifyrole @role\`.`);
-      verify.setConfig(ctx.guild.id, { enabled });
-      return ctx.ok('Vérification', `**Statut :** ${onOff(enabled)}`);
     }
   },
 
@@ -175,19 +136,6 @@ module.exports = [
       if (!ctx.can([P.ManageRoles])) return deny(ctx);
       const count = reactionroles.clear(ctx.guild.id);
       return ctx.ok('Rôles par réaction', `${count} configuration(s) supprimée(s).`);
-    }
-  },
-  {
-    name: 'reactionrolepanel', description: 'Afficher un panneau récapitulatif des rôles par réaction', category: 'features', usage: '[#salon]',
-    execute: async ctx => {
-      const ch = textChannel(ctx, ctx.args[0], true);
-      if (!ch?.isTextBased()) return ctx.fail('Salon textuel introuvable.');
-      const list = reactionroles.entries(ctx.guild.id);
-      const body = list.length
-        ? list.map(e => `• <#${e.channelId}> · message \`${e.messageId}\` · ${e.emoji} → <@&${e.roleId}>`).join('\n').slice(0, 3800)
-        : 'Aucun rôle par réaction configuré.';
-      await ch.send(payload({ title: 'Rôles par réaction', body, color: COLORS.blue, footer: 'Réagis aux messages indiqués pour obtenir le rôle.' }));
-      return ctx.ok('Panneau envoyé', `Le panneau a été envoyé dans <#${ch.id}>.`);
     }
   },
 
@@ -342,45 +290,6 @@ module.exports = [
   },
 
   // ===== Webhooks =====
-  {
-    name: 'webhook', description: 'Lister les webhooks d\'un salon', category: 'features', usage: '[#salon]',
-    execute: async ctx => {
-      if (!ctx.can([P.ManageWebhooks])) return deny(ctx);
-      const ch = textChannel(ctx, ctx.args[0], true);
-      if (!ch?.isTextBased()) return ctx.fail('Salon textuel introuvable.');
-      const hooks = await ch.fetchWebhooks().catch(() => null);
-      if (!hooks) return ctx.fail("Je n'ai pas accès aux webhooks de ce salon.");
-      if (!hooks.size) return ctx.note('Webhooks', `Aucun webhook dans <#${ch.id}>.`);
-      return ctx.note(`Webhooks de #${ch.name} (${hooks.size})`, hooks.map(w => `- **${w.name}** · \`${w.id}\`${w.owner ? ` · créé par ${w.owner.tag || w.owner.username || w.owner.id}` : ''}`).join('\n').slice(0, 3900));
-    }
-  },
-  {
-    name: 'webhookcreate', description: 'Créer un webhook dans un salon', category: 'features', usage: '<#salon> <nom>',
-    execute: async ctx => {
-      if (!ctx.can([P.ManageWebhooks])) return deny(ctx);
-      const ch = resolveChannel(ctx.guild, ctx.args[0], [ChannelType.GuildText, ChannelType.GuildAnnouncement]);
-      const name = ctx.args.slice(1).join(' ').trim();
-      if (!ch || !name) return ctx.fail(`Utilisation : \`${ctx.prefix}webhookcreate #salon <nom>\``);
-      const hook = await ch.createWebhook({ name: name.slice(0, 80), reason: `Créé par ${ctx.author.tag}` }).catch(e => { ctx.fail(`Création impossible : ${e.message}`); return null; });
-      if (!hook) return;
-      return ctx.ok('Webhook créé', `Le webhook **${hook.name}** a été créé dans <#${ch.id}>.\nUtilise \`${ctx.prefix}webhook\` pour voir la liste, et les paramètres du salon pour copier son URL.`);
-    }
-  },
-  {
-    name: 'webhookdelete', description: 'Supprimer un webhook d\'un salon', category: 'features', usage: '<#salon> <nom|id>',
-    execute: async ctx => {
-      if (!ctx.can([P.ManageWebhooks])) return deny(ctx);
-      const ch = resolveChannel(ctx.guild, ctx.args[0], [ChannelType.GuildText, ChannelType.GuildAnnouncement]);
-      const query = ctx.args.slice(1).join(' ').trim();
-      if (!ch || !query) return ctx.fail(`Utilisation : \`${ctx.prefix}webhookdelete #salon <nom|id>\``);
-      const hooks = await ch.fetchWebhooks().catch(() => null);
-      if (!hooks) return ctx.fail("Je n'ai pas accès aux webhooks de ce salon.");
-      const hook = hooks.get(query) || hooks.find(w => w.name.toLowerCase() === query.toLowerCase());
-      if (!hook) return ctx.fail('Webhook introuvable.');
-      await hook.delete(`Supprimé par ${ctx.author.tag}`).catch(e => { ctx.fail(`Suppression impossible : ${e.message}`); return null; });
-      return ctx.ok('Webhook supprimé', `Le webhook **${hook.name}** a été supprimé de <#${ch.id}>.`);
-    }
-  },
 
   // ===== Invitations =====
   {

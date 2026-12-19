@@ -112,18 +112,6 @@ module.exports = [
     }
   },
   {
-    name: 'random', description: 'Tirer un nombre aléatoire entre un minimum et un maximum', category: 'utility', usage: '<maximum> [minimum]',
-    execute: ctx => {
-      const max = Number(ctx.args[0]);
-      const min = ctx.args[1] !== undefined ? Number(ctx.args[1]) : 0;
-      if (!Number.isInteger(max) || !Number.isInteger(min)) return ctx.fail(`Utilisation : \`${ctx.prefix}random <maximum> [minimum]\``);
-      if (Math.abs(max) > 1e9 || Math.abs(min) > 1e9) return ctx.fail('Valeurs trop grandes (maximum 1 milliard).');
-      if (min > max) return ctx.fail('Le minimum doit être inférieur ou égal au maximum.');
-      const n = Math.floor(Math.random() * (max - min + 1)) + min;
-      return ctx.note('Nombre aléatoire', `Entre \`${min}\` et \`${max}\` : **${n}**`);
-    }
-  },
-  {
     name: 'choose', description: 'Choisir une option au hasard parmi plusieurs', category: 'utility', usage: '<option1 | option2 | ...>',
     execute: ctx => {
       const options = ctx.args.join(' ').split('|').map(s => s.trim()).filter(Boolean);
@@ -138,89 +126,6 @@ module.exports = [
       const reason = ctx.args.join(' ').trim() || 'AFK';
       afk.set(ctx.guild.id, ctx.author.id, reason);
       return ctx.ok('Mode AFK activé', `Tu es maintenant AFK : **${reason.slice(0, 200)}**\nJe préviendrai les membres qui te mentionnent, et ton AFK s'enlèvera quand tu écriras.`);
-    }
-  },
-  {
-    name: 'createchannel', description: 'Créer un salon dans le serveur', category: 'utility', perms: [P.ManageChannels], usage: '<nom> [text|vocal|catégorie]',
-    execute: async ctx => {
-      if (!ctx.can([P.ManageChannels])) return deny(ctx);
-      const name = ctx.args[0];
-      if (!name) return ctx.fail(`Utilisation : \`${ctx.prefix}createchannel <nom> [text|vocal|catégorie]\``);
-      const type = (ctx.args[1] || 'text').toLowerCase();
-      const chType = ['vocal', 'voice', 'vocal'].includes(type) ? ChannelType.GuildVoice : ['categorie', 'catégorie', 'category'].includes(type) ? ChannelType.GuildCategory : ChannelType.GuildText;
-      const ch = await ctx.guild.channels.create({ name: name.slice(0, 100), type: chType, reason: `Créé par ${ctx.author.tag}` });
-      return ctx.ok('Salon créé', `Le salon <#${ch.id}> a été créé.`);
-    }
-  },
-  {
-    name: 'deletechannel', description: 'Supprimer un salon du serveur', category: 'utility', perms: [P.ManageChannels], usage: '[#salon]',
-    execute: async ctx => {
-      if (!ctx.can([P.ManageChannels])) return deny(ctx);
-      const ch = ctx.args[0] ? resolveChannel(ctx.guild, ctx.args[0]) : ctx.channel;
-      if (!ch) return ctx.fail('Salon introuvable.');
-      const current = ch.id === ctx.channel.id;
-      if (!current) await ch.delete(`Supprimé par ${ctx.author.tag}`);
-      await ctx.ok('Salon supprimé', `Le salon **${ch.name}** a été supprimé.`);
-      if (current) setTimeout(() => ch.delete(`Supprimé par ${ctx.author.tag}`).catch(() => {}), 1200);
-    }
-  },
-  {
-    name: 'createrole', description: 'Créer un rôle dans le serveur', category: 'utility', perms: [P.ManageRoles], usage: '<nom> [couleur]',
-    execute: async ctx => {
-      if (!ctx.can([P.ManageRoles])) return deny(ctx);
-      const name = ctx.args[0];
-      if (!name) return ctx.fail(`Utilisation : \`${ctx.prefix}createrole <nom> [#couleur]\``);
-      const raw = ctx.args[1];
-      const color = raw ? parseHex(raw) : 0;
-      if (raw && color === null) return ctx.fail('Couleur invalide. Exemple : `#5865F2`.');
-      const role = await ctx.guild.roles.create({ name: name.slice(0, 100), color, reason: `Créé par ${ctx.author.tag}` });
-      return ctx.ok('Rôle créé', `Le rôle <@&${role.id}> a été créé.`);
-    }
-  },
-  {
-    name: 'deleterole', description: 'Supprimer un rôle du serveur', category: 'utility', perms: [P.ManageRoles], usage: '<@role>',
-    execute: async ctx => {
-      if (!ctx.can([P.ManageRoles])) return deny(ctx);
-      const role = resolveRole(ctx.guild, ctx.args[0]);
-      if (!role || role.id === ctx.guild.id) return ctx.fail('Ce rôle ne peut pas être supprimé.');
-      if (role.managed) return ctx.fail('Ce rôle est géré par une intégration.');
-      if (!role.editable) return ctx.fail('Ce rôle est au-dessus de mon rôle le plus haut.');
-      const name = role.name;
-      await role.delete(`Supprimé par ${ctx.author.tag}`);
-      return ctx.ok('Rôle supprimé', `Le rôle **${name}** a été supprimé.`);
-    }
-  },
-  {
-    name: 'rolecolor', description: 'Changer la couleur d\'un rôle', category: 'utility', perms: [P.ManageRoles], usage: '<@role> <#couleur|aucune>',
-    execute: async ctx => {
-      if (!ctx.can([P.ManageRoles])) return deny(ctx);
-      const role = resolveRole(ctx.guild, ctx.args[0]);
-      if (!role || role.id === ctx.guild.id) return ctx.fail('Ce rôle ne peut pas être modifié.');
-      if (!role.editable) return ctx.fail('Ce rôle est au-dessus de mon rôle le plus haut.');
-      const raw = (ctx.args[1] || '').trim();
-      if (!raw) return ctx.fail(`Utilisation : \`${ctx.prefix}rolecolor @role #5865F2\` ou \`aucune\``);
-      let color;
-      if (/^(aucune|none|default|0)$/i.test(raw)) color = 0;
-      else {
-        color = parseHex(raw);
-        if (color === null) return ctx.fail('Couleur invalide. Exemple : `#5865F2` ou `aucune`.');
-      }
-      await role.setColor(color, `Couleur modifiée par ${ctx.author.tag}`);
-      return ctx.ok('Couleur du rôle modifiée', `<@&${role.id}> a maintenant la couleur \`${raw}\`.`);
-    }
-  },
-  {
-    name: 'rolename', description: 'Renommer un rôle', category: 'utility', perms: [P.ManageRoles], usage: '<@role> <nouveau nom>',
-    execute: async ctx => {
-      if (!ctx.can([P.ManageRoles])) return deny(ctx);
-      const role = resolveRole(ctx.guild, ctx.args[0]);
-      if (!role || role.id === ctx.guild.id) return ctx.fail('Ce rôle ne peut pas être modifié.');
-      if (role.managed) return ctx.fail('Ce rôle est géré par une intégration.');
-      if (!role.editable) return ctx.fail('Ce rôle est au-dessus de mon rôle le plus haut.');
-      const name = ctx.args.slice(1).join(' ').trim();
-      if (!name) return ctx.fail(`Utilisation : \`${ctx.prefix}rolename @role <nouveau nom>\``);
-      await role.setName(name.slice(0, 100), `Renommé par ${ctx.author.tag}`);
-      return ctx.ok('Rôle renommé', `Le rôle s'appelle maintenant **${name.slice(0, 100)}**.`);
     }
   },
   {

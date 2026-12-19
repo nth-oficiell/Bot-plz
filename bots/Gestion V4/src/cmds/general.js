@@ -51,10 +51,6 @@ module.exports = [
     }
   },
   {
-    name: 'uptime', description: 'Afficher depuis combien de temps le bot est en ligne', category: 'general',
-    execute: ctx => ctx.ok('Uptime', `Le bot est en ligne depuis \`${fmtDuration(ctx.client.uptime)}\`.`)
-  },
-  {
     name: 'serverinfo', description: 'Afficher les informations du serveur', category: 'general',
     execute: ctx => {
       const g = ctx.guild;
@@ -70,16 +66,6 @@ module.exports = [
         `**Boosts :** ${g.premiumSubscriptionCount || 0} (niveau ${g.premiumTier})`,
         `**Créé le :** <t:${Math.floor(g.createdTimestamp / 1000)}:D> (<t:${Math.floor(g.createdTimestamp / 1000)}:R>)`
       ].join('\n'));
-    }
-  },
-  {
-    name: 'membercount', description: 'Afficher le nombre de membres du serveur', category: 'general',
-    execute: ctx => {
-      const g = ctx.guild;
-      const cached = g.members.cache;
-      const bots = cached.filter(m => m.user.bot).size;
-      const humans = cached.filter(m => !m.user.bot).size;
-      return ctx.note('Nombre de membres', `**Total :** ${g.memberCount}\n**Humains (en cache) :** ${humans}\n**Bots (en cache) :** ${bots}`);
     }
   },
   {
@@ -174,34 +160,6 @@ module.exports = [
     }
   },
   {
-    name: 'stats', description: 'Afficher les statistiques détaillées du serveur', category: 'general',
-    execute: ctx => {
-      const g = ctx.guild;
-      const ch = [...g.channels.cache.values()];
-      const m = [...g.members.cache.values()];
-      const online = m.filter(x => x.presence && x.presence.status !== 'offline').length;
-      const boosts = g.premiumSubscriptionCount || 0;
-      return ctx.note('Statistiques du serveur', [
-        `**Membres :** ${g.memberCount} · **En ligne (cache) :** ${online}`,
-        `**Humains (cache) :** ${m.filter(x => !x.user.bot).length} · **Bots :** ${m.filter(x => x.user.bot).length}`,
-        `**Salons :** ${ch.length} · **Textuels :** ${ch.filter(c => c.type === 0 || c.type === 5).length} · **Vocaux :** ${ch.filter(c => c.type === 2 || c.type === 13).length}`,
-        `**Catégories :** ${ch.filter(c => c.type === 4).length} · **Rôles :** ${g.roles.cache.size}`,
-        `**Émojis :** ${g.emojis.cache.size} · **Stickers :** ${g.stickers?.cache?.size || 0}`,
-        `**Boosts :** ${boosts} (niveau ${g.premiumTier})`,
-        `**Niveau de vérification :** ${g.verificationLevel}`,
-        `**Créé le :** <t:${Math.floor(g.createdTimestamp / 1000)}:R>`
-      ].join('\n'));
-    }
-  },
-  {
-    name: 'boosters', description: 'Lister les boosters du serveur', category: 'general',
-    execute: ctx => {
-      const list = ctx.guild.members.cache.filter(m => m.premiumSince).sort((a, b) => a.premiumSinceTimestamp - b.premiumSinceTimestamp);
-      const lines = list.first(40).map(m => `- <@${m.id}> depuis <t:${Math.floor(m.premiumSinceTimestamp / 1000)}:R>`);
-      return ctx.note('Boosters du serveur', `**Niveau :** ${ctx.guild.premiumTier} · **Boosts :** ${ctx.guild.premiumSubscriptionCount || 0}\n\n${lines.join('\n') || '*Aucun booster actuellement.*'}`);
-    }
-  },
-  {
     name: 'inviteinfo', description: 'Afficher les informations d\'une invitation Discord', category: 'general', usage: '<code>',
     execute: async ctx => {
       const raw = ctx.args[0];
@@ -225,56 +183,6 @@ module.exports = [
     execute: ctx => {
       const url = `https://discord.com/oauth2/authorize?client_id=${ctx.client.user.id}&permissions=8&scope=bot+applications.commands`;
       return ctx.note('Inviter le bot', `[Cliquez ici pour inviter le bot](${url})\n\n\`${url}\``);
-    }
-  },
-  {
-    name: 'servericon', description: 'Afficher l\'icône du serveur', category: 'general',
-    execute: ctx => {
-      const url = ctx.guild.iconURL({ size: 1024 });
-      if (!url) return ctx.fail("Ce serveur n'a pas d'icône.");
-      return ctx.send({ title: 'Icône du serveur', body: `[Lien direct](${url})`, image: url, color: COLORS.blue });
-    }
-  },
-  {
-    name: 'serverbanner', description: 'Afficher la bannière du serveur', category: 'general',
-    execute: ctx => {
-      const url = ctx.guild.bannerURL({ size: 1024 });
-      if (!url) return ctx.fail("Ce serveur n'a pas de bannière.");
-      return ctx.send({ title: 'Bannière du serveur', body: `[Lien direct](${url})`, image: url, color: COLORS.blue });
-    }
-  },
-  {
-    name: 'ids', description: 'Afficher les identifiants du serveur et des éléments mentionnés', category: 'general', usage: '[@membre] [@role] [#salon]',
-    execute: ctx => {
-      const lines = [
-        `**Serveur :** \`${ctx.guild.id}\``,
-        `**Salon :** \`${ctx.channel.id}\``,
-        `**Auteur :** <@${ctx.author.id}> · \`${ctx.author.id}\``
-      ];
-      for (const arg of ctx.args) {
-        const id = parseId(arg);
-        if (arg.startsWith('<@&')) lines.push(`**Rôle :** <@&${id}> · \`${id}\``);
-        else if (arg.startsWith('<#') || ctx.guild.channels.cache.has(id)) lines.push(`**Salon :** <#${id}> · \`${id}\``);
-        else if (arg.startsWith('<@') || ctx.guild.members.cache.has(id)) lines.push(`**Membre :** <@${id}> · \`${id}\``);
-        else lines.push(`**Valeur :** \`${arg.replace(/`/g, '')}\``);
-      }
-      return ctx.note('Identifiants', lines.join('\n'));
-    }
-  },
-  {
-    name: 'perms', description: 'Afficher les permissions principales d\'un membre', category: 'general', usage: '[@membre]',
-    execute: async ctx => {
-      const member = await targetMember(ctx, ctx.args[0]);
-      if (!member) return ctx.fail('Ce membre n\'est pas sur le serveur.');
-      const list = [
-        ['Administrateur', P.Administrator], ['Gérer le serveur', P.ManageGuild], ['Gérer les rôles', P.ManageRoles],
-        ['Gérer les salons', P.ManageChannels], ['Gérer les messages', P.ManageMessages], ['Gérer les pseudos', P.ManageNicknames],
-        ['Expulser des membres', P.KickMembers], ['Bannir des membres', P.BanMembers], ['Exclure temporairement', P.ModerateMembers],
-        ['Déplacer des membres', P.MoveMembers], ['Rendre sourd', P.DeafenMembers], ['Mentionner @everyone', P.MentionEveryone],
-        ['Gérer les webhooks', P.ManageWebhooks]
-      ];
-      const lines = list.map(([label, perm]) => `${member.permissions.has(perm) ? 'Oui' : 'Non'} — ${label}`);
-      return ctx.note(`Permissions de ${member.user.username}`, lines.join('\n'));
     }
   },
   {

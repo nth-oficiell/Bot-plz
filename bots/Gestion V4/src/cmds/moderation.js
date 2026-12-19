@@ -255,20 +255,6 @@ module.exports = [
     }
   },
   {
-    name: 'baninfo', description: 'Afficher les informations d\'un bannissement', category: 'moderation', perms: [P.BanMembers], mod: true, usage: '<id|@membre>',
-    execute: async ctx => {
-      if (!can(ctx, P.BanMembers)) return deny(ctx);
-      const id = parseId(ctx.args[0]);
-      if (!id) return ctx.fail('Utilisation : `+baninfo <id|@membre>`');
-      const ban = await ctx.guild.bans.fetch(id).catch(() => null);
-      if (!ban) return ctx.fail("Cet utilisateur n'est pas banni.");
-      return ctx.note('Informations du bannissement', [
-        `**Utilisateur :** ${ban.user.tag} (\`${ban.user.id}\`)`,
-        `**Raison :** ${ban.reason || '*Aucune raison*'}`
-      ].join('\n'));
-    }
-  },
-  {
     name: 'mutedlist', description: 'Lister les membres actuellement mute', category: 'moderation', perms: [P.ModerateMembers], mod: true,
     execute: ctx => {
       if (!can(ctx)) return deny(ctx);
@@ -306,10 +292,6 @@ module.exports = [
     }
   },
   {
-    name: 'purgebots', description: 'Supprimer les messages des bots dans le salon', category: 'moderation', perms: [P.ManageMessages], mod: true, usage: '[nombre]',
-    execute: ctx => bulkPurge(ctx, ctx.args[0], m => m.author?.bot, 'de bot ')
-  },
-  {
     name: 'purgeuser', description: 'Supprimer les messages d\'un membre dans le salon', category: 'moderation', perms: [P.ManageMessages], mod: true, usage: '<@membre> [nombre]',
     execute: async ctx => {
       if (!can(ctx, P.ManageMessages)) return deny(ctx);
@@ -317,18 +299,6 @@ module.exports = [
       if (!id) return ctx.fail('Utilisation : `+purgeuser <@membre> [nombre]`');
       return bulkPurge(ctx, ctx.args[1], m => m.author?.id === id, `de <@${id}> `);
     }
-  },
-  {
-    name: 'purgeliens', description: 'Supprimer les messages contenant des liens', category: 'moderation', perms: [P.ManageMessages], mod: true, usage: '[nombre]',
-    execute: ctx => bulkPurge(ctx, ctx.args[0], m => /(https?:\/\/|www\.|discord\.(gg|com\/invite|me)\/)\S+/i.test(m.content || ''), 'avec lien ')
-  },
-  {
-    name: 'purgefiles', description: 'Supprimer les messages contenant des pièces jointes', category: 'moderation', perms: [P.ManageMessages], mod: true, usage: '[nombre]',
-    execute: ctx => bulkPurge(ctx, ctx.args[0], m => (m.attachments?.size || 0) > 0, 'avec fichier ')
-  },
-  {
-    name: 'purgeembeds', description: 'Supprimer les messages contenant un embed', category: 'moderation', perms: [P.ManageMessages], mod: true, usage: '[nombre]',
-    execute: ctx => bulkPurge(ctx, ctx.args[0], m => (m.embeds?.length || 0) > 0, 'avec embed ')
   },
   {
     name: 'purgecontains', description: 'Supprimer les messages contenant un texte', category: 'moderation', perms: [P.ManageMessages], mod: true, usage: '<texte> [nombre]',
@@ -421,30 +391,6 @@ module.exports = [
     }
   },
   {
-    name: 'hideall', description: 'Cacher tous les salons du serveur pour @everyone', category: 'moderation', perms: [P.ManageChannels], mod: true,
-    execute: async ctx => {
-      if (!can(ctx, P.ManageChannels)) return deny(ctx);
-      const channels = ctx.guild.channels.cache.filter(c => c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement || c.type === ChannelType.GuildVoice);
-      let done = 0;
-      for (const ch of channels.values()) {
-        if (await ch.permissionOverwrites.edit(ctx.guild.id, { ViewChannel: false }, { reason: `Hideall par ${ctx.author.tag}` }).then(() => true).catch(() => false)) done++;
-      }
-      return ctx.ok('Salons cachés', `${done}/${channels.size} salon(s) caché(s) pour @everyone.`);
-    }
-  },
-  {
-    name: 'unhideall', description: 'Rendre tous les salons visibles pour @everyone', category: 'moderation', perms: [P.ManageChannels], mod: true,
-    execute: async ctx => {
-      if (!can(ctx, P.ManageChannels)) return deny(ctx);
-      const channels = ctx.guild.channels.cache.filter(c => c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement || c.type === ChannelType.GuildVoice);
-      let done = 0;
-      for (const ch of channels.values()) {
-        if (await ch.permissionOverwrites.edit(ctx.guild.id, { ViewChannel: null }, { reason: `Unhideall par ${ctx.author.tag}` }).then(() => true).catch(() => false)) done++;
-      }
-      return ctx.ok('Salons visibles', `${done}/${channels.size} salon(s) rendu(s) visible(s).`);
-    }
-  },
-  {
     name: 'nuke', description: 'Recréer entièrement un salon (supprime et clone)', category: 'moderation', perms: [P.ManageChannels], mod: true, usage: '<confirmer> [#salon]',
     execute: async ctx => {
       if (!can(ctx, P.ManageChannels)) return deny(ctx);
@@ -486,17 +432,6 @@ module.exports = [
       await member.roles.remove(role, reason);
       await logAction(ctx, 'Removerole', `<@${member.id}> - <@&${role.id}>`, member.id, reason);
       return ctx.ok('Rôle retiré', `**Membre :** <@${member.id}>\n**Rôle :** <@&${role.id}>`);
-    }
-  },
-  {
-    name: 'inrole', description: 'Lister les membres qui possèdent un rôle', category: 'moderation', perms: [P.ModerateMembers], mod: true, usage: '<@role>',
-    execute: ctx => {
-      if (!can(ctx)) return deny(ctx);
-      const role = resolveRole(ctx.guild, ctx.args[0]);
-      if (!role) return ctx.fail('Utilisation : `+inrole <@role>`');
-      const members = role.members;
-      const lines = members.first(50).map(m => `- <@${m.id}> (\`${m.user.tag}\`)`);
-      return ctx.note(`Membres avec ${role.name} (${members.size})`, lines.join('\n') || '*Aucun membre en cache ne possède ce rôle.*');
     }
   },
   {
@@ -607,38 +542,6 @@ module.exports = [
     }
   },
   {
-    name: 'moveall', description: 'Déplacer tous les membres d\'un salon vocal vers un autre', category: 'moderation', perms: [P.MoveMembers], mod: true, usage: '<#vocal_destination> [#vocal_source]',
-    execute: async ctx => {
-      if (!can(ctx, P.MoveMembers)) return deny(ctx);
-      const dest = resolveChannel(ctx.guild, ctx.args[0], [ChannelType.GuildVoice, ChannelType.GuildStageVoice]);
-      if (!dest) return ctx.fail(`Utilisation : \`${ctx.prefix}moveall #vocal_destination [#vocal_source]\``);
-      const source = ctx.args[1] ? resolveChannel(ctx.guild, ctx.args[1], [ChannelType.GuildVoice, ChannelType.GuildStageVoice]) : ctx.member.voice?.channel;
-      if (!source) return ctx.fail("Indique le salon source ou rejoins un salon vocal.");
-      if (source.id === dest.id) return ctx.fail('Le salon source et le salon de destination sont identiques.');
-      const targets = [...source.members.values()].filter(m => !m.user.bot && m.voice.channelId === source.id);
-      let done = 0;
-      for (const m of targets) {
-        if (await m.voice.setChannel(dest, `Moveall par ${ctx.author.tag}`).then(() => true).catch(() => false)) done++;
-      }
-      return ctx.ok('Membres déplacés', `${done}/${targets.length} membre(s) déplacé(s) de <#${source.id}> vers <#${dest.id}>.`);
-    }
-  },
-  {
-    name: 'voicekickall', description: 'Déconnecter tous les membres d\'un salon vocal', category: 'moderation', perms: [P.MoveMembers], mod: true, usage: '[#vocal]',
-    execute: async ctx => {
-      if (!can(ctx, P.MoveMembers)) return deny(ctx);
-      const source = ctx.args[0] ? resolveChannel(ctx.guild, ctx.args[0], [ChannelType.GuildVoice, ChannelType.GuildStageVoice]) : ctx.member.voice?.channel;
-      if (!source) return ctx.fail("Indique le salon vocal ou rejoins-le.");
-      const targets = [...source.members.values()].filter(m => !m.user.bot && m.voice.channelId === source.id);
-      let done = 0;
-      for (const m of targets) {
-        if (await m.voice.disconnect(`Voicekickall par ${ctx.author.tag}`).then(() => true).catch(() => false)) done++;
-      }
-      await logAction(ctx, 'Voicekickall', `<#${source.id}> → ${done} membre(s)`, null, `Par ${ctx.author.tag}`);
-      return ctx.ok('Salon vocal vidé', `${done}/${targets.length} membre(s) déconnecté(s) de <#${source.id}>.`);
-    }
-  },
-  {
     name: 'nick', description: 'Changer le pseudo d\'un membre', category: 'moderation', perms: [P.ManageNicknames], mod: true, usage: '<@membre> <pseudo> [raison]',
     execute: async ctx => {
       if (!can(ctx, P.ManageNicknames)) return deny(ctx);
@@ -671,21 +574,4 @@ module.exports = [
       return ctx.note(`Messages supprimés (${list.length})`, list.map(m => `**${m.authorTag}** · <t:${Math.floor(m.at / 1000)}:R>\n${m.content ? m.content.slice(0, 500) : '*Aucun texte*'}${m.attachments.length ? `\n**Pièces jointes :** ${m.attachments.length}` : ''}`).join('\n\n').slice(0, 3900));
     }
   },
-  {
-    name: 'editsnipe', description: 'Afficher les derniers messages modifiés du salon', category: 'moderation', perms: [P.ManageMessages], mod: true, usage: '[nombre]',
-    execute: ctx => {
-      if (!can(ctx, P.ManageMessages)) return deny(ctx);
-      const list = snipe.getEdited(ctx.channel.id).slice(0, Math.min(Math.max(parseInt(ctx.args[0], 10) || 5, 1), 10));
-      if (!list.length) return ctx.note('Edit snipe', '*Aucun message modifié récemment dans ce salon.*');
-      return ctx.note(`Messages modifiés (${list.length})`, list.map(m => `**${m.authorTag}** · <t:${Math.floor(m.at / 1000)}:R>\n**Avant :** ${m.before ? m.before.slice(0, 300) : '*vide*'}\n**Après :** ${m.after ? m.after.slice(0, 300) : '*vide*'}`).join('\n\n').slice(0, 3900));
-    }
-  },
-  {
-    name: 'clearsnipe', description: 'Vider l\'historique snipe du salon', category: 'moderation', perms: [P.ManageMessages], mod: true,
-    execute: ctx => {
-      if (!can(ctx, P.ManageMessages)) return deny(ctx);
-      snipe.clear(ctx.channel.id);
-      return ctx.ok('Snipe vidé', "L'historique des messages supprimés et modifiés de ce salon a été vidé.");
-    }
-  }
 ];

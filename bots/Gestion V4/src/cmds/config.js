@@ -15,22 +15,6 @@ const canManage = ctx => ctx.can([P.ManageGuild]);
 const canAdmin = ctx => ctx.can([P.Administrator]);
 const deny = ctx => ctx.fail("Tu n'as pas la permission d'utiliser cette commande.");
 
-function toggleAutomod(key, label) {
-  return {
-    name: key, description: `Activer ou désactiver l'option ${label} de l'automod`, category: 'config', usage: '[on|off]',
-    execute: ctx => {
-      if (!canManage(ctx)) return deny(ctx);
-      const s = automod.settings(ctx.guild.id);
-      const arg = (ctx.args[0] || '').toLowerCase();
-      if (!arg) return ctx.channel.send(require('../panel').renderView(ctx.guild, 'automod', ctx.author.id));
-      if (!['on', 'off', 'oui', 'non', 'true', 'false', 'activer', 'desactiver'].includes(arg)) return ctx.fail(`Utilisation : \`${ctx.prefix}${key} on|off\``);
-      s[key] = ['on', 'oui', 'true', 'activer'].includes(arg);
-      store.set(ctx.guild.id, automod.KEY, s);
-      return ctx.ok(`Automod : ${label}`, `**Statut :** ${onOff(s[key])}`);
-    }
-  };
-}
-
 function roleListCommand({ name, description, key, label, max = 10, perm = P.ManageRoles, view }) {
   return {
     name, description, category: 'config',
@@ -47,14 +31,6 @@ function roleListCommand({ name, description, key, label, max = 10, perm = P.Man
 module.exports = [
   {
     name: 'config', description: 'Ouvrir le panneau de configuration du serveur', category: 'config',
-    execute: ctx => {
-      if (!canManage(ctx)) return deny(ctx);
-      const panel = require('../panel');
-      return ctx.channel.send(panel.renderHome(ctx.guild, ctx.author.id)).catch(e => { throw e; });
-    }
-  },
-  {
-    name: 'panel', description: 'Ouvrir le panneau de gestion du serveur', category: 'config', usage: '',
     execute: ctx => {
       if (!canManage(ctx)) return deny(ctx);
       const panel = require('../panel');
@@ -80,13 +56,6 @@ module.exports = [
     }
   },
   {
-    name: 'logs', description: 'Ouvrir le panneau des logs', category: 'config',
-    execute: ctx => {
-      if (!canManage(ctx)) return deny(ctx);
-      return ctx.channel.send(require('../panel').renderView(ctx.guild, 'logs', ctx.author.id));
-    }
-  },
-  {
     name: 'setlogs', description: 'Définir ou désactiver le salon des logs', category: 'config', usage: '<#salon|off>',
     execute: ctx => {
       if (!canManage(ctx)) return deny(ctx);
@@ -100,19 +69,6 @@ module.exports = [
       if (!ch) return ctx.fail('Salon textuel introuvable. Exemple : `+setlogs #logs`');
       logs.setConfig(ctx.guild.id, { channelId: ch.id });
       return ctx.ok('Salon des logs défini', `Les logs seront envoyés dans <#${ch.id}>.`);
-    }
-  },
-  {
-    name: 'logevents', description: 'Activer ou désactiver une catégorie de logs', category: 'config', usage: '[messages|moderation|members] [on|off]',
-    execute: ctx => {
-      if (!canManage(ctx)) return deny(ctx);
-      const l = logs.getConfig(ctx.guild.id);
-      const event = (ctx.args[0] || '').toLowerCase();
-      const state = (ctx.args[1] || '').toLowerCase();
-      if (!event || !logs.EVENT_DEFAULTS[event]) return ctx.channel.send(require('../panel').renderView(ctx.guild, 'logs', ctx.author.id));
-      if (!['on', 'off', 'oui', 'non'].includes(state)) return ctx.fail(`Utilisation : \`${ctx.prefix}logevents ${event} on|off\``);
-      const next = logs.setConfig(ctx.guild.id, { events: { [event]: ['on', 'oui'].includes(state) } });
-      return ctx.ok('Événements de logs', `**${event} :** ${onOff(next.events[event])}`);
     }
   },
   {
@@ -192,10 +148,6 @@ module.exports = [
     }
   },
   {
-    name: 'muterole', description: 'Ouvrir le panneau du rôle de mute', category: 'config',
-    execute: ctx => ctx.channel.send(require('../panel').renderView(ctx.guild, 'muterole', ctx.author.id))
-  },
-  {
     name: 'setmuterole', description: 'Définir ou retirer le rôle ajouté lors d\'un mute', category: 'config', usage: '<@role|off>',
     execute: ctx => {
       if (!ctx.can([P.ManageRoles])) return deny(ctx);
@@ -240,15 +192,6 @@ module.exports = [
       return ctx.ok('Message de départ enregistré', `**Statut :** Activé\n**Salon :** <#${ch.id}>\n**Message :** ${cur.message}`);
     }
   },
-  {
-    name: 'leave', description: 'Ouvrir le panneau du message de départ', category: 'config',
-    execute: ctx => ctx.channel.send(require('../panel').renderView(ctx.guild, 'leave', ctx.author.id))
-  },
-  toggleAutomod('antilink', 'antilien'),
-  toggleAutomod('antiinvite', 'anti-invitation Discord'),
-  toggleAutomod('antispam', 'antispam'),
-  toggleAutomod('anticaps', 'anticaps'),
-  toggleAutomod('antimention', 'antimentions'),
   {
     name: 'automod', description: 'Ouvrir le panneau de l\'automod', category: 'config',
     execute: ctx => {
