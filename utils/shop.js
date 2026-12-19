@@ -5,21 +5,19 @@ const {
   TextInputBuilder, TextInputStyle, MediaGalleryBuilder, MediaGalleryItemBuilder
 } = require('discord.js');
 const configPath = require.resolve('../config');
-let config = require('../config');
-let cfgMtime = 0;
-try { cfgMtime = fs.statSync(configPath).mtimeMs; } catch {}
+let config = {};
+let cfgMtime = -1;
+let E = {};
+let botsDir = path.join(__dirname, '..', 'bots');
 const { data, save, genCode } = require('./db');
 const { text, sep, row, ts } = require('./ui');
 const runner = require('./runner');
 
-let E = config.emojis;
-let botsDir = path.join(__dirname, '..', config.botsFolder || 'bots');
-
-// Relit config.js si le fichier a change sur le disque (sans redemarrer le manager).
-function refreshConfig() {
+// Relit config.js depuis le disque (sans redemarrer le manager), meme si un autre module l'avait deja charge en cache.
+function refreshConfig(force = false) {
   try {
     const m = fs.statSync(configPath).mtimeMs;
-    if (m !== cfgMtime) {
+    if (force || m !== cfgMtime) {
       delete require.cache[configPath];
       config = require('../config');
       cfgMtime = m;
@@ -28,6 +26,7 @@ function refreshConfig() {
     }
   } catch {}
 }
+refreshConfig(true);
 const sessions = new Map();
 const getS = id => {
   if (!sessions.has(id)) sessions.set(id, { cart: [], renew: null, coupon: null });

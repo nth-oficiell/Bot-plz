@@ -324,6 +324,8 @@ async function syncFromGithub() {
 
 async function main() {
   await syncFromGithub();
+  // La fusion de config.js a pu ajouter des prix : on vide le cache pour que le manager lise le fichier a jour.
+  try { delete require.cache[require.resolve('./config')]; } catch {}
 
   const { Client, GatewayIntentBits, Partials, Collection } = require('discord.js');
 
