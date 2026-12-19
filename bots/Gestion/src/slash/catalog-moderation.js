@@ -338,7 +338,7 @@ defs.massiverole = {
     .addSubcommand(sc => sc.setName('remove').setDescription('Retirer un rôle à tous les membres')
       .addRoleOption(o => o.setName('role').setDescription('Rôle à retirer').setRequired(true))),
   execute: async (i, client, sub) => {
-    if (!(isBotOwner(i.user) || i.member?.permissions?.has(P.Administrator))) return deny(i);
+    if (!(isBotOwner(i.user) || require('../permctx').isBypass() || i.member?.permissions?.has(P.Administrator))) return deny(i);
     const action = sub || i.options.getSubcommand();
     const role = i.options.getRole('role');
     if (!role) return fail(i, 'Veuillez fournir un rôle valide.');

@@ -119,6 +119,7 @@ function makeInteraction(message, name, values, subcommand) {
   const i = {
     id: message.id,
     commandName: name,
+    viaPrefix: true,
     createdTimestamp: message.createdTimestamp,
     client: message.client,
     guild: message.guild,

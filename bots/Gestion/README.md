@@ -46,3 +46,8 @@ La version de discord.js du manager doit être au moins 14.28.1 (formulaires ave
 - Protection du serveur : `secur`, `antibot`, `antiadmin`, `antiban`, `antichannel`, `antirole`, `antiupdate`, `antidown`, `antieveryone`, `antiwebhook`, `antilink`, `punition`, `server`, `bypass`.
 - Logs : `modlog`, `messagelog`, `raidlog`, `boostlog`, `ticketlog`, `embedlog`, `setalerte`, `setsuggest`, `presetlogs`.
 - Le bot doit avoir « Voir les logs du serveur » pour que l'antiraid retrouve l'auteur des actions, et les intents GuildModeration et GuildWebhooks (déjà dans product.json).
+
+## Permissions (décembre 2026)
+
+- Catégorie Permission : `setperm`, `delperm`, `change`, `unchange`, `resetperm`, `public`, `block`, `noperm`, `configperm`, `perm`, `helpall`.
+- Niveaux Public, Perm1 à Perm9. Une commande sans niveau garde ses permissions Discord ; dès qu'on lui donne un niveau (`+change <commande> <niveau>`) ou un accès spécifique, le niveau remplace ces permissions.

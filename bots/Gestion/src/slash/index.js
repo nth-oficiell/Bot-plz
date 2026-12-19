@@ -6,6 +6,7 @@ const LABELS = {
   protection: 'Protection du serveur',
   moderation: 'Modération',
   logs: 'Logs',
+  permission: 'Permission',
   fun: 'Fun'
 };
 
@@ -16,7 +17,8 @@ const CATALOGS = [
   require('./catalog-fun'),
   require('./catalog-moderation'),
   require('./catalog-antiraid'),
-  require('./catalog-logs')
+  require('./catalog-logs'),
+  require('./catalog-permission')
 ];
 
 const defs = Object.assign({}, ...CATALOGS);

@@ -10,7 +10,7 @@ const ghostping = require('../ghostping');
 const leave = require('../leave');
 
 const allowed = (i, perm = P.ManageGuild) => hasPerm(i.member, i.user, [perm]);
-const panelAllowed = i => isBotOwner(i.user) || !!i.member?.permissions?.has(P.Administrator);
+const panelAllowed = i => isBotOwner(i.user) || require('../permctx').isBypass() || !!i.member?.permissions?.has(P.Administrator);
 const deny = i => fail(i, "Tu n'as pas la permission d'utiliser cette commande.");
 
 const defs = {};

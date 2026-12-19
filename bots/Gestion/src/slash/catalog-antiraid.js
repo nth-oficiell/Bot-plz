@@ -3,7 +3,7 @@ const {
 } = require('../slash-core');
 const antiraid = require('../antiraid');
 
-const panelAllowed = i => isBotOwner(i.user) || !!i.member?.permissions?.has(P.Administrator);
+const panelAllowed = i => isBotOwner(i.user) || require('../permctx').isBypass() || !!i.member?.permissions?.has(P.Administrator);
 const deny = i => fail(i, "Tu n'as pas la permission d'utiliser cette commande.");
 const prefix = () => botconfig.get().prefix || '+';
 const ONOFF = [{ name: 'Activer', value: 'on' }, { name: 'Désactiver', value: 'off' }];

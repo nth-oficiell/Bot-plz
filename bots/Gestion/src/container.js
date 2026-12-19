@@ -10,6 +10,7 @@ const soutien = require('./soutien');
 const joinsettings = require('./joinsettings');
 const honeypot = require('./honeypot');
 const prison = require('./prison');
+const permissions = require('./permissions');
 const ghostping = require('./ghostping');
 const tickets = require('./tickets');
 const ticketrun = require('./ticketrun');
@@ -318,6 +319,7 @@ function fillHelp() {
   const slashCatalog = require('./slash');
   const extra = {
     protection: { label: 'Protection du serveur', description: 'Antiraid : protections, punition, whitelist et verrouillage du serveur', commands: [] },
+    permission: { label: 'Permission', description: 'Niveaux de permission, accès aux commandes et salons bloqués', commands: [] },
     logs: { label: 'Logs', description: 'Salons de logs et configuration des journaux', commands: [] },
     tickets: {
       label: 'Gestion des tickets', description: 'Panneau de tickets et commandes dans un ticket',
@@ -339,7 +341,7 @@ function fillHelp() {
   };
   Object.assign(HELP_CATEGORIES, extra);
   const target = {
-    info: 'informations', protection: 'protection', moderation: 'moderation', logs: 'logs', giveaway: 'giveaway', fun: 'fun',
+    info: 'informations', protection: 'protection', moderation: 'moderation', logs: 'logs', permission: 'permission', giveaway: 'giveaway', fun: 'fun',
   };
   for (const c of slashCatalog.all(true)) {
     if (prefixCmds.HANDLED_ELSEWHERE.has(c.name)) continue;
@@ -403,6 +405,13 @@ async function onMessage(message) {
   const parts = message.content.slice(config.prefix.length).trim().split(/\s+/);
   const cmd = parts[0]?.toLowerCase();
   if (!cmd) return;
+  const verdict = permissions.check({ guild: message.guild, member: message.member, user: message.author, channel: message.channel }, cmd);
+  if (!verdict.ok) return permissions.deny(message, cmd, verdict);
+  if (verdict.bypass) return permissions.run(() => runCommand(message, cmd, parts));
+  return runCommand(message, cmd, parts);
+}
+
+async function runCommand(message, cmd, parts) {
   if (cmd === 'ticket' || cmd === 'tickets') {
     if (!isAllowed(message.member, message.author.id) && !message.member?.permissions?.has(PermissionFlagsBits.ManageChannels)) return;
     return tickets.open(message);
@@ -462,6 +471,7 @@ async function onInteraction(interaction) {
     if (interaction.customId?.startsWith('tk_')) return await ticketrun.onInteraction(interaction);
     if (interaction.customId?.startsWith('hp_')) return await honeypot.onInteraction(interaction);
     if (interaction.customId?.startsWith('pr_')) return await prison.onInteraction(interaction);
+    if (interaction.customId?.startsWith('pm_')) return await permissions.onInteraction(interaction);
     if (interaction.customId?.startsWith('ar_')) return await require('./antiraid').onInteraction(interaction);
     if (interaction.customId?.startsWith('sou_')) return await soutien.onInteraction(interaction);
     if (interaction.customId?.startsWith('jst_') || interaction.customId?.startsWith('jse_')) return await joinsettings.onInteraction(interaction);

@@ -1,0 +1,383 @@
+const { ChannelType } = require('discord.js');
+const { P, fail, respond, isBotOwner, botconfig } = require('../slash-core');
+const perms = require('../permissions');
+
+const prefix = () => botconfig.get().prefix || '+';
+const say = (i, body) => respond(i, { body, ephemeral: false });
+const deny = i => fail(i, "Tu n'as pas la permission d'utiliser cette commande.");
+const canManage = i => isBotOwner(i.user) || require('../permctx').isBypass() || i.user.id === i.guild.ownerId
+  || !!i.member?.permissions?.has(P.Administrator) || perms.memberLevel(i.guild, i.member, i.user.id) >= 9;
+const levelName = n => (n === 0 ? 'Public' : `Perm${n}`);
+const cleanCmd = raw => String(raw || '').trim().toLowerCase().replace(/^[^a-z0-9]+/, '');
+const choices = (...names) => names.map(n => ({ name: n, value: n }));
+
+const defs = {};
+const base = { category: 'permission', perms: P.Administrator };
+
+// Liste des rôles par permission
+defs.perm = {
+  ...base,
+  name: 'perm',
+  perms: undefined,
+  description: 'Afficher la liste des rôles par permission',
+  execute: i => i.reply(perms.renderPerm(i.guild, prefix()))
+};
+
+defs.helpall = {
+  ...base,
+  name: 'helpall',
+  perms: undefined,
+  description: 'Afficher les commandes accessibles par niveau de permission',
+  execute: i => i.reply(perms.renderHelpAll(i.guild, i.user.id, '0', 0, prefix()))
+};
+
+// block <add/remove/clear/list> [salon]
+defs.block = {
+  ...base,
+  name: 'block',
+  description: 'Bloquer les commandes du bot dans un ou plusieurs salons',
+  options: b => b
+    .addStringOption(o => o.setName('action').setDescription('add, remove, clear ou list').setRequired(true).addChoices(...choices('add', 'remove', 'clear', 'list')))
+    .addChannelOption(o => o.setName('salon').setDescription('Salon concerné (par défaut : le salon actuel)').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildVoice, ChannelType.GuildForum)),
+  execute: i => {
+    if (!canManage(i)) return deny(i);
+    const st = perms.state(i.guildId);
+    const action = i.options.getString('action');
+    const channel = i.options.getChannel('salon') || i.channel;
+    if (action === 'list') {
+      return respond(i, { title: 'Salons bloqués', body: st.blocked.length ? st.blocked.map(id => `- <#${id}>`).join('\n') : '*Aucun salon bloqué.*', ephemeral: false });
+    }
+    if (action === 'clear') {
+      st.blocked = [];
+      perms.save();
+      return say(i, 'Les commandes ne sont plus bloquées dans aucun salon');
+    }
+    if (action === 'add') {
+      if (st.blocked.includes(channel.id)) return fail(i, 'Ce salon est déjà bloqué.');
+      st.blocked.push(channel.id);
+      perms.save();
+      return say(i, `Les commandes du bot sont maintenant bloquées dans <#${channel.id}>`);
+    }
+    if (!st.blocked.includes(channel.id)) return fail(i, "Ce salon n'est pas bloqué.");
+    st.blocked = st.blocked.filter(id => id !== channel.id);
+    perms.save();
+    return say(i, `Les commandes du bot sont à nouveau autorisées dans <#${channel.id}>`);
+  }
+};
+
+// public <on/off/allow/deny/reset/list> [salon]
+defs.public = {
+  ...base,
+  name: 'public',
+  description: 'Gérer les commandes publiques (global ou par salon)',
+  options: b => b
+    .addStringOption(o => o.setName('action').setDescription('on, off, allow, deny, reset ou list').setRequired(true).addChoices(...choices('on', 'off', 'allow', 'deny', 'reset', 'list')))
+    .addChannelOption(o => o.setName('salon').setDescription('Salon concerné (par défaut : le salon actuel)').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildVoice, ChannelType.GuildForum)),
+  execute: i => {
+    if (!canManage(i)) return deny(i);
+    const st = perms.state(i.guildId);
+    const action = i.options.getString('action');
+    const channel = i.options.getChannel('salon') || i.channel;
+    if (action === 'on' || action === 'off') {
+      st.public.enabled = action === 'on';
+      perms.save();
+      return say(i, `Les commandes publiques sont maintenant **${action === 'on' ? 'activées' : 'désactivées'}** pour tout le serveur`);
+    }
+    if (action === 'allow' || action === 'deny') {
+      st.public.channels[channel.id] = action === 'allow';
+      perms.save();
+      return say(i, `Les commandes publiques sont **${action === 'allow' ? 'autorisées' : 'refusées'}** dans <#${channel.id}>`);
+    }
+    if (action === 'reset') {
+      delete st.public.channels[channel.id];
+      perms.save();
+      return say(i, `<#${channel.id}> est resynchronisé avec l'état global des commandes publiques (**${st.public.enabled ? 'activées' : 'désactivées'}**)`);
+    }
+    const lines = Object.entries(st.public.channels).map(([id, v]) => `- <#${id}> : ${v ? 'autorisées' : 'refusées'}`);
+    return respond(i, {
+      title: 'Commandes publiques',
+      body: `**État global :** ${st.public.enabled ? 'activées' : 'désactivées'}\n${lines.length ? lines.join('\n') : '*Aucun salon configuré.*'}`,
+      ephemeral: false
+    });
+  }
+};
+
+// setperm <permission> <@userID/rôle>
+defs.setperm = {
+  ...base,
+  name: 'setperm',
+  description: 'Donner un niveau de permission à un rôle ou un membre',
+  options: b => b
+    .addStringOption(o => o.setName('permission').setDescription('Niveau (1 à 9 ou perm1 à perm9)').setRequired(true))
+    .addStringOption(o => o.setName('cible').setDescription('@membre ou @rôle (ou IDs séparés par des virgules)').setRequired(true)),
+  execute: i => {
+    if (!canManage(i)) return deny(i);
+    const level = perms.parseLevel(i.options.getString('permission'));
+    if (!level) return fail(i, 'Niveau invalide : utilise un nombre de 1 à 9 (ex: `3` ou `perm3`).');
+    const targets = perms.parseTargets(i.guild, i.options.getString('cible'));
+    if (!targets.length) return fail(i, 'Mentionne au moins un rôle ou un membre (ou donne un ID).');
+    const st = perms.state(i.guildId);
+    const list = st.grants[level] || [];
+    for (const t of targets) if (!list.includes(t.id)) list.push(t.id);
+    st.grants[level] = list;
+    perms.save();
+    return say(i, `${targets.map(perms.mention).join(', ')} ${targets.length > 1 ? 'ont maintenant' : 'a maintenant'} accès à la **${levelName(level)}**`);
+  }
+};
+
+// delperm <permission> <@userID/rôle/all>
+defs.delperm = {
+  ...base,
+  name: 'delperm',
+  description: 'Retirer un niveau de permission à un rôle, un membre ou tous',
+  options: b => b
+    .addStringOption(o => o.setName('permission').setDescription('Niveau (perm0 à perm9)').setRequired(true))
+    .addStringOption(o => o.setName('cible').setDescription('@membre, @rôle, IDs ou all').setRequired(true)),
+  execute: i => {
+    if (!canManage(i)) return deny(i);
+    const level = perms.parseLevel(i.options.getString('permission'));
+    if (level === null) return fail(i, 'Niveau invalide : utilise un nombre de 0 à 9.');
+    const st = perms.state(i.guildId);
+    const raw = i.options.getString('cible').trim();
+    if (raw.toLowerCase() === 'all') {
+      delete st.grants[level];
+      perms.save();
+      return say(i, `Tous les accès à la **${levelName(level)}** ont été supprimés`);
+    }
+    const targets = perms.parseTargets(i.guild, raw);
+    if (!targets.length) return fail(i, 'Mentionne un rôle ou un membre (ou donne un ID, ou `all`).');
+    const list = st.grants[level] || [];
+    const removed = targets.filter(t => list.includes(t.id));
+    if (!removed.length) return fail(i, `Cette cible n'a pas accès à la **${levelName(level)}**.`);
+    st.grants[level] = list.filter(id => !removed.some(t => t.id === id));
+    perms.save();
+    return say(i, `${removed.map(perms.mention).join(', ')} n'a plus accès à la **${levelName(level)}**`);
+  }
+};
+
+// change <commande/all> <niveau/@user/@role> [cible]
+defs.change = {
+  ...base,
+  name: 'change',
+  description: "Gérer les permissions des commandes (individuel ou transfert total)",
+  options: b => b
+    .addStringOption(o => o.setName('commande').setDescription('Nom de la commande ou all').setRequired(true))
+    .addStringOption(o => o.setName('niveau').setDescription('Niveau (public, 1-9) ou @membre / @rôle').setRequired(true))
+    .addStringOption(o => o.setName('cible').setDescription('Avec all : niveau de destination')),
+  execute: i => {
+    if (!canManage(i)) return deny(i);
+    const st = perms.state(i.guildId);
+    const cmd = cleanCmd(i.options.getString('commande'));
+    const arg = i.options.getString('niveau').trim();
+    const dest = i.options.getString('cible');
+
+    if (cmd === 'all') {
+      const from = perms.parseLevel(arg);
+      const to = perms.parseLevel(dest);
+      if (from === null || to === null) return fail(i, `Utilisation : \`${prefix()}change all <niveau> <niveau de destination>\``);
+      let n = 0;
+      for (const [c, lvl] of Object.entries(st.levels)) {
+        if (lvl === from) { st.levels[c] = to; n++; }
+      }
+      perms.save();
+      return say(i, `**${n}** commande(s) transférée(s) de la **${levelName(from)}** vers la **${levelName(to)}**`);
+    }
+
+    if (!perms.isKnownCommand(cmd)) return fail(i, `Commande inconnue : \`${cmd}\``);
+    const level = perms.parseLevel(arg);
+    if (level !== null) {
+      st.levels[cmd] = level;
+      perms.save();
+      return say(i, `La commande \`${prefix()}${cmd}\` est maintenant accessible à partir de la **${levelName(level)}**`);
+    }
+    const targets = perms.parseTargets(i.guild, arg);
+    if (!targets.length) return fail(i, 'Donne un niveau (public, 1 à 9) ou mentionne un rôle / un membre.');
+    const list = st.specific[cmd] || [];
+    for (const t of targets) if (!list.includes(t.id)) list.push(t.id);
+    st.specific[cmd] = list;
+    perms.save();
+    return say(i, `${targets.map(perms.mention).join(', ')} peut maintenant utiliser \`${prefix()}${cmd}\``);
+  }
+};
+
+// unchange <commande/all> <niveau/@user/@role>
+defs.unchange = {
+  ...base,
+  name: 'unchange',
+  description: "Retirer l'accessibilité d'une commande (niveau ou accès spécifique)",
+  options: b => b
+    .addStringOption(o => o.setName('commande').setDescription('Nom de la commande ou all').setRequired(true))
+    .addStringOption(o => o.setName('niveau').setDescription('Niveau (public, 1-9) ou @membre / @rôle').setRequired(true)),
+  execute: i => {
+    if (!canManage(i)) return deny(i);
+    const st = perms.state(i.guildId);
+    const cmd = cleanCmd(i.options.getString('commande'));
+    const arg = i.options.getString('niveau').trim();
+    const level = perms.parseLevel(arg);
+
+    if (cmd === 'all') {
+      if (level !== null) {
+        let n = 0;
+        for (const [c, lvl] of Object.entries(st.levels)) if (lvl === level) { delete st.levels[c]; n++; }
+        perms.save();
+        return say(i, `**${n}** commande(s) de la **${levelName(level)}** remises par défaut`);
+      }
+      const targets = perms.parseTargets(i.guild, arg);
+      if (!targets.length) return fail(i, 'Donne un niveau ou mentionne un rôle / un membre.');
+      for (const c of Object.keys(st.specific)) st.specific[c] = st.specific[c].filter(id => !targets.some(t => t.id === id));
+      perms.save();
+      return say(i, `Les accès spécifiques de ${targets.map(perms.mention).join(', ')} ont été retirés`);
+    }
+
+    if (!perms.isKnownCommand(cmd)) return fail(i, `Commande inconnue : \`${cmd}\``);
+    if (level !== null) {
+      if (st.levels[cmd] !== level) return fail(i, `\`${prefix()}${cmd}\` n'est pas réglée sur la **${levelName(level)}**.`);
+      delete st.levels[cmd];
+      perms.save();
+      return say(i, `La commande \`${prefix()}${cmd}\` est remise par défaut`);
+    }
+    const targets = perms.parseTargets(i.guild, arg);
+    const list = st.specific[cmd] || [];
+    const removed = targets.filter(t => list.includes(t.id));
+    if (!removed.length) return fail(i, "Cette cible n'a pas d'accès spécifique à cette commande.");
+    st.specific[cmd] = list.filter(id => !removed.some(t => t.id === id));
+    perms.save();
+    return say(i, `${removed.map(perms.mention).join(', ')} ne peut plus utiliser \`${prefix()}${cmd}\` par accès spécifique`);
+  }
+};
+
+// resetperm <permission/public/all/role/command/specific/@user/@role>
+defs.resetperm = {
+  ...base,
+  name: 'resetperm',
+  description: 'Supprimer une permission (rôles, membres, commandes) ou les accès d\'une cible',
+  options: b => b.addStringOption(o => o.setName('cible').setDescription('permission, public, all, role, command, specific, @membre ou @rôle').setRequired(true)),
+  execute: i => {
+    if (!canManage(i)) return deny(i);
+    const st = perms.state(i.guildId);
+    const raw = i.options.getString('cible').trim();
+    const word = raw.toLowerCase();
+
+    if (word === 'all') {
+      st.grants = {}; st.levels = {}; st.specific = {}; st.public = { enabled: true, channels: {} };
+      perms.save();
+      return say(i, 'Toutes les permissions du serveur ont été réinitialisées');
+    }
+    if (word === 'public') {
+      st.public = { enabled: true, channels: {} };
+      perms.save();
+      return say(i, 'La configuration des commandes publiques a été réinitialisée');
+    }
+    if (word === 'role') {
+      for (const n of Object.keys(st.grants)) st.grants[n] = st.grants[n].filter(id => !i.guild.roles.cache.has(id));
+      perms.save();
+      return say(i, 'Tous les rôles ont été retirés des niveaux de permission');
+    }
+    if (word === 'command') {
+      st.levels = {};
+      perms.save();
+      return say(i, 'Tous les niveaux de commandes ont été réinitialisés');
+    }
+    if (word === 'specific') {
+      st.specific = {};
+      perms.save();
+      return say(i, 'Tous les accès spécifiques aux commandes ont été supprimés');
+    }
+    const level = perms.parseLevel(raw);
+    if (level !== null && level >= 1) {
+      delete st.grants[level];
+      perms.save();
+      return say(i, `La **${levelName(level)}** a été réinitialisée`);
+    }
+    const targets = perms.parseTargets(i.guild, raw);
+    if (!targets.length) return fail(i, 'Cible invalide : permission, public, all, role, command, specific, @membre ou @rôle.');
+    for (const n of Object.keys(st.grants)) st.grants[n] = st.grants[n].filter(id => !targets.some(t => t.id === id));
+    for (const c of Object.keys(st.specific)) st.specific[c] = st.specific[c].filter(id => !targets.some(t => t.id === id));
+    perms.save();
+    return say(i, `Tous les accès de ${targets.map(perms.mention).join(', ')} ont été supprimés`);
+  }
+};
+
+// noperm <set/off/default> [message]
+defs.noperm = {
+  ...base,
+  name: 'noperm',
+  description: 'Configurer le message (ou le délai) quand un membre n\'a pas la permission',
+  options: b => b
+    .addStringOption(o => o.setName('action').setDescription('set, off ou default').setRequired(true).addChoices(...choices('set', 'off', 'default')))
+    .addStringOption(o => o.setName('message').setDescription('Message ({user} et {command} disponibles) ou délai en secondes (ex: 5s)')),
+  execute: i => {
+    if (!canManage(i)) return deny(i);
+    const st = perms.state(i.guildId);
+    const action = i.options.getString('action');
+    const value = (i.options.getString('message') || '').trim();
+    if (action === 'off') {
+      st.noperm.mode = 'off';
+      perms.save();
+      return say(i, "Le bot ne répond plus quand un membre n'a pas la permission");
+    }
+    if (action === 'default') {
+      st.noperm = { mode: 'default', message: '', delay: 0 };
+      perms.save();
+      return say(i, 'Le message par défaut est rétabli');
+    }
+    if (!value) return fail(i, `Utilisation : \`${prefix()}noperm set <message>\` ou \`${prefix()}noperm set 5s\` pour supprimer la réponse après un délai.`);
+    const delay = value.match(/^(\d{1,3})\s*s?$/);
+    if (delay) {
+      st.noperm.delay = Math.min(Number(delay[1]), 120);
+      perms.save();
+      return say(i, `Le message sera supprimé après **${st.noperm.delay}** secondes`);
+    }
+    st.noperm.mode = 'set';
+    st.noperm.message = value.slice(0, 300);
+    perms.save();
+    return say(i, `Message défini : ${st.noperm.message}`);
+  }
+};
+
+// configperm <create/delete/load/list/view> [nom]
+defs.configperm = {
+  ...base,
+  name: 'configperm',
+  description: 'Sauvegarder, charger, supprimer ou lister les configurations de permissions',
+  options: b => b
+    .addStringOption(o => o.setName('action').setDescription('create, delete, load, list ou view').setRequired(true).addChoices(...choices('create', 'delete', 'load', 'list', 'view')))
+    .addStringOption(o => o.setName('nom').setDescription('Nom de la sauvegarde')),
+  execute: i => {
+    if (!canManage(i)) return deny(i);
+    const action = i.options.getString('action');
+    const name = (i.options.getString('nom') || '').trim().toLowerCase().slice(0, 32);
+    const all = perms.configs(i.guildId);
+    if (action === 'list') {
+      const names = Object.keys(all);
+      return respond(i, { title: 'Sauvegardes de permissions', body: names.length ? names.map(n => `- \`${n}\``).join('\n') : '*Aucune sauvegarde.*', ephemeral: false });
+    }
+    if (!name) return fail(i, `Utilisation : \`${prefix()}configperm ${action} <nom>\``);
+    const store = require('../slash-core').store;
+    if (action === 'create') {
+      if (!all[name] && Object.keys(all).length >= 10) return fail(i, 'Limite de 10 sauvegardes atteinte : supprime-en une avant.');
+      all[name] = perms.snapshot(i.guildId);
+      store.save();
+      return say(i, `Configuration **${name}** sauvegardée`);
+    }
+    if (!all[name]) return fail(i, `Aucune sauvegarde nommée \`${name}\`.`);
+    if (action === 'delete') {
+      delete all[name];
+      store.save();
+      return say(i, `Configuration **${name}** supprimée`);
+    }
+    if (action === 'load') {
+      perms.applySnapshot(i.guildId, all[name]);
+      return say(i, `Configuration **${name}** chargée`);
+    }
+    const snap = all[name];
+    const levels = Object.entries(snap.grants || {}).map(([n, ids]) => `Perm${n} : ${ids.length} accès`).join('\n') || 'Aucun niveau attribué';
+    return respond(i, {
+      title: `Configuration ${name}`,
+      body: `${levels}\n**Commandes avec niveau :** ${Object.keys(snap.levels || {}).length}\n**Commandes avec accès spécifiques :** ${Object.keys(snap.specific || {}).length}\n**Commandes publiques :** ${snap.public?.enabled === false ? 'désactivées' : 'activées'}`,
+      ephemeral: false
+    });
+  }
+};
+
+module.exports = defs;

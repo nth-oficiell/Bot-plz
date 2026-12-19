@@ -48,7 +48,7 @@ function friendlyError(e) {
 const isBotOwner = user => !!user && String(botconfig.get().ownerId || '') === user.id;
 
 function hasPerm(member, user, perms = []) {
-  if (isBotOwner(user)) return true;
+  if (isBotOwner(user) || require('./permctx').isBypass()) return true;
   if (!member) return false;
   if (member.permissions.has(P.Administrator)) return true;
   return perms.every(p => member.permissions.has(p));
@@ -136,6 +136,12 @@ function build(def) {
     data: builder,
     async execute(i, client, sub) {
       try {
+        if (!i.viaPrefix && i.guild && i.member) {
+          const permissions = require('./permissions');
+          const verdict = permissions.check({ guild: i.guild, member: i.member, user: i.user, channel: i.channel }, def.name);
+          if (!verdict.ok) return await permissions.denySlash(i, verdict, def.name);
+          if (verdict.bypass) return await require('./permctx').run(() => def.execute(i, client, sub));
+        }
         return await def.execute(i, client, sub);
       } catch (e) {
         console.error(`[commande /${def.name}]`, e);
