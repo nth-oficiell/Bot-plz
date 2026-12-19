@@ -510,4 +510,11 @@ async function onInteraction(interaction) {
   }
 }
 
-module.exports = { onMessage, onInteraction, renderHelp, buildContainer, renderBuilder, MODALS, newState, convertContainer };
+async function openBuilderInteraction(interaction) {
+  const state = newState(interaction.user.id);
+  await interaction.reply(renderBuilder(state));
+  const sent = await interaction.fetchReply();
+  sessions.set(sent.id, state);
+}
+
+module.exports = { onMessage, onInteraction, renderHelp, buildContainer, renderBuilder, MODALS, newState, convertContainer, openBuilderInteraction };

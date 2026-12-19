@@ -14,9 +14,27 @@ const dm = async (client, id, payload) => {
   try { const u = await client.users.fetch(id); await u.send(payload); return true; } catch { return false; }
 };
 const findOrder = id => data.orders.find(o => o.id === id);
+const maintenance = () => S.maintenanceInfo();
+const maintenanceReply = i => {
+  const m = maintenance();
+  if (!m) return false;
+  const reply = v2e([
+    text('## Maintenance en cours'),
+    sep(),
+    text(m.message || 'Les achats et renouvellements sont temporairement suspendus. Merci de réessayer plus tard.')
+  ]);
+  if (i.deferred || i.replied) i.followUp(reply).catch(() => {});
+  else i.reply(reply).catch(() => {});
+  return true;
+};
+const refreshCouponView = (i, s, source) => {
+  if (source === 'renew' && s.renew?.items?.length) return i.update(v2(S.buildRecap(s.renew.items, 'renew', s.coupon)));
+  return i.update(v2(S.buildCart(s.cart, s.coupon)));
+};
 
 module.exports = {
   cart_add: async i => {
+    if (maintenanceReply(i)) return;
     if (!S.products().length) return i.reply(v2e([text('Aucun bot disponible pour le moment.')]));
     const s = S.getS(i.user.id);
     if (s.cart.length >= 25) return i.reply(v2e([text('Votre panier est plein.')]));
@@ -24,63 +42,107 @@ module.exports = {
   },
 
   cart_add_modal: async i => {
+    if (maintenanceReply(i)) return;
     const product = i.fields.getStringSelectValues('product')[0];
     const months = Number(i.fields.getStringSelectValues('months')[0]);
     const qty = Number(i.fields.getStringSelectValues('qty')[0]);
     const s = S.getS(i.user.id);
     const ex = s.cart.find(x => x.product === product && x.months === months);
     if (ex) ex.qty += qty; else s.cart.push({ product, months, qty });
-    return i.update(v2(S.buildCart(s.cart)));
+    return i.update(v2(S.buildCart(s.cart, s.coupon)));
   },
 
   cart_clear: i => {
     const s = S.getS(i.user.id);
     s.cart = [];
-    return i.update(v2(S.buildCart(s.cart)));
+    s.coupon = null;
+    return i.update(v2(S.buildCart(s.cart, s.coupon)));
   },
 
   cart_minus: i => {
     const s = S.getS(i.user.id);
-    if (!s.cart.length) return i.update(v2(S.buildCart(s.cart)));
+    if (!s.cart.length) return i.update(v2(S.buildCart(s.cart, s.coupon)));
     return i.showModal(S.removeModal(s.cart));
   },
 
   cart_remove_modal: i => {
     const s = S.getS(i.user.id);
     s.cart.splice(Number(i.fields.getStringSelectValues('item')[0]), 1);
-    return i.update(v2(S.buildCart(s.cart)));
+    if (!s.cart.length) s.coupon = null;
+    return i.update(v2(S.buildCart(s.cart, s.coupon)));
   },
 
   cart_remove: i => {
     const s = S.getS(i.user.id);
     [...i.values].map(Number).sort((a, b) => b - a).forEach(k => s.cart.splice(k, 1));
-    return i.update(v2(S.buildCart(s.cart)));
+    if (!s.cart.length) s.coupon = null;
+    return i.update(v2(S.buildCart(s.cart, s.coupon)));
   },
 
   cart_checkout: i => {
+    if (maintenanceReply(i)) return;
     const s = S.getS(i.user.id);
-    if (!s.cart.length) return i.update(v2(S.buildCart(s.cart)));
-    return i.update(v2(S.buildRecap(s.cart, 'cart')));
+    if (!s.cart.length) return i.update(v2(S.buildCart(s.cart, s.coupon)));
+    return i.update(v2(S.buildRecap(s.cart, 'cart', s.coupon)));
+  },
+
+  cart_coupon: (i, source = 'cart') => {
+    const s = S.getS(i.user.id);
+    const items = source === 'renew' ? (s.renew?.items || []) : s.cart;
+    if (!items.length) return i.reply(v2e([text('Ajoutez d\'abord un article avant d\'utiliser un code promo.')]));
+    return i.showModal(S.couponModal(source));
+  },
+
+  cart_coupon_modal: async (i, source = 'cart') => {
+    const s = S.getS(i.user.id);
+    const items = source === 'renew' ? (s.renew?.items || []) : s.cart;
+    if (!items.length) return i.reply(v2e([text('Ajoutez d\'abord un article avant d\'utiliser un code promo.')]));
+    const code = S.normalizeCode(i.fields.getTextInputValue('code'));
+    const st = S.couponState(code);
+    if (!st.ok) return i.reply(v2e([text('## Code promo invalide'), sep(), text(st.error)]));
+    s.coupon = code;
+    return refreshCouponView(i, s, source);
+  },
+
+  cart_coupon_clear: (i, source = 'cart') => {
+    const s = S.getS(i.user.id);
+    s.coupon = null;
+    return refreshCouponView(i, s, source);
   },
 
   pay_back: (i, source) => {
     const s = S.getS(i.user.id);
     if (source === 'renew') return i.update(v2(S.buildRenewPick(i.user.id)));
-    return i.update(v2(S.buildCart(s.cart)));
+    return i.update(v2(S.buildCart(s.cart, s.coupon)));
   },
 
   pay_method: async (i, source) => {
+    if (maintenanceReply(i)) return;
     const s = S.getS(i.user.id);
     const items = source === 'renew' ? s.renew?.items : s.cart;
-    if (!items?.length) return i.update(v2(S.buildCart(s.cart)));
+    if (!items?.length) return i.update(v2(S.buildCart(s.cart, s.coupon)));
+    let coupon = null;
+    if (s.coupon) {
+      const st = S.couponState(s.coupon);
+      if (!st.ok) {
+        s.coupon = null;
+        return i.update(v2(S.buildRecap(items, source, null, `${st.error} Le code a été retiré, vérifie le total puis choisis ton moyen de paiement.`)));
+      }
+      coupon = st.coupon;
+    }
     const method = config.paymentMethods.find(m => m.id === i.values[0]);
+    if (!method) return i.reply(v2e([text('Moyen de paiement introuvable.')]));
+    const base = S.subtotal(items);
+    const finalTotal = S.total(items, coupon);
     const order = {
       id: S.orderId(), userId: i.user.id, kind: source === 'renew' ? 'renew' : 'buy',
-      items: items.map(x => ({ ...x })), total: S.total(items), method: method.id,
-      status: 'awaiting_payment', createdAt: Date.now()
+      items: items.map(x => ({ ...x })), subtotal: base, total: finalTotal,
+      coupon: coupon ? S.normalizeCode(s.coupon) : null, discount: Math.round((base - finalTotal) * 100) / 100,
+      method: method.id, status: 'awaiting_payment', createdAt: Date.now()
     };
     data.orders.push(order);
     save();
+    s.coupon = null;
     if (source === 'renew') s.renew = null; else s.cart = [];
     return i.update(v2(S.buildValidation(order, method)));
   },
@@ -109,7 +171,7 @@ module.exports = {
     o.status = 'accepted';
     save();
     for (const g of granted) {
-      if (g.sub.token && !g.sub.expired) runner.start(g.sub);
+      if (g.sub.token && !g.sub.expired && !g.sub.suspended) runner.start(g.sub);
     }
     const lines = granted.map(g => g.renewed
       ? `- **${g.sub.product}** n°${g.sub.id} renouvelé, expire <t:${ts(g.sub.expiresAt)}:R>`

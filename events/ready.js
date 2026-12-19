@@ -68,6 +68,25 @@ module.exports = {
           ]));
         } catch {}
       }
+      const day = 24 * 60 * 60 * 1000;
+      for (const s of data.subs) {
+        if (s.expired || s.expiresAt <= now || s.suspended) continue;
+        const left = s.expiresAt - now;
+        let remind = null;
+        if (left <= 3 * day && left > day && !s.reminded3) {
+          s.reminded3 = true;
+          remind = `Votre bot n°${s.id} (**${s.product}**) expire dans moins de 3 jours (<t:${Math.floor(s.expiresAt / 1000)}:R>). Pensez à le renouveler avec \`/renewbot\`.`;
+        } else if (left <= day && !s.reminded1) {
+          s.reminded1 = true;
+          remind = `Votre bot n°${s.id} (**${s.product}**) expire dans moins de 24 heures (<t:${Math.floor(s.expiresAt / 1000)}:R>). Renouvelez-le avec \`/renewbot\` pour éviter l'arrêt.`;
+        }
+        if (!remind) continue;
+        save();
+        try {
+          const u = await client.users.fetch(s.ownerId);
+          await u.send(v2([text('## Abonnement bientôt expiré'), sep(), text(remind)]));
+        } catch {}
+      }
     }, 60 * 1000);
   }
 };

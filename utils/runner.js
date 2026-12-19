@@ -119,6 +119,7 @@ function applyStatus(client, sub) {
 
 async function start(sub) {
   stop(sub.id);
+  if (sub.suspended) return { ok: false, error: "Bot suspendu par l'équipe." };
   if (!sub.token) return { ok: false, error: 'Aucun token.' };
   let client;
   try {
@@ -175,7 +176,7 @@ function stop(id) {
 }
 
 async function startAll() {
-  for (const s of data.subs.filter(s => s.token && !s.expired && !s.disabled)) {
+  for (const s of data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended)) {
     const r = await start(s);
     if (!r.ok) console.log(`[bot ${s.id}] ${r.error}`);
     await new Promise(r => setTimeout(r, 1500));

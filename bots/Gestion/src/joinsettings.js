@@ -513,4 +513,18 @@ async function onJoin(member) {
   if (cfg.dmEnabled && !member.user.bot) await deliver((p) => member.send(p), cfg.dm, member);
 }
 
-module.exports = { open, renderVariables, onInteraction, onJoin, replaceVars };
+async function openInteraction(interaction) {
+  const draft = structuredClone(store.get(interaction.guild.id, KEY, DEFAULTS));
+  const sess = { userId: interaction.user.id, draft, view: 'main', target: 'msg' };
+  await interaction.reply(render(sess, interaction.guild));
+  const sent = await interaction.fetchReply();
+  remember(sessions, sent.id, sess);
+}
+
+function preview(member) {
+  const cfg = store.peek(member.guild.id, KEY);
+  const msg = cfg ? cfg.msg : DEFAULTS.msg;
+  return payloadFor(msg, member);
+}
+
+module.exports = { open, openInteraction, preview, renderVariables, onInteraction, onJoin, replaceVars };

@@ -8,3 +8,6 @@ Mise à jour d'une installation existante : ne remplace PAS config.js, data/ ni 
 Au démarrage, index.js télécharge automatiquement les fichiers de code modifiés depuis GitHub (dépôt nth-oficiell/Bot-plz, branche main) sans toucher à config.js, data/ ni Buyer/.
 Produits vendables : un dossier dans bots/ + son prix dans config.js (prices) avec exactement le même nom.
 Chaque bot acheté est copié dans Buyer/<numéro>/ ; le bouton vert de mise à jour du panneau le recopie depuis bots/.
+
+Commandes owners ajoutées : `/restartall`, `/sync`, `/stats`, `/suspend`, `/unsuspend`, `/maintenance`, `/annonce`, `/coupon`, `/backup`.
+Codes promo : les clients peuvent enregistrer un code depuis le panier ou le récapitulatif avec le bouton « Code promo ».

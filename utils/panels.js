@@ -27,7 +27,7 @@ function buildMyBots(user, page = 0) {
   for (const s of subs.slice(page * per, page * per + per)) {
     parts.push(
       new SectionBuilder()
-        .addTextDisplayComponents(text(`**${s.id})** ${s.name ?? 'Non setup'} ${E.crown} : <t:${ts(s.expiresAt)}:R>\n-# ${s.product}`))
+        .addTextDisplayComponents(text(`**${s.id})** ${s.name ?? 'Non setup'} ${E.crown}${s.suspended ? ' *(suspendu)*' : ''} : <t:${ts(s.expiresAt)}:R>\n-# ${s.product}`))
         .setButtonAccessory(new ButtonBuilder().setCustomId(`bot_manage:${s.id}`).setEmoji(E.gear).setStyle(ButtonStyle.Secondary))
     );
     parts.push(sep());
@@ -60,6 +60,7 @@ function buildManage(sub, note, foreign = false) {
     text(
       `- **Bot :** ${sub.name ?? 'Non setup'}\n` +
       `- **Statut :** ${running ? E.on : E.off}\n` +
+      (sub.suspended ? `- **Suspendu :** oui${sub.suspendedReason ? ` (${sub.suspendedReason})` : ''}\n` : '') +
       `- **Activité :** ${activity}\n` +
       `- **Type :** \`${slug(sub.product)}\`\n` +
       `- **Expiration :** <t:${ts(sub.expiresAt)}:R> (\`${dateFr(sub.expiresAt)}\`)`
@@ -67,8 +68,8 @@ function buildManage(sub, note, foreign = false) {
     note ? text(`*${note}*`) : null,
     sep(),
     row(
-      new ButtonBuilder().setCustomId(`bot_start:${id}`).setEmoji(E.start).setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setCustomId(`bot_restart:${id}`).setEmoji(E.restart).setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(`bot_start:${id}`).setEmoji(E.start).setStyle(ButtonStyle.Success).setDisabled(!!sub.suspended),
+      new ButtonBuilder().setCustomId(`bot_restart:${id}`).setEmoji(E.restart).setStyle(ButtonStyle.Secondary).setDisabled(!!sub.suspended),
       new ButtonBuilder().setCustomId(`bot_stop:${id}`).setEmoji(E.stop).setStyle(ButtonStyle.Danger),
       new ButtonBuilder().setCustomId(`bot_code:${id}`).setEmoji(E.link).setStyle(ButtonStyle.Secondary)
     ),

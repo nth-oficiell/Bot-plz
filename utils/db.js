@@ -5,7 +5,17 @@ const crypto = require('crypto');
 const file = path.join(__dirname, '..', 'data', 'db.json');
 fs.mkdirSync(path.dirname(file), { recursive: true });
 
-let data = { counter: 1000, subs: [], orders: [], prevnames: {}, settings: {}, tickets: {}, ticketCounter: 0 };
+let data = {
+  counter: 1000,
+  subs: [],
+  orders: [],
+  prevnames: {},
+  settings: {},
+  tickets: {},
+  ticketCounter: 0,
+  maintenance: { enabled: false, message: '' },
+  coupons: {}
+};
 if (fs.existsSync(file)) data = { ...data, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
 
 const save = () => fs.writeFileSync(file, JSON.stringify(data, null, 2));

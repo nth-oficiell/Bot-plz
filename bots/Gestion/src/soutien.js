@@ -200,4 +200,8 @@ async function onInteraction(interaction) {
   }
 }
 
-module.exports = { open, render, onInteraction, onPresence, onUserUpdate, checkMember, start };
+async function openInteraction(interaction) {
+  await interaction.reply(render(interaction.guild, interaction.user.id));
+}
+
+module.exports = { open, openInteraction, render, onInteraction, onPresence, onUserUpdate, checkMember, start };

@@ -194,4 +194,8 @@ async function onInteraction(interaction) {
   }
 }
 
-module.exports = { open, render, onMessage, onInteraction };
+async function openInteraction(interaction) {
+  await interaction.reply(render(interaction.guild, interaction.user.id));
+}
+
+module.exports = { open, openInteraction, render, onMessage, onInteraction };

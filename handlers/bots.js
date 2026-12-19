@@ -107,7 +107,8 @@ module.exports = {
     if (!s) return notFound(i);
     await i.deferUpdate();
     let note;
-    if (!s.token) note = `${E.error} Aucun token enregistré. Utilisez le bouton de mise à jour ou /changetoken.`;
+    if (s.suspended) note = `${E.error} Bot suspendu par l'équipe.${s.suspendedReason ? ` (${s.suspendedReason})` : ''}`;
+    else if (!s.token) note = `${E.error} Aucun token enregistré. Utilisez le bouton de mise à jour ou /changetoken.`;
     else {
       s.disabled = false;
       save();
@@ -122,7 +123,8 @@ module.exports = {
     if (!s) return notFound(i);
     await i.deferUpdate();
     let note;
-    if (!s.token) note = `${E.error} Aucun token enregistré.`;
+    if (s.suspended) note = `${E.error} Bot suspendu par l'équipe.${s.suspendedReason ? ` (${s.suspendedReason})` : ''}`;
+    else if (!s.token) note = `${E.error} Aucun token enregistré.`;
     else {
       s.disabled = false;
       save();
@@ -141,11 +143,17 @@ module.exports = {
     return i.update(v2(manage(i, s, `${E.success} Bot arrêté.`)));
   },
 
-  bot_cart: (i) => i.reply(v2e(S.buildCart(S.getS(i.user.id).cart))),
+  bot_cart: (i) => {
+    const s = S.getS(i.user.id);
+    return i.reply(v2e(S.buildCart(s.cart, s.coupon)));
+  },
 
   bot_renew: (i, id) => {
     const s = own(i, id);
-    return s ? i.update(v2(S.buildRenewDur(s, `bot_manage:${s.id}`))) : notFound(i);
+    if (!s) return notFound(i);
+    const m = S.maintenanceInfo();
+    if (m) return i.reply(v2e([text('## Maintenance en cours'), sep(), text(m.message || 'Les renouvellements sont temporairement suspendus.')]));
+    return i.update(v2(S.buildRenewDur(s, `bot_manage:${s.id}`)));
   },
 
   bot_update: (i, id) => {
@@ -204,6 +212,8 @@ module.exports = {
   renew_pick: i => {
     const s = data.subs.find(x => x.id === Number(i.values[0]) && x.ownerId === i.user.id);
     if (!s) return notFound(i);
+    const m = S.maintenanceInfo();
+    if (m) return i.reply(v2e([text('## Maintenance en cours'), sep(), text(m.message || 'Les renouvellements sont temporairement suspendus.')]));
     return i.update(v2(S.buildRenewDur(s)));
   },
 
@@ -212,6 +222,8 @@ module.exports = {
   renew_dur: (i, id) => {
     const s = data.subs.find(x => x.id === Number(id) && x.ownerId === i.user.id);
     if (!s) return notFound(i);
+    const m = S.maintenanceInfo();
+    if (m) return i.reply(v2e([text('## Maintenance en cours'), sep(), text(m.message || 'Les renouvellements sont temporairement suspendus.')]));
     const months = Number(i.values[0]);
     const sess = S.getS(i.user.id);
     sess.renew = { items: [{ product: s.product, months, qty: 1, renewSubId: s.id }] };

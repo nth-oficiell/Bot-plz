@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const {
   StringSelectMenuBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, LabelBuilder,
-  MediaGalleryBuilder, MediaGalleryItemBuilder
+  TextInputBuilder, TextInputStyle, MediaGalleryBuilder, MediaGalleryItemBuilder
 } = require('discord.js');
 const config = require('../config');
 const { data, save, genCode } = require('./db');
@@ -13,7 +13,7 @@ const E = config.emojis;
 const botsDir = path.join(__dirname, '..', config.botsFolder);
 const sessions = new Map();
 const getS = id => {
-  if (!sessions.has(id)) sessions.set(id, { cart: [], renew: null });
+  if (!sessions.has(id)) sessions.set(id, { cart: [], renew: null, coupon: null });
   return sessions.get(id);
 };
 
@@ -23,19 +23,64 @@ const products = () =>
     : [];
 const price = (p, m) => config.prices[p]?.[m] ?? 0;
 const durLabel = m => config.durations.find(d => d.months === m)?.label ?? `${m} mois`;
-const fmt = n => `${Number(n.toFixed(2))}€`;
+const fmt = n => `${Number(Number(n || 0).toFixed(2))}€`;
 const lineTotal = i => price(i.product, i.months) * i.qty;
-const total = items => items.reduce((a, i) => a + lineTotal(i), 0);
+const subtotal = items => items.reduce((a, i) => a + lineTotal(i), 0);
 const count = items => items.reduce((a, i) => a + i.qty, 0);
 const methodLabel = id => config.paymentMethods.find(m => m.id === id)?.label ?? id;
 const addMonths = (t, m) => { const d = new Date(t); d.setMonth(d.getMonth() + m); return d.getTime(); };
 const orderId = () => 'CMD-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 4).toUpperCase();
 
-function buildCart(items) {
+const coupons = () => (data.coupons ??= {});
+const normalizeCode = code => String(code || '').trim().toUpperCase();
+const couponState = code => {
+  const key = normalizeCode(code);
+  const coupon = coupons()[key];
+  if (!key || !coupon) return { ok: false, error: 'Code promo introuvable.' };
+  if (coupon.active === false) return { ok: false, error: 'Ce code promo est désactivé.' };
+  if (coupon.expiresAt && coupon.expiresAt < Date.now()) return { ok: false, error: 'Ce code promo a expiré.' };
+  if (coupon.maxUses > 0 && (coupon.uses || 0) >= coupon.maxUses) return { ok: false, error: "Ce code promo a atteint sa limite d'utilisation." };
+  return { ok: true, code: key, coupon };
+};
+const resolveCoupon = code => {
+  if (!code) return null;
+  const st = couponState(code);
+  return st.ok ? st.coupon : null;
+};
+const couponDiscount = (coupon, base) => {
+  if (!coupon) return 0;
+  const raw = coupon.type === 'percent' ? base * (coupon.value / 100) : coupon.value;
+  return Math.max(0, Math.min(base, Math.round(raw * 100) / 100));
+};
+const total = (items, coupon = null) => {
+  const base = subtotal(items);
+  const c = typeof coupon === 'string' ? resolveCoupon(coupon) : coupon;
+  return Math.max(0, Math.round((base - couponDiscount(c, base)) * 100) / 100);
+};
+const couponLabel = coupon => coupon ? (coupon.type === 'percent' ? `-${Number(coupon.value)}%` : `-${fmt(coupon.value)}`) : '';
+const maintenanceInfo = () => data.maintenance?.enabled ? data.maintenance : null;
+const maintenanceBanner = () => {
+  const m = maintenanceInfo();
+  return m ? text(`> ${E.off} **Maintenance en cours :** ${m.message || 'Les achats et renouvellements sont temporairement suspendus.'}`) : null;
+};
+const priceSummary = (items, coupon) => {
+  const base = subtotal(items);
+  const st = coupon ? couponState(coupon) : null;
+  const applied = st?.ok ? st.coupon : null;
+  const discount = couponDiscount(applied, base);
+  const final = Math.max(0, base - discount);
+  const lines = [`**Sous-total :** \`${fmt(base)}\``];
+  if (applied) lines.push(`**Code promo \`${normalizeCode(coupon)}\` :** \`-${fmt(discount)}\``);
+  lines.push(`**Total :** \`${fmt(final)}\``);
+  return { base, applied, discount, final, text: lines.join('\n') };
+};
+
+function buildCart(items, coupon = null) {
   const empty = items.length === 0;
   const lines = empty
     ? '*Votre panier est vide !*'
     : items.map(i => `- **${i.product}** - ${durLabel(i.months)} : \`${fmt(lineTotal(i))}\`${i.qty > 1 ? ` *(x${i.qty})*` : ''}`).join('\n');
+  const summary = empty ? null : text(priceSummary(items, coupon).text);
 
   const select = new StringSelectMenuBuilder()
     .setCustomId('cart_remove')
@@ -49,16 +94,43 @@ function buildCart(items) {
         : items.map((i, k) => ({ label: `${i.product} - ${durLabel(i.months)}`.slice(0, 100), description: `x${i.qty}`, value: String(k) }))
     );
 
+  const busy = !!maintenanceInfo();
   const buttons = row(
-    new ButtonBuilder().setCustomId('cart_add').setEmoji(E.add).setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId('cart_add').setEmoji(E.add).setStyle(ButtonStyle.Primary).setDisabled(busy),
     new ButtonBuilder().setCustomId('cart_clear').setEmoji(E.trash).setStyle(ButtonStyle.Secondary).setDisabled(empty),
     new ButtonBuilder().setCustomId('cart_minus').setEmoji(E.minus).setStyle(ButtonStyle.Danger).setDisabled(empty),
-    new ButtonBuilder().setCustomId('cart_checkout').setEmoji(E.cart).setStyle(ButtonStyle.Success).setDisabled(empty)
+    new ButtonBuilder().setCustomId('cart_checkout').setEmoji(E.cart).setStyle(ButtonStyle.Success).setDisabled(empty || busy)
   );
-  return [text(`## ${E.title} Votre panier`), sep(), text(lines), row(select), sep(), buttons];
+  const applied = !!resolveCoupon(coupon);
+  const couponButtons = row(
+    new ButtonBuilder().setCustomId('cart_coupon:cart').setLabel('Code promo').setEmoji('🏷️').setStyle(ButtonStyle.Secondary).setDisabled(empty),
+    ...(applied ? [new ButtonBuilder().setCustomId('cart_coupon_clear:cart').setLabel('Retirer le code').setEmoji('✖️').setStyle(ButtonStyle.Secondary)] : [])
+  );
+  return [
+    text(`## ${E.title} Votre panier`),
+    sep(),
+    text(lines),
+    summary,
+    maintenanceBanner(),
+    row(select),
+    sep(),
+    buttons,
+    couponButtons
+  ].filter(Boolean);
 }
 
 const sel = (id, opts) => new StringSelectMenuBuilder().setCustomId(id).setPlaceholder('Fais un choix').addOptions(opts);
+
+function couponModal(source = 'cart') {
+  return new ModalBuilder()
+    .setCustomId(`cart_coupon_modal:${source}`)
+    .setTitle('Code promo')
+    .addLabelComponents(
+      new LabelBuilder().setLabel('Entrez votre code promo').setTextInputComponent(
+        new TextInputBuilder().setCustomId('code').setStyle(TextInputStyle.Short).setRequired(true).setMinLength(2).setMaxLength(32)
+      )
+    );
+}
 
 function addModal() {
   return new ModalBuilder()
@@ -84,21 +156,29 @@ function removeModal(items) {
     );
 }
 
-function buildRecap(items, source) {
+function buildRecap(items, source, coupon = null, note = null) {
   const n = count(items);
   const lines = items.map(i => `- **${i.product}** - ${durLabel(i.months)} : \`x${i.qty}\``).join('\n');
+  const summary = priceSummary(items, coupon);
   const select = new StringSelectMenuBuilder()
     .setCustomId(`pay_method:${source}`)
     .setPlaceholder('Sélectionnez un moyen de paiement')
+    .setDisabled(!!maintenanceInfo())
     .addOptions(config.paymentMethods.map(m => ({ label: m.label, value: m.id })));
   return [
     text(`## ${E.title} Récapitulatif de votre panier`),
     sep(),
-    text(`**${n}** *article${n > 1 ? 's' : ''} pour un total de ${fmt(total(items))}*\n\n${lines}`),
+    note ? text(`> ${E.off} ${note}`) : null,
+    text(`**${n}** *article${n > 1 ? 's' : ''} pour un total de ${fmt(summary.final)}*\n\n${lines}\n\n${summary.text}`),
+    maintenanceBanner(),
     row(select),
     sep(),
-    row(new ButtonBuilder().setCustomId(`pay_back:${source}`).setLabel('Retour').setStyle(ButtonStyle.Secondary))
-  ];
+    row(
+      new ButtonBuilder().setCustomId(`pay_back:${source}`).setLabel('Retour').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(`cart_coupon:${source}`).setLabel(summary.applied ? 'Changer le code promo' : 'Code promo').setEmoji('🏷️').setStyle(ButtonStyle.Secondary),
+      ...(summary.applied ? [new ButtonBuilder().setCustomId(`cart_coupon_clear:${source}`).setLabel('Retirer le code').setEmoji('✖️').setStyle(ButtonStyle.Secondary)] : [])
+    )
+  ].filter(Boolean);
 }
 
 function buildValidation(order, method) {
@@ -107,7 +187,9 @@ function buildValidation(order, method) {
     sep(),
     text(
       `Pour finaliser votre achat, [veuillez cliquer sur le lien](${method.link}). Vous serez redirigé vers une page de paiement sécurisée.\n\n` +
-      `**Référence de commande :** \`${order.id}\`\n\n` +
+      `**Référence de commande :** \`${order.id}\`\n` +
+      (order.coupon ? `**Code promo :** \`${order.coupon}\` (-\`${fmt(order.discount || 0)}\`)\n` : '') +
+      `**Total à payer :** \`${fmt(order.total)}\`\n\n` +
       `**Une fois le paiement effectué :**\n` +
       `- Cliquez sur **J'ai payé**, puis envoyez la capture d'écran de la preuve de paiement en message privé au bot.\n` +
       `- Dès que le paiement est accepté, vous recevez une confirmation en message privé.\n` +
@@ -125,29 +207,33 @@ function buildValidation(order, method) {
 
 function buildRenewPick(userId) {
   const subs = data.subs.filter(s => s.ownerId === userId).sort((a, b) => a.id - b.id).slice(0, 25);
-  if (!subs.length) return [text('## Renouveler vos bots'), sep(), text("*Vous n'avez aucun bot à renouveler.*")];
+  const busy = !!maintenanceInfo();
+  if (!subs.length) return [text('## Renouveler vos bots'), sep(), text("*Vous n'avez aucun bot à renouveler.")];
   const select = new StringSelectMenuBuilder()
     .setCustomId('renew_pick')
     .setPlaceholder('Choisissez le bot à renouveler')
+    .setDisabled(busy)
     .addOptions(subs.map(s => ({
       label: `${s.id}) ${s.name ?? 'Non setup'}`.slice(0, 100),
-      description: `${s.product}${s.expired ? ' - expiré' : ''}`,
+      description: `${s.product}${s.suspended ? ' - suspendu' : ''}${s.expired ? ' - expiré' : ''}`,
       value: String(s.id)
     })));
-  return [text('## Renouveler vos bots'), sep(), text('Choisissez le bot à renouveler.'), row(select)];
+  return [text('## Renouveler vos bots'), sep(), text('Choisissez le bot à renouveler.'), maintenanceBanner(), row(select)].filter(Boolean);
 }
 
 function buildRenewDur(sub, back = 'renew_back') {
   const select = new StringSelectMenuBuilder()
     .setCustomId(`renew_dur:${sub.id}`)
     .setPlaceholder('Pour combien de temps ?')
+    .setDisabled(!!maintenanceInfo())
     .addOptions(config.durations.map(d => ({ label: d.label, description: fmt(price(sub.product, d.months)), value: String(d.months) })));
   return [
     text(`## Renouveler le bot n°${sub.id}`), sep(),
     text(`**Produit :** ${sub.product}\n**Expire :** <t:${ts(sub.expiresAt)}:R>`),
+    maintenanceBanner(),
     row(select), sep(),
     row(new ButtonBuilder().setCustomId(back).setEmoji(E.back).setStyle(ButtonStyle.Secondary))
-  ];
+  ].filter(Boolean);
 }
 
 function proofView(o, state, by) {
@@ -160,6 +246,7 @@ function proofView(o, state, by) {
       `**Commande :** \`${o.id}\` (${o.kind === 'renew' ? 'renouvellement' : 'achat'})\n` +
       `**Client :** <@${o.userId}> (\`${o.userId}\`)\n` +
       `**Méthode :** ${methodLabel(o.method)}\n` +
+      (o.coupon ? `**Code promo :** \`${o.coupon}\` (-\`${fmt(o.discount || 0)}\`)\n` : '') +
       `**Total :** \`${fmt(o.total)}\`\n\n${items}`
     ),
     new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${o.proofName}`)),
@@ -180,6 +267,8 @@ function grantOrder(order) {
       if (!s) continue;
       s.expiresAt = addMonths(Math.max(Date.now(), s.expiresAt), it.months);
       s.expired = false;
+      s.reminded3 = false;
+      s.reminded1 = false;
       out.push({ sub: s, renewed: true });
     } else {
       for (let k = 0; k < it.qty; k++) {
@@ -194,11 +283,16 @@ function grantOrder(order) {
       }
     }
   }
+  if (order.coupon) {
+    const coupon = coupons()[normalizeCode(order.coupon)];
+    if (coupon) coupon.uses = (coupon.uses || 0) + 1;
+  }
   save();
   return out;
 }
 
 module.exports = {
-  getS, products, price, durLabel, fmt, total, count, methodLabel, orderId,
+  getS, products, price, durLabel, fmt, subtotal, total, count, methodLabel, orderId,
+  coupons, normalizeCode, couponState, couponDiscount, couponLabel, couponModal, maintenanceInfo,
   buildCart, addModal, removeModal, buildRecap, buildValidation, buildRenewPick, buildRenewDur, proofView, grantOrder
 };

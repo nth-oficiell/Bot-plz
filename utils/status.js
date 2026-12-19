@@ -22,7 +22,7 @@ async function runChecks(client, guild) {
   const ping = client.ws.ping;
   add('Passerelle', ping < 0 ? 'major' : ping > 600 ? 'minor' : 'ok', ping < 0 ? 'connexion indisponible' : `${ping} ms`);
 
-  const expected = data.subs.filter(s => s.token && !s.expired && !s.disabled);
+  const expected = data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended);
   const down = expected.filter(s => !runner.isRunning(s.id));
   if (!expected.length) add('Bots clients', 'ok', 'aucun bot actif');
   else if (!down.length) add('Bots clients', 'ok', `${expected.length}/${expected.length} en ligne`);

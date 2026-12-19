@@ -5,7 +5,7 @@ const { text, sep, row, v2e } = require('../utils/ui');
 module.exports = {
   data: new SlashCommandBuilder().setName('changetoken').setDescription("Enregistrer ou changer le token d'un de vos bots"),
   execute: i => {
-    const subs = data.subs.filter(s => s.ownerId === i.user.id && !s.expired)
+    const subs = data.subs.filter(s => s.ownerId === i.user.id && !s.expired && !s.suspended)
       .sort((a, b) => (a.token ? 1 : 0) - (b.token ? 1 : 0) || a.id - b.id).slice(0, 25);
     if (!subs.length) return i.reply(v2e([text('*Vous n\'avez aucun abonnement actif. Utilisez `/buybot`.*')]));
     const select = new StringSelectMenuBuilder()

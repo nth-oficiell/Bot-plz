@@ -4,5 +4,8 @@ const S = require('../utils/shop');
 
 module.exports = {
   data: new SlashCommandBuilder().setName('buybot').setDescription('Acheter un bot'),
-  execute: i => i.reply(v2(S.buildCart(S.getS(i.user.id).cart)))
+  execute: i => {
+    const s = S.getS(i.user.id);
+    return i.reply(v2(S.buildCart(s.cart, s.coupon)));
+  }
 };

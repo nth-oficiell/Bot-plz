@@ -64,4 +64,4 @@ async function onJoin(member) {
   }
 }
 
-module.exports = { onCommand, onJoin };
+module.exports = { onCommand, onJoin, channels, setChannels, renderList };
