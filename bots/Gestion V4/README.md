@@ -2,7 +2,7 @@
 
 Bot Discord **100 % préfixe** (aucune commande slash) avec **178 commandes** de gestion, de modération et de configuration. Préfixe par défaut : `+` (modifiable avec `+prefix`).
 
-Interface : tous les messages sont des **containers Components V2 blancs** (`#FFFFFF`), **sans aucun émoji**, avec titre `##`, séparateurs, texte complet, boutons colorés et pied de page `-# © NexStudio`, comme les autres bots du dépôt (Blacklist, Giveaway, Shield, Sanction).
+Interface : tous les messages sont des **containers Components V2 blancs** (`#FFFFFF`), **sans aucun émoji**, avec titre `##`, séparateurs, **sélecteurs**, texte court, boutons colorés et pied de page `-# © NexStudio`, dans le style pro du bot Gestion.
 
 ## Démarrage
 
@@ -52,9 +52,9 @@ Les owners et buyers contournent les permissions ; les autres membres doivent av
 
 ## Panneaux style autres bots
 
-- `+help` : grand container blanc comme Blacklist/Giveaway/Sanction, **sans aucun sélecteur**. Il affiche le préfixe, le nombre de commandes, le rappel des paramètres `<>` / `[]` et les 7 catégories avec leur description. Des boutons de catégories (Général, Owner, Config, Fonctions, Modération, Messages, Utilitaires) ouvrent chaque catégorie, avec 7 commandes par page au format `**\`+commande usage\`**` + description et des boutons Précédent / Page / Suivant.
-- `+panel` et `+config` ouvrent un **grand panneau blanc** : titre, phrase d'introduction, état de tous les modules (`**Bienvenue** · Activé`, etc.), préfixe, nombre de modules actifs et membres, séparateurs, un sélecteur de module et le pied `-# © NexStudio`.
-- Chaque module s'ouvre sur sa propre vue riche : titre, description, état détaillé et boutons colorés (Ouvrir, Activer en vert, Désactiver en rouge, Retour). Automod et Logs ont en plus un petit sélecteur d'options.
+- `+help` : container blanc compact style Gestion : titre, liste des 7 catégories, sélecteur **Choisir une catégorie** (Accueil + catégories avec description courte) et pied `-# © NexStudio`. Chaque catégorie s'affiche en liste compacte `• \`+commande usage\`` + `└ description courte` (45 caractères max), avec le même sélecteur pour changer de catégorie. `+help <commande>` ouvre une fiche courte avec le sélecteur.
+- `+panel` et `+config` ouvrent un **panneau blanc compact** : titre Configuration, résumé en 5 lignes (préfixe, modules actifs, états principaux), **deux sélecteurs** (Catégorie : Accueil, Salons, Automatisation, Communauté ; puis modules du groupe) et pied `-# © NexStudio`.
+- Chaque module s'ouvre sur une vue courte : titre, état en quelques lignes (sans paragraphe de description), sélecteurs Catégorie + Module et un bouton coloré (Ouvrir, Activer en vert, Désactiver en rouge) ou un sélecteur d'options (Automod, Logs). La navigation passe par les sélecteurs, sans bouton Retour.
 - 21 vues : Bienvenue, Départ, Soutien, Honeypot, Container, Ghostping, Automod, Seuils, Exemptions, Mots interdits, Logs, Répondeur, Sticky, Tickets, Vérification, Réactions, Suggestions, Invitations, Autorole, Modrole, Mute.
 - Les commandes de configuration ouvrent directement leur panneau : `+logs`, `+automodseuils`, `+automodexempt`, `+badwords`, `+autorole`, `+modrole`, `+muterole`, `+setmuterole`, `+leave`, `+setleave`, `+antilink`, `+antiinvite`, `+antispam`, `+anticaps`, `+antimention`, `+ghostping`, `+ticketconfig`, `+verify`, `+invitesconfig`, `+suggestionconfig` (sans argument).
 - `+joinsettings`, `+soutien`, `+honeypot` et `+container` utilisent le même style blanc, les boutons colorés et le pied `© NexStudio`, avec des sélecteurs sans description.
@@ -69,5 +69,5 @@ Les owners et buyers contournent les permissions ; les autres membres doivent av
 - `events/ready.js` : démarrage du soutien, des invitations et restauration des bannissements temporaires.
 - `src/prefix.js` : chargement du registre des 178 commandes et dispatch préfixe.
 - `src/cmds/*.js` : les 7 modules de commandes.
-- `src/help.js` : centre d'aide avec sélecteurs de catégories et de commandes.
-- `src/panel.js` : panneau de gestion global avec sélecteur de modules sur chaque vue.
+- `src/help.js` : centre d'aide compact avec sélecteur de catégories sur chaque vue.
+- `src/panel.js` : panneau de gestion compact avec sélecteurs de catégories et de modules sur chaque vue.
