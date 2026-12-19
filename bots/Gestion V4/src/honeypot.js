@@ -50,7 +50,7 @@ function render(guild, userId) {
     .addSectionComponents(new SectionBuilder()
       .addTextDisplayComponents(td(`**Statut${s.trapChannelId ? ` · ${channelOrMention(s.trapChannelId)}` : ''}**`))
       .setButtonAccessory(new ButtonBuilder().setCustomId(id('toggle'))
-        .setLabel(s.enabled ? 'Activé' : 'Désactivé').setStyle(ButtonStyle.Secondary)))
+        .setLabel(s.enabled ? 'Activé' : 'Désactivé').setStyle(s.enabled ? ButtonStyle.Danger : ButtonStyle.Success)))
     .addActionRowComponents(channelRow('trap', s.trapChannelId, 'Salon piège'))
     .addActionRowComponents(channelRow('logs', s.logChannelId, 'Salon des logs'))
     .addActionRowComponents(new ActionRowBuilder().addComponents(sanctionMenu))
@@ -60,7 +60,7 @@ function render(guild, userId) {
 
   const list = problems(guild, s);
   if (list.length) c.addSeparatorComponents(sep()).addTextDisplayComponents(td(list.map((p) => `- ${p}`).join('\n')));
-  c.addSeparatorComponents(sep()).addTextDisplayComponents(td('-# NexStudio'));
+  c.addSeparatorComponents(sep()).addTextDisplayComponents(td('-# © NexStudio'));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
@@ -73,7 +73,7 @@ function logPayload(userId, sanction, text, extra) {
     .addTextDisplayComponents(td(`<@${userId}> ${extra || `a été **${SANCTIONS[sanction].word}** pour avoir \`écrit dans le salon piège\``}`))
     .addTextDisplayComponents(td(`**Message détecté**\n${text}`))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# NexStudio • Gestion V4'));
+    .addTextDisplayComponents(td('-# © NexStudio'));
   const components = [c];
   if (!extra && sanction !== 'kick') {
     const unban = sanction === 'ban';

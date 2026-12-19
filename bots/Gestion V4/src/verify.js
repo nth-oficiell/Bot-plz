@@ -19,16 +19,16 @@ function renderPanel(guild) {
   const cfg = config(guild.id);
   const role = cfg.roleId ? guild.roles.cache.get(cfg.roleId) : null;
   const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('verify_go').setLabel('Se vérifier').setStyle(ButtonStyle.Secondary).setDisabled(!cfg.enabled || !role)
+    new ButtonBuilder().setCustomId('verify_go').setLabel('Se vérifier').setStyle(ButtonStyle.Success).setDisabled(!cfg.enabled || !role)
   );
   return payload({
     title: 'Vérification',
     body: cfg.enabled && role
-      ? `Clique pour recevoir ${role}.`
-      : 'Vérification désactivée.',
+      ? `Clique sur le bouton ci-dessous pour recevoir le rôle ${role}.`
+      : 'La vérification n\'est pas encore activée.',
     color: COLORS.gray,
     rows: [row],
-    footer: 'NexStudio'
+    footer: '© NexStudio'
   });
 }
 

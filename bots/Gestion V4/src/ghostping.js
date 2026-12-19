@@ -1,5 +1,5 @@
 const store = require('./store');
-const { td, sep, V2, ContainerBuilder } = require('./ui');
+const { td, sep, V2, WHITE, ContainerBuilder } = require('./ui');
 
 const KEY = 'ghostping';
 const DELETE_AFTER_MS = 5000;
@@ -18,10 +18,12 @@ function resolveChannel(message, arg) {
 
 function renderList(guild) {
   const list = channels(guild.id).filter((id) => guild.channels.cache.has(id));
-  const c = new ContainerBuilder()
+  const c = new ContainerBuilder().setAccentColor(WHITE)
     .addTextDisplayComponents(td('## Salons Ghostping'))
-    .addTextDisplayComponents(td(list.length ? list.map((id) => `• <#${id}>`).join('\n') : 'Aucun salon répertorié'))
-    .addTextDisplayComponents(td(`**Total : ${list.length}**`));
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td(list.length ? list.map((id) => `- <#${id}>`).join('\n') : 'Aucun salon répertorié'))
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td(`-# Total : ${list.length} · © NexStudio`));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 

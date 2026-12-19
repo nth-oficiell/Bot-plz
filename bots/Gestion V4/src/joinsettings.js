@@ -58,7 +58,7 @@ function renderVariables(guildId) {
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(list))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# NexStudio'));
+    .addTextDisplayComponents(td('-# © NexStudio'));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
@@ -120,7 +120,7 @@ function render(sess, guild) {
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(fields))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# NexStudio'));
+    .addTextDisplayComponents(td('-# © NexStudio'));
 
   const menu = new StringSelectMenuBuilder().setCustomId('jst_menu').setPlaceholder('Modifier').addOptions(
     new StringSelectMenuOptionBuilder().setLabel('Actualiser').setValue('refresh'),
@@ -143,14 +143,14 @@ function render(sess, guild) {
   } else {
     components.push(new ActionRowBuilder().addComponents(menu));
     components.push(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('jst_save').setLabel('Sauvegarder').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('jst_tsrv').setLabel(d.enabled ? 'Serveur : Activé' : 'Serveur : Désactivé').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('jst_tdm').setLabel(d.dmEnabled ? 'MP : Activé' : 'MP : Désactivé').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('jst_save').setLabel('Sauvegarder').setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId('jst_tsrv').setLabel(d.enabled ? 'Serveur : Activé' : 'Serveur : Désactivé').setStyle(d.enabled ? ButtonStyle.Danger : ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('jst_tdm').setLabel(d.dmEnabled ? 'MP : Activé' : 'MP : Désactivé').setStyle(d.dmEnabled ? ButtonStyle.Danger : ButtonStyle.Success),
     ));
     if (sess.view === 'type') {
       components.push(new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('jst_type_normal').setLabel('Normal').setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId('jst_type_embed').setLabel('Embed').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('jst_type_normal').setLabel('Normal').setStyle(ButtonStyle.Primary),
+        new ButtonBuilder().setCustomId('jst_type_embed').setLabel('Embed').setStyle(ButtonStyle.Primary),
         new ButtonBuilder().setCustomId('jst_back').setLabel('Retour').setStyle(ButtonStyle.Secondary),
       ));
     }

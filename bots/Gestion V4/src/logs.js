@@ -1,7 +1,7 @@
 const store = require('./store');
-const { td, sep, V2, GRAY, ContainerBuilder } = require('./ui');
+const { td, sep, V2, WHITE, ContainerBuilder } = require('./ui');
 
-const COLORS = { blue: GRAY, green: GRAY, red: GRAY, yellow: GRAY, gray: GRAY, dark: 0x4E5058, light: 0x99AAB5 };
+const COLORS = { blue: WHITE, green: WHITE, red: WHITE, yellow: WHITE, gray: WHITE, dark: WHITE, light: WHITE };
 const EVENT_DEFAULTS = { messages: true, moderation: true, members: true };
 
 function card(title, body, color = COLORS.gray) {
@@ -10,7 +10,7 @@ function card(title, body, color = COLORS.gray) {
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(String(body || '')))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# NexStudio'));
+    .addTextDisplayComponents(td('-# © NexStudio'));
   return { components: [c], flags: V2, allowedMentions: { parse: [] } };
 }
 

@@ -35,15 +35,15 @@ function renderItem(guild, item) {
   const { up, down } = counts(item);
   const pending = item.status === 'pending';
   const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`sgt_up:${guild.id}:${item.id}`).setLabel(`Pour ${up}`).setStyle(ButtonStyle.Secondary).setDisabled(!pending),
-    new ButtonBuilder().setCustomId(`sgt_down:${guild.id}:${item.id}`).setLabel(`Contre ${down}`).setStyle(ButtonStyle.Secondary).setDisabled(!pending)
+    new ButtonBuilder().setCustomId(`sgt_up:${guild.id}:${item.id}`).setLabel(`Pour ${up}`).setStyle(ButtonStyle.Success).setDisabled(!pending),
+    new ButtonBuilder().setCustomId(`sgt_down:${guild.id}:${item.id}`).setLabel(`Contre ${down}`).setStyle(ButtonStyle.Danger).setDisabled(!pending)
   );
   return payload({
     title: `Suggestion #${item.id}`,
     body: `${item.content}${statusLine(item)}`,
     color: item.status === 'accepted' ? COLORS.green : item.status === 'refused' ? COLORS.red : COLORS.blue,
     rows: [row],
-    footer: `Proposée par ${item.userTag || item.userId}`
+    footer: `Proposée par ${item.userTag || item.userId} • © NexStudio`
   });
 }
 

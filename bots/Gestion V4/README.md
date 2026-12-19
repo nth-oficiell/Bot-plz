@@ -2,7 +2,7 @@
 
 Bot Discord **100 % préfixe** (aucune commande slash) avec **178 commandes** de gestion, de modération et de configuration. Préfixe par défaut : `+` (modifiable avec `+prefix`).
 
-Interface : tous les messages sont des **containers Components V2 gris** (`#747F8D`), **sans aucun émoji**, avec séparateurs, pied de page NexStudio et **sélecteurs interactifs** pour l'aide, la configuration, les panneaux de modules et les tickets.
+Interface : tous les messages sont des **containers Components V2 blancs** (`#FFFFFF`), **sans aucun émoji**, avec titre `##`, séparateurs, texte complet, boutons colorés et pied de page `-# © NexStudio`, comme les autres bots du dépôt (Blacklist, Giveaway, Shield, Sanction).
 
 ## Démarrage
 
@@ -10,7 +10,7 @@ Interface : tous les messages sont des **containers Components V2 gris** (`#747F
 - Le fichier `config.js` est généré automatiquement par le manager dans `Buyer/<numéro>/config.js` (`prefix`, `ownerId`, `token`, `intents`, `partials`).
 - Les réglages des serveurs sont enregistrés dans `data/guilds.json` (créé automatiquement, à conserver lors d'une mise à jour).
 - Le rôle du bot doit être placé au-dessus des rôles à attribuer.
-- Toutes les réponses utilisent des **containers Discord (Components V2) gris**.
+- Toutes les réponses utilisent des **containers Discord (Components V2) blancs** avec pied `© NexStudio`.
 
 ## Préfixe, owners et buyers
 
@@ -50,15 +50,16 @@ Les owners et buyers contournent les permissions ; les autres membres doivent av
 ### Utilitaires (13)
 `calc`, `timestamp`, `remind`, `random`, `choose`, `afk`, `createchannel`, `deletechannel`, `createrole`, `deleterole`, `rolecolor`, `rolename`, `password`.
 
-## Panneaux compacts
+## Panneaux style autres bots
 
-- `+help` : centre d'aide gris et court, avec un petit sélecteur de catégories (Accueil + 7 catégories), un sélecteur de commandes paginé (10 commandes par page, sans description) et des boutons Précédent / Suivant.
-- `+panel` et `+config` ouvrent le panneau de gestion : petit sélecteur de catégories (Accueil, Salons, Automatisation, Communauté) puis petit sélecteur de modules (6 à 8 options, sans description). 21 vues courtes : Bienvenue, Départ, Soutien, Honeypot, Container, Ghostping, Automod, Seuils, Exemptions, Mots interdits, Logs, Répondeur, Sticky, Tickets, Vérification, Réactions, Suggestions, Invitations, Autorole, Modrole, Mute.
-- Boutons et sélecteurs d'action intégrés : Ouvrir (Bienvenue, Soutien, Honeypot, Container), Activer / Désactiver (Départ, Tickets, Vérification, Suggestions, Invitations), sélecteur Automod (5 options) et sélecteur d'événements de logs (3 options).
-- Les commandes de configuration ouvrent directement leur gros panneau : `+logs`, `+automodseuils`, `+automodexempt`, `+badwords`, `+autorole`, `+modrole`, `+muterole`, `+setmuterole`, `+leave`, `+setleave`, `+antilink`, `+antiinvite`, `+antispam`, `+anticaps`, `+antimention`, `+ghostping`, `+ticketconfig`, `+verify`, `+invitesconfig`, `+suggestionconfig` (sans argument).
-- `+joinsettings`, `+soutien`, `+honeypot` et `+container` ont des panneaux courts avec petits sélecteurs sans description.
-- `+ticketpanel` envoie un panneau court avec un sélecteur de 4 types (Aide, Bug, Suggestion, Autre) sans description ; `+verifypanel` et `+reactionrolepanel` envoient leurs panneaux aux membres.
-- Tous les boutons et menus sont gris, sans émoji, et les réponses sont réduites à l'essentiel. Les statuts sont écrits en toutes lettres (`Activé`, `Désactivé`, `Oui`, `Non`).
+- `+help` : grand container blanc comme Blacklist/Giveaway/Sanction, **sans aucun sélecteur**. Il affiche le préfixe, le nombre de commandes, le rappel des paramètres `<>` / `[]` et les 7 catégories avec leur description. Des boutons de catégories (Général, Owner, Config, Fonctions, Modération, Messages, Utilitaires) ouvrent chaque catégorie, avec 7 commandes par page au format `**\`+commande usage\`**` + description et des boutons Précédent / Page / Suivant.
+- `+panel` et `+config` ouvrent un **grand panneau blanc** : titre, phrase d'introduction, état de tous les modules (`**Bienvenue** · Activé`, etc.), préfixe, nombre de modules actifs et membres, séparateurs, un sélecteur de module et le pied `-# © NexStudio`.
+- Chaque module s'ouvre sur sa propre vue riche : titre, description, état détaillé et boutons colorés (Ouvrir, Activer en vert, Désactiver en rouge, Retour). Automod et Logs ont en plus un petit sélecteur d'options.
+- 21 vues : Bienvenue, Départ, Soutien, Honeypot, Container, Ghostping, Automod, Seuils, Exemptions, Mots interdits, Logs, Répondeur, Sticky, Tickets, Vérification, Réactions, Suggestions, Invitations, Autorole, Modrole, Mute.
+- Les commandes de configuration ouvrent directement leur panneau : `+logs`, `+automodseuils`, `+automodexempt`, `+badwords`, `+autorole`, `+modrole`, `+muterole`, `+setmuterole`, `+leave`, `+setleave`, `+antilink`, `+antiinvite`, `+antispam`, `+anticaps`, `+antimention`, `+ghostping`, `+ticketconfig`, `+verify`, `+invitesconfig`, `+suggestionconfig` (sans argument).
+- `+joinsettings`, `+soutien`, `+honeypot` et `+container` utilisent le même style blanc, les boutons colorés et le pied `© NexStudio`, avec des sélecteurs sans description.
+- `+ticketpanel` envoie un panneau avec texte, sélecteur de 4 types (Aide, Bug, Suggestion, Autre), boutons Réclamer (bleu) et Fermer (rouge) ; `+verifypanel` a un bouton vert Se vérifier ; les suggestions ont Pour (vert) et Contre (rouge).
+- Aucun émoji dans les textes, boutons ou menus. Les statuts sont écrits en toutes lettres (`Activé`, `Désactivé`).
 - Le bot ne réagit qu'au préfixe actif : un changement global (`+prefix !`) désactive l'ancien préfixe, et un préfixe serveur (`+prefix serveur .`) remplace le préfixe global sur ce serveur.
 
 ## Fichiers principaux

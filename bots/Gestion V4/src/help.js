@@ -1,73 +1,60 @@
 const {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder
+  ActionRowBuilder, ButtonBuilder, ButtonStyle
 } = require('discord.js');
 const { payload, COLORS, settings } = require('./core');
 
 const CATS = {
-  general: { label: 'Général' },
-  owner: { label: 'Owner' },
-  config: { label: 'Config' },
-  features: { label: 'Fonctions' },
-  moderation: { label: 'Modération' },
-  messages: { label: 'Messages' },
-  utility: { label: 'Utilitaires' }
+  general: { label: 'Général', desc: 'Informations sur le serveur, les membres et le bot' },
+  owner: { label: 'Owner', desc: 'Préfixe, owners, buyers, maintenance et sauvegarde' },
+  config: { label: 'Config', desc: 'Logs, autorole, automod, bienvenue et panneaux de configuration' },
+  features: { label: 'Fonctions', desc: 'Tickets, vérification, réactions, suggestions et invitations' },
+  moderation: { label: 'Modération', desc: 'Sanctions, purges, salons, rôles et vocal' },
+  messages: { label: 'Messages', desc: 'Dire, embed, annonce, sondage, épingler, sujet, renommer' },
+  utility: { label: 'Utilitaires', desc: 'Calculatrice, rappels, AFK, salons, rôles et mot de passe' }
 };
 const ORDER = ['general', 'owner', 'config', 'features', 'moderation', 'messages', 'utility'];
-const PAGE_SIZE = 10;
-const FOOTER = 'NexStudio';
+const PAGE_SIZE = 7;
+const FOOTER = '© NexStudio';
 
 const getPrefixModule = () => require('./prefix');
-const clip = (s, n = 100) => {
-  const str = String(s || '').replace(/\s+/g, ' ').trim();
-  return str.length > n ? str.slice(0, n - 1) + '…' : str;
-};
 const all = () => getPrefixModule().list();
 const byCat = category => all().filter(c => c.category === category);
 const pageCount = list => Math.max(1, Math.ceil(list.length / PAGE_SIZE));
 
-function categorySelect(uid, selected) {
-  const menu = new StringSelectMenuBuilder().setCustomId(`hlp_cat:${uid}`).setPlaceholder('Catégorie');
-  menu.addOptions(new StringSelectMenuOptionBuilder().setLabel('Accueil').setValue('home').setDefault(!selected || selected === 'home'));
-  for (const key of ORDER) {
-    menu.addOptions(new StringSelectMenuOptionBuilder().setLabel(CATS[key].label).setValue(key).setDefault(selected === key));
-  }
-  return new ActionRowBuilder().addComponents(menu);
+function categoryRows(uid, active) {
+  const chunks = [ORDER.slice(0, 4), ORDER.slice(4)];
+  return chunks.map(chunk => new ActionRowBuilder().addComponents(
+    chunk.map(key => new ButtonBuilder()
+      .setCustomId(`hlp_cat:${uid}:${key}`)
+      .setLabel(CATS[key].label)
+      .setStyle(active === key ? ButtonStyle.Primary : ButtonStyle.Secondary))
+  ));
 }
 
-function commandSelect(prefix, uid, category, page, selectedName = '') {
-  const list = byCat(category);
-  const total = pageCount(list);
-  const safePage = Math.min(Math.max(0, page), total - 1);
-  const chunk = list.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
-  const menu = new StringSelectMenuBuilder()
-    .setCustomId(`hlp_cmd:${uid}:${safePage}`)
-    .setPlaceholder(total > 1 ? `Commandes ${safePage + 1}/${total}` : 'Choisir une commande');
-  for (const cmd of chunk) {
-    const opt = new StringSelectMenuOptionBuilder()
-      .setLabel(clip(`${prefix}${cmd.name}`, 100))
-      .setValue(cmd.name);
-    if (selectedName === cmd.name) opt.setDefault(true);
-    menu.addOptions(opt);
-  }
-  return new ActionRowBuilder().addComponents(menu);
-}
-
-function pageRow(uid, category, page) {
-  const total = pageCount(byCat(category));
-  if (total <= 1) return null;
-  const safePage = Math.min(Math.max(0, page), total - 1);
+function pageRow(uid, category, page, total) {
   return new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`hlp_page:${uid}:${category}:${safePage - 1}`).setLabel('Précédent').setStyle(ButtonStyle.Secondary).setDisabled(safePage <= 0),
-    new ButtonBuilder().setCustomId(`hlp_page:${uid}:${category}:${safePage + 1}`).setLabel('Suivant').setStyle(ButtonStyle.Secondary).setDisabled(safePage >= total - 1)
+    new ButtonBuilder().setCustomId(`hlp_page:${uid}:${category}:${page - 1}`).setLabel('Précédent').setStyle(ButtonStyle.Secondary).setDisabled(page <= 0),
+    new ButtonBuilder().setCustomId(`hlp_page:${uid}:${category}:${page}`).setLabel(`Page ${page + 1}/${total}`).setStyle(ButtonStyle.Secondary).setDisabled(true),
+    new ButtonBuilder().setCustomId(`hlp_page:${uid}:${category}:${page + 1}`).setLabel('Suivant').setStyle(ButtonStyle.Secondary).setDisabled(page >= total - 1)
   );
 }
 
 function renderHome(prefix, uid) {
+  const commands = all();
+  const categories = ORDER.map(key => `**${CATS[key].label}** · ${byCat(key).length} commandes\n${CATS[key].desc}`).join('\n\n');
+  const body = [
+    `Préfixe actuel : \`${prefix}\``,
+    `Commandes visibles : **${commands.length}**`,
+    '',
+    '*Les paramètres entre **`<>`** sont obligatoires, ceux entre **`[]`** sont facultatifs.*',
+    '',
+    categories
+  ].join('\n');
   return payload({
     title: 'Aide',
-    body: `**${all().length} commandes** · Préfixe \`${prefix}\``,
+    body,
     color: COLORS.gray,
-    rows: [categorySelect(uid, 'home')],
+    rows: categoryRows(uid, null),
     footer: FOOTER
   });
 }
@@ -77,13 +64,24 @@ function renderCategory(prefix, uid, key, guild, page = 0) {
   const list = byCat(key);
   const total = pageCount(list);
   const safePage = Math.min(Math.max(0, page), total - 1);
-  const rows = [categorySelect(uid, key), commandSelect(prefix, uid, key, safePage)];
-  const nav = pageRow(uid, key, safePage);
-  if (nav) rows.push(nav);
+  const chunk = list.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  const head = [
+    `Préfixe actuel : \`${prefix}\``,
+    `Commandes visibles : **${all().length}**`,
+    `Dans cette page : **${chunk.length}**`,
+    ''
+  ].join('\n');
+  let blocks = '';
+  for (const cmd of chunk) {
+    const block = `**\`${prefix}${cmd.name}${cmd.usage ? ' ' + cmd.usage : ''}\`**\n${cmd.description}`;
+    if (blocks.length + block.length + 2 > 3400) break;
+    blocks += (blocks ? '\n\n' : '') + block;
+  }
   return payload({
-    title: `${CATS[key].label} · ${list.length}`,
+    title: `Aide · ${CATS[key].label}`,
+    body: `${head}${blocks}`,
     color: COLORS.gray,
-    rows,
+    rows: [...categoryRows(uid, key), pageRow(uid, key, safePage, total)],
     footer: FOOTER
   });
 }
@@ -94,37 +92,18 @@ function renderCommand(prefix, uid, name, guild) {
   const category = CATS[cmd.category] ? cmd.category : 'general';
   const list = byCat(category);
   const index = Math.max(0, list.findIndex(c => c.name === cmd.name));
-  const page = Math.floor(index / PAGE_SIZE);
-  const access = cmd.rootOnly ? 'Owner principal'
-    : cmd.ownerOnly ? 'Owner'
-      : cmd.buyerOnly ? 'Owner / buyer'
-        : cmd.perms?.length ? 'Permission requise' : null;
-  const body = [
-    cmd.description,
-    cmd.usage ? `Utilisation : \`${prefix}${cmd.name}${cmd.usage ? ' ' + cmd.usage : ''}\`` : null,
-    access ? `Accès : ${access}` : null
-  ].filter(Boolean).join('\n');
-  const rows = [categorySelect(uid, category), commandSelect(prefix, uid, category, page, cmd.name)];
-  const nav = pageRow(uid, category, page);
-  if (nav) rows.push(nav);
-  return payload({
-    title: `${prefix}${cmd.name}`,
-    body,
-    color: COLORS.gray,
-    rows,
-    footer: FOOTER
-  });
+  return renderCategory(prefix, uid, category, guild, Math.floor(index / PAGE_SIZE));
 }
 
 async function onInteraction(interaction) {
   const cid = interaction.customId || '';
   if (!cid.startsWith('hlp_')) return false;
-  const [head, uid, arg] = cid.split(':');
-  if (!['hlp_cat', 'hlp_cmd', 'hlp_page'].includes(head)) return false;
+  const [head, uid, cat, pageArg] = cid.split(':');
+  if (!['hlp_cat', 'hlp_page'].includes(head)) return false;
   if (interaction.user.id !== uid) {
     await interaction.reply(payload({
       title: 'Accès refusé',
-      body: "Panneau d'un autre membre.",
+      body: "Ce panneau ne t'appartient pas, lance la commande toi-même.",
       color: COLORS.gray,
       ephemeral: true
     }));
@@ -133,14 +112,11 @@ async function onInteraction(interaction) {
   const prefix = settings.getPrefix(interaction.guildId || interaction.guild?.id);
   let view;
   if (head === 'hlp_cat') {
-    const value = interaction.values?.[0];
-    view = !value || value === 'home' || !CATS[value]
+    view = !cat || cat === 'home' || !CATS[cat]
       ? renderHome(prefix, uid)
-      : renderCategory(prefix, uid, value, interaction.guild, 0);
-  } else if (head === 'hlp_cmd') {
-    view = renderCommand(prefix, uid, interaction.values?.[0], interaction.guild);
+      : renderCategory(prefix, uid, cat, interaction.guild, 0);
   } else {
-    view = renderCategory(prefix, uid, arg, interaction.guild, Number(interaction.customId.split(':')[3]) || 0);
+    view = renderCategory(prefix, uid, cat, interaction.guild, Number(pageArg) || 0);
   }
   await interaction.update(view);
   return true;

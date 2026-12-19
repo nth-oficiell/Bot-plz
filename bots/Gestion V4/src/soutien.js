@@ -14,7 +14,7 @@ function render(guild, userId) {
   const s = settings(guild.id);
   const id = (action) => `sou_${action}:${userId}`;
   const toggle = (action, on) => new ButtonBuilder().setCustomId(id(action))
-    .setLabel(on ? 'Activé' : 'Désactivé').setStyle(ButtonStyle.Secondary);
+    .setLabel(on ? 'Activé' : 'Désactivé').setStyle(on ? ButtonStyle.Danger : ButtonStyle.Success);
   const roleSelect = (action, roleId, placeholder) => {
     const m = new RoleSelectMenuBuilder().setCustomId(id(action)).setPlaceholder(placeholder).setMinValues(0).setMaxValues(1);
     if (roleId && guild.roles.cache.has(roleId)) m.setDefaultRoles(roleId);
@@ -43,11 +43,11 @@ function render(guild, userId) {
     .addTextDisplayComponents(td(`**Messages**\n${list}`))
     .addActionRowComponents(new ActionRowBuilder().addComponents(msgMenu))
     .addActionRowComponents(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(id('add')).setLabel('Ajouter').setStyle(ButtonStyle.Secondary).setDisabled(s.messages.length >= MAX_MESSAGES),
-      new ButtonBuilder().setCustomId(id('clear')).setLabel('Vider').setStyle(ButtonStyle.Secondary).setDisabled(!s.messages.length),
+      new ButtonBuilder().setCustomId(id('add')).setLabel('Ajouter').setStyle(ButtonStyle.Primary).setDisabled(s.messages.length >= MAX_MESSAGES),
+      new ButtonBuilder().setCustomId(id('clear')).setLabel('Vider').setStyle(ButtonStyle.Danger).setDisabled(!s.messages.length),
     ))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# NexStudio'));
+    .addTextDisplayComponents(td('-# © NexStudio'));
 
   return { components: [c], flags: V2, allowedMentions: { parse: [] } };
 }

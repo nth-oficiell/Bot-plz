@@ -85,7 +85,7 @@ function buildContainer(state, { final = false, counter = true } = {}) {
   };
 
   const c = new ContainerBuilder();
-  c.setAccentColor(state.color ?? 0x747F8D);
+  c.setAccentColor(state.color ?? 0xFFFFFF);
   if (state.spoiler) c.setSpoiler(true);
 
   for (const it of state.items) {

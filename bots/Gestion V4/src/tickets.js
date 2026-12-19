@@ -40,17 +40,17 @@ function renderPanel() {
   }
   return payload({
     title: 'Support',
-    body: 'Choisis un type pour ouvrir un ticket.',
+    body: 'Choisis le type de ticket ci-dessous pour ouvrir un ticket privé avec l\'équipe.\n-# Un seul ticket ouvert par membre.',
     color: COLORS.gray,
     rows: [new ActionRowBuilder().addComponents(select)],
-    footer: 'NexStudio'
+    footer: '© NexStudio'
   });
 }
 
 function ticketControls(channelId) {
   return new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`tk_claim:${channelId}`).setLabel('Réclamer').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId(`tk_close:${channelId}`).setLabel('Fermer').setStyle(ButtonStyle.Secondary)
+    new ButtonBuilder().setCustomId(`tk_claim:${channelId}`).setLabel('Réclamer').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId(`tk_close:${channelId}`).setLabel('Fermer').setStyle(ButtonStyle.Danger)
   );
 }
 
@@ -91,7 +91,7 @@ async function openTicket(interaction, type = 'aide') {
       body: `<@${interaction.user.id}> · **${typeInfo.label}**\nDécris ta demande.`,
       color: COLORS.gray,
       rows: [ticketControls(channel.id)],
-      footer: `Ticket #${id}`
+      footer: `Ticket #${id} • © NexStudio`
     }),
     allowedMentions: { users: [interaction.user.id] }
   }).catch(() => null);
