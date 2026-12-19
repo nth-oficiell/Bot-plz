@@ -36,7 +36,7 @@ function mention(token, kind) {
 }
 
 // Convertit les arguments texte en valeurs d'options, dans l'ordre déclaré
-async function parseArgs(message, options, tokens) {
+async function parseArgs(message, options, tokens, greedy) {
   const values = {};
   const toks = [...tokens];
   for (let idx = 0; idx < options.length; idx++) {
@@ -81,7 +81,7 @@ async function parseArgs(message, options, tokens) {
         if (o.choices?.length) {
           const c = o.choices.find((x) => String(x.value).toLowerCase() === tok.toLowerCase() || String(x.name).toLowerCase() === tok.toLowerCase());
           if (c) { value = c.value; toks.shift(); }
-        } else if (isLast) {
+        } else if (isLast || o.name === greedy) {
           value = toks.join(' '); toks.length = 0;
         } else {
           value = toks.shift();
@@ -171,7 +171,7 @@ async function run(message, name, args, prefix) {
     opts = sub.options || [];
     tokens = args.slice(1);
   }
-  const parsed = await parseArgs(message, opts, tokens);
+  const parsed = await parseArgs(message, opts, tokens, def.greedy);
   if (parsed.missing) {
     const head = subcommand ? `${prefix}${name} ${subcommand}` : `${prefix}${name}`;
     const line = usage('', '', opts);

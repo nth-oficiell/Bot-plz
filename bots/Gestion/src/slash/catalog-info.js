@@ -5,7 +5,7 @@ const {
 
 const CATEGORIES = [
   { name: 'Informations', value: 'info' },
-  { name: 'Configuration', value: 'config' },
+  { name: 'Utilitaires', value: 'utilitaires' },
   { name: 'Protection du serveur', value: 'protection' },
   { name: 'Fun', value: 'fun' }
 ];
@@ -65,18 +65,21 @@ defs.onepage = {
   category: 'info',
   execute: i => {
     const slash = require('./index');
-    const all = slash.all();
+    const all = slash.all(true);
     const tickets = ['ticket', 'claim', 'unclaim', 'close', 'reopen', 'rename', 'transcript', 'stars', 'ticketadd', 'ticketremove'];
+    const normal = all.filter(c => !slash.defs[c.name]?.prefixOnly);
+    const prefixOnly = all.filter(c => slash.defs[c.name]?.prefixOnly);
     const groups = Object.entries(slash.LABELS).map(([key, label]) => {
-      const list = all.filter(c => c.category === key);
+      const list = normal.filter(c => c.category === key);
       if (!list.length) return null;
       return `**${label} (${list.length})**\n${list.map(c => `\`/${c.name}\``).join(', ')}`;
     }).filter(Boolean);
     const known = new Set(Object.keys(slash.LABELS));
-    const extra = all.filter(c => !known.has(c.category));
+    const extra = normal.filter(c => !known.has(c.category));
     if (extra.length) groups.push(`**Autres (${extra.length})**\n${extra.map(c => `\`/${c.name}\``).join(', ')}`);
+    if (prefixOnly.length) groups.push(`**Giveaway (préfixe) (${prefixOnly.length})**\n${prefixOnly.map(c => `\`+${c.name}\``).join(', ')}`);
     const body = [
-      `**Commandes :** ${all.length} slash · ${tickets.length} tickets`,
+      `**Commandes :** ${all.length + tickets.length} (${normal.length} slash · ${prefixOnly.length + tickets.length} préfixe uniquement)`,
       '',
       groups.join('\n\n'),
       '',

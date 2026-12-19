@@ -2,7 +2,7 @@ const { build } = require('../slash-core');
 
 const LABELS = {
   info: 'Informations',
-  config: 'Configuration',
+  utilitaires: 'Utilitaires',
   protection: 'Protection du serveur',
   fun: 'Fun'
 };
@@ -10,6 +10,7 @@ const LABELS = {
 const CATALOGS = [
   require('./catalog-info'),
   require('./catalog-config'),
+  require('./catalog-giveaway'),
   require('./catalog-fun')
 ];
 
@@ -21,8 +22,8 @@ for (const [key, def] of Object.entries(defs)) {
 }
 
 const built = new Map();
-function all() {
-  return Object.values(defs).map(def => ({
+function all(includePrefixOnly = false) {
+  return Object.values(defs).filter(def => includePrefixOnly || !def.prefixOnly).map(def => ({
     name: def.name,
     description: def.description,
     category: def.category
