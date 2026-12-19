@@ -193,10 +193,13 @@ async function start(sub) {
     try {
       const payload = [...commands.values()].map(c => c.data.toJSON());
       const existing = await client.application.commands.fetch();
-      const norm = list => JSON.stringify([...list]
-        .map(c => (typeof c.toJSON === 'function' ? c.toJSON() : c))
-        .sort((a, b) => String(a.name).localeCompare(String(b.name))));
-      if (norm(existing.values()) !== norm(payload)) await client.application.commands.set(payload);
+      // ApplicationCommand#toJSON contient des BigInt (permissions) : JSON.stringify plante.
+      // On utilise donc ApplicationCommand#equals de discord.js, qui compare proprement.
+      const unchanged = existing.size === payload.length && payload.every(p => {
+        const cur = existing.find(e => e.name === p.name && e.type === (p.type ?? 1));
+        return cur && cur.equals(p, true);
+      });
+      if (!unchanged) await client.application.commands.set(payload);
     } catch (e) { console.error(e); }
     running.set(sub.id, client);
     return { ok: true, name: sub.name };
