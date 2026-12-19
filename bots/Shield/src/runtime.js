@@ -1,0 +1,60 @@
+const { hasAccess, rank } = require('./utils/perms');
+const { errorPayload, ephemeral } = require('./utils/ui');
+const { toSlash, fromSlash, fromPrefix } = require('./utils/command');
+const botconfig = require('./utils/botconfig');
+
+const list = () => require('./commands');
+const usage = (cmd) => `${botconfig.prefix()}${cmd.name} ${(cmd.args || []).map((a) => (a.required ? `<${a.name}>` : `[${a.name}]`)).join(' ')}`.trim();
+
+async function runCommand(cmd, ctx) {
+  ctx.rank = rank(ctx.member);
+  if (!hasAccess(cmd.access, ctx.member)) return ctx.reply(errorPayload("Tu n'as pas la permission d'utiliser cette commande."));
+  const missing = (cmd.args || []).find((a) => a.required && !ctx.args[a.name]);
+  if (missing) return ctx.reply(errorPayload(`Argument manquant : **${missing.name}**\nUsage : \`${usage(cmd)}\``));
+  try { await cmd.run(ctx); } catch (err) {
+    console.error(err);
+    ctx.reply(errorPayload('Une erreur est survenue.')).catch(() => {});
+  }
+}
+
+function slash(cmd) {
+  return {
+    data: toSlash(cmd),
+    async execute(i, client) {
+      if (!i.guild) return;
+      return runCommand(cmd, {
+        client, guild: i.guild, member: i.member, user: i.user, channel: i.channel, args: fromSlash(cmd, i),
+        reply: (p) => (i.replied || i.deferred ? i.followUp(p) : i.reply(p)),
+      });
+    },
+  };
+}
+
+async function onPrefixMessage(message, client) {
+  const PREFIX = botconfig.prefix();
+  if (!message.content.startsWith(PREFIX)) return false;
+  const tokens = message.content.slice(PREFIX.length).trim().split(/\s+/);
+  const name = (tokens.shift() || '').toLowerCase();
+  const cmd = list().find((c) => c.name === name && c.prefix !== false);
+  if (!cmd) return false;
+  const member = message.member || await message.guild.members.fetch(message.author.id).catch(() => null);
+  if (!member) return true;
+  const args = await fromPrefix(cmd, tokens, client, message.guild);
+  await runCommand(cmd, {
+    client, guild: message.guild, member, user: message.author, channel: message.channel, args,
+    reply: (p) => message.reply(p),
+  });
+  return true;
+}
+
+async function onComponent(i) {
+  if (!i.guild) return;
+  const handlers = Object.fromEntries(list().filter((c) => c.handler).map((c) => [c.handler.ns, c]));
+  const [ns, ...parts] = i.customId.split(':');
+  const cmd = handlers[ns];
+  if (!cmd) return;
+  if (!hasAccess(cmd.access, i.member)) return i.reply(ephemeral(errorPayload("Tu n'as plus la permission d'utiliser ce panneau.")));
+  return cmd.handler.handle(i, parts);
+}
+
+module.exports = { slash, onPrefixMessage, onComponent };

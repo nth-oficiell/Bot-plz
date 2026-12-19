@@ -1,0 +1,5 @@
+{
+  "intents": ["Guilds", "GuildMembers", "GuildMessages", "MessageContent", "GuildModeration"],
+  "defaults": { "prefix": "&", "botName": "Better Antiraid" },
+  "defaultStatus": { "type": "Watching", "text": "&help", "presence": "online" }
+}

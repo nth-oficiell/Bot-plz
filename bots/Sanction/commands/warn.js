@@ -1,0 +1,58 @@
+const { SlashCommandBuilder } = require('discord.js');
+const { getUserPerm, getDb, saveDb } = require('../utils/db.js');
+const {
+  ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize
+} = require('discord.js');
+
+module.exports = {
+  data: new SlashCommandBuilder()
+    .setName('warn')
+    .setDescription('Appliquer un warn configuré à un utilisateur.')
+    .addUserOption(opt =>
+      opt.setName('utilisateur').setDescription('Utilisateur cible').setRequired(false)
+    )
+    .addStringOption(opt =>
+      opt.setName('id').setDescription('ID de l\'utilisateur').setRequired(false)
+    )
+    .addStringOption(opt =>
+      opt.setName('raison').setDescription('Raison du warn').setRequired(false)
+    ),
+
+  async execute(interaction) {
+    const userPerm = getUserPerm(interaction.member);
+    if (userPerm < 1) return interaction.reply({ content: 'Permission insuffisante.', ephemeral: true });
+
+    let target = interaction.options.getUser('utilisateur');
+    const idInput = interaction.options.getString('id');
+    const raison = interaction.options.getString('raison') || 'Aucune raison fournie.';
+
+    if (!target && idInput) target = await interaction.client.users.fetch(idInput).catch(() => null);
+    if (!target) return interaction.reply({ content: 'Sélectionne un membre ou fournis un ID valide.', ephemeral: true });
+
+    const db = getDb();
+    if (!db.sanctions) db.sanctions = {};
+    if (!db.sanctions[target.id]) db.sanctions[target.id] = [];
+
+    const warn = {
+      type: 'Warn',
+      reason: raison,
+      moderator: interaction.user.id,
+      date: new Date().toLocaleDateString('fr-FR'),
+    };
+    db.sanctions[target.id].push(warn);
+    saveDb(db);
+
+    const container = new ContainerBuilder()
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(`## Warn appliqué`)
+      )
+      .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(
+          `Utilisateur : <@${target.id}>\nRaison : ${raison}\nModérateur : <@${interaction.user.id}>`
+        )
+      );
+
+    await interaction.reply({ components: [container], flags: 1 << 15 });
+  }
+};

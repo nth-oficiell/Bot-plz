@@ -1,0 +1,26 @@
+const {
+  ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize,
+  SectionBuilder, MediaGalleryBuilder, ActionRowBuilder, MessageFlags
+} = require('discord.js');
+
+const text = c => new TextDisplayBuilder().setContent(c);
+const sep = () => new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
+const row = (...c) => new ActionRowBuilder().addComponents(...c);
+const ts = ms => Math.floor(ms / 1000);
+
+function box(parts) {
+  const c = new ContainerBuilder();
+  for (const p of parts.filter(Boolean)) {
+    if (p instanceof TextDisplayBuilder) c.addTextDisplayComponents(p);
+    else if (p instanceof SeparatorBuilder) c.addSeparatorComponents(p);
+    else if (p instanceof ActionRowBuilder) c.addActionRowComponents(p);
+    else if (p instanceof SectionBuilder) c.addSectionComponents(p);
+    else if (p instanceof MediaGalleryBuilder) c.addMediaGalleryComponents(p);
+  }
+  return c;
+}
+
+const v2 = parts => ({ components: [box(parts)], flags: MessageFlags.IsComponentsV2 });
+const v2e = parts => ({ components: [box(parts)], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral });
+
+module.exports = { text, sep, row, ts, box, v2, v2e };

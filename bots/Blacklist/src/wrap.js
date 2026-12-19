@@ -1,0 +1,25 @@
+const { note } = require('./utils/v2');
+
+function wrapSlash(cmd) {
+  return {
+    get data() { return cmd.data; },
+    async execute(i, client) {
+      const owners = client.config.owners;
+      if (cmd.botOwnerOnly && !owners.includes(i.user.id)) {
+        return i.reply(note('**Vous devez être le propriétaire du bot pour exécuter cette commande.**', { ephemeral: true }));
+      }
+      if (cmd.guildOwnerOnly && i.guild?.ownerId != i.user.id && !owners.includes(i.user.id)) {
+        return i.reply(note('**Vous devez être le propriétaire du serveur pour exécuter cette commande.**', { ephemeral: true }));
+      }
+      if (cmd.permissions?.length) {
+        const perms = i.channel?.permissionsFor(i.user) || i.member?.permissions;
+        if (!perms?.has(cmd.permissions) && !owners.includes(i.user.id)) {
+          return i.reply(note("**Vous n'avez pas les permissions nécessaires pour exécuter cette commande.**", { ephemeral: true }));
+        }
+      }
+      return cmd.executeSlash(client, i);
+    },
+  };
+}
+
+module.exports = { wrapSlash };

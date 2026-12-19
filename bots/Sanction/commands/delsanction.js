@@ -1,0 +1,59 @@
+const { SlashCommandBuilder } = require('discord.js');
+const { getUserPerm, getDb, saveDb } = require('../utils/db.js');
+const {
+  ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize,
+  StringSelectMenuBuilder, ActionRowBuilder
+} = require('discord.js');
+
+module.exports = {
+  data: new SlashCommandBuilder()
+    .setName('delsanction')
+    .setDescription('Supprimer une sanction précise d\'un utilisateur.')
+    .addUserOption(opt =>
+      opt.setName('utilisateur').setDescription('Utilisateur cible').setRequired(false)
+    )
+    .addStringOption(opt =>
+      opt.setName('id').setDescription('ID de l\'utilisateur').setRequired(false)
+    ),
+
+  async execute(interaction) {
+    const userPerm = getUserPerm(interaction.member);
+    if (userPerm < 7) return interaction.reply({ content: 'Permission insuffisante (Perm 7).', ephemeral: true });
+
+    let target = interaction.options.getUser('utilisateur');
+    const idInput = interaction.options.getString('id');
+    if (!target && idInput) target = await interaction.client.users.fetch(idInput).catch(() => null);
+    if (!target) return interaction.reply({ content: 'Sélectionne un membre ou fournis un ID valide.', ephemeral: true });
+
+    const db = getDb();
+    const sanctions = db.sanctions?.[target.id] || [];
+
+    if (sanctions.length === 0) {
+      return interaction.reply({ content: `<@${target.id}> n'a aucune sanction.`, ephemeral: true });
+    }
+
+    const options = sanctions.slice(0, 25).map((s, i) => ({
+      label: `${i + 1}. ${s.type} - ${s.date}`,
+      description: s.reason.slice(0, 50),
+      value: `${i}`,
+    }));
+
+    const select = new StringSelectMenuBuilder()
+      .setCustomId(`delsanction_select_${target.id}`)
+      .setPlaceholder('Choisir une sanction à supprimer')
+      .addOptions(options);
+
+    const row = new ActionRowBuilder().addComponents(select);
+
+    const container = new ContainerBuilder()
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## Supprimer une sanction`))
+      .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(
+          `Utilisateur : <@${target.id}>\nTotal sanctions : **${sanctions.length}**\nSélectionne la sanction à supprimer :`
+        )
+      );
+
+    await interaction.reply({ components: [container, row], flags: 1 << 15 });
+  }
+};

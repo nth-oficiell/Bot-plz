@@ -1,0 +1,6 @@
+{
+  "intents": ["Guilds", "GuildMembers"],
+  "partials": [],
+  "defaults": { "ownerRoleId": "" },
+  "defaultStatus": { "type": "Watching", "text": "/help | Syndicats", "presence": "online" }
+}

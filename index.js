@@ -1,0 +1,321 @@
+const fs = require('fs');
+const path = require('path');
+const https = require('https');
+const crypto = require('crypto');
+const config = require('./config');
+
+const ROOT = __dirname;
+const GITHUB_OWNER = 'nth-oficiell';
+const GITHUB_REPO = 'Bot-plz';
+const GITHUB_BRANCH = process.env.GITHUB_BRANCH || 'main';
+const SYNC_STATE_FILE = path.join(ROOT, '.github-sync.json');
+const SYNC_USER_AGENT = 'Bot-plz-auto-sync';
+const SYNC_TIMEOUT_MS = 15000;
+
+const log = (...args) => console.log('[sync]', ...args);
+const warn = (...args) => console.warn('[sync]', ...args);
+const shortSha = sha => String(sha || '').slice(0, 7);
+
+function apiUrl(endpoint) {
+  return `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}${endpoint}`;
+}
+
+function rawUrl(commitSha, rel) {
+  const encoded = rel.split('/').map(encodeURIComponent).join('/');
+  return `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${commitSha}/${encoded}`;
+}
+
+function apiHeaders() {
+  const headers = {
+    'User-Agent': SYNC_USER_AGENT,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28'
+  };
+  if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  return headers;
+}
+
+function request(url, headers = {}, redirects = 5) {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url);
+    const req = https.get(parsed, { headers }, res => {
+      const status = res.statusCode || 0;
+      if (status >= 300 && status < 400 && res.headers.location && redirects > 0) {
+        res.resume();
+        const next = new URL(res.headers.location, parsed);
+        const nextHeaders = next.hostname === parsed.hostname
+          ? headers
+          : { 'User-Agent': headers['User-Agent'] || SYNC_USER_AGENT };
+        request(next.toString(), nextHeaders, redirects - 1).then(resolve, reject);
+        return;
+      }
+      const chunks = [];
+      res.on('data', chunk => chunks.push(chunk));
+      res.on('end', () => {
+        const body = Buffer.concat(chunks);
+        if (status < 200 || status >= 300) {
+          let detail = body.toString('utf8').replace(/\s+/g, ' ').trim().slice(0, 200);
+          try {
+            const parsedBody = JSON.parse(body.toString('utf8'));
+            if (parsedBody && parsedBody.message) detail = parsedBody.message;
+          } catch {}
+          const err = new Error(`HTTP ${status}${detail ? ` (${detail})` : ''}`);
+          err.status = status;
+          reject(err);
+          return;
+        }
+        resolve(body);
+      });
+    });
+    req.on('error', reject);
+    req.setTimeout(SYNC_TIMEOUT_MS, () => req.destroy(new Error('Delai depasse')));
+  });
+}
+
+function gitBlobSha(buffer) {
+  return crypto.createHash('sha1')
+    .update(`blob ${buffer.length}\0`)
+    .update(buffer)
+    .digest('hex');
+}
+
+function buyerFolder() {
+  const raw = String(config.buyerFolder || 'Buyer').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  return raw || 'Buyer';
+}
+
+function isProtected(rel, buyer) {
+  if (typeof rel !== 'string' || !rel || rel.startsWith('/') || rel.includes('\\')) return true;
+  const parts = rel.split('/');
+  if (parts.some(part => !part || part === '.' || part === '..')) return true;
+  const first = parts[0];
+  if (first === 'data' || first === 'Buyer' || first === 'node_modules' || first === '.git' || first === '.npm' || first === '.tmp') return true;
+  if (first === 'config.js' || first === '.env' || first === '.github-sync.json') return true;
+  if (rel === buyer || rel.startsWith(`${buyer}/`)) return true;
+  if (parts.some(part => part === 'data' || part === 'node_modules' || part === '.git' || part === '.env')) return true;
+  const base = parts[parts.length - 1];
+  if (/^archive-.*\.tar\.gz$/i.test(base)) return true;
+  return false;
+}
+
+function resolveLocal(rel) {
+  const abs = path.resolve(ROOT, ...rel.split('/'));
+  if (abs !== ROOT && !abs.startsWith(ROOT + path.sep)) return null;
+  return abs;
+}
+
+function writeAtomic(abs, data) {
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  const tmp = `${abs}.sync-tmp-${process.pid}`;
+  try {
+    fs.writeFileSync(tmp, data);
+    fs.renameSync(tmp, abs);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch {}
+    throw e;
+  }
+}
+
+function removeLocal(rel) {
+  const abs = resolveLocal(rel);
+  if (!abs) return false;
+  try {
+    fs.unlinkSync(abs);
+  } catch (e) {
+    if (e.code === 'ENOENT') return false;
+    throw e;
+  }
+  let dir = path.dirname(abs);
+  while (dir !== ROOT && dir.startsWith(ROOT + path.sep)) {
+    try {
+      if (fs.readdirSync(dir).length > 0) break;
+      fs.rmdirSync(dir);
+    } catch {
+      break;
+    }
+    dir = path.dirname(dir);
+  }
+  return true;
+}
+
+function readState() {
+  try {
+    const state = JSON.parse(fs.readFileSync(SYNC_STATE_FILE, 'utf8'));
+    if (state && typeof state.commitSha === 'string' && state.files && typeof state.files === 'object') return state;
+  } catch {}
+  return null;
+}
+
+function saveState(state) {
+  writeAtomic(SYNC_STATE_FILE, `${JSON.stringify(state, null, 2)}\n`);
+}
+
+async function runPool(items, limit, worker) {
+  const results = new Array(items.length);
+  let next = 0;
+  const run = async () => {
+    while (true) {
+      const i = next++;
+      if (i >= items.length) return;
+      results[i] = await worker(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
+  return results;
+}
+
+async function syncFromGithub() {
+  const buyer = buyerFolder();
+  const summary = { commitSha: null, updated: [], removed: [], failed: [], upToDate: false };
+
+  let commitSha;
+  try {
+    const ref = JSON.parse((await request(apiUrl(`/branches/${encodeURIComponent(GITHUB_BRANCH)}`), apiHeaders())).toString('utf8'));
+    commitSha = ref && ref.commit && ref.commit.sha;
+    if (typeof commitSha !== 'string' || !/^[0-9a-f]{40}$/i.test(commitSha)) throw new Error('reponse GitHub invalide');
+  } catch (e) {
+    warn(`Verification GitHub impossible (${e.message}). Demarrage avec les fichiers locaux.`);
+    summary.error = e.message;
+    return summary;
+  }
+  summary.commitSha = commitSha;
+
+  const state = readState();
+  const stateMatches = !!(state && state.commitSha === commitSha && state.branch === GITHUB_BRANCH && state.files);
+  let treeSha = stateMatches ? (state.treeSha || null) : null;
+  let files;
+  let truncated = false;
+
+  if (stateMatches) {
+    files = {};
+    for (const [rel, sha] of Object.entries(state.files)) {
+      if (typeof sha === 'string' && !isProtected(rel, buyer)) files[rel] = sha;
+    }
+  } else {
+    let tree;
+    try {
+      tree = JSON.parse((await request(apiUrl(`/git/trees/${commitSha}?recursive=1`), apiHeaders())).toString('utf8'));
+    } catch (e) {
+      warn(`Liste des fichiers GitHub impossible (${e.message}). Demarrage avec les fichiers locaux.`);
+      summary.error = e.message;
+      return summary;
+    }
+    if (!tree || !Array.isArray(tree.tree)) {
+      warn('Reponse GitHub invalide. Demarrage avec les fichiers locaux.');
+      summary.error = 'reponse GitHub invalide';
+      return summary;
+    }
+    truncated = !!tree.truncated;
+    if (truncated) warn('Liste GitHub tronquee : seuls les fichiers listes seront synchronises.');
+    treeSha = tree.sha || null;
+    files = {};
+    for (const entry of tree.tree) {
+      if (!entry || entry.type !== 'blob' || typeof entry.path !== 'string' || typeof entry.sha !== 'string') continue;
+      if (isProtected(entry.path, buyer)) continue;
+      files[entry.path] = entry.sha;
+    }
+  }
+
+  const downloads = [];
+  for (const [rel, sha] of Object.entries(files)) {
+    const abs = resolveLocal(rel);
+    if (!abs) continue;
+    let localSha = null;
+    try { localSha = gitBlobSha(fs.readFileSync(abs)); } catch {}
+    if (localSha !== sha) downloads.push({ rel, sha });
+  }
+
+  const results = await runPool(downloads, 6, async ({ rel, sha }) => {
+    try {
+      const abs = resolveLocal(rel);
+      if (!abs) throw new Error('chemin invalide');
+      const body = await request(rawUrl(commitSha, rel), { 'User-Agent': SYNC_USER_AGENT });
+      if (gitBlobSha(body) !== sha) throw new Error('contenu different du commit GitHub');
+      writeAtomic(abs, body);
+      return { ok: true, rel };
+    } catch (e) {
+      return { ok: false, rel, error: e.message };
+    }
+  });
+
+  for (const result of results) {
+    if (result.ok) summary.updated.push(result.rel);
+    else summary.failed.push(result);
+  }
+
+  if (summary.updated.length) {
+    const shown = summary.updated.slice(0, 8).join(', ');
+    const more = summary.updated.length > 8 ? ` +${summary.updated.length - 8}` : '';
+    log(`${summary.updated.length} fichier(s) telecharge(s) depuis GitHub : ${shown}${more}`);
+  }
+
+  if (summary.failed.length) {
+    const names = summary.failed.slice(0, 5).map(f => f.rel).join(', ');
+    warn(`${summary.failed.length} fichier(s) non mis a jour (${names}) : ${summary.failed[0].error}. Nouvel essai au prochain demarrage.`);
+    return summary;
+  }
+
+  if (!stateMatches && state && state.files) {
+    for (const rel of Object.keys(state.files)) {
+      if (isProtected(rel, buyer) || files[rel]) continue;
+      try {
+        if (removeLocal(rel)) summary.removed.push(rel);
+      } catch (e) {
+        warn(`Suppression impossible de ${rel} : ${e.message}`);
+      }
+    }
+    if (summary.removed.length) {
+      const shown = summary.removed.slice(0, 8).join(', ');
+      const more = summary.removed.length > 8 ? ` +${summary.removed.length - 8}` : '';
+      log(`${summary.removed.length} fichier(s) supprime(s) sur GitHub, retires localement : ${shown}${more}`);
+    }
+  }
+
+  if (!truncated) {
+    saveState({
+      repo: `${GITHUB_OWNER}/${GITHUB_REPO}`,
+      branch: GITHUB_BRANCH,
+      commitSha,
+      treeSha,
+      files
+    });
+  }
+
+  summary.upToDate = summary.updated.length === 0 && summary.removed.length === 0;
+  if (summary.upToDate) log(`A jour (${shortSha(commitSha)}).`);
+  else log(`Synchronisation terminee (${shortSha(commitSha)}).`);
+  return summary;
+}
+
+async function main() {
+  await syncFromGithub();
+
+  const { Client, GatewayIntentBits, Partials, Collection } = require('discord.js');
+
+  const client = new Client({
+    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.DirectMessages],
+    partials: [Partials.Channel, Partials.Message]
+  });
+  client.commands = new Collection();
+
+  for (const f of fs.readdirSync(path.join(__dirname, 'commands')).filter(f => f.endsWith('.js'))) {
+    const c = require(`./commands/${f}`);
+    client.commands.set(c.data.name, c);
+  }
+  for (const f of fs.readdirSync(path.join(__dirname, 'events')).filter(f => f.endsWith('.js'))) {
+    const e = require(`./events/${f}`);
+    client[e.once ? 'once' : 'on'](e.name, (...a) => e.execute(...a, client));
+  }
+
+  process.on('unhandledRejection', e => console.error(e));
+  client.login(config.token);
+}
+
+if (require.main === module) {
+  main().catch(e => {
+    console.error(e);
+    process.exit(1);
+  });
+}
+
+module.exports = { syncFromGithub };

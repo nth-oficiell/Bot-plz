@@ -1,0 +1,6 @@
+{
+  "intents": ["Guilds", "GuildMembers", "GuildMessages", "MessageContent", "GuildModeration"],
+  "partials": ["Channel", "Message", "User", "GuildMember"],
+  "defaults": { "prefix": "&" },
+  "defaultStatus": { "type": "Playing", "text": "", "presence": "online" }
+}

@@ -1,0 +1,26 @@
+const { note } = require('../src/utils/v2');
+
+module.exports = {
+  name: 'messageCreate',
+  async execute(message, client) {
+    if (!message.inGuild() || message.author.bot || !client.config) return;
+    const { prefix, owners } = client.config;
+    if (!message.content.startsWith(prefix)) return;
+
+    const args = message.content.slice(prefix.length).trim().split(/ +/);
+    const commandName = args.shift().toLowerCase();
+    const command = client.commands?.get(commandName) || client.commands?.find(c => c.aliases && c.aliases.includes(commandName));
+    if (!command || !command.execute) return;
+
+    if (command.botOwnerOnly && !owners.includes(message.author.id)) return;
+    if (command.guildOwnerOnly && message.guild.ownerId != message.author.id && !owners.includes(message.author.id)) return;
+
+    if (command.permissions?.length) {
+      const perms = message.channel.permissionsFor(message.author) || message.member.permissions;
+      if (!perms.has(command.permissions) && !owners.includes(message.author.id)) {
+        return message.reply(note("Vous n'avez pas les permissions nécessaires pour exécuter cette commande.")).catch(() => {});
+      }
+    }
+    try { await command.execute(client, message, args); } catch (e) { console.error(e); }
+  },
+};

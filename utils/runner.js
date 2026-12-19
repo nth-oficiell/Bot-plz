@@ -1,0 +1,185 @@
+const fs = require('fs');
+const crypto = require('crypto');
+const path = require('path');
+const { Client, GatewayIntentBits, Partials, ActivityType, Events } = require('discord.js');
+const { data, save } = require('./db');
+const config = require('../config');
+
+const root = path.join(__dirname, '..');
+const botsDir = path.join(root, config.botsFolder);
+const buyerDir = path.join(root, config.buyerFolder || 'Buyer');
+const running = new Map();
+
+const metaOf = product => {
+  try { return JSON.parse(fs.readFileSync(path.join(botsDir, product, 'product.json'), 'utf8')); } catch { return {}; }
+};
+const dirOf = sub => path.join(buyerDir, String(sub.id));
+const templateHasConfig = sub => fs.existsSync(path.join(botsDir, sub.product, 'config.js'));
+
+function writeConfig(sub) {
+  const dst = dirOf(sub);
+  if (!fs.existsSync(dst) || templateHasConfig(sub)) return;
+  const f = path.join(dst, 'config.js');
+  const meta = metaOf(sub.product);
+  let prev = {};
+  if (fs.existsSync(f)) {
+    try { delete require.cache[require.resolve(f)]; prev = require(f); } catch {}
+  }
+  const defaults = meta.defaults || {};
+  const cfg = {
+    ...defaults,
+    ...Object.fromEntries(Object.keys(defaults).filter(k => prev[k] !== undefined).map(k => [k, prev[k]])),
+    token: sub.token,
+    ownerId: sub.ownerId,
+    subId: sub.id,
+    orderId: sub.orderId,
+    product: sub.product,
+    expiresAt: sub.expiresAt,
+    status: sub.status,
+    intents: meta.intents || prev.intents || ['Guilds'],
+    partials: meta.partials || prev.partials || []
+  };
+  fs.writeFileSync(f, `// Fichier genere automatiquement par le bot manager.\nmodule.exports = ${JSON.stringify(cfg, null, 2)};\n`);
+}
+
+function install(sub) {
+  const src = path.join(botsDir, sub.product);
+  const dst = dirOf(sub);
+  if (!fs.existsSync(src)) throw new Error(`Dossier du bot introuvable : ${sub.product}`);
+  if (!fs.existsSync(dst)) {
+    fs.mkdirSync(buyerDir, { recursive: true });
+    fs.cpSync(src, dst, { recursive: true, filter: p => !p.split(path.sep).includes('node_modules') });
+  }
+  writeConfig(sub);
+  return dst;
+}
+
+function snapshot(dir) {
+  const out = {};
+  const walk = (d, rel = '') => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      if (!rel && (e.name === 'node_modules' || e.name === 'data')) continue;
+      const p = path.join(d, e.name);
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(p, r);
+      else out[r] = crypto.createHash('md5').update(fs.readFileSync(p)).digest('hex');
+    }
+  };
+  if (fs.existsSync(dir)) walk(dir);
+  return out;
+}
+
+function refreshSource(sub) {
+  const src = path.join(botsDir, sub.product);
+  const dst = dirOf(sub);
+  if (!fs.existsSync(src)) throw new Error(`Dossier du bot introuvable : ${sub.product}`);
+  const before = snapshot(dst);
+  if (fs.existsSync(dst)) {
+    const keep = new Set(['data', 'node_modules']);
+    for (const e of fs.readdirSync(dst)) {
+      if (keep.has(e)) continue;
+      if (e === 'config.js' && !templateHasConfig(sub)) continue;
+      fs.rmSync(path.join(dst, e), { recursive: true, force: true });
+    }
+  }
+  fs.mkdirSync(buyerDir, { recursive: true });
+  fs.cpSync(src, dst, { recursive: true, force: true, filter: p => !p.split(path.sep).includes('node_modules') });
+  writeConfig(sub);
+  const after = snapshot(dst);
+  const generated = !templateHasConfig(sub);
+  const skip = f => generated && f === 'config.js';
+  const added = Object.keys(after).filter(f => !(f in before) && !skip(f));
+  const removed = Object.keys(before).filter(f => !(f in after) && !skip(f));
+  const changed = Object.keys(after).filter(f => f in before && before[f] !== after[f] && !skip(f));
+  return { added, removed, changed };
+}
+
+function loadFrom(dir) {
+  for (const k of Object.keys(require.cache)) if (k.startsWith(dir + path.sep)) delete require.cache[k];
+  const commands = new Map();
+  const events = [];
+  const load = (sub, fn) => {
+    const d = path.join(dir, sub);
+    if (fs.existsSync(d)) for (const f of fs.readdirSync(d).filter(f => f.endsWith('.js'))) fn(require(path.join(d, f)));
+  };
+  load('commands', c => { if (c?.data && c?.execute) commands.set(c.data.name, c); });
+  load('events', e => { if (e?.name && e?.execute) events.push(e); });
+  const cfgFile = path.join(dir, 'config.js');
+  const botCfg = fs.existsSync(cfgFile) ? require(cfgFile) : {};
+  return { commands, events, botCfg };
+}
+
+function applyStatus(client, sub) {
+  const st = sub.status || { type: 'Playing', text: '', presence: 'online' };
+  client.user.setPresence({
+    status: st.presence || 'online',
+    activities: st.text ? [{ name: st.text, type: ActivityType[st.type] ?? ActivityType.Playing }] : []
+  });
+}
+
+async function start(sub) {
+  stop(sub.id);
+  if (!sub.token) return { ok: false, error: 'Aucun token.' };
+  let client;
+  try {
+    const dir = install(sub);
+    const { commands, events, botCfg } = loadFrom(dir);
+    const intents = (botCfg.intents || ['Guilds']).map(n => (typeof n === 'string' ? GatewayIntentBits[n] : n)).filter(n => n !== undefined);
+    const partials = (botCfg.partials || []).map(n => (typeof n === 'string' ? Partials[n] : n)).filter(n => n !== undefined);
+    client = new Client({ intents, partials });
+    client.commands = commands;
+
+    client.on(Events.InteractionCreate, async i => {
+      try {
+        if (i.isChatInputCommand()) {
+          const c = commands.get(i.commandName);
+          if (c) await c.execute(i, client, sub);
+        } else if (i.isAutocomplete()) {
+          const c = commands.get(i.commandName);
+          if (c?.autocomplete) await c.autocomplete(i, client, sub);
+        }
+      } catch (e) {
+        console.error(`[bot ${sub.id}]`, e);
+        if (i.isRepliable() && !i.replied && !i.deferred) i.reply({ content: 'Une erreur est survenue.', ephemeral: true }).catch(() => {});
+      }
+    });
+    for (const e of events) client[e.once ? 'once' : 'on'](e.name, (...a) => e.execute(...a, client, sub));
+
+    const ready = new Promise((res, rej) => {
+      const t = setTimeout(() => rej(new Error('Delai de connexion depasse.')), 30000);
+      client.once(Events.ClientReady, () => { clearTimeout(t); res(); });
+    });
+    ready.catch(() => {});
+    await client.login(sub.token);
+    await ready;
+
+    sub.name = client.user.username;
+    sub.appId = client.user.id;
+    save();
+    applyStatus(client, sub);
+    try { await client.application.commands.set([...commands.values()].map(c => c.data.toJSON())); } catch (e) { console.error(e); }
+    running.set(sub.id, client);
+    return { ok: true, name: sub.name };
+  } catch (e) {
+    try { client?.destroy(); } catch {}
+    const msg = /disallowed intents/i.test(e.message)
+      ? 'Intents privilégiés non activés : activez Server Members Intent et Message Content Intent sur le Developer Portal du bot.'
+      : /token/i.test(e.message) ? 'Token invalide.' : e.message;
+    return { ok: false, error: msg };
+  }
+}
+
+function stop(id) {
+  const c = running.get(id);
+  if (c) { try { c.destroy(); } catch {} running.delete(id); }
+}
+
+async function startAll() {
+  for (const s of data.subs.filter(s => s.token && !s.expired && !s.disabled)) {
+    const r = await start(s);
+    if (!r.ok) console.log(`[bot ${s.id}] ${r.error}`);
+    await new Promise(r => setTimeout(r, 1500));
+  }
+}
+
+module.exports = { start, stop, startAll, writeConfig, refreshSource, metaOf, applyStatus, get: id => running.get(id), isRunning: id => running.has(id), dirOf };

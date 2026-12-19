@@ -1,0 +1,9 @@
+node_modules
+data
+Buyer
+/config.js
+/.env
+/.npm
+/.tmp
+/.github-sync.json
+archive-*.tar.gz
