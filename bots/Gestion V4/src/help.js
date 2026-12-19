@@ -5,14 +5,13 @@ const { payload, COLORS, settings } = require('./core');
 
 const CATS = {
   general: { label: 'Général', desc: 'Informations et membres' },
-  owner: { label: 'Owner', desc: 'Préfixe, owners, buyers' },
   config: { label: 'Config', desc: 'Réglages du serveur' },
   features: { label: 'Fonctions', desc: 'Tickets, vérification, suggestions' },
   moderation: { label: 'Modération', desc: 'Sanctions, salons, rôles' },
   messages: { label: 'Messages', desc: 'Dire, embed, sondage' },
   utility: { label: 'Utilitaires', desc: 'Outils pratiques' }
 };
-const ORDER = ['general', 'owner', 'config', 'features', 'moderation', 'messages', 'utility'];
+const ORDER = ['general', 'config', 'features', 'moderation', 'messages', 'utility'];
 const FOOTER = '© NexStudio';
 
 const getPrefixModule = () => require('./prefix');

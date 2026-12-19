@@ -255,6 +255,20 @@ module.exports = [
     }
   },
   {
+    name: 'baninfo', description: 'Afficher les informations d\'un bannissement', category: 'moderation', perms: [P.BanMembers], mod: true, usage: '<id|@membre>',
+    execute: async ctx => {
+      if (!can(ctx, P.BanMembers)) return deny(ctx);
+      const id = parseId(ctx.args[0]);
+      if (!id) return ctx.fail('Utilisation : `+baninfo <id|@membre>`');
+      const ban = await ctx.guild.bans.fetch(id).catch(() => null);
+      if (!ban) return ctx.fail("Cet utilisateur n'est pas banni.");
+      return ctx.note('Informations du bannissement', [
+        `**Utilisateur :** ${ban.user.tag} (\`${ban.user.id}\`)`,
+        `**Raison :** ${ban.reason || '*Aucune raison*'}`
+      ].join('\n'));
+    }
+  },
+  {
     name: 'mutedlist', description: 'Lister les membres actuellement mute', category: 'moderation', perms: [P.ModerateMembers], mod: true,
     execute: ctx => {
       if (!can(ctx)) return deny(ctx);
@@ -311,6 +325,10 @@ module.exports = [
   {
     name: 'purgefiles', description: 'Supprimer les messages contenant des pièces jointes', category: 'moderation', perms: [P.ManageMessages], mod: true, usage: '[nombre]',
     execute: ctx => bulkPurge(ctx, ctx.args[0], m => (m.attachments?.size || 0) > 0, 'avec fichier ')
+  },
+  {
+    name: 'purgeembeds', description: 'Supprimer les messages contenant un embed', category: 'moderation', perms: [P.ManageMessages], mod: true, usage: '[nombre]',
+    execute: ctx => bulkPurge(ctx, ctx.args[0], m => (m.embeds?.length || 0) > 0, 'avec embed ')
   },
   {
     name: 'purgecontains', description: 'Supprimer les messages contenant un texte', category: 'moderation', perms: [P.ManageMessages], mod: true, usage: '<texte> [nombre]',

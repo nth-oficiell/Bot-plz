@@ -1,6 +1,5 @@
 const { PermissionFlagsBits: P } = require('discord.js');
 const store = require('./store');
-const botconfig = require('./botconfig');
 const logs = require('./logs');
 
 const KEY = 'automod';
@@ -54,7 +53,6 @@ function badwordRegex(words) {
 
 function isExempt(message, s) {
   if (message.author.id === message.guild.ownerId) return true;
-  if (String(botconfig.get().ownerId || '') === message.author.id) return true;
   if (s.exemptChannels?.includes(message.channelId)) return true;
   const member = message.member;
   if (!member) return false;

@@ -1,6 +1,6 @@
 const { ChannelType, PermissionFlagsBits: P } = require('discord.js');
 const {
-  COLORS, store, botconfig, resolveRole, resolveChannel, UserError, onOff
+  COLORS, store, botconfig, settings, resolveRole, resolveChannel, UserError, onOff
 } = require('../core');
 const logs = require('../logs');
 const automod = require('../automod');
@@ -33,7 +33,7 @@ function toggleAutomod(key, label) {
 
 function roleListCommand({ name, description, key, label, max = 10, perm = P.ManageRoles, view }) {
   return {
-    name, description, category: 'config', usage: '[ajouter|retirer|vider]',
+    name, description, category: 'config',
     execute: ctx => {
       if (!ctx.can([perm])) return deny(ctx);
       if (view) return ctx.channel.send(require('../panel').renderView(ctx.guild, view, ctx.author.id));
@@ -62,8 +62,29 @@ module.exports = [
     }
   },
   {
+    name: 'prefix', description: 'Afficher ou modifier le préfixe du serveur', category: 'config', usage: '[nouveau|reset]',
+    execute: ctx => {
+      if (!canManage(ctx)) return deny(ctx);
+      const current = settings.getPrefix(ctx.guild.id);
+      const arg = ctx.args[0];
+      if (!arg) {
+        return ctx.note('Préfixe', `**Serveur :** \`${current}\`\n**Défaut :** \`${botconfig.get().prefix || '+'}\`\n\`${current}prefix <nouveau>\` · \`${current}prefix reset\``);
+      }
+      if (['reset', 'defaut', 'default'].includes(arg.toLowerCase())) {
+        settings.resetPrefix(ctx.guild.id);
+        return ctx.ok('Préfixe réinitialisé', `Préfixe du serveur : \`${settings.getPrefix(ctx.guild.id)}\``);
+      }
+      if (arg.length < 1 || arg.length > 5 || /\s/.test(arg)) return ctx.fail('1 à 5 caractères, sans espace.');
+      settings.setPrefix(ctx.guild.id, arg);
+      return ctx.ok('Préfixe modifié', `Préfixe du serveur : \`${arg}\``);
+    }
+  },
+  {
     name: 'logs', description: 'Ouvrir le panneau des logs', category: 'config',
-    execute: ctx => ctx.channel.send(require('../panel').renderView(ctx.guild, 'logs', ctx.author.id))
+    execute: ctx => {
+      if (!canManage(ctx)) return deny(ctx);
+      return ctx.channel.send(require('../panel').renderView(ctx.guild, 'logs', ctx.author.id));
+    }
   },
   {
     name: 'setlogs', description: 'Définir ou désactiver le salon des logs', category: 'config', usage: '<#salon|off>',
@@ -229,6 +250,13 @@ module.exports = [
   toggleAutomod('anticaps', 'anticaps'),
   toggleAutomod('antimention', 'antimentions'),
   {
+    name: 'automod', description: 'Ouvrir le panneau de l\'automod', category: 'config',
+    execute: ctx => {
+      if (!canManage(ctx)) return deny(ctx);
+      return ctx.channel.send(require('../panel').renderView(ctx.guild, 'automod', ctx.author.id));
+    }
+  },
+  {
     name: 'automodseuils', description: 'Afficher ou modifier les seuils de l\'automod', category: 'config', usage: '[clé valeur]',
     execute: ctx => {
       if (!canManage(ctx)) return deny(ctx);
@@ -358,38 +386,6 @@ module.exports = [
     execute: ctx => {
       if (!canAdmin(ctx)) return deny(ctx);
       return ghostping.onCommand(ctx.message, ctx.args);
-    }
-  },
-  {
-    name: 'ghostpingadd', description: 'Ajouter un salon ghostping', category: 'config', usage: '<#salon>',
-    execute: ctx => {
-      if (!canAdmin(ctx)) return deny(ctx);
-      const ch = resolveChannel(ctx.guild, ctx.args[0], [ChannelType.GuildText, ChannelType.GuildAnnouncement]);
-      if (!ch) return ctx.fail(`Utilisation : \`${ctx.prefix}ghostpingadd #salon\``);
-      const list = ghostping.channels(ctx.guild.id);
-      if (list.includes(ch.id)) return ctx.fail('Ce salon est déjà dans la liste ghostping.');
-      ghostping.setChannels(ctx.guild.id, [...list, ch.id]);
-      return ctx.ok('Salon ghostping ajouté', `<#${ch.id}> recevra une mention temporaire à chaque nouveau membre.`);
-    }
-  },
-  {
-    name: 'ghostpingremove', description: 'Retirer un salon ghostping', category: 'config', usage: '<#salon>',
-    execute: ctx => {
-      if (!canAdmin(ctx)) return deny(ctx);
-      const ch = resolveChannel(ctx.guild, ctx.args[0], [ChannelType.GuildText, ChannelType.GuildAnnouncement]);
-      if (!ch) return ctx.fail(`Utilisation : \`${ctx.prefix}ghostpingremove #salon\``);
-      const list = ghostping.channels(ctx.guild.id);
-      if (!list.includes(ch.id)) return ctx.fail("Ce salon n'est pas dans la liste ghostping.");
-      ghostping.setChannels(ctx.guild.id, list.filter(id => id !== ch.id));
-      return ctx.ok('Salon ghostping retiré', `<#${ch.id}> ne recevra plus de mention temporaire.`);
-    }
-  },
-  {
-    name: 'ghostpingclear', description: 'Retirer tous les salons ghostping', category: 'config',
-    execute: ctx => {
-      if (!canAdmin(ctx)) return deny(ctx);
-      ghostping.setChannels(ctx.guild.id, []);
-      return ctx.ok('Ghostping vidé', 'Tous les salons ghostping ont été retirés.');
     }
   },
   {

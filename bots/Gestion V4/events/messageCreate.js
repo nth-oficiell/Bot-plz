@@ -27,8 +27,7 @@ module.exports = {
         const parts = raw.split(/\s+/);
         const cmd = (parts[0] || '').toLowerCase();
         if (cmd === 'ticket' || cmd === 'tickets') {
-          const allowed = settings.isOwner(message.author) || settings.isBuyer(message.author)
-            || message.member?.permissions?.has(P.Administrator) || message.member?.permissions?.has(P.ManageChannels);
+          const allowed = !!message.member?.permissions?.has(P.Administrator) || !!message.member?.permissions?.has(P.ManageChannels);
           if (allowed) {
             await tickets.open(message);
             ticketHandled = true;

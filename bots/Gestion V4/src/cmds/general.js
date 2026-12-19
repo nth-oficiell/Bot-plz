@@ -1,6 +1,6 @@
-const { version, PermissionFlagsBits: P } = require('discord.js');
+const { version, PermissionFlagsBits: P, ChannelType } = require('discord.js');
 const {
-  COLORS, payload, fmtDuration, parseId, resolveRole, resolveChannel, resolveUser, botconfig, settings
+  COLORS, payload, fmtDuration, parseId, resolveRole, resolveChannel, resolveUser, settings
 } = require('../core');
 
 const help = require('../help');
@@ -38,7 +38,6 @@ module.exports = [
     name: 'botinfo', description: 'Afficher les informations du bot', category: 'general',
     execute: ctx => {
       const prefix = require('../prefix');
-      const cfg = botconfig.get();
       return ctx.note('Informations du bot', [
         `**Nom :** ${ctx.client.user.tag}`,
         `**ID :** \`${ctx.client.user.id}\``,
@@ -47,9 +46,8 @@ module.exports = [
         `**Préfixe :** \`${ctx.prefix}\``,
         `**Uptime :** ${fmtDuration(ctx.client.uptime)}`,
         `**Latence :** \`${ctx.client.ws.ping} ms\``,
-        `**discord.js :** \`v${version}\``,
-        cfg.ownerId ? `**Propriétaire :** <@${cfg.ownerId}>` : null
-      ].filter(Boolean).join('\n'));
+        `**discord.js :** \`v${version}\``
+      ].join('\n'));
     }
   },
   {
@@ -294,6 +292,36 @@ module.exports = [
       }
       if (!members.length) return ctx.note('Recherche de membres', `Aucun membre trouvé pour \`${q.slice(0, 50)}\`.`);
       return ctx.note(`Membres trouvés (${members.length})`, members.slice(0, 20).map(m => `- <@${m.id}> · \`${m.user.tag}\` · ${m.displayName}`).join('\n'));
+    }
+  },
+  {
+    name: 'channels', description: 'Lister les salons du serveur', category: 'general',
+    execute: ctx => {
+      const all = [...ctx.guild.channels.cache.values()].sort((a, b) => (a.rawPosition ?? a.position ?? 0) - (b.rawPosition ?? b.position ?? 0));
+      const cats = all.filter(c => c.type === ChannelType.GuildCategory);
+      const lines = [];
+      for (const cat of cats) {
+        const kids = all.filter(c => c.parentId === cat.id);
+        lines.push(`**${cat.name}**\n${kids.length ? kids.map(c => `- <#${c.id}>`).join(' ') : '*Aucun salon*'}`);
+      }
+      const orphans = all.filter(c => !c.parentId && c.type !== ChannelType.GuildCategory);
+      if (orphans.length) lines.push(`**Sans catégorie**\n${orphans.map(c => `- <#${c.id}>`).join(' ')}`);
+      return ctx.note(`Salons (${all.length})`, lines.join('\n\n').slice(0, 3900) || '*Aucun salon.*');
+    }
+  },
+  {
+    name: 'pins', description: 'Lister les messages épinglés du salon', category: 'general',
+    execute: async ctx => {
+      if (typeof ctx.channel.messages?.fetchPinned !== 'function') return ctx.fail('Cette commande ne fonctionne que dans un salon textuel.');
+      const pinned = await ctx.channel.messages.fetchPinned().catch(() => null);
+      if (!pinned) return ctx.fail('Impossible de récupérer les messages épinglés.');
+      const list = [...pinned.values()].slice(0, 25);
+      const lines = list.map(m => {
+        const url = m.url || `https://discord.com/channels/${ctx.guild.id}/${ctx.channel.id}/${m.id}`;
+        const text = String(m.content || '*Sans texte*').replace(/\s+/g, ' ').slice(0, 60);
+        return `- [${text}](${url}) — <@${m.author?.id}>`;
+      });
+      return ctx.note(`Messages épinglés (${pinned.size})`, lines.join('\n').slice(0, 3900) || '*Aucun message épinglé.*');
     }
   }
 ];

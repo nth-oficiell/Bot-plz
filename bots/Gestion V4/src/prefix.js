@@ -1,8 +1,7 @@
 const fs = require('fs');
 const path = require('path');
-const { PermissionFlagsBits } = require('discord.js');
 const settings = require('./settings');
-const { makeContext, friendlyError, hasPerm, hasModAccess, COLORS } = require('./core');
+const { makeContext, friendlyError, hasPerm, hasModAccess } = require('./core');
 
 let cache = null;
 
@@ -74,25 +73,6 @@ async function dispatch(message) {
 
   const ctx = makeContext(message, { prefix: guildPrefix || settings.defaultPrefix(), matchedPrefix: prefix, raw, args: parts.slice(1), commandName: name });
   try {
-    if (cmd.ownerOnly && !settings.isOwner(message.author)) {
-      await ctx.fail("Cette commande est réservée au propriétaire du bot.");
-      return true;
-    }
-    if (cmd.rootOnly && !settings.isRootOwner(message.author)) {
-      await ctx.fail("Cette commande est réservée au propriétaire principal du bot.");
-      return true;
-    }
-    if (cmd.buyerOnly && !settings.isOwner(message.author) && !settings.isBuyer(message.author)) {
-      await ctx.fail("Cette commande est réservée aux owners et aux buyers du bot.");
-      return true;
-    }
-    const maint = settings.maintenance();
-    const exempt = settings.isOwner(message.author) || settings.isBuyer(message.author) || message.member?.permissions?.has(PermissionFlagsBits.Administrator);
-    if (maint.enabled && !exempt && !cmd.allowMaintenance) {
-      const { payload } = require('./core');
-      await message.channel.send({ ...payload({ title: 'Maintenance en cours', body: maint.message, color: COLORS.red }), allowedMentions: { parse: [] } }).catch(() => {});
-      return true;
-    }
     if (cmd.perms?.length) {
       const allowed = cmd.mod ? hasModAccess(message.member, message.author, message.guildId, cmd.perms) : hasPerm(message.member, message.author, cmd.perms);
       if (!allowed) {

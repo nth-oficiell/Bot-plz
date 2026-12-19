@@ -308,8 +308,6 @@ function renderView(guild, view, uid) {
 function canPanel(interaction) {
   const user = interaction.user;
   const member = interaction.member;
-  if (settings.isOwner(user) || settings.isBuyer(user)) return true;
-  if (interaction.guild?.ownerId && interaction.guild.ownerId === user.id) return true;
   return !!member?.permissions?.has(P.Administrator) || !!member?.permissions?.has(P.ManageGuild);
 }
 
@@ -339,7 +337,7 @@ async function onInteraction(interaction) {
     else await interaction.update(renderCategory(interaction.guild, uid, choice));
     return true;
   }
-  const admin = interaction.guild?.ownerId === interaction.user.id || interaction.member?.permissions?.has(P.Administrator) || interaction.member?.permissions?.has(P.ManageGuild);
+  const admin = !!interaction.member?.permissions?.has(P.Administrator) || !!interaction.member?.permissions?.has(P.ManageGuild);
   if (interaction.user.id !== uid && !admin) {
     await interaction.reply(payload({ title: 'Accès refusé', body: "Ce panneau ne t'appartient pas, lance la commande toi-même.", color: COLORS.gray, ephemeral: true }));
     return true;

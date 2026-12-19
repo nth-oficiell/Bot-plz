@@ -13,7 +13,6 @@ const ghostping = require('./ghostping');
 const settings = require('./settings');
 const config = {
   get prefix() { return settings.defaultPrefix(); },
-  get owners() { return [botconfig.get().ownerId].filter(Boolean); },
   get helpGif() { return botconfig.get().helpGif || ''; },
 };
 
@@ -339,8 +338,7 @@ function renderHelp(userId, key = 'home', prefix = config.prefix) {
   };
 }
 
-const isAllowed = (member, userId) =>
-  config.owners.includes(userId) || member?.permissions?.has(PermissionFlagsBits.Administrator);
+const isAllowed = (member) => !!member?.permissions?.has(PermissionFlagsBits.Administrator);
 
 async function onMessage(message) {
   if (message.author.bot || !message.guild) return;

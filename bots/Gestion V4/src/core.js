@@ -41,10 +41,7 @@ function friendlyError(e) {
 
 class UserError extends Error {}
 
-const isBotOwner = user => settings.isOwner(user);
-
 function hasPerm(member, user, perms = []) {
-  if (settings.isOwner(user) || settings.isBuyer(user)) return true;
   if (!member) return false;
   if (member.permissions?.has(P.Administrator)) return true;
   return perms.every(p => member.permissions.has(p));
@@ -203,7 +200,7 @@ function makeContext(message, extra = {}) {
 
 module.exports = {
   P, COLORS, BRAND, NO_MENTIONS, onOff, botconfig, store, settings, td, sep, V2, ContainerBuilder,
-  payload, friendlyError, UserError, isBotOwner, hasPerm, hasModAccess,
+  payload, friendlyError, UserError, hasPerm, hasModAccess,
   parseDuration, fmtDuration, parseHex, validUrl, parseDateInput, parseId,
   resolveRole, resolveChannel, resolveUser, resolveMember, makeContext
 };

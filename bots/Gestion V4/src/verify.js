@@ -1,6 +1,6 @@
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits: P } = require('discord.js');
 const store = require('./store');
-const { payload, COLORS, settings, hasPerm } = require('./core');
+const { payload, COLORS, hasPerm } = require('./core');
 
 const KEY = 'verify';
 const DEFAULTS = { enabled: false, roleId: null, panelChannelId: null, panelMessageId: null };
@@ -48,4 +48,4 @@ async function onInteraction(interaction) {
   return interaction.reply(payload({ title: 'Vérifié', body: `Rôle attribué : ${role}`, color: COLORS.green, ephemeral: true }));
 }
 
-module.exports = { KEY, DEFAULTS, config, setConfig, renderPanel, onInteraction, canManage: (member, user) => hasPerm(member, user, [P.ManageRoles]) || settings.isOwner(user) || settings.isBuyer(user) };
+module.exports = { KEY, DEFAULTS, config, setConfig, renderPanel, onInteraction, canManage: (member, user) => hasPerm(member, user, [P.ManageRoles]) };
