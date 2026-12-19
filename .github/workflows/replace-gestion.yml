@@ -1,0 +1,33 @@
+name: replace-gestion
+on:
+  push:
+    paths:
+      - .github/workflows/replace-gestion.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  replace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download zip
+        run: |
+          set -e
+          URL=$(curl -s -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36" "https://tmpfiles.org/wJAesl6ur5qr/giveaway.zip" | grep -o -E 'https://tmpfiles.org/dl/[^"]+' | head -1)
+          echo "$URL"
+          curl -sSL -o /tmp/bot-gestion-giveaway.zip "$URL"
+          md5sum /tmp/bot-gestion-giveaway.zip
+          test "$(md5sum /tmp/bot-gestion-giveaway.zip | cut -d' ' -f1)" = "c8aa551ac2622d4e8b7df05d28d43d8d"
+      - name: Replace files
+        run: |
+          set -e
+          git rm -r -q --ignore-unmatch bots/Gestion
+          mkdir -p bots/Gestion
+          cp /tmp/bot-gestion-giveaway.zip bots/Gestion/bot-gestion-giveaway.zip
+          unzip -q /tmp/bot-gestion-giveaway.zip -d bots/Gestion
+          git add -A bots/Gestion
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "Remplacer le contenu de bots/Gestion par le nouveau zip et l'extraire"
+          git push
