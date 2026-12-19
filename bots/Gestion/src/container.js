@@ -19,7 +19,7 @@ const prefixCmds = require('./prefix');
 const config = {
   get prefix() { return botconfig.get().prefix || '+'; },
   get owners() { return [botconfig.get().ownerId].filter(Boolean); },
-  get helpGif() { return botconfig.get().helpGif || ''; },
+  get helpGif() { return botconfig.get().helpGif || 'https://cdn.discordapp.com/attachments/1578892083337371791/1583908655483588729/DE830C9B-6A91-4CF8-A037-659B5A510D0E.gif?ex=6b281963&is=6b26c7e3&hm=ee8cdb92b4cf0609b68c226586e6d2a4c015087013d913cd23a6520f25b4a064&'; },
 };
 
 const MAX_ITEMS = 25;
@@ -402,7 +402,6 @@ async function onMessage(message) {
   const parts = message.content.slice(config.prefix.length).trim().split(/\s+/);
   const cmd = parts[0]?.toLowerCase();
   if (!cmd) return;
-  if (typeof message.client?.supportNotice === 'function') await message.client.supportNotice(message.author, message.channel);
   if (cmd === 'ticket' || cmd === 'tickets') {
     if (!isAllowed(message.member, message.author.id) && !message.member?.permissions?.has(PermissionFlagsBits.ManageChannels)) return;
     return tickets.open(message);
