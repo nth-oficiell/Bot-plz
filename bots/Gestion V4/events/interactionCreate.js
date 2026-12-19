@@ -1,4 +1,5 @@
 const { onInteraction } = require('../src/container');
+const help = require('../src/help');
 const panel = require('../src/panel');
 const tickets = require('../src/tickets');
 const verify = require('../src/verify');
@@ -10,6 +11,7 @@ module.exports = {
     if (interaction.isChatInputCommand() || interaction.isAutocomplete()) return;
     const cid = interaction.customId || '';
     try {
+      if (cid.startsWith('hlp_')) return await help.onInteraction(interaction);
       if (cid.startsWith('pnl_')) return await panel.onInteraction(interaction);
       if (cid.startsWith('tk_')) return await tickets.onInteraction(interaction);
       if (cid.startsWith('verify_')) return await verify.onInteraction(interaction);

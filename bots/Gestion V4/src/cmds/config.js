@@ -45,38 +45,17 @@ function roleListCommand({ name, description, key, label, max = 10, perm = P.Man
 
 module.exports = [
   {
-    name: 'config', description: 'Afficher un résumé de la configuration du serveur', category: 'config',
+    name: 'config', description: 'Ouvrir le panneau de configuration du serveur', category: 'config',
     execute: ctx => {
-      const gid = ctx.guild.id;
-      const l = logs.getConfig(gid);
-      const modRoles = store.peek(gid, 'modroles')?.roles || [];
-      const muteRole = store.peek(gid, 'muterole')?.roleId;
-      const autoRoles = store.peek(gid, 'autorole')?.roles || [];
-      const join = store.peek(gid, 'join');
-      const sou = store.peek(gid, 'soutien');
-      const hp = store.peek(gid, 'honeypot');
-      const gp = ghostping.channels(gid);
-      const am = automod.settings(gid);
-      const lv = store.peek(gid, 'leave');
-      const onOff = v => (v ? '✅' : '❌');
-      return ctx.note('Configuration du serveur', [
-        `**Préfixe :** \`${ctx.prefix}\``,
-        `**Logs :** ${l.channelId ? `<#${l.channelId}>` : 'aucun'} · messages ${onOff(l.events.messages)} · modération ${onOff(l.events.moderation)} · membres ${onOff(l.events.members)}`,
-        `**Rôles modérateurs :** ${modRoles.length ? modRoles.map(id => `<@&${id}>`).join(', ') : 'aucun'}`,
-        `**Rôle mute :** ${muteRole ? `<@&${muteRole}>` : 'aucun'}`,
-        `**Autorole :** ${autoRoles.length ? autoRoles.map(id => `<@&${id}>`).join(', ') : 'aucun'}`,
-        `**Bienvenue :** ${join?.enabled ? `✅ <#${join.channelId}>` : '❌'} · **Départ :** ${lv?.enabled ? `✅ <#${lv.channelId}>` : '❌'}`,
-        `**Soutien :** statut ${onOff(sou?.statusEnabled)} · tag ${onOff(sou?.tagEnabled)}`,
-        `**Honeypot :** ${onOff(hp?.enabled)} · **Ghostping :** ${gp.length} salon(s)`,
-        `**Automod :** antilien ${onOff(am.antilink)} · anti-invite ${onOff(am.antiinvite)} · antispam ${onOff(am.antispam)} · anticaps ${onOff(am.anticaps)} · antimentions ${onOff(am.antimention)} · mots ${am.badwords.length}`,
-        `**Commandes :** \`${ctx.prefix}help\` · \`${ctx.prefix}panel\` pour le panneau complet`
-      ].join('\n'));
+      if (!canManage(ctx)) return deny(ctx);
+      const panel = require('../panel');
+      return ctx.channel.send(panel.renderHome(ctx.guild, ctx.author.id)).catch(e => { throw e; });
     }
   },
   {
     name: 'panel', description: 'Ouvrir le panneau de gestion du serveur', category: 'config', usage: '',
     execute: ctx => {
-      if (!canAdmin(ctx)) return deny(ctx);
+      if (!canManage(ctx)) return deny(ctx);
       const panel = require('../panel');
       return ctx.channel.send(panel.renderHome(ctx.guild, ctx.author.id)).catch(e => { throw e; });
     }

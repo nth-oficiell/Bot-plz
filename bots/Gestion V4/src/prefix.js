@@ -46,7 +46,13 @@ function tokenize(input) {
   return out;
 }
 
-function findPrefix(content, guildPrefix) {
+function findPrefix(content, guildPrefix, client) {
+  const botId = client?.user?.id;
+  if (botId) {
+    for (const mention of [`<@${botId}>`, `<@!${botId}>`]) {
+      if (content === mention || content.startsWith(mention + ' ') || content.startsWith(mention + '\n')) return mention;
+    }
+  }
   const candidates = [...new Set([guildPrefix, settings.defaultPrefix()].filter(Boolean))];
   for (const p of candidates) if (content.startsWith(p)) return p;
   return null;
@@ -54,8 +60,9 @@ function findPrefix(content, guildPrefix) {
 
 async function dispatch(message) {
   if (!message.guild || message.author?.bot || !message.content) return false;
-  const guildPrefix = settings.getPrefix(message.guildId);
-  const prefix = findPrefix(message.content, guildPrefix);
+  const guildId = message.guildId || message.guild?.id;
+  const guildPrefix = settings.getPrefix(guildId);
+  const prefix = findPrefix(message.content, guildPrefix, message.client);
   if (!prefix) return false;
   const raw = message.content.slice(prefix.length).trim();
   if (!raw) return false;
@@ -65,7 +72,7 @@ async function dispatch(message) {
   const cmd = get(name);
   if (!cmd) return true;
 
-  const ctx = makeContext(message, { prefix, raw, args: parts.slice(1), commandName: name });
+  const ctx = makeContext(message, { prefix: guildPrefix || settings.defaultPrefix(), matchedPrefix: prefix, raw, args: parts.slice(1), commandName: name });
   try {
     if (cmd.ownerOnly && !settings.isOwner(message.author)) {
       await ctx.fail("Cette commande est réservée au propriétaire du bot.");
@@ -105,4 +112,4 @@ async function dispatch(message) {
   return true;
 }
 
-module.exports = { load, list, names, get, dispatch, tokenize };
+module.exports = { load, list, names, get, dispatch, tokenize, findPrefix };

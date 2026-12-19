@@ -4,7 +4,7 @@ const {
 } = require('discord.js');
 const store = require('./store');
 const botconfig = require('./botconfig');
-const { td, sep, V2, ephemeral, ContainerBuilder } = require('./ui');
+const { td, sep, V2, GRAY, ephemeral, ContainerBuilder } = require('./ui');
 
 const KEY = 'honeypot';
 const DEFAULTS = { enabled: false, trapChannelId: null, logChannelId: null, sanction: 'ban' };
@@ -43,13 +43,13 @@ function render(guild, userId) {
       new StringSelectMenuOptionBuilder().setLabel(v.label).setValue(value).setDefault(s.sanction === value)),
   );
 
-  const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## Paramètres du système de honeypot'))
+  const c = new ContainerBuilder().setAccentColor(GRAY)
+    .addTextDisplayComponents(td('## 🍯 Paramètres du système de honeypot'))
     .addSeparatorComponents(sep())
     .addSectionComponents(new SectionBuilder()
       .addTextDisplayComponents(td('**Statut du honeypot**\n-# Si activé, tout message envoyé dans le salon piège déclenche une sanction automatique'))
       .setButtonAccessory(new ButtonBuilder().setCustomId(id('toggle')).setEmoji(s.enabled ? '✅' : '❌')
-        .setStyle(s.enabled ? ButtonStyle.Success : ButtonStyle.Danger)))
+        .setLabel(s.enabled ? 'Activé' : 'Désactivé').setStyle(ButtonStyle.Secondary)))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td('**Salon piège**\n-# Le salon dans lequel personne ne devrait écrire'))
     .addActionRowComponents(channelRow('trap', s.trapChannelId))
@@ -66,22 +66,26 @@ function render(guild, userId) {
 
   const list = problems(guild, s);
   if (list.length) c.addSeparatorComponents(sep()).addTextDisplayComponents(td(`**Problème détecté**\n${list.map((p) => `- ${p}`).join('\n')}`));
-  return { components: [c], flags: V2 };
+  c.addSeparatorComponents(sep()).addTextDisplayComponents(td('-# NexStudio • Gestion V4'));
+  return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
 const open = (message) => message.channel.send(render(message.guild, message.author.id)).catch((e) => console.error(e));
 
 function logPayload(userId, sanction, text, extra) {
-  const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## Honeypot'))
+  const c = new ContainerBuilder().setAccentColor(GRAY)
+    .addTextDisplayComponents(td('## 🍯 Honeypot'))
+    .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(`<@${userId}> ${extra || `a été **${SANCTIONS[sanction].word}** pour avoir \`écrit dans le salon piège\``}`))
-    .addTextDisplayComponents(td(`**Message détecté**\n${text}`));
+    .addTextDisplayComponents(td(`**Message détecté**\n${text}`))
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td('-# NexStudio • Gestion V4'));
   const components = [c];
   if (!extra && sanction !== 'kick') {
     const unban = sanction === 'ban';
     components.push(new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId(`hp_${unban ? 'unban' : 'unmute'}:${userId}`)
-        .setLabel(unban ? 'Débannir l\'utilisateur' : 'Retirer l\'exclusion').setStyle(ButtonStyle.Danger),
+        .setLabel(unban ? 'Débannir l\'utilisateur' : 'Retirer l\'exclusion').setStyle(ButtonStyle.Secondary),
     ));
   }
   return { components, flags: V2, allowedMentions: NO_MENTIONS };

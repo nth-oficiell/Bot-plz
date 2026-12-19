@@ -4,7 +4,7 @@ const {
 } = require('discord.js');
 const store = require('./store');
 const settings = require('./settings');
-const { td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, parseColor, ContainerBuilder } = require('./ui');
+const { td, sep, V2, GRAY, ephemeral, short, paragraph, modal, radio, parseUrl, parseColor, ContainerBuilder } = require('./ui');
 
 const KEY = 'join';
 const MSG = () => ({ type: null, content: '', embed: null, del: 0 });
@@ -54,13 +54,14 @@ function replaceVars(str, member) {
 function renderVariables(guildId) {
   const list = VARIABLES.map(([n, d]) => `• \`${n}\`\n└ ${d}`).join('\n');
   const p = guildId ? prefixOf(guildId) : settings.defaultPrefix();
-  const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## Variables'))
+  const c = new ContainerBuilder().setAccentColor(GRAY)
+    .addTextDisplayComponents(td('## 📋 Variables'))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(list))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(`-# Utilisables dans les messages de bienvenue (${p}joinsettings)`));
-  return { components: [c], flags: V2 };
+    .addTextDisplayComponents(td(`-# Utilisables dans les messages de bienvenue (${p}joinsettings)`))
+    .addTextDisplayComponents(td('-# NexStudio • Gestion V4'));
+  return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
 const hasContent = (d) => !!(d.title || d.description || d.author?.name || d.footer?.text || d.thumbnail || d.image || d.fields?.length);
@@ -119,13 +120,14 @@ function render(sess, guild) {
     '**Suppression automatique MP**', delLine(d.dm),
   ].join('\n');
 
-  const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## Paramètres d\'arrivée'))
+  const c = new ContainerBuilder().setAccentColor(GRAY)
+    .addTextDisplayComponents(td('## 👋 Paramètres d\'arrivée'))
     .addTextDisplayComponents(td(`Pour le message de bienvenue **normal** ou **embed**, vous pouvez utiliser les variables présentes dans la commande \`${prefixOf(guild.id)}variables\`.`))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(fields))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# Vérifiez bien de valider vos modifications en cliquant sur les boutons ci-dessous'));
+    .addTextDisplayComponents(td('-# Vérifiez bien de valider vos modifications en cliquant sur les boutons ci-dessous'))
+    .addTextDisplayComponents(td('-# NexStudio • Gestion V4'));
 
   const menu = new StringSelectMenuBuilder().setCustomId('jst_menu').setPlaceholder('Fais un choix').addOptions(
     new StringSelectMenuOptionBuilder().setLabel('» Actualiser le sélecteur').setValue('refresh').setEmoji('🔄'),
@@ -148,7 +150,7 @@ function render(sess, guild) {
   } else {
     components.push(new ActionRowBuilder().addComponents(menu));
     components.push(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('jst_save').setLabel('Sauvegarder').setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('jst_save').setLabel('Sauvegarder').setEmoji('💾').setStyle(ButtonStyle.Secondary),
       new ButtonBuilder().setCustomId('jst_tsrv').setLabel(d.enabled ? 'Serveur activé' : 'Serveur désactivé').setEmoji(d.enabled ? '✅' : '❌').setStyle(ButtonStyle.Secondary),
       new ButtonBuilder().setCustomId('jst_tdm').setLabel(d.dmEnabled ? 'MP activé' : 'MP désactivé').setEmoji(d.dmEnabled ? '✅' : '❌').setStyle(ButtonStyle.Secondary),
     ));
@@ -190,9 +192,9 @@ function renderBuilder(bs, member) {
     components: [
       new ActionRowBuilder().addComponents(menu),
       new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('jse_destroy').setLabel('Détruire').setEmoji('🗑️').setStyle(ButtonStyle.Primary),
-        new ButtonBuilder().setCustomId('jse_validate').setLabel('Valider').setEmoji('✅').setStyle(ButtonStyle.Primary),
-        new ButtonBuilder().setCustomId('jse_delete').setLabel('Supprimer').setEmoji('❌').setStyle(ButtonStyle.Primary),
+        new ButtonBuilder().setCustomId('jse_destroy').setLabel('Détruire').setEmoji('🗑️').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('jse_validate').setLabel('Valider').setEmoji('✅').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('jse_delete').setLabel('Supprimer').setEmoji('❌').setStyle(ButtonStyle.Secondary),
       ),
     ],
     allowedMentions: NO_MENTIONS,

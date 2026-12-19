@@ -4,11 +4,13 @@ const {
 const botconfig = require('./botconfig');
 const store = require('./store');
 const settings = require('./settings');
-const { td, sep, V2 } = require('./ui');
+const { td, sep, V2, GRAY } = require('./ui');
 
-const COLORS = { blue: 0x5865F2, green: 0x57F287, red: 0xED4245, yellow: 0xFEE75C, gray: 0x99AAB5 };
+const BRAND = 'NexStudio • Gestion V4';
+const COLORS = { blue: GRAY, green: GRAY, red: GRAY, yellow: GRAY, gray: GRAY, dark: 0x4E5058, light: 0x99AAB5 };
+const NO_MENTIONS = { parse: [] };
 
-function payload({ title, body, color = COLORS.blue, footer, image, rows = [], ephemeral = false } = {}) {
+function payload({ title, body, color = COLORS.gray, footer, image, rows = [], ephemeral = false } = {}) {
   const c = new ContainerBuilder();
   if (color !== null && color !== undefined) c.setAccentColor(color);
   if (title) c.addTextDisplayComponents(td(`## ${title}`));
@@ -16,11 +18,12 @@ function payload({ title, body, color = COLORS.blue, footer, image, rows = [], e
   if (body) c.addTextDisplayComponents(td(String(body)));
   if (image) c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(image)));
   for (const r of rows) c.addActionRowComponents(r);
-  if (footer) {
+  const foot = footer === undefined ? BRAND : footer;
+  if (foot) {
     c.addSeparatorComponents(sep());
-    c.addTextDisplayComponents(td(`-# ${footer}`));
+    c.addTextDisplayComponents(td(`-# ${foot}`));
   }
-  return { components: [c], flags: V2 | (ephemeral ? MessageFlags.Ephemeral : 0) };
+  return { components: [c], flags: V2 | (ephemeral ? MessageFlags.Ephemeral : 0), allowedMentions: NO_MENTIONS };
 }
 
 function friendlyError(e) {
@@ -182,13 +185,13 @@ function makeContext(message, extra = {}) {
       return ch.send(payload(opts)).catch(e => { console.error('[prefix send]', e); return null; });
     },
     ok(title, body, opts = {}) {
-      return ctx.send({ title, body, color: COLORS.green, ...opts });
+      return ctx.send({ title: `✅ ${title}`, body, color: COLORS.gray, ...opts });
     },
     note(title, body, opts = {}) {
-      return ctx.send({ title, body, color: COLORS.blue, ...opts });
+      return ctx.send({ title, body, color: COLORS.gray, ...opts });
     },
     fail(text, title = 'Erreur') {
-      return ctx.send({ title, body: text, color: COLORS.red });
+      return ctx.send({ title: `❌ ${title}`, body: text, color: COLORS.gray });
     },
     can(perms = [], { mod = false } = {}) {
       return mod ? hasModAccess(ctx.member, ctx.author, ctx.guild?.id, perms) : hasPerm(ctx.member, ctx.author, perms);
@@ -198,7 +201,7 @@ function makeContext(message, extra = {}) {
 }
 
 module.exports = {
-  P, COLORS, botconfig, store, settings, td, sep, V2, ContainerBuilder,
+  P, COLORS, BRAND, NO_MENTIONS, botconfig, store, settings, td, sep, V2, ContainerBuilder,
   payload, friendlyError, UserError, isBotOwner, hasPerm, hasModAccess,
   parseDuration, fmtDuration, parseHex, validUrl, parseDateInput, parseId,
   resolveRole, resolveChannel, resolveUser, resolveMember, makeContext

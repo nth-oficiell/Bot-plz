@@ -8,6 +8,7 @@ const sep = (large = false, divider = true) =>
   new SeparatorBuilder().setSpacing(large ? SeparatorSpacingSize.Large : SeparatorSpacingSize.Small).setDivider(divider);
 
 const V2 = MessageFlags.IsComponentsV2;
+const GRAY = 0x747F8D;
 const ephemeral = (content) => ({ content, flags: MessageFlags.Ephemeral });
 
 function input(id, style, required, { max, min, placeholder, value } = {}) {
@@ -51,4 +52,4 @@ function parseColor(str) {
   return /^[0-9a-f]{6}$/i.test(m) ? parseInt(m, 16) : null;
 }
 
-module.exports = { td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, parseColor, ContainerBuilder };
+module.exports = { td, sep, V2, GRAY, ephemeral, short, paragraph, modal, radio, parseUrl, parseColor, ContainerBuilder };

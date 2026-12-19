@@ -1,6 +1,8 @@
 # Bot Gestion V4 (NexStudio)
 
-Bot Discord **100 % préfixe** (aucune commande slash) avec **178 commandes** de gestion, de modération et de configuration. Préfixe par défaut : `+` (modifiable par serveur avec `+prefix`).
+Bot Discord **100 % préfixe** (aucune commande slash) avec **178 commandes** de gestion, de modération et de configuration. Préfixe par défaut : `+` (modifiable avec `+prefix`).
+
+Interface : tous les messages sont des **containers Components V2 gris** (`#747F8D`) avec séparateurs, pied de page NexStudio et **sélecteurs interactifs** pour l'aide, la configuration, les panneaux de modules et les tickets.
 
 ## Démarrage
 
@@ -8,13 +10,16 @@ Bot Discord **100 % préfixe** (aucune commande slash) avec **178 commandes** de
 - Le fichier `config.js` est généré automatiquement par le manager dans `Buyer/<numéro>/config.js` (`prefix`, `ownerId`, `token`, `intents`, `partials`).
 - Les réglages des serveurs sont enregistrés dans `data/guilds.json` (créé automatiquement, à conserver lors d'une mise à jour).
 - Le rôle du bot doit être placé au-dessus des rôles à attribuer.
-- Toutes les réponses utilisent des **containers Discord (Components V2)**.
+- Toutes les réponses utilisent des **containers Discord (Components V2) gris**.
 
 ## Préfixe, owners et buyers
 
-- `+prefix` : afficher le préfixe actuel du serveur.
-- `+prefix <nouveau>` : changer le préfixe (1 à 5 caractères, permission Gérer le serveur, owner ou buyer).
-- `+prefix reset` : revenir au préfixe par défaut (`+`).
+- `+prefix` : afficher le préfixe actuel, le préfixe global et celui de `config.js`.
+- `+prefix <nouveau>` ou `+prefix set <nouveau>` : changer le préfixe pour tous les serveurs (1 à 5 caractères).
+- `+prefix serveur <nouveau>` : changer le préfixe seulement sur le serveur actuel.
+- `+prefix reset` : revenir au préfixe par défaut de `config.js`.
+- Mentionner le bot fonctionne aussi comme préfixe : `@Bot help`.
+- Autorisé : propriétaire du serveur, administrateur, permission Gérer le serveur, owner ou buyer du bot.
 - `+owner`, `+owneradd`, `+ownerremove`, `+ownerinfo` : gérer les propriétaires du bot (le propriétaire principal vient de `config.js`).
 - `+buyer`, `+buyeradd`, `+buyerremove`, `+buyerinfo`, `+buyerclear` : gérer les buyers du bot (accès à la gestion et aux commandes owner/buyer).
 - `+maintenance [on|off] [message]` : bloquer l'utilisation du bot pour les membres (owners, buyers et administrateurs restent autorisés).
@@ -47,16 +52,18 @@ Les owners et buyers contournent les permissions ; les autres membres doivent av
 
 ## Panneaux améliorés
 
-- `+panel` ouvre le **panneau de gestion** : menu déroulant vers chaque module (Bienvenue, Soutien, Honeypot, Constructeur de container, Automod, Logs, Tickets, Vérification, Rôles par réaction, Réponses automatiques, Sticky, Suggestions, Invitations), bouton **Actualiser**, bouton **Ouvrir le panneau** pour les modules concernés et bouton **Fermer**.
-- `+joinsettings`, `+soutien`, `+honeypot` et `+container` ouvrent leurs panneaux interactifs dédiés (boutons, menus, formulaires).
-- `+ticketpanel`, `+verifypanel` et `+reactionrolepanel` envoient les panneaux à boutons pour les membres.
-- `+help` liste les commandes par catégorie et affiche l'aide détaillée d'une commande : `+help <commande>`.
+- `+help` (ouvre le **centre d'aide**) : container gris avec sélecteur de catégories (Accueil + 7 catégories) et sélecteurs de commandes ; `+help <catégorie>` et `+help <commande>` ouvrent directement la vue correspondante.
+- `+panel` et `+config` ouvrent le **panneau de gestion** : container gris, sélecteur de modules (Accueil, Bienvenue, Soutien, Honeypot, Constructeur de container, Automod, Logs, Tickets, Vérification, Rôles par réaction, Réponses automatiques, Sticky, Suggestions, Invitations) présent sur toutes les vues, boutons Retour, Actualiser, Ouvrir le panneau et Fermer.
+- `+joinsettings`, `+soutien`, `+honeypot` et `+container` ouvrent leurs panneaux interactifs dédiés (sélecteurs de salons, rôles, messages, sanction, boutons et formulaires) en style gris.
+- `+ticketpanel` envoie un panneau avec **sélecteur de type de demande** (Aide, Bug, Suggestion, Autre) qui ouvre le ticket correspondant ; `+verifypanel` et `+reactionrolepanel` envoient leurs panneaux aux membres.
+- Tous les boutons sont neutres (gris) pour garder le même style que les containers.
 
 ## Fichiers principaux
 
 - `events/messageCreate.js` : automod → commandes préfixe → répondeur automatique / AFK → sticky.
-- `events/interactionCreate.js` : panneaux (`pnl_`), tickets (`tk_`), vérification (`verify_`), suggestions (`sgt_`), puis interactions du constructeur de container.
+- `events/interactionCreate.js` : aide (`hlp_`), panneaux (`pnl_`), tickets (`tk_`), vérification (`verify_`), suggestions (`sgt_`), puis interactions du constructeur de container.
 - `events/ready.js` : démarrage du soutien, des invitations et restauration des bannissements temporaires.
 - `src/prefix.js` : chargement du registre des 178 commandes et dispatch préfixe.
 - `src/cmds/*.js` : les 7 modules de commandes.
-- `src/panel.js` : panneau de gestion global.
+- `src/help.js` : centre d'aide avec sélecteurs de catégories et de commandes.
+- `src/panel.js` : panneau de gestion global avec sélecteur de modules sur chaque vue.

@@ -85,7 +85,7 @@ function buildContainer(state, { final = false, counter = true } = {}) {
   };
 
   const c = new ContainerBuilder();
-  if (state.color !== null) c.setAccentColor(state.color);
+  c.setAccentColor(state.color ?? 0x747F8D);
   if (state.spoiler) c.setSpoiler(true);
 
   for (const it of state.items) {
@@ -150,8 +150,8 @@ function renderBuilder(state) {
     );
 
   const row1 = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('ctn_valider').setLabel('Valider').setStyle(ButtonStyle.Success).setDisabled(empty),
-    new ButtonBuilder().setCustomId('ctn_retirer').setLabel('Retirer le dernier component').setStyle(ButtonStyle.Danger).setDisabled(empty),
+    new ButtonBuilder().setCustomId('ctn_valider').setLabel('Valider').setEmoji('✅').setStyle(ButtonStyle.Secondary).setDisabled(empty),
+    new ButtonBuilder().setCustomId('ctn_retirer').setLabel('Retirer le dernier component').setEmoji('🗑️').setStyle(ButtonStyle.Secondary).setDisabled(empty),
   );
   const row2 = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('ctn_annuler').setLabel('Annuler').setStyle(ButtonStyle.Secondary),

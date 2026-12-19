@@ -35,8 +35,8 @@ function renderItem(guild, item) {
   const { up, down } = counts(item);
   const pending = item.status === 'pending';
   const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`sgt_up:${guild.id}:${item.id}`).setEmoji('👍').setLabel(String(up)).setStyle(ButtonStyle.Success).setDisabled(!pending),
-    new ButtonBuilder().setCustomId(`sgt_down:${guild.id}:${item.id}`).setEmoji('👎').setLabel(String(down)).setStyle(ButtonStyle.Danger).setDisabled(!pending)
+    new ButtonBuilder().setCustomId(`sgt_up:${guild.id}:${item.id}`).setEmoji('👍').setLabel(String(up)).setStyle(ButtonStyle.Secondary).setDisabled(!pending),
+    new ButtonBuilder().setCustomId(`sgt_down:${guild.id}:${item.id}`).setEmoji('👎').setLabel(String(down)).setStyle(ButtonStyle.Secondary).setDisabled(!pending)
   );
   return payload({
     title: `Suggestion #${item.id}`,

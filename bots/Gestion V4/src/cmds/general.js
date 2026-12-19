@@ -3,22 +3,7 @@ const {
   COLORS, payload, fmtDuration, parseId, resolveRole, resolveChannel, resolveUser, botconfig, settings
 } = require('../core');
 
-const CATS = {
-  general: 'Général',
-  owner: 'Owner / Buyer',
-  config: 'Configuration',
-  features: 'Fonctionnalités',
-  moderation: 'Modération',
-  messages: 'Messages',
-  utility: 'Utilitaires'
-};
-
-function categoryList(commands, category) {
-  const list = commands.filter(c => c.category === category);
-  const lines = list.map(c => `\`${c.name}\` — ${c.description}`);
-  const body = lines.join('\n');
-  return body.length > 3850 ? body.slice(0, 3840) + '\n…' : body;
-}
+const help = require('../help');
 
 async function targetMember(ctx, arg) {
   if (!arg) return ctx.member;
@@ -34,26 +19,15 @@ module.exports = [
     name: 'help', description: 'Afficher les 178 commandes ou l\'aide d\'une commande', category: 'general',
     execute: async ctx => {
       const prefix = require('../prefix');
-      const all = prefix.list();
-      const p = ctx.prefix;
+      const p = settings.getPrefix(ctx.guild.id);
       const q = (ctx.args[0] || '').toLowerCase();
-      if (q && CATS[q]) {
-        return ctx.note(`${CATS[q]} (${all.filter(c => c.category === q).length} commandes)`, `${categoryList(all, q)}\n\n-# Préfixe : ${p} • ${p}help <commande>`);
-      }
+      if (q && help.CATS[q]) return ctx.channel.send(help.renderCategory(p, ctx.author.id, q, ctx.guild));
       if (q) {
         const cmd = prefix.get(q);
         if (!cmd) return ctx.fail(`Commande inconnue. Utilise \`${p}help\` pour voir la liste.`);
-        const meta = [
-          `**Commande :** \`${p}${cmd.name}\``,
-          `**Description :** ${cmd.description}`,
-          `**Catégorie :** ${CATS[cmd.category] || cmd.category}`,
-          cmd.usage ? `**Utilisation :** \`${p}${cmd.name}${cmd.usage ? ' ' + cmd.usage : ''}\`` : null,
-          cmd.ownerOnly ? '**Accès :** propriétaire du bot uniquement' : cmd.rootOnly ? '**Accès :** propriétaire principal uniquement' : cmd.buyerOnly ? '**Accès :** owners et buyers' : null
-        ].filter(Boolean).join('\n');
-        return ctx.note(`Aide • ${cmd.name}`, `${meta}\n\n-# Préfixe actuel : ${p}`);
+        return ctx.channel.send(help.renderCommand(p, ctx.author.id, cmd.name, ctx.guild));
       }
-      const counts = Object.entries(CATS).map(([k, label]) => `• **${label}** — ${all.filter(c => c.category === k).length} commandes`).join('\n');
-      return ctx.note('Aide • Gestion V4', `**${all.length} commandes disponibles** avec le préfixe \`${p}\`.\n\n${counts}\n\n\`${p}help <catégorie>\` pour lister une catégorie.\n\`${p}help <commande>\` pour les détails d'une commande.\n\nExemples : \`${p}help ${Object.keys(CATS).slice(2).join('` `')}\``);
+      return ctx.channel.send(help.renderHome(p, ctx.author.id, ctx.guild));
     }
   },
   {

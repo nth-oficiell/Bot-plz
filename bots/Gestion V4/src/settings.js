@@ -2,11 +2,23 @@ const store = require('./store');
 const botconfig = require('./botconfig');
 
 const GLOBAL = 'global';
-const defaultPrefix = () => botconfig.get().prefix || '+';
+
+function storedPrefix(raw) {
+  const value = typeof raw === 'string' ? raw : raw?.value;
+  return typeof value === 'string' && value.length ? value : null;
+}
+
+function globalPrefix() {
+  return storedPrefix(store.peek(GLOBAL, 'prefix'));
+}
+
+function defaultPrefix() {
+  return globalPrefix() || botconfig.get().prefix || '+';
+}
 
 function getPrefix(guildId) {
-  const value = guildId ? store.peek(guildId, 'prefix')?.value : null;
-  return typeof value === 'string' && value ? value : defaultPrefix();
+  const guildValue = guildId ? storedPrefix(store.peek(guildId, 'prefix')) : null;
+  return guildValue || defaultPrefix();
 }
 
 function setPrefix(guildId, value) {
@@ -15,6 +27,14 @@ function setPrefix(guildId, value) {
 
 function resetPrefix(guildId) {
   store.set(guildId, 'prefix', { value: null });
+}
+
+function setGlobalPrefix(value) {
+  store.set(GLOBAL, 'prefix', { value });
+}
+
+function resetGlobalPrefix() {
+  store.set(GLOBAL, 'prefix', { value: null });
 }
 
 function ownerIds() {
@@ -90,7 +110,7 @@ function setMaintenance(enabled, message) {
 }
 
 module.exports = {
-  GLOBAL, defaultPrefix, getPrefix, setPrefix, resetPrefix,
+  GLOBAL, defaultPrefix, globalPrefix, getPrefix, setPrefix, resetPrefix, setGlobalPrefix, resetGlobalPrefix,
   ownerIds, extraOwners, isRootOwner, isOwner, addOwner, removeOwner,
   buyerList, isBuyer, addBuyer, removeBuyer, clearBuyers,
   maintenance, setMaintenance

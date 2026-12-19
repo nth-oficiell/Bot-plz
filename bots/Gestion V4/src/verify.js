@@ -19,16 +19,16 @@ function renderPanel(guild) {
   const cfg = config(guild.id);
   const role = cfg.roleId ? guild.roles.cache.get(cfg.roleId) : null;
   const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('verify_go').setLabel('Se vérifier').setEmoji('✅').setStyle(ButtonStyle.Success).setDisabled(!cfg.enabled || !role)
+    new ButtonBuilder().setCustomId('verify_go').setLabel('Se vérifier').setEmoji('✅').setStyle(ButtonStyle.Secondary).setDisabled(!cfg.enabled || !role)
   );
   return payload({
-    title: 'Vérification',
+    title: '✅ Vérification',
     body: cfg.enabled && role
       ? `Clique sur le bouton ci-dessous pour recevoir le rôle ${role}.`
       : "La vérification n'est pas encore activée. Un administrateur doit la configurer.",
-    color: COLORS.blue,
+    color: COLORS.gray,
     rows: [row],
-    footer: guild.name
+    footer: `Vérification • ${guild.name}`
   });
 }
 

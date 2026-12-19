@@ -1,13 +1,17 @@
 const store = require('./store');
-const { td, sep, V2, ContainerBuilder } = require('./ui');
+const { td, sep, V2, GRAY, ContainerBuilder } = require('./ui');
 
-const COLORS = { blue: 0x5865F2, green: 0x57F287, red: 0xED4245, yellow: 0xFEE75C, gray: 0x99AAB5 };
+const COLORS = { blue: GRAY, green: GRAY, red: GRAY, yellow: GRAY, gray: GRAY, dark: 0x4E5058, light: 0x99AAB5 };
 const EVENT_DEFAULTS = { messages: true, moderation: true, members: true };
 
-function card(title, body, color = COLORS.blue) {
+function card(title, body, color = COLORS.gray) {
   const c = new ContainerBuilder().setAccentColor(color);
-  c.addTextDisplayComponents(td(`## ${title}`)).addSeparatorComponents(sep()).addTextDisplayComponents(td(String(body || '')));
-  return { components: [c], flags: V2 };
+  c.addTextDisplayComponents(td(`## ${title}`))
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td(String(body || '')))
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td('-# NexStudio • Gestion V4 • Logs'));
+  return { components: [c], flags: V2, allowedMentions: { parse: [] } };
 }
 
 function getConfig(guildId) {
@@ -28,7 +32,7 @@ function logChannel(guild) {
   return guild.channels.cache.get(channelId) || null;
 }
 
-async function sendLog(guild, title, body, color = COLORS.blue, category = 'moderation') {
+async function sendLog(guild, title, body, color = COLORS.gray, category = 'moderation') {
   if (!guild) return;
   if (getConfig(guild.id).events[category] === false) return;
   const ch = logChannel(guild);

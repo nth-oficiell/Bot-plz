@@ -113,22 +113,37 @@ module.exports = [
     }
   },
   {
-    name: 'prefix', description: 'Afficher ou modifier le préfixe du bot sur ce serveur', category: 'owner', allowMaintenance: true, usage: '[nouveau préfixe | reset]',
+    name: 'prefix', description: 'Afficher ou modifier le préfixe du bot', category: 'owner', allowMaintenance: true, usage: '[nouveau préfixe | reset | serveur <préfixe>]',
     execute: ctx => {
       const current = settings.getPrefix(ctx.guild.id);
       const arg = ctx.args[0];
       if (!arg) {
-        return ctx.note('Préfixe', `**Préfixe actuel :** \`${current}\`\n**Préfixe par défaut :** \`${settings.defaultPrefix()}\`\n\n\`${current}prefix <nouveau>\` pour changer.\n\`${current}prefix reset\` pour revenir au préfixe par défaut.`);
+        return ctx.note('Préfixe', `**Préfixe actuel :** \`${current}\`\n**Préfixe global :** ${settings.globalPrefix() ? `\`${settings.globalPrefix()}\`` : 'aucun'}\n**Préfixe config.js :** \`${botconfig.get().prefix || '+'}\`\n\n\`${current}prefix <nouveau>\` ou \`${current}prefix set <nouveau>\` change le préfixe pour tous les serveurs.\n\`${current}prefix serveur <nouveau>\` change le préfixe seulement sur ce serveur.\n\`${current}prefix reset\` revient au préfixe par défaut.\n\nTu peux aussi mentionner le bot : \`@${ctx.client.user.username} help\`.`);
       }
-      if (!ctx.can([P.ManageGuild])) return ctx.fail("Il faut la permission « Gérer le serveur » (ou être owner/buyer) pour changer le préfixe.");
-      if (arg.toLowerCase() === 'reset') {
+      const isGuildOwner = ctx.guild.ownerId === ctx.author.id;
+      const allowed = isGuildOwner || settings.isOwner(ctx.author) || settings.isBuyer(ctx.author) || ctx.can([P.ManageGuild]) || ctx.can([P.Administrator]);
+      if (!allowed) return ctx.fail("Il faut être propriétaire du serveur, administrateur ou avoir la permission « Gérer le serveur » (ou être owner/buyer du bot) pour changer le préfixe.");
+      const low = arg.toLowerCase();
+      if (low === 'reset' || low === 'defaut' || low === 'default') {
         settings.resetPrefix(ctx.guild.id);
-        return ctx.ok('Préfixe réinitialisé', `Le préfixe est de nouveau \`${settings.defaultPrefix()}\`.`);
+        settings.resetGlobalPrefix();
+        const back = settings.defaultPrefix();
+        return ctx.ok('Préfixe réinitialisé', `Le préfixe est de nouveau \`${back}\` sur tous les serveurs.\nExemple : \`${back}help\`.`);
       }
-      if (arg.length < 1 || arg.length > 5 || /\s/.test(arg)) return ctx.fail('Le préfixe doit faire entre 1 et 5 caractères, sans espace.');
-      if (['help', 'ping'].includes(arg.toLowerCase())) return ctx.fail('Ce préfixe est réservé.');
-      settings.setPrefix(ctx.guild.id, arg);
-      return ctx.ok('Préfixe modifié', `Le préfixe du bot sur ce serveur est maintenant \`${arg}\`.\nExemple : \`${arg}help\`.`);
+      let mode = 'global';
+      let value = arg;
+      if (low === 'serveur' || low === 'server' || low === 'local') { mode = 'guild'; value = ctx.args[1]; }
+      else if (low === 'global') { value = ctx.args[1]; }
+      else if (['set', 'definir', 'définir', 'changer', 'change'].includes(low)) { value = ctx.args[1]; }
+      if (!value) return ctx.fail(`Utilisation : \`${current}prefix <nouveau>\`, \`${current}prefix serveur <nouveau>\` ou \`${current}prefix reset\`.`);
+      if (value.length < 1 || value.length > 5 || /\s/.test(value)) return ctx.fail('Le préfixe doit faire entre 1 et 5 caractères, sans espace. Exemples : `+`, `!`, `?`, `.$`.');
+      if (mode === 'guild') {
+        settings.setPrefix(ctx.guild.id, value);
+        return ctx.ok('Préfixe modifié', `Le préfixe du bot sur ce serveur est maintenant \`${value}\`.\nExemple : \`${value}help\`.\n-# Les autres serveurs gardent leur préfixe actuel.`);
+      }
+      settings.setGlobalPrefix(value);
+      settings.resetPrefix(ctx.guild.id);
+      return ctx.ok('Préfixe modifié', `Le préfixe du bot est maintenant \`${value}\` sur tous les serveurs.\nExemple : \`${value}help\`.`);
     }
   },
   {
