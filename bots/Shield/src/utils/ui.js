@@ -8,7 +8,8 @@ const MODS = require('../settings/modules');
 const e = (k) => (E[k] ? `${E[k]} ` : '');
 const emo = (k) => E[k] || undefined;
 
-const box = (color = 0x4752ff) => new ContainerBuilder().setAccentColor(color);
+// Aucune couleur d'accent : la barre colorée est volontairement retirée partout.
+const box = () => new ContainerBuilder();
 const text = (c, s) => { c.addTextDisplayComponents(new TextDisplayBuilder().setContent(s)); return c; };
 const sep = (c) => { c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)); return c; };
 const payload = (c) => ({ components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
