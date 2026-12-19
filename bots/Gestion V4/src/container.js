@@ -138,24 +138,24 @@ function renderBuilder(state) {
     .setCustomId('ctn_menu')
     .setPlaceholder('Sélectionnez une option')
     .addOptions(
-      new StringSelectMenuOptionBuilder().setLabel('» Actualiser le sélecteur').setValue('refresh').setEmoji('🔄'),
-      new StringSelectMenuOptionBuilder().setLabel('Ajouter une section').setValue('section').setEmoji('🏠'),
-      new StringSelectMenuOptionBuilder().setLabel('Ajouter un bouton').setValue('button').setEmoji('⚪'),
-      new StringSelectMenuOptionBuilder().setLabel('Ajouter un séparateur').setValue('separator').setEmoji('➖'),
-      new StringSelectMenuOptionBuilder().setLabel('Ajouter un texte').setValue('text').setEmoji('💬'),
-      new StringSelectMenuOptionBuilder().setLabel('Ajouter une image').setValue('image').setEmoji('🖼️'),
-      new StringSelectMenuOptionBuilder().setLabel('Modifier la couleur').setValue('color').setEmoji('🎨'),
-      new StringSelectMenuOptionBuilder().setLabel('Modifier le spoiler').setValue('spoiler').setEmoji('🙈'),
-      new StringSelectMenuOptionBuilder().setLabel('Copier un container').setValue('copy').setEmoji('📋'),
+      new StringSelectMenuOptionBuilder().setLabel('Actualiser le sélecteur').setValue('refresh'),
+      new StringSelectMenuOptionBuilder().setLabel('Ajouter une section').setValue('section'),
+      new StringSelectMenuOptionBuilder().setLabel('Ajouter un bouton').setValue('button'),
+      new StringSelectMenuOptionBuilder().setLabel('Ajouter un séparateur').setValue('separator'),
+      new StringSelectMenuOptionBuilder().setLabel('Ajouter un texte').setValue('text'),
+      new StringSelectMenuOptionBuilder().setLabel('Ajouter une image').setValue('image'),
+      new StringSelectMenuOptionBuilder().setLabel('Modifier la couleur').setValue('color'),
+      new StringSelectMenuOptionBuilder().setLabel('Modifier le spoiler').setValue('spoiler'),
+      new StringSelectMenuOptionBuilder().setLabel('Copier un container').setValue('copy'),
     );
 
   const row1 = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('ctn_valider').setLabel('Valider').setEmoji('✅').setStyle(ButtonStyle.Secondary).setDisabled(empty),
-    new ButtonBuilder().setCustomId('ctn_retirer').setLabel('Retirer le dernier component').setEmoji('🗑️').setStyle(ButtonStyle.Secondary).setDisabled(empty),
+    new ButtonBuilder().setCustomId('ctn_valider').setLabel('Valider').setStyle(ButtonStyle.Secondary).setDisabled(empty),
+    new ButtonBuilder().setCustomId('ctn_retirer').setLabel('Retirer le dernier component').setStyle(ButtonStyle.Secondary).setDisabled(empty),
   );
   const row2 = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('ctn_annuler').setLabel('Annuler').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId('ctn_reset').setEmoji('🗑️').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('ctn_reset').setLabel('Réinitialiser').setStyle(ButtonStyle.Secondary),
   );
 
   return {

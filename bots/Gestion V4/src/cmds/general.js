@@ -275,7 +275,7 @@ module.exports = [
         ['Déplacer des membres', P.MoveMembers], ['Rendre sourd', P.DeafenMembers], ['Mentionner @everyone', P.MentionEveryone],
         ['Gérer les webhooks', P.ManageWebhooks]
       ];
-      const lines = list.map(([label, perm]) => `${member.permissions.has(perm) ? '✅' : '❌'} ${label}`);
+      const lines = list.map(([label, perm]) => `${member.permissions.has(perm) ? 'Oui' : 'Non'} — ${label}`);
       return ctx.note(`Permissions de ${member.user.username}`, lines.join('\n'));
     }
   },

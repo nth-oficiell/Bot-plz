@@ -26,17 +26,17 @@ function counts(item) {
 }
 
 function statusLine(item) {
-  if (item.status === 'accepted') return `\n\n**Statut :** ✅ acceptée par <@${item.decidedBy}>${item.decisionReason ? ` — ${item.decisionReason}` : ''}`;
-  if (item.status === 'refused') return `\n\n**Statut :** ❌ refusée par <@${item.decidedBy}>${item.decisionReason ? ` — ${item.decisionReason}` : ''}`;
-  return '\n\n**Statut :** en attente';
+  if (item.status === 'accepted') return `\n\n**Statut :** Acceptée par <@${item.decidedBy}>${item.decisionReason ? ` — ${item.decisionReason}` : ''}`;
+  if (item.status === 'refused') return `\n\n**Statut :** Refusée par <@${item.decidedBy}>${item.decisionReason ? ` — ${item.decisionReason}` : ''}`;
+  return '\n\n**Statut :** En attente';
 }
 
 function renderItem(guild, item) {
   const { up, down } = counts(item);
   const pending = item.status === 'pending';
   const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`sgt_up:${guild.id}:${item.id}`).setEmoji('👍').setLabel(String(up)).setStyle(ButtonStyle.Secondary).setDisabled(!pending),
-    new ButtonBuilder().setCustomId(`sgt_down:${guild.id}:${item.id}`).setEmoji('👎').setLabel(String(down)).setStyle(ButtonStyle.Secondary).setDisabled(!pending)
+    new ButtonBuilder().setCustomId(`sgt_up:${guild.id}:${item.id}`).setLabel(`Pour ${up}`).setStyle(ButtonStyle.Secondary).setDisabled(!pending),
+    new ButtonBuilder().setCustomId(`sgt_down:${guild.id}:${item.id}`).setLabel(`Contre ${down}`).setStyle(ButtonStyle.Secondary).setDisabled(!pending)
   );
   return payload({
     title: `Suggestion #${item.id}`,

@@ -2,7 +2,7 @@
 
 Bot Discord **100 % préfixe** (aucune commande slash) avec **178 commandes** de gestion, de modération et de configuration. Préfixe par défaut : `+` (modifiable avec `+prefix`).
 
-Interface : tous les messages sont des **containers Components V2 gris** (`#747F8D`) avec séparateurs, pied de page NexStudio et **sélecteurs interactifs** pour l'aide, la configuration, les panneaux de modules et les tickets.
+Interface : tous les messages sont des **containers Components V2 gris** (`#747F8D`), **sans aucun émoji**, avec séparateurs, pied de page NexStudio et **sélecteurs interactifs** pour l'aide, la configuration, les panneaux de modules et les tickets.
 
 ## Démarrage
 
@@ -56,7 +56,7 @@ Les owners et buyers contournent les permissions ; les autres membres doivent av
 - `+panel` et `+config` ouvrent le **panneau de gestion** : container gris, sélecteur de modules (Accueil, Bienvenue, Soutien, Honeypot, Constructeur de container, Automod, Logs, Tickets, Vérification, Rôles par réaction, Réponses automatiques, Sticky, Suggestions, Invitations) présent sur toutes les vues, boutons Retour, Actualiser, Ouvrir le panneau et Fermer.
 - `+joinsettings`, `+soutien`, `+honeypot` et `+container` ouvrent leurs panneaux interactifs dédiés (sélecteurs de salons, rôles, messages, sanction, boutons et formulaires) en style gris.
 - `+ticketpanel` envoie un panneau avec **sélecteur de type de demande** (Aide, Bug, Suggestion, Autre) qui ouvre le ticket correspondant ; `+verifypanel` et `+reactionrolepanel` envoient leurs panneaux aux membres.
-- Tous les boutons sont neutres (gris) pour garder le même style que les containers.
+- Tous les boutons et menus sont neutres (gris), sans émoji, pour garder le même style que les containers. Les statuts sont écrits en toutes lettres (`Activé`, `Désactivé`, `Oui`, `Non`).
 
 ## Fichiers principaux
 

@@ -650,7 +650,7 @@ module.exports = [
       if (!can(ctx, P.ManageMessages)) return deny(ctx);
       const list = snipe.getDeleted(ctx.channel.id).slice(0, Math.min(Math.max(parseInt(ctx.args[0], 10) || 5, 1), 10));
       if (!list.length) return ctx.note('Snipe', '*Aucun message supprimé récemment dans ce salon.*');
-      return ctx.note(`Messages supprimés (${list.length})`, list.map(m => `**${m.authorTag}** · <t:${Math.floor(m.at / 1000)}:R>\n${m.content ? m.content.slice(0, 500) : '*Aucun texte*'}${m.attachments.length ? `\n📎 ${m.attachments.length} pièce(s) jointe(s)` : ''}`).join('\n\n').slice(0, 3900));
+      return ctx.note(`Messages supprimés (${list.length})`, list.map(m => `**${m.authorTag}** · <t:${Math.floor(m.at / 1000)}:R>\n${m.content ? m.content.slice(0, 500) : '*Aucun texte*'}${m.attachments.length ? `\n**Pièces jointes :** ${m.attachments.length}` : ''}`).join('\n\n').slice(0, 3900));
     }
   },
   {

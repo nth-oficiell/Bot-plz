@@ -87,7 +87,7 @@ module.exports = [
       if (choices.length < 2) return ctx.fail('Il faut entre 2 et 5 choix.');
       const msg = await ctx.channel.send(payload({
         title: 'Sondage',
-        body: `**${question}**\n\n${choices.map((c, n) => `${REACTIONS[n]} ${c}`).join('\n')}`,
+        body: `**${question}**\n\n${choices.map((c, n) => `${n + 1}. ${c}`).join('\n')}`,
         color: COLORS.blue,
         footer: `Sondage de ${ctx.author.tag}`
       })).catch(e => { console.error('[poll]', e); return null; });

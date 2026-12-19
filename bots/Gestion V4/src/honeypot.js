@@ -44,11 +44,11 @@ function render(guild, userId) {
   );
 
   const c = new ContainerBuilder().setAccentColor(GRAY)
-    .addTextDisplayComponents(td('## 🍯 Paramètres du système de honeypot'))
+    .addTextDisplayComponents(td('## Paramètres du système de honeypot'))
     .addSeparatorComponents(sep())
     .addSectionComponents(new SectionBuilder()
       .addTextDisplayComponents(td('**Statut du honeypot**\n-# Si activé, tout message envoyé dans le salon piège déclenche une sanction automatique'))
-      .setButtonAccessory(new ButtonBuilder().setCustomId(id('toggle')).setEmoji(s.enabled ? '✅' : '❌')
+      .setButtonAccessory(new ButtonBuilder().setCustomId(id('toggle'))
         .setLabel(s.enabled ? 'Activé' : 'Désactivé').setStyle(ButtonStyle.Secondary)))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td('**Salon piège**\n-# Le salon dans lequel personne ne devrait écrire'))
@@ -61,7 +61,7 @@ function render(guild, userId) {
     .addActionRowComponents(new ActionRowBuilder().addComponents(sanctionMenu))
     .addSeparatorComponents(sep())
     .addActionRowComponents(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(id('reset')).setLabel('Réinitialiser les paramètres').setEmoji('♻️').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(id('reset')).setLabel('Réinitialiser les paramètres').setStyle(ButtonStyle.Secondary),
     ));
 
   const list = problems(guild, s);
@@ -74,7 +74,7 @@ const open = (message) => message.channel.send(render(message.guild, message.aut
 
 function logPayload(userId, sanction, text, extra) {
   const c = new ContainerBuilder().setAccentColor(GRAY)
-    .addTextDisplayComponents(td('## 🍯 Honeypot'))
+    .addTextDisplayComponents(td('## Honeypot'))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(`<@${userId}> ${extra || `a été **${SANCTIONS[sanction].word}** pour avoir \`écrit dans le salon piège\``}`))
     .addTextDisplayComponents(td(`**Message détecté**\n${text}`))

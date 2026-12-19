@@ -7,6 +7,7 @@ const settings = require('./settings');
 const { td, sep, V2, GRAY } = require('./ui');
 
 const BRAND = 'NexStudio • Gestion V4';
+const onOff = value => (value ? 'Activé' : 'Désactivé');
 const COLORS = { blue: GRAY, green: GRAY, red: GRAY, yellow: GRAY, gray: GRAY, dark: 0x4E5058, light: 0x99AAB5 };
 const NO_MENTIONS = { parse: [] };
 
@@ -185,13 +186,13 @@ function makeContext(message, extra = {}) {
       return ch.send(payload(opts)).catch(e => { console.error('[prefix send]', e); return null; });
     },
     ok(title, body, opts = {}) {
-      return ctx.send({ title: `✅ ${title}`, body, color: COLORS.gray, ...opts });
+      return ctx.send({ title, body, color: COLORS.gray, ...opts });
     },
     note(title, body, opts = {}) {
       return ctx.send({ title, body, color: COLORS.gray, ...opts });
     },
     fail(text, title = 'Erreur') {
-      return ctx.send({ title: `❌ ${title}`, body: text, color: COLORS.gray });
+      return ctx.send({ title, body: text, color: COLORS.gray });
     },
     can(perms = [], { mod = false } = {}) {
       return mod ? hasModAccess(ctx.member, ctx.author, ctx.guild?.id, perms) : hasPerm(ctx.member, ctx.author, perms);
@@ -201,7 +202,7 @@ function makeContext(message, extra = {}) {
 }
 
 module.exports = {
-  P, COLORS, BRAND, NO_MENTIONS, botconfig, store, settings, td, sep, V2, ContainerBuilder,
+  P, COLORS, BRAND, NO_MENTIONS, onOff, botconfig, store, settings, td, sep, V2, ContainerBuilder,
   payload, friendlyError, UserError, isBotOwner, hasPerm, hasModAccess,
   parseDuration, fmtDuration, parseHex, validUrl, parseDateInput, parseId,
   resolveRole, resolveChannel, resolveUser, resolveMember, makeContext

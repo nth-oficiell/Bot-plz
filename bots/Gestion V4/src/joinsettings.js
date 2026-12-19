@@ -55,7 +55,7 @@ function renderVariables(guildId) {
   const list = VARIABLES.map(([n, d]) => `• \`${n}\`\n└ ${d}`).join('\n');
   const p = guildId ? prefixOf(guildId) : settings.defaultPrefix();
   const c = new ContainerBuilder().setAccentColor(GRAY)
-    .addTextDisplayComponents(td('## 📋 Variables'))
+    .addTextDisplayComponents(td('## Variables'))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(list))
     .addSeparatorComponents(sep())
@@ -121,7 +121,7 @@ function render(sess, guild) {
   ].join('\n');
 
   const c = new ContainerBuilder().setAccentColor(GRAY)
-    .addTextDisplayComponents(td('## 👋 Paramètres d\'arrivée'))
+    .addTextDisplayComponents(td('## Paramètres d\'arrivée'))
     .addTextDisplayComponents(td(`Pour le message de bienvenue **normal** ou **embed**, vous pouvez utiliser les variables présentes dans la commande \`${prefixOf(guild.id)}variables\`.`))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(fields))
@@ -130,12 +130,12 @@ function render(sess, guild) {
     .addTextDisplayComponents(td('-# NexStudio • Gestion V4'));
 
   const menu = new StringSelectMenuBuilder().setCustomId('jst_menu').setPlaceholder('Fais un choix').addOptions(
-    new StringSelectMenuOptionBuilder().setLabel('» Actualiser le sélecteur').setValue('refresh').setEmoji('🔄'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le salon du message de bienvenue').setValue('channel').setEmoji('🏷️'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le message de bienvenue').setValue('msg').setEmoji('💬'),
-    new StringSelectMenuOptionBuilder().setLabel('Suppression du message').setValue('del').setEmoji('⏰'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le message de bienvenue en MP').setValue('dm').setEmoji('📩'),
-    new StringSelectMenuOptionBuilder().setLabel('Suppression du message en MP').setValue('dmdel').setEmoji('🔕'),
+    new StringSelectMenuOptionBuilder().setLabel('Actualiser le sélecteur').setValue('refresh'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier le salon du message de bienvenue').setValue('channel'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier le message de bienvenue').setValue('msg'),
+    new StringSelectMenuOptionBuilder().setLabel('Suppression du message').setValue('del'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier le message de bienvenue en MP').setValue('dm'),
+    new StringSelectMenuOptionBuilder().setLabel('Suppression du message en MP').setValue('dmdel'),
   );
 
   const components = [c];
@@ -145,20 +145,20 @@ function render(sess, guild) {
         .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setMinValues(1).setMaxValues(1),
     ));
     components.push(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('jst_back').setLabel('Retour').setEmoji('↩️').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('jst_back').setLabel('Retour').setStyle(ButtonStyle.Secondary),
     ));
   } else {
     components.push(new ActionRowBuilder().addComponents(menu));
     components.push(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('jst_save').setLabel('Sauvegarder').setEmoji('💾').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('jst_tsrv').setLabel(d.enabled ? 'Serveur activé' : 'Serveur désactivé').setEmoji(d.enabled ? '✅' : '❌').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('jst_tdm').setLabel(d.dmEnabled ? 'MP activé' : 'MP désactivé').setEmoji(d.dmEnabled ? '✅' : '❌').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('jst_save').setLabel('Sauvegarder').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('jst_tsrv').setLabel(d.enabled ? 'Serveur activé' : 'Serveur désactivé').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('jst_tdm').setLabel(d.dmEnabled ? 'MP activé' : 'MP désactivé').setStyle(ButtonStyle.Secondary),
     ));
     if (sess.view === 'type') {
       components.push(new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('jst_type_normal').setLabel('Message de type normal').setEmoji('💬').setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId('jst_type_embed').setLabel('Message de type embed').setEmoji('📄').setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId('jst_back').setLabel('Retour').setEmoji('↩️').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('jst_type_normal').setLabel('Message de type normal').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('jst_type_embed').setLabel('Message de type embed').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('jst_back').setLabel('Retour').setStyle(ButtonStyle.Secondary),
       ));
     }
   }
@@ -174,27 +174,27 @@ async function open(message) {
 
 function renderBuilder(bs, member) {
   const menu = new StringSelectMenuBuilder().setCustomId('jse_menu').setPlaceholder('Fais un choix').addOptions(
-    new StringSelectMenuOptionBuilder().setLabel('» Actualiser le sélecteur').setValue('refresh').setEmoji('🔄'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le titre').setValue('title').setEmoji('✏️'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier la description').setValue('description').setEmoji('💬'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier l\'auteur').setValue('author').setEmoji('🕵️'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le footer').setValue('footer').setEmoji('🔻'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le thumbnail').setValue('thumbnail').setEmoji('⬜'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le timestamp').setValue('timestamp').setEmoji('🕒'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier l\'image').setValue('image').setEmoji('🖼️'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier la couleur').setValue('color').setEmoji('🎨'),
-    new StringSelectMenuOptionBuilder().setLabel('Ajouter un field').setValue('addfield').setEmoji('➕'),
-    new StringSelectMenuOptionBuilder().setLabel('Supprimer un field').setValue('rmfield').setEmoji('➖'),
-    new StringSelectMenuOptionBuilder().setLabel('Copier un embed existant').setValue('copy').setEmoji('📥'),
+    new StringSelectMenuOptionBuilder().setLabel('Actualiser le sélecteur').setValue('refresh'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier le titre').setValue('title'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier la description').setValue('description'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier l\'auteur').setValue('author'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier le footer').setValue('footer'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier le thumbnail').setValue('thumbnail'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier le timestamp').setValue('timestamp'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier l\'image').setValue('image'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier la couleur').setValue('color'),
+    new StringSelectMenuOptionBuilder().setLabel('Ajouter un field').setValue('addfield'),
+    new StringSelectMenuOptionBuilder().setLabel('Supprimer un field').setValue('rmfield'),
+    new StringSelectMenuOptionBuilder().setLabel('Copier un embed existant').setValue('copy'),
   );
   return {
     embeds: [toEmbed(bs.data, member, true)],
     components: [
       new ActionRowBuilder().addComponents(menu),
       new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('jse_destroy').setLabel('Détruire').setEmoji('🗑️').setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId('jse_validate').setLabel('Valider').setEmoji('✅').setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId('jse_delete').setLabel('Supprimer').setEmoji('❌').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('jse_destroy').setLabel('Détruire').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('jse_validate').setLabel('Valider').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('jse_delete').setLabel('Supprimer').setStyle(ButtonStyle.Secondary),
       ),
     ],
     allowedMentions: NO_MENTIONS,

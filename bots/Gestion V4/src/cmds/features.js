@@ -1,6 +1,6 @@
 const { ChannelType, PermissionFlagsBits: P, AttachmentBuilder } = require('discord.js');
 const {
-  COLORS, payload, resolveRole, resolveChannel, resolveMember, parseId, UserError
+  COLORS, payload, resolveRole, resolveChannel, resolveMember, parseId, UserError, onOff
 } = require('../core');
 const tickets = require('../tickets');
 const verify = require('../verify');
@@ -37,7 +37,7 @@ module.exports = [
       const action = (ctx.args[0] || '').toLowerCase();
       if (!action) {
         return ctx.note('Configuration des tickets', [
-          `**Statut :** ${cfg.enabled ? '✅ activé' : '❌ désactivé'}`,
+          `**Statut :** ${onOff(cfg.enabled)}`,
           `**Catégorie :** ${cfg.categoryId ? `<#${cfg.categoryId}>` : 'aucune'}`,
           `**Rôles staff :** ${cfg.staffRoles.length ? cfg.staffRoles.map(id => `<@&${id}>`).join(', ') : 'aucun'}`,
           `**Salon des logs :** ${cfg.logChannelId ? `<#${cfg.logChannelId}>` : 'aucun'}`,
@@ -56,7 +56,7 @@ module.exports = [
       }
       if (action === 'categorie' || action === 'catégorie' || action === 'category') {
         const cat = resolveChannel(ctx.guild, ctx.args[1], [ChannelType.GuildCategory]);
-        if (!cat) return ctx.fail('Catégorie introuvable. Exemple : `+ticketconfig categorie 📩 Tickets`.');
+        if (!cat) return ctx.fail('Catégorie introuvable. Exemple : `+ticketconfig categorie Tickets`.');
         tickets.setConfig(ctx.guild.id, { categoryId: cat.id });
         return ctx.ok('Catégorie des tickets définie', `Les tickets seront créés dans **${cat.name}**.`);
       }
@@ -148,10 +148,10 @@ module.exports = [
       const file = new AttachmentBuilder(Buffer.from(`Ticket #${ticket.id}\nMembre : ${ticket.userId}\n\n${text}`, 'utf8'), { name: `ticket-${ticket.id}.txt` });
       const logCh = cfg.logChannelId ? ctx.guild.channels.cache.get(cfg.logChannelId) : null;
       if (logCh?.isTextBased()) {
-        await logCh.send({ content: `📄 Transcription du ticket #${ticket.id} (<#${ctx.channel.id}>)`, files: [file], allowedMentions: { parse: [] } });
+        await logCh.send({ content: `Transcription du ticket #${ticket.id} (<#${ctx.channel.id}>)`, files: [file], allowedMentions: { parse: [] } });
         return ctx.ok('Transcription envoyée', `La transcription a été envoyée dans <#${logCh.id}>.`);
       }
-      await ctx.channel.send({ content: `📄 Transcription du ticket #${ticket.id}`, files: [file] });
+      await ctx.channel.send({ content: `Transcription du ticket #${ticket.id}`, files: [file] });
     }
   },
   {
@@ -168,7 +168,7 @@ module.exports = [
     name: 'verify', description: 'Afficher la configuration de la vérification', category: 'features',
     execute: ctx => {
       const cfg = verify.config(ctx.guild.id);
-      return ctx.note('Vérification', `**Statut :** ${cfg.enabled ? '✅ activé' : '❌ désactivé'}\n**Rôle :** ${cfg.roleId ? `<@&${cfg.roleId}>` : 'aucun'}\n\n\`${ctx.prefix}verifyrole @role\` · \`${ctx.prefix}verifypanel [#salon]\` · \`${ctx.prefix}verifytoggle on|off\``);
+      return ctx.note('Vérification', `**Statut :** ${onOff(cfg.enabled)}\n**Rôle :** ${cfg.roleId ? `<@&${cfg.roleId}>` : 'Aucun'}\n\n\`${ctx.prefix}verifyrole @role\` · \`${ctx.prefix}verifypanel [#salon]\` · \`${ctx.prefix}verifytoggle on|off\``);
     }
   },
   {
@@ -206,7 +206,7 @@ module.exports = [
       else enabled = !cfg.enabled;
       if (enabled && !cfg.roleId) return ctx.fail(`Définis d'abord le rôle : \`${ctx.prefix}verifyrole @role\`.`);
       verify.setConfig(ctx.guild.id, { enabled });
-      return ctx.ok('Vérification', `**Statut :** ${enabled ? '✅ activé' : '❌ désactivé'}`);
+      return ctx.ok('Vérification', `**Statut :** ${onOff(enabled)}`);
     }
   },
 
@@ -420,8 +420,8 @@ module.exports = [
       const cfg = suggestions.config(ctx.guild.id);
       if (!cfg.items.length) return ctx.note('Suggestions', '*Aucune suggestion enregistrée.*');
       const lines = cfg.items.slice(-15).reverse().map(s => {
-        const status = s.status === 'accepted' ? '✅' : s.status === 'refused' ? '❌' : '⏳';
-        return `${status} **#${s.id}** par <@${s.userId}> : ${s.content.slice(0, 100).replace(/\n/g, ' ')}`;
+        const status = s.status === 'accepted' ? 'Acceptée' : s.status === 'refused' ? 'Refusée' : 'En attente';
+        return `**${status}** · **#${s.id}** par <@${s.userId}> : ${s.content.slice(0, 100).replace(/\n/g, ' ')}`;
       });
       return ctx.note(`Suggestions (${cfg.items.length})`, lines.join('\n').slice(0, 3900));
     }
@@ -475,7 +475,7 @@ module.exports = [
       if (!ctx.can([P.ManageGuild])) return deny(ctx);
       const cfg = invites.config(ctx.guild.id);
       if (!ctx.args.length) {
-        return ctx.note('Invitations', `**Suivi :** ${cfg.enabled ? '✅ activé' : '❌ désactivé'}\n**Salon des logs :** ${cfg.logChannelId ? `<#${cfg.logChannelId}>` : 'aucun'}\n\n\`${ctx.prefix}invitesconfig on [#salon]\` · \`${ctx.prefix}invitesconfig off\``);
+        return ctx.note('Invitations', `**Suivi :** ${onOff(cfg.enabled)}\n**Salon des logs :** ${cfg.logChannelId ? `<#${cfg.logChannelId}>` : 'Aucun'}\n\n\`${ctx.prefix}invitesconfig on [#salon]\` · \`${ctx.prefix}invitesconfig off\``);
       }
       const patch = {};
       for (const arg of ctx.args) {
@@ -489,7 +489,7 @@ module.exports = [
         }
       }
       const next = invites.setConfig(ctx.guild.id, patch);
-      return ctx.ok('Invitations', `**Suivi :** ${next.enabled ? '✅ activé' : '❌ désactivé'}\n**Salon des logs :** ${next.logChannelId ? `<#${next.logChannelId}>` : 'aucun'}`);
+      return ctx.ok('Invitations', `**Suivi :** ${onOff(next.enabled)}\n**Salon des logs :** ${next.logChannelId ? `<#${next.logChannelId}>` : 'Aucun'}`);
     }
   },
   {

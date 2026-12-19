@@ -13,7 +13,7 @@ const settings = (guildId) => store.get(guildId, KEY, DEFAULTS);
 function render(guild, userId) {
   const s = settings(guild.id);
   const id = (action) => `sou_${action}:${userId}`;
-  const toggle = (action, on) => new ButtonBuilder().setCustomId(id(action)).setEmoji(on ? '✅' : '❌')
+  const toggle = (action, on) => new ButtonBuilder().setCustomId(id(action))
     .setLabel(on ? 'Activé' : 'Désactivé').setStyle(ButtonStyle.Secondary);
   const roleSelect = (action, roleId) => {
     const m = new RoleSelectMenuBuilder().setCustomId(id(action)).setPlaceholder('Fais un choix').setMinValues(0).setMaxValues(1);
@@ -33,7 +33,7 @@ function render(guild, userId) {
   }
 
   const c = new ContainerBuilder().setAccentColor(GRAY)
-    .addTextDisplayComponents(td('## 🌟 Paramètres du rôle soutien'))
+    .addTextDisplayComponents(td('## Paramètres du rôle soutien'))
     .addSeparatorComponents(sep())
     .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('**Rôle selon le statut Discord**\n-# Le membre porte un message accepté dans son statut personnalisé')).setButtonAccessory(toggle('tstatus', s.statusEnabled)))
     .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('**Rôle selon le tag du serveur**\n-# Le membre affiche le tag du serveur sur son profil')).setButtonAccessory(toggle('ttag', s.tagEnabled)))
@@ -46,8 +46,8 @@ function render(guild, userId) {
     .addTextDisplayComponents(td(`**Messages acceptés**\n${list}`))
     .addActionRowComponents(new ActionRowBuilder().addComponents(msgMenu))
     .addActionRowComponents(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(id('add')).setLabel('Ajouter un message accepté').setEmoji('➕').setStyle(ButtonStyle.Secondary).setDisabled(s.messages.length >= MAX_MESSAGES),
-      new ButtonBuilder().setCustomId(id('clear')).setLabel('Tout supprimer').setEmoji('🗑️').setStyle(ButtonStyle.Secondary).setDisabled(!s.messages.length),
+      new ButtonBuilder().setCustomId(id('add')).setLabel('Ajouter un message accepté').setStyle(ButtonStyle.Secondary).setDisabled(s.messages.length >= MAX_MESSAGES),
+      new ButtonBuilder().setCustomId(id('clear')).setLabel('Tout supprimer').setStyle(ButtonStyle.Secondary).setDisabled(!s.messages.length),
     ))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td('-# NexStudio • Gestion V4'));

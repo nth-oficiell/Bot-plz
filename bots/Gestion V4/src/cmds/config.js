@@ -1,6 +1,6 @@
 const { ChannelType, PermissionFlagsBits: P } = require('discord.js');
 const {
-  COLORS, store, botconfig, resolveRole, resolveChannel, UserError
+  COLORS, store, botconfig, resolveRole, resolveChannel, UserError, onOff
 } = require('../core');
 const logs = require('../logs');
 const automod = require('../automod');
@@ -22,11 +22,11 @@ function toggleAutomod(key, label) {
       if (!canManage(ctx)) return deny(ctx);
       const s = automod.settings(ctx.guild.id);
       const arg = (ctx.args[0] || '').toLowerCase();
-      if (!arg) return ctx.note(`Automod : ${label}`, `**Statut :** ${s[key] ? '✅ activé' : '❌ désactivé'}\n\n\`${ctx.prefix}${key} on\` ou \`${ctx.prefix}${key} off\``);
+      if (!arg) return ctx.note(`Automod : ${label}`, `**Statut :** ${onOff(s[key])}\n\n\`${ctx.prefix}${key} on\` ou \`${ctx.prefix}${key} off\``);
       if (!['on', 'off', 'oui', 'non', 'true', 'false', 'activer', 'desactiver'].includes(arg)) return ctx.fail(`Utilisation : \`${ctx.prefix}${key} on|off\``);
       s[key] = ['on', 'oui', 'true', 'activer'].includes(arg);
       store.set(ctx.guild.id, automod.KEY, s);
-      return ctx.ok(`Automod : ${label}`, `**Statut :** ${s[key] ? '✅ activé' : '❌ désactivé'}`);
+      return ctx.ok(`Automod : ${label}`, `**Statut :** ${onOff(s[key])}`);
     }
   };
 }
@@ -64,7 +64,7 @@ module.exports = [
     name: 'logs', description: 'Afficher la configuration des logs', category: 'config',
     execute: ctx => {
       const l = logs.getConfig(ctx.guild.id);
-      return ctx.note('Logs', `**Salon :** ${l.channelId ? `<#${l.channelId}>` : 'aucun'}\n**Messages :** ${l.events.messages ? '✅' : '❌'} · **Modération :** ${l.events.moderation ? '✅' : '❌'} · **Membres :** ${l.events.members ? '✅' : '❌'}\n\n\`${ctx.prefix}setlogs #salon\` · \`${ctx.prefix}setlogs off\` · \`${ctx.prefix}logevents <messages|moderation|members> <on|off>\``);
+      return ctx.note('Logs', `**Salon :** ${l.channelId ? `<#${l.channelId}>` : 'Aucun'}\n**Messages :** ${onOff(l.events.messages)} · **Modération :** ${onOff(l.events.moderation)} · **Membres :** ${onOff(l.events.members)}\n\n\`${ctx.prefix}setlogs #salon\` · \`${ctx.prefix}setlogs off\` · \`${ctx.prefix}logevents <messages|moderation|members> <on|off>\``);
     }
   },
   {
@@ -90,10 +90,10 @@ module.exports = [
       const l = logs.getConfig(ctx.guild.id);
       const event = (ctx.args[0] || '').toLowerCase();
       const state = (ctx.args[1] || '').toLowerCase();
-      if (!event || !logs.EVENT_DEFAULTS[event]) return ctx.note('Événements de logs', `**messages :** ${l.events.messages ? '✅' : '❌'}\n**moderation :** ${l.events.moderation ? '✅' : '❌'}\n**members :** ${l.events.members ? '✅' : '❌'}\n\nUtilisation : \`${ctx.prefix}logevents <messages|moderation|members> <on|off>\``);
+      if (!event || !logs.EVENT_DEFAULTS[event]) return ctx.note('Événements de logs', `**messages :** ${onOff(l.events.messages)}\n**moderation :** ${onOff(l.events.moderation)}\n**members :** ${onOff(l.events.members)}\n\nUtilisation : \`${ctx.prefix}logevents <messages|moderation|members> <on|off>\``);
       if (!['on', 'off', 'oui', 'non'].includes(state)) return ctx.fail(`Utilisation : \`${ctx.prefix}logevents ${event} on|off\``);
       const next = logs.setConfig(ctx.guild.id, { events: { [event]: ['on', 'oui'].includes(state) } });
-      return ctx.ok('Événements de logs', `**${event} :** ${next.events[event] ? '✅ activé' : '❌ désactivé'}`);
+      return ctx.ok('Événements de logs', `**${event} :** ${onOff(next.events[event])}`);
     }
   },
   {
@@ -202,7 +202,7 @@ module.exports = [
       if (!canManage(ctx)) return deny(ctx);
       const cur = { ...leave.DEFAULTS, ...(store.peek(ctx.guild.id, 'leave') || {}) };
       const arg = ctx.args[0];
-      if (!arg) return ctx.note('Message de départ', `**Statut :** ${cur.enabled ? '✅ activé' : '❌ désactivé'}\n**Salon :** ${cur.channelId ? `<#${cur.channelId}>` : 'aucun'}\n**Message :** ${cur.message}\n\n\`${ctx.prefix}setleave #salon [message]\` · \`${ctx.prefix}setleave off\` · \`${ctx.prefix}setleave on\``);
+      if (!arg) return ctx.note('Message de départ', `**Statut :** ${onOff(cur.enabled)}\n**Salon :** ${cur.channelId ? `<#${cur.channelId}>` : 'Aucun'}\n**Message :** ${cur.message}\n\n\`${ctx.prefix}setleave #salon [message]\` · \`${ctx.prefix}setleave off\` · \`${ctx.prefix}setleave on\``);
       if (['off', 'desactiver'].includes(arg.toLowerCase())) {
         cur.enabled = false;
         store.set(ctx.guild.id, 'leave', cur);
@@ -221,14 +221,14 @@ module.exports = [
       const text = ctx.args.slice(1).join(' ');
       if (text) cur.message = text.slice(0, 1000);
       store.set(ctx.guild.id, 'leave', cur);
-      return ctx.ok('Message de départ enregistré', `**Statut :** ✅ activé\n**Salon :** <#${ch.id}>\n**Message :** ${cur.message}`);
+      return ctx.ok('Message de départ enregistré', `**Statut :** Activé\n**Salon :** <#${ch.id}>\n**Message :** ${cur.message}`);
     }
   },
   {
     name: 'leave', description: 'Afficher la configuration du message de départ', category: 'config',
     execute: ctx => {
       const cur = { ...leave.DEFAULTS, ...(store.peek(ctx.guild.id, 'leave') || {}) };
-      return ctx.note('Message de départ', `**Statut :** ${cur.enabled ? '✅ activé' : '❌ désactivé'}\n**Salon :** ${cur.channelId ? `<#${cur.channelId}>` : 'aucun'}\n**Message :** ${cur.message}\n\n\`${ctx.prefix}setleave #salon [message]\``);
+      return ctx.note('Message de départ', `**Statut :** ${onOff(cur.enabled)}\n**Salon :** ${cur.channelId ? `<#${cur.channelId}>` : 'Aucun'}\n**Message :** ${cur.message}\n\n\`${ctx.prefix}setleave #salon [message]\``);
     }
   },
   toggleAutomod('antilink', 'antilien'),

@@ -152,7 +152,7 @@ module.exports = [
       const action = (ctx.args[0] || '').toLowerCase();
       const cur = settings.maintenance();
       if (!action || action === 'etat' || action === 'status') {
-        return ctx.note('Maintenance', `**Statut :** ${cur.enabled ? '✅ activée' : '❌ désactivée'}\n**Message :** ${cur.message}\n\n\`${ctx.prefix}maintenance on <message>\` · \`${ctx.prefix}maintenance off\``);
+        return ctx.note('Maintenance', `**Statut :** ${cur.enabled ? 'Activée' : 'Désactivée'}\n**Message :** ${cur.message}\n\n\`${ctx.prefix}maintenance on <message>\` · \`${ctx.prefix}maintenance off\``);
       }
       if (action === 'off' || action === 'desactiver') {
         settings.setMaintenance(false);
@@ -174,7 +174,7 @@ module.exports = [
       const buf = fs.existsSync(file) ? fs.readFileSync(file) : Buffer.from(JSON.stringify(store.peek(settings.GLOBAL, 'owners') ? {} : {}, null, 2));
       const name = `gestion-v4-backup-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
       await ctx.channel.send({
-        content: `📦 Sauvegarde des réglages de **${ctx.guild.name}** (owners, buyers, préfixes, configurations).`,
+        content: `Sauvegarde des réglages de **${ctx.guild.name}** (owners, buyers, préfixes, configurations).`,
         files: [new AttachmentBuilder(buf, { name })]
       }).catch(e => console.error('[backup]', e));
     }

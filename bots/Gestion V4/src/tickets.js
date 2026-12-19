@@ -9,10 +9,10 @@ const { payload, COLORS, settings, hasPerm, UserError } = require('./core');
 const KEY = 'tickets';
 const DEFAULTS = { enabled: false, categoryId: null, staffRoles: [], logChannelId: null, counter: 0, open: {} };
 const TYPES = {
-  aide: { label: 'Aide générale', emoji: '❓', desc: 'Une question ou besoin d\'aide' },
-  bug: { label: 'Signaler un bug', emoji: '🐛', desc: 'Un problème ou dysfonctionnement à signaler' },
-  suggestion: { label: 'Suggestion', emoji: '💡', desc: 'Une idée pour améliorer le serveur' },
-  autre: { label: 'Autre demande', emoji: '📌', desc: 'Toute autre demande' }
+  aide: { label: 'Aide générale', desc: 'Une question ou besoin d\'aide' },
+  bug: { label: 'Signaler un bug', desc: 'Un problème ou dysfonctionnement à signaler' },
+  suggestion: { label: 'Suggestion', desc: 'Une idée pour améliorer le serveur' },
+  autre: { label: 'Autre demande', desc: 'Toute autre demande' }
 };
 
 function config(guildId) {
@@ -37,12 +37,11 @@ function renderPanel() {
     select.addOptions(new StringSelectMenuOptionBuilder()
       .setLabel(info.label)
       .setValue(value)
-      .setDescription(info.desc)
-      .setEmoji(info.emoji));
+      .setDescription(info.desc));
   }
   return payload({
-    title: '🎫 Support',
-    body: 'Besoin d\'aide ? Choisis le type de demande dans le sélecteur ci-dessous pour ouvrir un ticket privé avec l\'équipe.\n\n-# Un seul ticket ouvert par membre.',
+    title: 'Support',
+    body: 'Besoin d\'aide ? Choisis le type de demande dans le menu ci-dessous pour ouvrir un ticket privé avec l\'équipe.\n\nUn seul ticket ouvert par membre.',
     color: COLORS.gray,
     rows: [new ActionRowBuilder().addComponents(select)],
     footer: 'NexStudio • Support'
@@ -51,8 +50,8 @@ function renderPanel() {
 
 function ticketControls(channelId) {
   return new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`tk_claim:${channelId}`).setLabel('Réclamer').setEmoji('🙋').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId(`tk_close:${channelId}`).setLabel('Fermer').setEmoji('🔒').setStyle(ButtonStyle.Secondary)
+    new ButtonBuilder().setCustomId(`tk_claim:${channelId}`).setLabel('Réclamer').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`tk_close:${channelId}`).setLabel('Fermer').setStyle(ButtonStyle.Secondary)
   );
 }
 
@@ -89,8 +88,8 @@ async function openTicket(interaction, type = 'aide') {
   setConfig(guild.id, cfg);
   const msg = await channel.send({
     ...payload({
-      title: `🎫 Ticket #${id}`,
-      body: `Bienvenue <@${interaction.user.id}>.\n**Type :** ${typeInfo.emoji} ${typeInfo.label}\n\nUn membre de l'équipe va prendre en charge ta demande. Décris ton problème dans ce salon.`,
+      title: `Ticket #${id}`,
+      body: `Bienvenue <@${interaction.user.id}>.\n**Type :** ${typeInfo.label}\n\nUn membre de l'équipe va prendre en charge ta demande. Décris ton problème dans ce salon.`,
       color: COLORS.gray,
       rows: [ticketControls(channel.id)],
       footer: `Ticket #${id} • ${guild.name}`
@@ -98,8 +97,8 @@ async function openTicket(interaction, type = 'aide') {
     allowedMentions: { users: [interaction.user.id] }
   }).catch(() => null);
   if (msg) await msg.pin().catch(() => {});
-  await logs.sendLog(guild, 'Ticket ouvert', `**Ticket :** #${id} <#${channel.id}>\n**Type :** ${typeInfo.emoji} ${typeInfo.label}\n**Membre :** <@${interaction.user.id}> (\`${interaction.user.tag}\`)`, COLORS.green, 'members');
-  return interaction.reply(payload({ title: '✅ Ticket créé', body: `Ton ticket est ouvert : <#${channel.id}>\n**Type :** ${typeInfo.emoji} ${typeInfo.label}`, color: COLORS.gray, ephemeral: true }));
+  await logs.sendLog(guild, 'Ticket ouvert', `**Ticket :** #${id} <#${channel.id}>\n**Type :** ${typeInfo.label}\n**Membre :** <@${interaction.user.id}> (\`${interaction.user.tag}\`)`, COLORS.green, 'members');
+  return interaction.reply(payload({ title: 'Ticket créé', body: `Ton ticket est ouvert : <#${channel.id}>\n**Type :** ${typeInfo.label}`, color: COLORS.gray, ephemeral: true }));
 }
 
 async function transcriptOf(channel) {
@@ -149,7 +148,7 @@ function openMessage(cfg) {
   if (!entries.length) return '*Aucun ticket ouvert.*';
   return entries.map(([chId, t]) => {
     const typeInfo = TYPES[t.type] || TYPES.aide;
-    return `- **#${t.id}** <#${chId}> · ${typeInfo.emoji} ${typeInfo.label} · <@${t.userId}>${t.claimedBy ? ` · réclamé par <@${t.claimedBy}>` : ''}`;
+    return `- **#${t.id}** <#${chId}> · ${typeInfo.label} · <@${t.userId}>${t.claimedBy ? ` · réclamé par <@${t.claimedBy}>` : ''}`;
   }).join('\n').slice(0, 3900);
 }
 
@@ -159,7 +158,7 @@ async function onInteraction(interaction) {
   if (cid === 'tk_open') { await openTicket(interaction, 'aide'); return true; }
   if (cid === 'tk_open_select') {
     const type = interaction.values?.[0];
-    if (!TYPES[type]) return (await interaction.reply(payload({ title: '❌ Tickets', body: 'Type de demande invalide.', color: COLORS.gray, ephemeral: true })), true);
+    if (!TYPES[type]) return (await interaction.reply(payload({ title: 'Tickets', body: 'Type de demande invalide.', color: COLORS.gray, ephemeral: true })), true);
     await openTicket(interaction, type);
     return true;
   }
