@@ -1,0 +1,90 @@
+// Configuration du Bot Manager (NexStudio)
+// Ce fichier est ignore par Git sur une installation locale : gardez vos propres valeurs.
+// Les prix des produits sont dans "prices" : le nom doit etre exactement le meme que le dossier dans bots/.
+
+module.exports = {
+  // Bot manager
+  token: '',
+  ownerIds: [],
+  guildId: '',
+  clientRoleId: '',
+  staffRoleId: '',
+
+  brand: 'NexStudio',
+  botsFolder: 'bots',
+  buyerFolder: 'Buyer',
+
+  channels: {
+    avis: '',
+    paiement: '',
+    ticketLogs: '',
+  },
+
+  // Durees proposees dans la boutique (en mois)
+  durations: [
+    { months: 1, label: '1 mois' },
+    { months: 2, label: '2 mois' },
+    { months: 3, label: '3 mois' },
+    { months: 6, label: '6 mois' },
+    { months: 12, label: '1 an' },
+  ],
+
+  // Moyens de paiement (id libre, label affiche)
+  paymentMethods: [
+    { id: 'paypal', label: 'PayPal' },
+    { id: 'iban', label: 'Virement / IBAN' },
+  ],
+
+  maxBotsPerOrder: 3,
+
+  // Prix par produit et par duree (en euros)
+  prices: {
+    'Gestion': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
+    'Gestion V4': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
+    'Shield': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
+    'Giveaway': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
+    'Blacklist': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
+    'Voice Master': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
+    'Sanction': { 1: 1.5, 2: 3, 3: 4.5, 6: 9, 12: 18 },
+    'OAuth2 Restore': { 1: 4, 2: 7, 3: 10, 6: 16, 12: 28 },
+  },
+
+  emojis: {
+    title: '🛠️',
+    crown: '👑',
+    gear: '⚙️',
+    back: '⬅️',
+    invite: '📨',
+    on: '🟢',
+    off: '🔴',
+    start: '▶️',
+    restart: '🔄',
+    stop: '⏹️',
+    link: '🔗',
+    cart: '🛒',
+    renew: '♻️',
+    update: '⬆️',
+    status: '📝',
+    token: '🔑',
+    add: '➕',
+    trash: '🗑️',
+    minus: '➖',
+    error: '❌',
+    success: '✅',
+  },
+
+  faq: [
+    { q: 'Comment acheter un bot ?', a: 'Ouvre le panneau de la boutique et ajoute un bot au panier.' },
+    { q: 'Comment recevoir mon bot ?', a: 'Apres paiement, enregistre ton token avec `/changetoken` pour demarrer le bot.' },
+  ],
+
+  ticket: {
+    maxOpenPerUser: 1,
+    faq: {},
+  },
+
+  stream: { enabled: true, url: 'https://www.twitch.tv/airoytb' },
+
+  tokenGuideUrl: 'https://discord.com/developers/applications',
+  tutorialUrl: '',
+};
