@@ -1,0 +1,11 @@
+{
+  "intents": ["Guilds"],
+  "partials": [],
+  "defaults": {
+    "clientId": "",
+    "clientSecret": "",
+    "redirectUri": "",
+    "port": 8080
+  },
+  "defaultStatus": { "type": "Watching", "text": "/verify", "presence": "online" }
+}

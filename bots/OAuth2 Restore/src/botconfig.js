@@ -1,0 +1,35 @@
+const fs = require('fs');
+const path = require('path');
+
+const FILE = path.join(__dirname, '..', 'config.js');
+let cache = {};
+let last = 0;
+
+function get() {
+  try {
+    const m = fs.statSync(FILE).mtimeMs;
+    if (m !== last) {
+      delete require.cache[require.resolve(FILE)];
+      cache = require(FILE);
+      last = m;
+    }
+  } catch {}
+  const c = cache || {};
+  return {
+    token: c.token || process.env.BOT_TOKEN || '',
+    ownerId: c.ownerId || '',
+    subId: c.subId || '',
+    clientId: c.clientId || process.env.CLIENT_ID || '',
+    clientSecret: c.clientSecret || process.env.CLIENT_SECRET || '',
+    redirectUri: c.redirectUri || process.env.REDIRECT_URI || '',
+    port: Number(c.port || process.env.PORT || 8080),
+  };
+}
+
+function dataDir() {
+  const d = path.join(__dirname, '..', 'data');
+  fs.mkdirSync(d, { recursive: true });
+  return d;
+}
+
+module.exports = { get, dataDir };
