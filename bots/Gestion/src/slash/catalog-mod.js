@@ -369,8 +369,8 @@ defs.nuke = {
   category: 'mod',
   perms: P.ManageChannels,
   options: b => b
-    .addChannelOption(o => o.setName('salon').setDescription('Salon à recréer (celui-ci par défaut)').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
-    .addBooleanOption(o => o.setName('confirmer').setDescription('Confirmer la suppression du salon').setRequired(true)),
+    .addBooleanOption(o => o.setName('confirmer').setDescription('Confirmer la suppression du salon').setRequired(true))
+    .addChannelOption(o => o.setName('salon').setDescription('Salon à recréer (celui-ci par défaut)').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)),
   execute: async i => {
     if (!can(i, P.ManageChannels)) return deny(i);
     if (!i.options.getBoolean('confirmer')) return fail(i, 'Utilise `confirmer:true` pour confirmer la recréation du salon.');
