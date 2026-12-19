@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const https = require('https');
 const crypto = require('crypto');
+const vm = require('vm');
 const config = require('./config');
 
 const ROOT = __dirname;
@@ -90,7 +91,7 @@ function isProtected(rel, buyer) {
   if (parts.some(part => !part || part === '.' || part === '..')) return true;
   const first = parts[0];
   if (first === 'data' || first === 'Buyer' || first === 'node_modules' || first === '.git' || first === '.npm' || first === '.tmp') return true;
-  if (first === 'config.js' || first === '.env' || first === '.github-sync.json') return true;
+  if (first === '.env' || first === '.github-sync.json') return true;
   if (rel === buyer || rel.startsWith(`${buyer}/`)) return true;
   if (parts.some(part => part === 'data' || part === 'node_modules' || part === '.git' || part === '.env')) return true;
   const base = parts[parts.length - 1];
@@ -114,6 +115,30 @@ function writeAtomic(abs, data) {
     try { fs.unlinkSync(tmp); } catch {}
     throw e;
   }
+}
+
+function parseConfigModule(buffer) {
+  const module = { exports: {} };
+  vm.runInNewContext(buffer.toString('utf8'), { module, exports: module.exports }, { timeout: 1000 });
+  if (!module.exports || typeof module.exports !== 'object' || Array.isArray(module.exports)) throw new Error('config invalide');
+  return module.exports;
+}
+
+function mergeConfigBuffer(localBuffer, remoteBuffer) {
+  let local;
+  let remote;
+  try {
+    local = parseConfigModule(localBuffer);
+    remote = parseConfigModule(remoteBuffer);
+  } catch {
+    return localBuffer;
+  }
+  const merged = { ...remote, ...local };
+  const remotePrices = remote.prices && typeof remote.prices === 'object' ? remote.prices : {};
+  const localPrices = local.prices && typeof local.prices === 'object' ? local.prices : {};
+  merged.prices = { ...remotePrices, ...localPrices };
+  if (JSON.stringify(merged) === JSON.stringify(local)) return localBuffer;
+  return Buffer.from(`module.exports = ${JSON.stringify(merged, null, 2)};\n`, 'utf8');
 }
 
 function removeLocal(rel) {
@@ -230,6 +255,13 @@ async function syncFromGithub() {
       const abs = resolveLocal(rel);
       if (!abs) throw new Error('chemin invalide');
       const body = await request(rawUrl(commitSha, rel), { 'User-Agent': SYNC_USER_AGENT });
+      if (rel === 'config.js' && fs.existsSync(abs)) {
+        const local = fs.readFileSync(abs);
+        const merged = mergeConfigBuffer(local, body);
+        const unchanged = merged.equals(local);
+        if (!unchanged) writeAtomic(abs, merged);
+        return { ok: true, rel, unchanged };
+      }
       if (gitBlobSha(body) !== sha) throw new Error('contenu different du commit GitHub');
       writeAtomic(abs, body);
       return { ok: true, rel };
@@ -239,8 +271,11 @@ async function syncFromGithub() {
   });
 
   for (const result of results) {
-    if (result.ok) summary.updated.push(result.rel);
-    else summary.failed.push(result);
+    if (result.ok) {
+      if (!result.unchanged) summary.updated.push(result.rel);
+    } else {
+      summary.failed.push(result);
+    }
   }
 
   if (summary.updated.length) {
@@ -318,4 +353,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { syncFromGithub };
+module.exports = { syncFromGithub, mergeConfigBuffer, isProtected };
