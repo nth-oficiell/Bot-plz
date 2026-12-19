@@ -101,11 +101,18 @@ const urlOrVar = (s) => (/^\((user\.avatar|guild\.icon)\)$/i.test((s || '').trim
 
 const clip = (s, n = 180) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 const msgLine = (m) => {
+  if (!m) return 'Aucun message';
   if (m.type === 'embed') return 'Embed';
   if (m.type === 'normal' && m.content) return `\`${clip(m.content.replace(/`/g, "'").replace(/\s+/g, ' '))}\``;
   return 'Aucun message';
 };
-const delLine = (m) => (m.del ? `\`${m.del}s\`` : 'Désactivé');
+const delLine = (m) => (m?.del ? `\`${m.del}s\`` : 'Désactivé');
+const normalizeDraft = (raw) => {
+  const draft = structuredClone(raw && typeof raw === 'object' ? raw : {});
+  draft.msg = { ...MSG(), ...(draft.msg && typeof draft.msg === 'object' ? draft.msg : {}) };
+  draft.dm = { ...MSG(), ...(draft.dm && typeof draft.dm === 'object' ? draft.dm : {}) };
+  return draft;
+};
 
 function render(sess, guild) {
   const d = sess.draft;
@@ -163,7 +170,7 @@ function render(sess, guild) {
 }
 
 async function open(message) {
-  const draft = structuredClone(store.get(message.guild.id, KEY, DEFAULTS));
+  const draft = normalizeDraft(store.get(message.guild.id, KEY, DEFAULTS));
   const sess = { userId: message.author.id, draft, view: 'main', target: 'msg' };
   const sent = await message.channel.send(render(sess, message.guild)).catch((e) => console.error(e));
   if (sent) remember(sessions, sent.id, sess);
@@ -421,11 +428,11 @@ async function handle(interaction) {
         store.set(interaction.guild.id, KEY, structuredClone(d));
         return interaction.reply(ephemeral('Paramètres d\'arrivée sauvegardés avec succès.'));
       case 'jst_tsrv':
-        if (!d.enabled && (!d.channelId || !d.msg.type)) return interaction.reply(ephemeral('Configure d\'abord un salon et un message de bienvenue.'));
+        if (!d.enabled && (!d.channelId || !d.msg?.type)) return interaction.reply(ephemeral('Configure d\'abord un salon et un message de bienvenue.'));
         d.enabled = !d.enabled;
         return refresh();
       case 'jst_tdm':
-        if (!d.dmEnabled && !d.dm.type) return interaction.reply(ephemeral('Configure d\'abord un message de bienvenue en MP.'));
+        if (!d.dmEnabled && !d.dm?.type) return interaction.reply(ephemeral('Configure d\'abord un message de bienvenue en MP.'));
         d.dmEnabled = !d.dmEnabled;
         return refresh();
       case 'jst_type_normal':
@@ -482,6 +489,7 @@ async function onInteraction(interaction) {
 }
 
 function payloadFor(m, member) {
+  if (!m) return null;
   const allowedMentions = { parse: [], users: [member.id] };
   if (m.type === 'normal' && m.content) return { content: replaceVars(m.content, member).slice(0, 2000), allowedMentions };
   if (m.type === 'embed' && m.embed && hasContent(m.embed)) return { embeds: [toEmbed(m.embed, member)], allowedMentions };
@@ -514,7 +522,7 @@ async function onJoin(member) {
 }
 
 async function openInteraction(interaction) {
-  const draft = structuredClone(store.get(interaction.guild.id, KEY, DEFAULTS));
+  const draft = normalizeDraft(store.get(interaction.guild.id, KEY, DEFAULTS));
   const sess = { userId: interaction.user.id, draft, view: 'main', target: 'msg' };
   await interaction.reply(render(sess, interaction.guild));
   const sent = await interaction.fetchReply();
@@ -523,7 +531,7 @@ async function openInteraction(interaction) {
 
 function preview(member) {
   const cfg = store.peek(member.guild.id, KEY);
-  const msg = cfg ? cfg.msg : DEFAULTS.msg;
+  const msg = cfg?.msg || DEFAULTS.msg;
   return payloadFor(msg, member);
 }
 

@@ -189,10 +189,15 @@ async function runPool(items, limit, worker) {
   return results;
 }
 
-async function syncFromGithub() {
+async function syncFromGithub(options = {}) {
+  const progress = message => {
+    if (typeof options?.onProgress !== 'function') return;
+    try { options.onProgress(message); } catch {}
+  };
   const buyer = buyerFolder();
   const summary = { commitSha: null, updated: [], removed: [], failed: [], upToDate: false };
 
+  progress('Vérification de la dernière version sur GitHub...');
   let commitSha;
   try {
     const ref = JSON.parse((await request(apiUrl(`/branches/${encodeURIComponent(GITHUB_BRANCH)}`), apiHeaders())).toString('utf8'));
@@ -204,6 +209,7 @@ async function syncFromGithub() {
     return summary;
   }
   summary.commitSha = commitSha;
+  progress(`Version GitHub ${shortSha(commitSha)} récupérée, analyse des fichiers...`);
 
   const state = readState();
   const stateMatches = !!(state && state.commitSha === commitSha && state.branch === GITHUB_BRANCH && state.files);
@@ -241,6 +247,7 @@ async function syncFromGithub() {
     }
   }
 
+  progress('Comparaison des fichiers locaux avec GitHub...');
   const downloads = [];
   for (const [rel, sha] of Object.entries(files)) {
     const abs = resolveLocal(rel);
@@ -250,6 +257,13 @@ async function syncFromGithub() {
     if (localSha !== sha) downloads.push({ rel, sha });
   }
 
+  if (downloads.length) progress(`Téléchargement de ${downloads.length} fichier(s) depuis GitHub...`);
+  else progress('Aucun fichier à télécharger.');
+  let doneDownloads = 0;
+  const tick = () => {
+    doneDownloads++;
+    if (downloads.length) progress(`Téléchargement des fichiers... ${doneDownloads}/${downloads.length}`);
+  };
   const results = await runPool(downloads, 6, async ({ rel, sha }) => {
     try {
       const abs = resolveLocal(rel);
@@ -260,12 +274,15 @@ async function syncFromGithub() {
         const merged = mergeConfigBuffer(local, body);
         const unchanged = merged.equals(local);
         if (!unchanged) writeAtomic(abs, merged);
+        tick();
         return { ok: true, rel, unchanged };
       }
       if (gitBlobSha(body) !== sha) throw new Error('contenu different du commit GitHub');
       writeAtomic(abs, body);
+      tick();
       return { ok: true, rel };
     } catch (e) {
+      tick();
       return { ok: false, rel, error: e.message };
     }
   });
@@ -291,6 +308,7 @@ async function syncFromGithub() {
   }
 
   if (!stateMatches && state && state.files) {
+    progress('Suppression des fichiers retirés de GitHub...');
     for (const rel of Object.keys(state.files)) {
       if (isProtected(rel, buyer) || files[rel]) continue;
       try {
@@ -307,6 +325,7 @@ async function syncFromGithub() {
   }
 
   if (!truncated) {
+    progress('Enregistrement de la synchronisation...');
     saveState({
       repo: `${GITHUB_OWNER}/${GITHUB_REPO}`,
       branch: GITHUB_BRANCH,
