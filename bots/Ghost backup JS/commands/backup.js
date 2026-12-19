@@ -127,10 +127,15 @@ const backupCommand = {
         const r = await backupLib.restoreGuild(i.guild, rec.data);
         const lines = [
           `**Sauvegarde :** #${rec.id} · ${rec.name}`,
-          `**Rôles :** ${r.rolesCreated} créé(s), ${r.rolesReused} réutilisé(s)`,
+          `**Rôles :** ${r.rolesCreated} créé(s), ${r.rolesReused} réutilisé(s), ${r.rolesUpdated || 0} mis à jour`,
+          `**Hiérarchie :** ${r.rolesPositioned || 0} rôle(s), ${r.categoriesPositioned || 0} catégorie(s), ${r.channelsPositioned || 0} salon(s) positionné(s)`,
           `**Catégories :** ${r.categoriesCreated} créée(s), ${r.categoriesReused} réutilisée(s)`,
-          `**Salons :** ${r.channelsCreated} créé(s), ${r.channelsReused} réutilisé(s)`
+          `**Salons :** ${r.channelsCreated} créé(s), ${r.channelsReused} réutilisé(s), ${r.channelsUpdated || 0} mis à jour`,
+          `**Permissions :** ${r.permissionsUpdated || 0} salon(s)/catégorie(s) mis à jour`
         ];
+        if (r.overwritesSkipped) {
+          lines.push(`**Permissions ignorées :** ${r.overwritesSkipped} (membre ou rôle absent du serveur)`);
+        }
         if (r.errors.length) {
           lines.push('', `**Avertissements (${r.errors.length}) :**`, ...r.errors.slice(0, 8).map(e => `- ${e}`));
         }
