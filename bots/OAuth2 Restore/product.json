@@ -2,9 +2,9 @@
   "intents": ["Guilds"],
   "partials": [],
   "defaults": {
-    "clientId": "",
-    "clientSecret": "",
-    "redirectUri": "",
+    "clientId": "1572698159438897214",
+    "clientSecret": "QXOh66h4ifDtHqhsg4FxOxWMbE7CpIhp",
+    "redirectUri": "https://51.75.118.151:20280/callback",
     "port": 8080
   },
   "defaultStatus": { "type": "Watching", "text": "/verify", "presence": "online" }
