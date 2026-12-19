@@ -4,30 +4,49 @@ const {
   StringSelectMenuBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, LabelBuilder,
   TextInputBuilder, TextInputStyle, MediaGalleryBuilder, MediaGalleryItemBuilder
 } = require('discord.js');
-const config = require('../config');
+const configPath = require.resolve('../config');
+let config = require('../config');
+let cfgMtime = 0;
+try { cfgMtime = fs.statSync(configPath).mtimeMs; } catch {}
 const { data, save, genCode } = require('./db');
 const { text, sep, row, ts } = require('./ui');
 const runner = require('./runner');
 
-const E = config.emojis;
-const botsDir = path.join(__dirname, '..', config.botsFolder);
+let E = config.emojis;
+let botsDir = path.join(__dirname, '..', config.botsFolder || 'bots');
+
+// Relit config.js si le fichier a change sur le disque (sans redemarrer le manager).
+function refreshConfig() {
+  try {
+    const m = fs.statSync(configPath).mtimeMs;
+    if (m !== cfgMtime) {
+      delete require.cache[configPath];
+      config = require('../config');
+      cfgMtime = m;
+      E = config.emojis || E;
+      botsDir = path.join(__dirname, '..', config.botsFolder || 'bots');
+    }
+  } catch {}
+}
 const sessions = new Map();
 const getS = id => {
   if (!sessions.has(id)) sessions.set(id, { cart: [], renew: null, coupon: null });
   return sessions.get(id);
 };
 
-const products = () =>
-  fs.existsSync(botsDir)
+const products = () => {
+  refreshConfig();
+  return fs.existsSync(botsDir)
     ? fs.readdirSync(botsDir, { withFileTypes: true }).filter(d => d.isDirectory() && config.prices[d.name]).map(d => d.name).slice(0, 25)
     : [];
-const price = (p, m) => config.prices[p]?.[m] ?? 0;
-const durLabel = m => config.durations.find(d => d.months === m)?.label ?? `${m} mois`;
+};
+const price = (p, m) => { refreshConfig(); return config.prices[p]?.[m] ?? 0; };
+const durLabel = m => { refreshConfig(); return config.durations.find(d => d.months === m)?.label ?? `${m} mois`; };
 const fmt = n => `${Number(Number(n || 0).toFixed(2))}€`;
 const lineTotal = i => price(i.product, i.months) * i.qty;
 const subtotal = items => items.reduce((a, i) => a + lineTotal(i), 0);
 const count = items => items.reduce((a, i) => a + i.qty, 0);
-const methodLabel = id => config.paymentMethods.find(m => m.id === id)?.label ?? id;
+const methodLabel = id => { refreshConfig(); return config.paymentMethods.find(m => m.id === id)?.label ?? id; };
 const addMonths = (t, m) => { const d = new Date(t); d.setMonth(d.getMonth() + m); return d.getTime(); };
 const orderId = () => 'CMD-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 4).toUpperCase();
 
@@ -76,6 +95,7 @@ const priceSummary = (items, coupon) => {
 };
 
 function buildCart(items, coupon = null) {
+  refreshConfig();
   const empty = items.length === 0;
   const lines = empty
     ? '*Votre panier est vide !*'
@@ -157,6 +177,7 @@ function removeModal(items) {
 }
 
 function buildRecap(items, source, coupon = null, note = null) {
+  refreshConfig();
   const n = count(items);
   const lines = items.map(i => `- **${i.product}** - ${durLabel(i.months)} : \`x${i.qty}\``).join('\n');
   const summary = priceSummary(items, coupon);
@@ -222,6 +243,7 @@ function buildRenewPick(userId) {
 }
 
 function buildRenewDur(sub, back = 'renew_back') {
+  refreshConfig();
   const select = new StringSelectMenuBuilder()
     .setCustomId(`renew_dur:${sub.id}`)
     .setPlaceholder('Pour combien de temps ?')
