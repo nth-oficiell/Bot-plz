@@ -24,11 +24,11 @@ function renderPanel(guild) {
   return payload({
     title: 'Vérification',
     body: cfg.enabled && role
-      ? `Clique sur le bouton ci-dessous pour recevoir le rôle ${role}.`
-      : "La vérification n'est pas encore activée. Un administrateur doit la configurer.",
+      ? `Clique pour recevoir ${role}.`
+      : 'Vérification désactivée.',
     color: COLORS.gray,
     rows: [row],
-    footer: `Vérification • ${guild.name}`
+    footer: 'NexStudio'
   });
 }
 
@@ -36,16 +36,16 @@ async function onInteraction(interaction) {
   if (interaction.customId !== 'verify_go') return;
   const cfg = config(interaction.guildId);
   const role = cfg.roleId ? interaction.guild.roles.cache.get(cfg.roleId) : null;
-  if (!cfg.enabled || !role) return interaction.reply(payload({ title: 'Vérification', body: "La vérification n'est pas activée.", color: COLORS.red, ephemeral: true }));
-  if (!role.editable || role.managed) return interaction.reply(payload({ title: 'Vérification', body: 'Je ne peux pas attribuer ce rôle (permission ou position insuffisante).', color: COLORS.red, ephemeral: true }));
+  if (!cfg.enabled || !role) return interaction.reply(payload({ title: 'Vérification', body: 'Vérification désactivée.', color: COLORS.red, ephemeral: true }));
+  if (!role.editable || role.managed) return interaction.reply(payload({ title: 'Vérification', body: 'Rôle impossible à attribuer.', color: COLORS.red, ephemeral: true }));
   const member = interaction.member;
-  if (member.roles.cache.has(role.id)) return interaction.reply(payload({ title: 'Vérification', body: 'Tu es déjà vérifié.', color: COLORS.blue, ephemeral: true }));
+  if (member.roles.cache.has(role.id)) return interaction.reply(payload({ title: 'Vérification', body: 'Déjà vérifié.', color: COLORS.blue, ephemeral: true }));
   try {
     await member.roles.add(role, 'Vérification');
   } catch {
-    return interaction.reply(payload({ title: 'Vérification', body: 'Impossible de te donner le rôle.', color: COLORS.red, ephemeral: true }));
+    return interaction.reply(payload({ title: 'Vérification', body: 'Attribution impossible.', color: COLORS.red, ephemeral: true }));
   }
-  return interaction.reply(payload({ title: 'Vérifié', body: `Tu as reçu le rôle ${role}.`, color: COLORS.green, ephemeral: true }));
+  return interaction.reply(payload({ title: 'Vérifié', body: `Rôle attribué : ${role}`, color: COLORS.green, ephemeral: true }));
 }
 
 module.exports = { KEY, DEFAULTS, config, setConfig, renderPanel, onInteraction, canManage: (member, user) => hasPerm(member, user, [P.ManageRoles]) || settings.isOwner(user) || settings.isBuyer(user) };

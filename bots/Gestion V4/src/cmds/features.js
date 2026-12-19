@@ -35,16 +35,7 @@ module.exports = [
       if (!ctx.can([P.ManageChannels])) return deny(ctx);
       const cfg = tickets.config(ctx.guild.id);
       const action = (ctx.args[0] || '').toLowerCase();
-      if (!action) {
-        return ctx.note('Configuration des tickets', [
-          `**Statut :** ${onOff(cfg.enabled)}`,
-          `**Catégorie :** ${cfg.categoryId ? `<#${cfg.categoryId}>` : 'aucune'}`,
-          `**Rôles staff :** ${cfg.staffRoles.length ? cfg.staffRoles.map(id => `<@&${id}>`).join(', ') : 'aucun'}`,
-          `**Salon des logs :** ${cfg.logChannelId ? `<#${cfg.logChannelId}>` : 'aucun'}`,
-          `**Tickets ouverts :** ${Object.keys(cfg.open).length} · **Total créés :** ${cfg.counter}`,
-          `\n\`${ctx.prefix}ticketconfig activer|desactiver\`\n\`${ctx.prefix}ticketconfig categorie #categorie\`\n\`${ctx.prefix}ticketconfig role @role\` (ajoute/retire)\n\`${ctx.prefix}ticketconfig logs #salon\``
-        ].join('\n'));
-      }
+      if (!action) return ctx.channel.send(require('../panel').renderView(ctx.guild, 'tickets', ctx.author.id));
       if (['activer', 'on'].includes(action)) {
         if (!cfg.categoryId) return ctx.fail("Choisis d'abord une catégorie : `+ticketconfig categorie #categorie`.");
         tickets.setConfig(ctx.guild.id, { enabled: true });
@@ -165,11 +156,8 @@ module.exports = [
 
   // ===== Vérification =====
   {
-    name: 'verify', description: 'Afficher la configuration de la vérification', category: 'features',
-    execute: ctx => {
-      const cfg = verify.config(ctx.guild.id);
-      return ctx.note('Vérification', `**Statut :** ${onOff(cfg.enabled)}\n**Rôle :** ${cfg.roleId ? `<@&${cfg.roleId}>` : 'Aucun'}\n\n\`${ctx.prefix}verifyrole @role\` · \`${ctx.prefix}verifypanel [#salon]\` · \`${ctx.prefix}verifytoggle on|off\``);
-    }
+    name: 'verify', description: 'Ouvrir le panneau de la vérification', category: 'features',
+    execute: ctx => ctx.channel.send(require('../panel').renderView(ctx.guild, 'verify', ctx.author.id))
   },
   {
     name: 'verifyrole', description: 'Définir le rôle donné par la vérification', category: 'features', usage: '<@role>',
@@ -360,13 +348,14 @@ module.exports = [
 
   // ===== Suggestions =====
   {
-    name: 'suggestionconfig', description: 'Définir le salon des suggestions', category: 'features', usage: '<#salon>',
+    name: 'suggestionconfig', description: 'Ouvrir le panneau des suggestions ou définir le salon', category: 'features', usage: '[#salon]',
     execute: ctx => {
       if (!ctx.can([P.ManageGuild])) return deny(ctx);
+      if (!ctx.args[0]) return ctx.channel.send(require('../panel').renderView(ctx.guild, 'suggestions', ctx.author.id));
       const ch = resolveChannel(ctx.guild, ctx.args[0], [ChannelType.GuildText, ChannelType.GuildAnnouncement]);
-      if (!ch) return ctx.fail(`Utilisation : \`${ctx.prefix}suggestionconfig #salon\``);
+      if (!ch) return ctx.fail(`Salon introuvable : \`${ctx.args[0]}\``);
       suggestions.setConfig(ctx.guild.id, { channelId: ch.id, enabled: true });
-      return ctx.ok('Suggestions configurées', `Les suggestions seront envoyées dans <#${ch.id}>.\nLes membres utilisent \`${ctx.prefix}suggestion <texte>\`.`);
+      return ctx.ok('Suggestions', `Salon : <#${ch.id}>`);
     }
   },
   {
@@ -474,9 +463,7 @@ module.exports = [
     execute: ctx => {
       if (!ctx.can([P.ManageGuild])) return deny(ctx);
       const cfg = invites.config(ctx.guild.id);
-      if (!ctx.args.length) {
-        return ctx.note('Invitations', `**Suivi :** ${onOff(cfg.enabled)}\n**Salon des logs :** ${cfg.logChannelId ? `<#${cfg.logChannelId}>` : 'Aucun'}\n\n\`${ctx.prefix}invitesconfig on [#salon]\` · \`${ctx.prefix}invitesconfig off\``);
-      }
+      if (!ctx.args.length) return ctx.channel.send(require('../panel').renderView(ctx.guild, 'invites', ctx.author.id));
       const patch = {};
       for (const arg of ctx.args) {
         const a = arg.toLowerCase();

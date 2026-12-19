@@ -20,16 +20,16 @@ function remember(map, id, value) {
 }
 
 const VARIABLES = [
-  ['(user.mention)', 'Mentionne le membre'],
-  ['(user.name)', 'Nom d\'utilisateur du membre'],
-  ['(user.displayname)', 'Pseudo du membre sur le serveur'],
-  ['(user.id)', 'Identifiant du membre'],
-  ['(user.avatar)', 'Lien de l\'avatar du membre (thumbnail, image, auteur...)'],
-  ['(user.createdat)', 'Date de création du compte'],
+  ['(user.mention)', 'Mention'],
+  ['(user.name)', 'Nom'],
+  ['(user.displayname)', 'Pseudo'],
+  ['(user.id)', 'ID membre'],
+  ['(user.avatar)', 'Avatar'],
+  ['(user.createdat)', 'Date du compte'],
   ['(guild.name)', 'Nom du serveur'],
-  ['(guild.id)', 'Identifiant du serveur'],
-  ['(guild.members)', 'Nombre de membres du serveur'],
-  ['(guild.icon)', 'Lien de l\'icône du serveur'],
+  ['(guild.id)', 'ID serveur'],
+  ['(guild.members)', 'Membres'],
+  ['(guild.icon)', 'Icône du serveur'],
 ];
 
 function replaceVars(str, member) {
@@ -52,15 +52,13 @@ function replaceVars(str, member) {
 }
 
 function renderVariables(guildId) {
-  const list = VARIABLES.map(([n, d]) => `• \`${n}\`\n└ ${d}`).join('\n');
-  const p = guildId ? prefixOf(guildId) : settings.defaultPrefix();
+  const list = VARIABLES.map(([n, d]) => `\`${n}\` — ${d}`).join('\n');
   const c = new ContainerBuilder().setAccentColor(GRAY)
     .addTextDisplayComponents(td('## Variables'))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(list))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(`-# Utilisables dans les messages de bienvenue (${p}joinsettings)`))
-    .addTextDisplayComponents(td('-# NexStudio • Gestion V4'));
+    .addTextDisplayComponents(td('-# NexStudio'));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
@@ -112,36 +110,31 @@ const delLine = (m) => (m.del ? `\`${m.del}s\`` : 'Désactivé');
 function render(sess, guild) {
   const d = sess.draft;
   const fields = [
-    '**Salon du message de bienvenue**', d.channelId ? `<#${d.channelId}>` : 'Aucun salon',
-    '**Message de bienvenue**', msgLine(d.msg),
-    '**Suppression automatique**', delLine(d.msg),
-    '**Salon du message de bienvenue MP**', 'Message privé',
-    '**Message de bienvenue MP**', msgLine(d.dm),
-    '**Suppression automatique MP**', delLine(d.dm),
+    `**Serveur :** ${d.enabled ? 'Activé' : 'Désactivé'} · ${d.channelId ? `<#${d.channelId}>` : 'Aucun salon'}`,
+    `**Message :** ${msgLine(d.msg)}${d.msg.del ? ` · ${d.msg.del}s` : ''}`,
+    `**MP :** ${d.dmEnabled ? 'Activé' : 'Désactivé'} · ${msgLine(d.dm)}${d.dm.del ? ` · ${d.dm.del}s` : ''}`,
   ].join('\n');
 
   const c = new ContainerBuilder().setAccentColor(GRAY)
-    .addTextDisplayComponents(td('## Paramètres d\'arrivée'))
-    .addTextDisplayComponents(td(`Pour le message de bienvenue **normal** ou **embed**, vous pouvez utiliser les variables présentes dans la commande \`${prefixOf(guild.id)}variables\`.`))
+    .addTextDisplayComponents(td('## Arrivée'))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(fields))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# Vérifiez bien de valider vos modifications en cliquant sur les boutons ci-dessous'))
-    .addTextDisplayComponents(td('-# NexStudio • Gestion V4'));
+    .addTextDisplayComponents(td('-# NexStudio'));
 
-  const menu = new StringSelectMenuBuilder().setCustomId('jst_menu').setPlaceholder('Fais un choix').addOptions(
-    new StringSelectMenuOptionBuilder().setLabel('Actualiser le sélecteur').setValue('refresh'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le salon du message de bienvenue').setValue('channel'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le message de bienvenue').setValue('msg'),
-    new StringSelectMenuOptionBuilder().setLabel('Suppression du message').setValue('del'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le message de bienvenue en MP').setValue('dm'),
-    new StringSelectMenuOptionBuilder().setLabel('Suppression du message en MP').setValue('dmdel'),
+  const menu = new StringSelectMenuBuilder().setCustomId('jst_menu').setPlaceholder('Modifier').addOptions(
+    new StringSelectMenuOptionBuilder().setLabel('Actualiser').setValue('refresh'),
+    new StringSelectMenuOptionBuilder().setLabel('Salon').setValue('channel'),
+    new StringSelectMenuOptionBuilder().setLabel('Message serveur').setValue('msg'),
+    new StringSelectMenuOptionBuilder().setLabel('Suppression serveur').setValue('del'),
+    new StringSelectMenuOptionBuilder().setLabel('Message MP').setValue('dm'),
+    new StringSelectMenuOptionBuilder().setLabel('Suppression MP').setValue('dmdel'),
   );
 
   const components = [c];
   if (sess.view === 'channel') {
     components.push(new ActionRowBuilder().addComponents(
-      new ChannelSelectMenuBuilder().setCustomId('jst_channel').setPlaceholder('Choisis le salon du message de bienvenue')
+      new ChannelSelectMenuBuilder().setCustomId('jst_channel').setPlaceholder('Salon du message')
         .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setMinValues(1).setMaxValues(1),
     ));
     components.push(new ActionRowBuilder().addComponents(
@@ -151,13 +144,13 @@ function render(sess, guild) {
     components.push(new ActionRowBuilder().addComponents(menu));
     components.push(new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('jst_save').setLabel('Sauvegarder').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('jst_tsrv').setLabel(d.enabled ? 'Serveur activé' : 'Serveur désactivé').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('jst_tdm').setLabel(d.dmEnabled ? 'MP activé' : 'MP désactivé').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('jst_tsrv').setLabel(d.enabled ? 'Serveur : Activé' : 'Serveur : Désactivé').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('jst_tdm').setLabel(d.dmEnabled ? 'MP : Activé' : 'MP : Désactivé').setStyle(ButtonStyle.Secondary),
     ));
     if (sess.view === 'type') {
       components.push(new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('jst_type_normal').setLabel('Message de type normal').setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId('jst_type_embed').setLabel('Message de type embed').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('jst_type_normal').setLabel('Normal').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('jst_type_embed').setLabel('Embed').setStyle(ButtonStyle.Secondary),
         new ButtonBuilder().setCustomId('jst_back').setLabel('Retour').setStyle(ButtonStyle.Secondary),
       ));
     }
@@ -173,19 +166,18 @@ async function open(message) {
 }
 
 function renderBuilder(bs, member) {
-  const menu = new StringSelectMenuBuilder().setCustomId('jse_menu').setPlaceholder('Fais un choix').addOptions(
-    new StringSelectMenuOptionBuilder().setLabel('Actualiser le sélecteur').setValue('refresh'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le titre').setValue('title'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier la description').setValue('description'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier l\'auteur').setValue('author'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le footer').setValue('footer'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le thumbnail').setValue('thumbnail'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le timestamp').setValue('timestamp'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier l\'image').setValue('image'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier la couleur').setValue('color'),
+  const menu = new StringSelectMenuBuilder().setCustomId('jse_menu').setPlaceholder('Modifier l\'embed').addOptions(
+    new StringSelectMenuOptionBuilder().setLabel('Titre').setValue('title'),
+    new StringSelectMenuOptionBuilder().setLabel('Description').setValue('description'),
+    new StringSelectMenuOptionBuilder().setLabel('Auteur').setValue('author'),
+    new StringSelectMenuOptionBuilder().setLabel('Footer').setValue('footer'),
+    new StringSelectMenuOptionBuilder().setLabel('Thumbnail').setValue('thumbnail'),
+    new StringSelectMenuOptionBuilder().setLabel('Timestamp').setValue('timestamp'),
+    new StringSelectMenuOptionBuilder().setLabel('Image').setValue('image'),
+    new StringSelectMenuOptionBuilder().setLabel('Couleur').setValue('color'),
     new StringSelectMenuOptionBuilder().setLabel('Ajouter un field').setValue('addfield'),
-    new StringSelectMenuOptionBuilder().setLabel('Supprimer un field').setValue('rmfield'),
-    new StringSelectMenuOptionBuilder().setLabel('Copier un embed existant').setValue('copy'),
+    new StringSelectMenuOptionBuilder().setLabel('Retirer un field').setValue('rmfield'),
+    new StringSelectMenuOptionBuilder().setLabel('Copier un embed').setValue('copy'),
   );
   return {
     embeds: [toEmbed(bs.data, member, true)],

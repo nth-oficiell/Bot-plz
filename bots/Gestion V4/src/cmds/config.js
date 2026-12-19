@@ -22,7 +22,7 @@ function toggleAutomod(key, label) {
       if (!canManage(ctx)) return deny(ctx);
       const s = automod.settings(ctx.guild.id);
       const arg = (ctx.args[0] || '').toLowerCase();
-      if (!arg) return ctx.note(`Automod : ${label}`, `**Statut :** ${onOff(s[key])}\n\n\`${ctx.prefix}${key} on\` ou \`${ctx.prefix}${key} off\``);
+      if (!arg) return ctx.channel.send(require('../panel').renderView(ctx.guild, 'automod', ctx.author.id));
       if (!['on', 'off', 'oui', 'non', 'true', 'false', 'activer', 'desactiver'].includes(arg)) return ctx.fail(`Utilisation : \`${ctx.prefix}${key} on|off\``);
       s[key] = ['on', 'oui', 'true', 'activer'].includes(arg);
       store.set(ctx.guild.id, automod.KEY, s);
@@ -31,11 +31,12 @@ function toggleAutomod(key, label) {
   };
 }
 
-function roleListCommand({ name, description, key, label, max = 10, perm = P.ManageRoles }) {
+function roleListCommand({ name, description, key, label, max = 10, perm = P.ManageRoles, view }) {
   return {
     name, description, category: 'config', usage: '[ajouter|retirer|vider]',
     execute: ctx => {
       if (!ctx.can([perm])) return deny(ctx);
+      if (view) return ctx.channel.send(require('../panel').renderView(ctx.guild, view, ctx.author.id));
       const cfg = store.peek(ctx.guild.id, key) || { roles: [] };
       const roles = Array.isArray(cfg.roles) ? cfg.roles.slice() : [];
       return ctx.note(label, roles.length ? roles.map(id => `- <@&${id}>`).join('\n') : `*Aucun rôle configuré.*\n\n\`${ctx.prefix}${name}add @role\` · \`${ctx.prefix}${name}remove @role\` · \`${ctx.prefix}${name}clear\``);
@@ -61,18 +62,15 @@ module.exports = [
     }
   },
   {
-    name: 'logs', description: 'Afficher la configuration des logs', category: 'config',
-    execute: ctx => {
-      const l = logs.getConfig(ctx.guild.id);
-      return ctx.note('Logs', `**Salon :** ${l.channelId ? `<#${l.channelId}>` : 'Aucun'}\n**Messages :** ${onOff(l.events.messages)} · **Modération :** ${onOff(l.events.moderation)} · **Membres :** ${onOff(l.events.members)}\n\n\`${ctx.prefix}setlogs #salon\` · \`${ctx.prefix}setlogs off\` · \`${ctx.prefix}logevents <messages|moderation|members> <on|off>\``);
-    }
+    name: 'logs', description: 'Ouvrir le panneau des logs', category: 'config',
+    execute: ctx => ctx.channel.send(require('../panel').renderView(ctx.guild, 'logs', ctx.author.id))
   },
   {
     name: 'setlogs', description: 'Définir ou désactiver le salon des logs', category: 'config', usage: '<#salon|off>',
     execute: ctx => {
       if (!canManage(ctx)) return deny(ctx);
       const arg = ctx.args[0];
-      if (!arg) return ctx.note('Salon des logs', `Salon actuel : ${logs.getConfig(ctx.guild.id).channelId ? `<#${logs.getConfig(ctx.guild.id).channelId}>` : 'aucun'}.\nUtilisation : \`${ctx.prefix}setlogs #salon\` ou \`${ctx.prefix}setlogs off\`.`);
+      if (!arg) return ctx.channel.send(require('../panel').renderView(ctx.guild, 'logs', ctx.author.id));
       if (['off', 'desactiver', 'non'].includes(arg.toLowerCase())) {
         logs.setConfig(ctx.guild.id, { channelId: null });
         return ctx.ok('Logs désactivés', "Le bot n'enverra plus de logs.");
@@ -90,14 +88,14 @@ module.exports = [
       const l = logs.getConfig(ctx.guild.id);
       const event = (ctx.args[0] || '').toLowerCase();
       const state = (ctx.args[1] || '').toLowerCase();
-      if (!event || !logs.EVENT_DEFAULTS[event]) return ctx.note('Événements de logs', `**messages :** ${onOff(l.events.messages)}\n**moderation :** ${onOff(l.events.moderation)}\n**members :** ${onOff(l.events.members)}\n\nUtilisation : \`${ctx.prefix}logevents <messages|moderation|members> <on|off>\``);
+      if (!event || !logs.EVENT_DEFAULTS[event]) return ctx.channel.send(require('../panel').renderView(ctx.guild, 'logs', ctx.author.id));
       if (!['on', 'off', 'oui', 'non'].includes(state)) return ctx.fail(`Utilisation : \`${ctx.prefix}logevents ${event} on|off\``);
       const next = logs.setConfig(ctx.guild.id, { events: { [event]: ['on', 'oui'].includes(state) } });
       return ctx.ok('Événements de logs', `**${event} :** ${onOff(next.events[event])}`);
     }
   },
   {
-    ...roleListCommand({ name: 'autorole', description: 'Lister les rôles donnés automatiquement aux nouveaux membres', key: 'autorole', label: 'Autorole' })
+    ...roleListCommand({ name: 'autorole', description: 'Ouvrir le panneau des rôles automatiques', key: 'autorole', label: 'Autorole', view: 'autorole' })
   },
   {
     name: 'autoroleadd', description: 'Ajouter un rôle automatique pour les nouveaux membres', category: 'config', usage: '<@role>',
@@ -136,7 +134,7 @@ module.exports = [
     }
   },
   {
-    ...roleListCommand({ name: 'modrole', description: 'Lister les rôles autorisés à modérer', key: 'modroles', label: 'Rôles modérateurs' })
+    ...roleListCommand({ name: 'modrole', description: 'Ouvrir le panneau des rôles modérateurs', key: 'modroles', label: 'Rôles modérateurs', view: 'modrole' })
   },
   {
     name: 'modroleadd', description: 'Ajouter un rôle modérateur', category: 'config', usage: '<@role>',
@@ -173,18 +171,15 @@ module.exports = [
     }
   },
   {
-    name: 'muterole', description: 'Afficher le rôle de mute configuré', category: 'config',
-    execute: ctx => {
-      const cur = store.peek(ctx.guild.id, 'muterole')?.roleId;
-      return ctx.note('Rôle de mute', cur ? `Le rôle actuel est <@&${cur}>.\n\n\`${ctx.prefix}setmuterole @role\` · \`${ctx.prefix}setmuterole off\`` : `Aucun rôle de mute configuré : les mutes utilisent l'exclusion temporaire Discord.\n\n\`${ctx.prefix}setmuterole @role\``);
-    }
+    name: 'muterole', description: 'Ouvrir le panneau du rôle de mute', category: 'config',
+    execute: ctx => ctx.channel.send(require('../panel').renderView(ctx.guild, 'muterole', ctx.author.id))
   },
   {
     name: 'setmuterole', description: 'Définir ou retirer le rôle ajouté lors d\'un mute', category: 'config', usage: '<@role|off>',
     execute: ctx => {
       if (!ctx.can([P.ManageRoles])) return deny(ctx);
       const arg = ctx.args[0];
-      if (!arg) return ctx.fail(`Utilisation : \`${ctx.prefix}setmuterole @role\` ou \`${ctx.prefix}setmuterole off\``);
+      if (!arg) return ctx.channel.send(require('../panel').renderView(ctx.guild, 'muterole', ctx.author.id));
       if (['off', 'aucun', 'retirer', 'none'].includes(arg.toLowerCase())) {
         store.set(ctx.guild.id, 'muterole', { roleId: null });
         return ctx.ok('Rôle de mute retiré', "Les mutes utiliseront uniquement l'exclusion temporaire Discord.");
@@ -202,7 +197,7 @@ module.exports = [
       if (!canManage(ctx)) return deny(ctx);
       const cur = { ...leave.DEFAULTS, ...(store.peek(ctx.guild.id, 'leave') || {}) };
       const arg = ctx.args[0];
-      if (!arg) return ctx.note('Message de départ', `**Statut :** ${onOff(cur.enabled)}\n**Salon :** ${cur.channelId ? `<#${cur.channelId}>` : 'Aucun'}\n**Message :** ${cur.message}\n\n\`${ctx.prefix}setleave #salon [message]\` · \`${ctx.prefix}setleave off\` · \`${ctx.prefix}setleave on\``);
+      if (!arg) return ctx.channel.send(require('../panel').renderView(ctx.guild, 'leave', ctx.author.id));
       if (['off', 'desactiver'].includes(arg.toLowerCase())) {
         cur.enabled = false;
         store.set(ctx.guild.id, 'leave', cur);
@@ -225,11 +220,8 @@ module.exports = [
     }
   },
   {
-    name: 'leave', description: 'Afficher la configuration du message de départ', category: 'config',
-    execute: ctx => {
-      const cur = { ...leave.DEFAULTS, ...(store.peek(ctx.guild.id, 'leave') || {}) };
-      return ctx.note('Message de départ', `**Statut :** ${onOff(cur.enabled)}\n**Salon :** ${cur.channelId ? `<#${cur.channelId}>` : 'Aucun'}\n**Message :** ${cur.message}\n\n\`${ctx.prefix}setleave #salon [message]\``);
-    }
+    name: 'leave', description: 'Ouvrir le panneau du message de départ', category: 'config',
+    execute: ctx => ctx.channel.send(require('../panel').renderView(ctx.guild, 'leave', ctx.author.id))
   },
   toggleAutomod('antilink', 'antilien'),
   toggleAutomod('antiinvite', 'anti-invitation Discord'),
@@ -247,15 +239,7 @@ module.exports = [
         capspercent: ['capsPercent', 30, 100, 1], mentionusers: ['mentionUsers', 1, 20, 1], mentionroles: ['mentionRoles', 1, 20, 1]
       };
       if (ctx.args.length < 2) {
-        return ctx.note('Seuils automod', [
-          `**spamcount :** ${th.spamCount} messages`,
-          `**spamwindow :** ${Math.round(th.spamWindowMs / 1000)} secondes`,
-          `**capsmin :** ${th.capsMin} lettres`,
-          `**capspercent :** ${th.capsPercent}%`,
-          `**mentionusers :** ${th.mentionUsers} mentions`,
-          `**mentionroles :** ${th.mentionRoles} mentions de rôles`,
-          `\n\`${ctx.prefix}automodseuils <clé> <valeur>\` — clés : ${Object.keys(keys).join(', ')}`
-        ].join('\n'));
+        return ctx.channel.send(require('../panel').renderView(ctx.guild, 'thresholds', ctx.author.id));
       }
       const def = keys[(ctx.args[0] || '').toLowerCase()];
       if (!def) return ctx.fail(`Clé inconnue. Clés : ${Object.keys(keys).join(', ')}`);
@@ -274,9 +258,7 @@ module.exports = [
       if (!canManage(ctx)) return deny(ctx);
       const s = automod.settings(ctx.guild.id);
       const action = (ctx.args[0] || '').toLowerCase();
-      if (!action) {
-        return ctx.note('Exemptions automod', `**Rôles exemptés :** ${s.exemptRoles.length ? s.exemptRoles.map(id => `<@&${id}>`).join(', ') : 'aucun'}\n**Salons exemptés :** ${s.exemptChannels.length ? s.exemptChannels.map(id => `<#${id}>`).join(', ') : 'aucun'}\n\n\`${ctx.prefix}automodexempt role @role\` (ajoute/retire)\n\`${ctx.prefix}automodexempt salon #salon\` (ajoute/retire)\n\`${ctx.prefix}automodexempt clear\``);
-      }
+      if (!action) return ctx.channel.send(require('../panel').renderView(ctx.guild, 'exempt', ctx.author.id));
       if (action === 'clear' || action === 'vider') {
         s.exemptRoles = [];
         s.exemptChannels = [];
@@ -303,11 +285,8 @@ module.exports = [
     }
   },
   {
-    name: 'badwords', description: 'Lister les mots interdits par l\'automod', category: 'config',
-    execute: ctx => {
-      const words = automod.settings(ctx.guild.id).badwords;
-      return ctx.note(`Mots interdits (${words.length})`, words.length ? words.map(w => `- \`${w}\``).join('\n').slice(0, 3800) : `*Aucun mot interdit configuré.*\n\n\`${ctx.prefix}badwordadd <mot>\` · \`${ctx.prefix}badwordremove <mot>\` · \`${ctx.prefix}badwordclear\``);
-    }
+    name: 'badwords', description: 'Ouvrir le panneau des mots interdits', category: 'config',
+    execute: ctx => ctx.channel.send(require('../panel').renderView(ctx.guild, 'badwords', ctx.author.id))
   },
   {
     name: 'badwordadd', description: 'Ajouter un mot interdit à l\'automod', category: 'config', usage: '<mot>',
@@ -375,10 +354,10 @@ module.exports = [
     }
   },
   {
-    name: 'ghostping', description: 'Lister les salons ghostping configurés', category: 'config',
+    name: 'ghostping', description: 'Ouvrir le panneau des salons ghostping', category: 'config',
     execute: ctx => {
       if (!canAdmin(ctx)) return deny(ctx);
-      return ctx.channel.send(ghostping.renderList(ctx.guild));
+      return ctx.channel.send(require('../panel').renderView(ctx.guild, 'ghostping', ctx.author.id));
     }
   },
   {

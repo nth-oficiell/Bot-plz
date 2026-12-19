@@ -53,8 +53,8 @@ function findPrefix(content, guildPrefix, client) {
       if (content === mention || content.startsWith(mention + ' ') || content.startsWith(mention + '\n')) return mention;
     }
   }
-  const candidates = [...new Set([guildPrefix, settings.defaultPrefix()].filter(Boolean))];
-  for (const p of candidates) if (content.startsWith(p)) return p;
+  const active = guildPrefix || settings.defaultPrefix();
+  if (active && content.startsWith(active)) return active;
   return null;
 }
 

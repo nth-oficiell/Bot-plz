@@ -26,9 +26,9 @@ function counts(item) {
 }
 
 function statusLine(item) {
-  if (item.status === 'accepted') return `\n\n**Statut :** Acceptée par <@${item.decidedBy}>${item.decisionReason ? ` — ${item.decisionReason}` : ''}`;
-  if (item.status === 'refused') return `\n\n**Statut :** Refusée par <@${item.decidedBy}>${item.decisionReason ? ` — ${item.decisionReason}` : ''}`;
-  return '\n\n**Statut :** En attente';
+  if (item.status === 'accepted') return `\n\nAcceptée · <@${item.decidedBy}>${item.decisionReason ? ` — ${item.decisionReason}` : ''}`;
+  if (item.status === 'refused') return `\n\nRefusée · <@${item.decidedBy}>${item.decisionReason ? ` — ${item.decisionReason}` : ''}`;
+  return '\n\nEn attente';
 }
 
 function renderItem(guild, item) {
@@ -85,11 +85,11 @@ async function onInteraction(interaction) {
   const cid = interaction.customId || '';
   const m = cid.match(/^sgt_(up|down):(\d{17,20}):(\d+)$/);
   if (!m) return;
-  if (!interaction.guild || interaction.guildId !== m[2]) return interaction.reply(payload({ title: 'Suggestion', body: 'Ce bouton ne correspond pas à ce serveur.', color: COLORS.red, ephemeral: true }));
+  if (!interaction.guild || interaction.guildId !== m[2]) return interaction.reply(payload({ title: 'Suggestion', body: 'Autre serveur.', color: COLORS.red, ephemeral: true }));
   const cfg = config(interaction.guild.id);
   const item = cfg.items.find(x => x.id === Number(m[3]));
   if (!item) return interaction.reply(payload({ title: 'Suggestion', body: 'Suggestion introuvable.', color: COLORS.red, ephemeral: true }));
-  if (item.status !== 'pending') return interaction.reply(payload({ title: 'Suggestion', body: 'Cette suggestion est déjà traitée.', color: COLORS.blue, ephemeral: true }));
+  if (item.status !== 'pending') return interaction.reply(payload({ title: 'Suggestion', body: 'Suggestion déjà traitée.', color: COLORS.blue, ephemeral: true }));
   const dir = m[1] === 'up' ? 1 : -1;
   item.votes ??= {};
   if (item.votes[interaction.user.id] === dir) delete item.votes[interaction.user.id];

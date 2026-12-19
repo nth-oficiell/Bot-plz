@@ -13,164 +13,260 @@ const sticky = require('./sticky');
 const suggestions = require('./suggestions');
 const invites = require('./invites');
 const automod = require('./automod');
+const leave = require('./leave');
+const ghostping = require('./ghostping');
 
 const VIEWS = {
   home: 'Accueil',
   welcome: 'Bienvenue',
+  leave: 'Départ',
   soutien: 'Soutien',
   honeypot: 'Honeypot',
-  container: 'Constructeur de container',
+  container: 'Container',
+  ghostping: 'Ghostping',
   automod: 'Automod',
+  thresholds: 'Seuils',
+  exempt: 'Exemptions',
+  badwords: 'Mots interdits',
   logs: 'Logs',
+  autoresponder: 'Répondeur',
+  sticky: 'Sticky',
   tickets: 'Tickets',
   verify: 'Vérification',
-  reactionroles: 'Rôles par réaction',
-  autoresponder: 'Réponses automatiques',
-  sticky: 'Messages sticky',
+  reactionroles: 'Réactions',
   suggestions: 'Suggestions',
-  invites: 'Invitations'
+  invites: 'Invitations',
+  autorole: 'Autorole',
+  modrole: 'Modrole',
+  muterole: 'Mute'
 };
 
-const VIEW_META = {
-  home: { desc: 'Vue d\'ensemble de tous les modules' },
-  welcome: { desc: 'Message de bienvenue et message privé' },
-  soutien: { desc: 'Rôle selon le statut Discord ou le tag du serveur' },
-  honeypot: { desc: 'Salon piège avec sanction automatique' },
-  container: { desc: 'Construire et envoyer des containers Components V2' },
-  automod: { desc: 'Antilien, anti-invite, antispam, anticaps, mots interdits' },
-  logs: { desc: 'Salon des logs et événements enregistrés' },
-  tickets: { desc: 'Panneau et configuration des tickets' },
-  verify: { desc: 'Bouton de vérification et rôle à attribuer' },
-  reactionroles: { desc: 'Rôles à obtenir en réagissant aux messages' },
-  autoresponder: { desc: 'Réponses automatiques aux déclencheurs' },
-  sticky: { desc: 'Messages maintenus en bas des salons' },
-  suggestions: { desc: 'Salon des suggestions et votes' },
-  invites: { desc: 'Suivi des invitations et classement' }
+const GROUPS = {
+  salons: { label: 'Salons', views: ['welcome', 'leave', 'soutien', 'honeypot', 'container', 'ghostping'] },
+  auto: { label: 'Automatisation', views: ['automod', 'thresholds', 'exempt', 'badwords', 'logs', 'autoresponder', 'sticky'] },
+  community: { label: 'Communauté', views: ['tickets', 'verify', 'reactionroles', 'suggestions', 'invites', 'autorole', 'modrole', 'muterole'] }
 };
 
-const titleOf = view => VIEWS[view] || view;
+const TOGGLES = ['leave', 'tickets', 'verify', 'suggestions', 'invites'];
+const AM_KEYS = [['antilink', 'Antilien'], ['antiinvite', 'Anti-invite'], ['antispam', 'Antispam'], ['anticaps', 'Anticaps'], ['antimention', 'Antimention']];
+const LOG_EVENTS = [['messages', 'Messages'], ['moderation', 'Modération'], ['members', 'Membres']];
+const SANCTIONS = { ban: 'Bannissement', kick: 'Expulsion', mute: 'Exclusion 24h' };
+const FOOTER = 'NexStudio';
+
+const groupOf = view => Object.keys(GROUPS).find(key => GROUPS[key].views.includes(view)) || null;
 const channelOrNone = id => (id ? `<#${id}>` : 'Aucun');
+const roleOrNone = id => (id ? `<@&${id}>` : 'Aucun');
+const clip = (s, n = 80) => {
+  const str = String(s || '').replace(/\s+/g, ' ').trim();
+  return str.length > n ? str.slice(0, n - 1) + '…' : str;
+};
+const roleList = (guildId, key) => {
+  const roles = store.peek(guildId, key)?.roles;
+  return Array.isArray(roles) ? roles : [];
+};
+const leaveCfg = guildId => ({ ...leave.DEFAULTS, ...(store.peek(guildId, 'leave') || {}) });
 
-function moduleSelect(uid, selected) {
-  const menu = new StringSelectMenuBuilder().setCustomId(`pnl_nav:${uid}`).setPlaceholder('Choisir un module');
-  for (const [view, label] of Object.entries(VIEWS)) {
-    menu.addOptions(new StringSelectMenuOptionBuilder()
-      .setLabel(label.slice(0, 100))
-      .setValue(view)
-      .setDescription((VIEW_META[view]?.desc || '').slice(0, 100))
-      .setDefault(view === selected));
+function categorySelect(uid, group, home = false) {
+  const menu = new StringSelectMenuBuilder().setCustomId(`pnl_cat:${uid}`).setPlaceholder('Catégorie');
+  const options = [['home', 'Accueil'], ...Object.entries(GROUPS).map(([key, g]) => [key, g.label])];
+  for (const [value, label] of options) {
+    menu.addOptions(new StringSelectMenuOptionBuilder().setLabel(label).setValue(value).setDefault(home ? value === 'home' : value === group));
   }
   return new ActionRowBuilder().addComponents(menu);
 }
 
-function navButtons(uid, view) {
-  const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`pnl_back:${uid}`).setLabel('Retour').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId(`pnl_refresh:${uid}:${view}`).setLabel('Actualiser').setStyle(ButtonStyle.Secondary)
-  );
-  if (['welcome', 'soutien', 'honeypot', 'container'].includes(view)) {
-    row.addComponents(new ButtonBuilder().setCustomId(`pnl_open:${uid}:${view}`).setLabel('Ouvrir le panneau').setStyle(ButtonStyle.Secondary));
+function viewSelect(uid, group, selected = null) {
+  const g = GROUPS[group];
+  const menu = new StringSelectMenuBuilder().setCustomId(`pnl_view:${uid}`).setPlaceholder(g.label);
+  for (const view of g.views) {
+    menu.addOptions(new StringSelectMenuOptionBuilder().setLabel(VIEWS[view]).setValue(view).setDefault(view === selected));
   }
-  return row;
+  return new ActionRowBuilder().addComponents(menu);
 }
 
-function renderHome(guild, uid) {
-  const j = store.peek(guild.id, 'join') || {};
-  const s = store.peek(guild.id, 'soutien') || {};
-  const h = store.peek(guild.id, 'honeypot') || {};
-  const l = logs.getConfig(guild.id);
-  const tk = tickets.config(guild.id);
-  const vf = verify.config(guild.id);
-  const rr = reactionroles.entries(guild.id).length;
-  const ar = autoresponder.triggers(guild.id).length;
-  const st = Object.keys(sticky.channels(guild.id)).length;
-  const sg = suggestions.config(guild.id);
-  const inv = invites.config(guild.id);
-  const am = store.peek(guild.id, 'automod') || {};
-  const mods = ['antilink', 'antiinvite', 'antispam', 'anticaps', 'antimention'].filter(k => am[k]);
-  const body = [
-    `**Serveur :** ${guild.name}`,
-    `**Membres :** ${guild.memberCount} · **Préfixe :** \`${settings.getPrefix(guild.id)}\``,
-    '',
-    `**Bienvenue :** ${onOff(j.enabled)} · **Départ :** ${onOff(store.peek(guild.id, 'leave')?.enabled)}`,
-    `**Soutien :** statut ${onOff(s.statusEnabled)} · tag ${onOff(s.tagEnabled)}`,
-    `**Honeypot :** ${onOff(h.enabled)} · **Logs :** ${channelOrNone(l.channelId)}`,
-    `**Automod :** ${mods.length ? mods.join(', ') : 'Aucun module actif'}`,
-    `**Tickets :** ${onOff(tk.enabled)} (${Object.keys(tk.open).length} ouvert(s)) · **Vérification :** ${onOff(vf.enabled)}`,
-    `**Réaction rôles :** ${rr} · **Répondeur auto :** ${ar} · **Sticky :** ${st}`,
-    `**Suggestions :** ${onOff(sg.enabled)} · **Invitations :** ${onOff(inv.enabled)}`,
-    '',
-    'Choisis un module dans le menu ci-dessous pour voir son état et l\'ouvrir.'
-  ].join('\n');
-  return payload({
-    title: 'Panneau de gestion',
-    body,
-    color: COLORS.gray,
-    rows: [moduleSelect(uid, 'home'), navButtons(uid, 'home')],
-    footer: 'NexStudio • Gestion V4'
-  });
+function toggleState(guild, view) {
+  const gid = guild.id;
+  if (view === 'leave') return leaveCfg(gid).enabled;
+  if (view === 'tickets') return tickets.config(gid).enabled;
+  if (view === 'verify') return verify.config(gid).enabled;
+  if (view === 'suggestions') return suggestions.config(gid).enabled;
+  if (view === 'invites') return invites.config(gid).enabled;
+  return false;
+}
+
+function controlRows(guild, uid, view) {
+  if (['welcome', 'soutien', 'honeypot', 'container'].includes(view)) {
+    return [new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`pnl_open:${uid}:${view}`).setLabel('Ouvrir').setStyle(ButtonStyle.Secondary)
+    )];
+  }
+  if (TOGGLES.includes(view)) {
+    const on = toggleState(guild, view);
+    return [new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`pnl_toggle:${uid}:${view}`).setLabel(on ? 'Désactiver' : 'Activer').setStyle(ButtonStyle.Secondary)
+    )];
+  }
+  if (view === 'automod') {
+    const a = automod.settings(guild.id);
+    const menu = new StringSelectMenuBuilder().setCustomId(`pnl_am:${uid}`).setPlaceholder('Activer ou désactiver');
+    for (const [key, label] of AM_KEYS) {
+      menu.addOptions(new StringSelectMenuOptionBuilder().setLabel(`${label} · ${onOff(a[key])}`).setValue(key));
+    }
+    return [new ActionRowBuilder().addComponents(menu)];
+  }
+  if (view === 'logs') {
+    const l = logs.getConfig(guild.id);
+    const menu = new StringSelectMenuBuilder().setCustomId(`pnl_logev:${uid}`).setPlaceholder('Basculer un événement');
+    for (const [key, label] of LOG_EVENTS) {
+      menu.addOptions(new StringSelectMenuOptionBuilder().setLabel(`${label} · ${onOff(l.events[key])}`).setValue(key));
+    }
+    return [new ActionRowBuilder().addComponents(menu)];
+  }
+  return [];
 }
 
 function detailBody(guild, view) {
+  const gid = guild.id;
   switch (view) {
     case 'welcome': {
-      const j = store.peek(guild.id, 'join') || {};
-      return { body: `**Statut :** ${onOff(j.enabled)}\n**Salon :** ${channelOrNone(j.channelId)}\n**Message :** ${j.msg?.type || 'Aucun'}\n**Message privé :** ${onOff(j.dmEnabled)}`, open: 'welcome' };
+      const j = store.peek(gid, 'join') || {};
+      const kind = j.msg?.type === 'embed' ? 'Embed' : j.msg?.type === 'normal' ? 'Texte' : 'Aucun';
+      return `**Statut :** ${onOff(j.enabled)}\n**Salon :** ${channelOrNone(j.channelId)}\n**Message :** ${kind} · **MP :** ${onOff(j.dmEnabled)}`;
+    }
+    case 'leave': {
+      const l = leaveCfg(gid);
+      return `**Statut :** ${onOff(l.enabled)}\n**Salon :** ${channelOrNone(l.channelId)}\n**Message :** ${clip(l.message, 70)}`;
     }
     case 'soutien': {
-      const s = store.peek(guild.id, 'soutien') || {};
-      return { body: `**Statut :** ${onOff(s.statusEnabled)}\n**Tag :** ${onOff(s.tagEnabled)}\n**Rôle statut :** ${s.statusRole ? `<@&${s.statusRole}>` : 'Aucun'}\n**Rôle tag :** ${s.tagRole ? `<@&${s.tagRole}>` : 'Aucun'}\n**Messages acceptés :** ${(s.messages || []).length}`, open: 'soutien' };
+      const s = store.peek(gid, 'soutien') || {};
+      return `**Statut Discord :** ${onOff(s.statusEnabled)} · **Tag :** ${onOff(s.tagEnabled)}\n**Rôle statut :** ${roleOrNone(s.statusRole)} · **Rôle tag :** ${roleOrNone(s.tagRole)}\n**Messages :** ${(s.messages || []).length}`;
     }
     case 'honeypot': {
-      const h = store.peek(guild.id, 'honeypot') || {};
-      return { body: `**Statut :** ${onOff(h.enabled)}\n**Salon piège :** ${channelOrNone(h.trapChannelId)}\n**Sanction :** ${h.sanction || 'ban'}\n**Logs :** ${channelOrNone(h.logChannelId)}`, open: 'honeypot' };
+      const h = store.peek(gid, 'honeypot') || {};
+      return `**Statut :** ${onOff(h.enabled)}\n**Salon piège :** ${channelOrNone(h.trapChannelId)}\n**Sanction :** ${SANCTIONS[h.sanction] || 'Bannissement'}\n**Logs :** ${channelOrNone(h.logChannelId)}`;
     }
     case 'container':
-      return { body: 'Constructeur de containers Components V2 : sections, boutons liens, séparateurs, textes, images, couleur et copie d\'un container existant.', open: 'container' };
+      return 'Sections, boutons, textes et images.';
+    case 'ghostping': {
+      const list = ghostping.channels(gid);
+      return `**Salons :** ${list.length ? list.map(id => `<#${id}>`).join(' ') : 'Aucun'}`;
+    }
     case 'automod': {
-      const a = automod.settings(guild.id);
-      return { body: `**Antilien :** ${onOff(a.antilink)}\n**Anti-invite :** ${onOff(a.antiinvite)}\n**Antispam :** ${onOff(a.antispam)}\n**Anticaps :** ${onOff(a.anticaps)}\n**Antimentions :** ${onOff(a.antimention)}\n**Mots interdits :** ${a.badwords.length}\n**Seuils :** ${a.thresholds.spamCount} messages/${Math.round(a.thresholds.spamWindowMs / 1000)}s · majuscules ${a.thresholds.capsPercent}% · mentions ${a.thresholds.mentionUsers}\n**Exemptions :** ${a.exemptRoles.length} rôle(s), ${a.exemptChannels.length} salon(s)` };
+      const a = automod.settings(gid);
+      const active = AM_KEYS.filter(([key]) => a[key]).map(([, label]) => label);
+      const th = a.thresholds;
+      return `**Actifs :** ${active.length ? active.join(', ') : 'Aucun'}\n**Mots interdits :** ${a.badwords.length}\n**Seuils :** ${th.spamCount} msg/${Math.round(th.spamWindowMs / 1000)}s · ${th.capsPercent}% · ${th.mentionUsers} mentions`;
+    }
+    case 'thresholds': {
+      const th = automod.settings(gid).thresholds;
+      return `**Spam :** ${th.spamCount} messages / ${Math.round(th.spamWindowMs / 1000)}s\n**Majuscules :** ${th.capsMin} lettres · ${th.capsPercent}%\n**Mentions :** ${th.mentionUsers} membres · ${th.mentionRoles} rôles`;
+    }
+    case 'exempt': {
+      const a = automod.settings(gid);
+      return `**Rôles :** ${a.exemptRoles.length ? a.exemptRoles.map(id => `<@&${id}>`).join(' ') : 'Aucun'}\n**Salons :** ${a.exemptChannels.length ? a.exemptChannels.map(id => `<#${id}>`).join(' ') : 'Aucun'}`;
+    }
+    case 'badwords': {
+      const words = automod.settings(gid).badwords;
+      return `**Mots interdits (${words.length}) :** ${words.length ? clip(words.slice(0, 25).map(w => `\`${w}\``).join(' '), 180) : 'Aucun'}`;
     }
     case 'logs': {
-      const l = logs.getConfig(guild.id);
-      return { body: `**Salon :** ${channelOrNone(l.channelId)}\n**Messages :** ${onOff(l.events.messages)}\n**Modération :** ${onOff(l.events.moderation)}\n**Membres :** ${onOff(l.events.members)}` };
+      const l = logs.getConfig(gid);
+      return `**Salon :** ${channelOrNone(l.channelId)}\n**Événements :** ${LOG_EVENTS.filter(([k]) => l.events[k]).map(([, label]) => label).join(', ') || 'Aucun'}`;
+    }
+    case 'autoresponder':
+      return `**Déclencheurs :** ${autoresponder.triggers(gid).length}`;
+    case 'sticky': {
+      const list = sticky.channels(gid);
+      return `**Salons :** ${Object.keys(list).length ? Object.keys(list).map(id => `<#${id}>`).join(' ') : 'Aucun'}`;
     }
     case 'tickets': {
-      const t = tickets.config(guild.id);
-      return { body: `**Statut :** ${onOff(t.enabled)}\n**Catégorie :** ${channelOrNone(t.categoryId)}\n**Rôles staff :** ${t.staffRoles.length ? t.staffRoles.map(id => `<@&${id}>`).join(', ') : 'Aucun'}\n**Logs :** ${channelOrNone(t.logChannelId)}\n**Tickets ouverts :** ${Object.keys(t.open).length}` };
+      const t = tickets.config(gid);
+      return `**Statut :** ${onOff(t.enabled)} · **Ouverts :** ${Object.keys(t.open).length}\n**Catégorie :** ${channelOrNone(t.categoryId)}\n**Staff :** ${t.staffRoles.length ? t.staffRoles.map(id => `<@&${id}>`).join(' ') : 'Aucun'} · **Logs :** ${channelOrNone(t.logChannelId)}`;
     }
     case 'verify': {
-      const v = verify.config(guild.id);
-      return { body: `**Statut :** ${onOff(v.enabled)}\n**Rôle :** ${v.roleId ? `<@&${v.roleId}>` : 'Aucun'}` };
+      const v = verify.config(gid);
+      return `**Statut :** ${onOff(v.enabled)}\n**Rôle :** ${roleOrNone(v.roleId)}`;
     }
     case 'reactionroles':
-      return { body: `**Rôles par réaction configurés :** ${reactionroles.entries(guild.id).length}` };
-    case 'autoresponder':
-      return { body: `**Déclencheurs configurés :** ${autoresponder.triggers(guild.id).length}` };
-    case 'sticky':
-      return { body: `**Salons avec sticky :** ${Object.keys(sticky.channels(guild.id)).length}` };
+      return `**Rôles configurés :** ${reactionroles.entries(gid).length}`;
     case 'suggestions': {
-      const s = suggestions.config(guild.id);
-      return { body: `**Statut :** ${onOff(s.enabled)}\n**Salon :** ${channelOrNone(s.channelId)}\n**Suggestions :** ${s.items.length}` };
+      const s = suggestions.config(gid);
+      return `**Statut :** ${onOff(s.enabled)}\n**Salon :** ${channelOrNone(s.channelId)}\n**Suggestions :** ${s.items.length}`;
     }
     case 'invites': {
-      const i = invites.config(guild.id);
-      return { body: `**Statut :** ${onOff(i.enabled)}\n**Salon de logs :** ${channelOrNone(i.logChannelId)}` };
+      const i = invites.config(gid);
+      return `**Suivi :** ${onOff(i.enabled)}\n**Logs :** ${channelOrNone(i.logChannelId)}`;
+    }
+    case 'autorole': {
+      const ids = roleList(gid, 'autorole');
+      return `**Rôles :** ${ids.length ? ids.map(id => `<@&${id}>`).join(' ') : 'Aucun'}`;
+    }
+    case 'modrole': {
+      const ids = roleList(gid, 'modroles');
+      return `**Rôles :** ${ids.length ? ids.map(id => `<@&${id}>`).join(' ') : 'Aucun'}`;
+    }
+    case 'muterole': {
+      const id = store.peek(gid, 'muterole')?.roleId;
+      return `**Rôle :** ${roleOrNone(id)}`;
     }
     default: return null;
   }
 }
 
+function renderHome(guild, uid) {
+  const gid = guild.id;
+  const a = automod.settings(gid);
+  const active = [
+    store.peek(gid, 'join')?.enabled,
+    leaveCfg(gid).enabled,
+    store.peek(gid, 'soutien')?.statusEnabled || store.peek(gid, 'soutien')?.tagEnabled,
+    store.peek(gid, 'honeypot')?.enabled,
+    tickets.config(gid).enabled,
+    verify.config(gid).enabled,
+    suggestions.config(gid).enabled,
+    invites.config(gid).enabled,
+    reactionroles.entries(gid).length > 0,
+    autoresponder.triggers(gid).length > 0,
+    Object.keys(sticky.channels(gid)).length > 0,
+    AM_KEYS.some(([key]) => a[key]),
+    logs.getConfig(gid).channelId,
+    ghostping.channels(gid).length > 0,
+    roleList(gid, 'autorole').length > 0,
+    roleList(gid, 'modroles').length > 0,
+    store.peek(gid, 'muterole')?.roleId
+  ].filter(Boolean).length;
+  const body = `**Préfixe :** \`${settings.getPrefix(gid)}\` · **Membres :** ${guild.memberCount}\n**Modules actifs :** ${active}/${Object.keys(VIEWS).length - 1}`;
+  return payload({
+    title: 'Gestion',
+    body,
+    color: COLORS.gray,
+    rows: [categorySelect(uid, null, true)],
+    footer: FOOTER
+  });
+}
+
+function renderCategory(guild, uid, key) {
+  const g = GROUPS[key];
+  if (!g) return renderHome(guild, uid);
+  return payload({
+    title: g.label,
+    color: COLORS.gray,
+    rows: [categorySelect(uid, key), viewSelect(uid, key, null)],
+    footer: FOOTER
+  });
+}
+
 function renderView(guild, view, uid) {
   if (!view || view === 'home') return renderHome(guild, uid);
-  const info = detailBody(guild, view);
-  if (!info) return renderHome(guild, uid);
+  const body = detailBody(guild, view);
+  if (body === null) return renderHome(guild, uid);
+  const group = groupOf(view);
   return payload({
-    title: titleOf(view),
-    body: `${info.body}\n\nSélectionne un autre module dans le menu ci-dessous.`,
+    title: VIEWS[view],
+    body,
     color: COLORS.gray,
-    rows: [moduleSelect(uid, view), navButtons(uid, view)],
-    footer: 'NexStudio • Gestion V4'
+    rows: [categorySelect(uid, group), viewSelect(uid, group, view), ...controlRows(guild, uid, view)],
+    footer: FOOTER
   });
 }
 
@@ -190,17 +286,27 @@ async function onInteraction(interaction) {
     await interaction.reply(payload({ title: 'Accès refusé', body: "Tu n'as pas la permission d'utiliser ce panneau.", color: COLORS.gray, ephemeral: true }));
     return true;
   }
-  if (action === 'pnl_nav') {
+  if (action === 'pnl_nav' || action === 'pnl_cat') {
     if (interaction.user.id !== uid) {
       await interaction.reply(payload({ title: 'Accès refusé', body: "Ce panneau ne t'appartient pas.", color: COLORS.gray, ephemeral: true }));
       return true;
     }
-    await interaction.update(renderView(interaction.guild, interaction.values?.[0] || 'home', uid));
+    const value = interaction.values?.[0];
+    if (action === 'pnl_cat') {
+      await interaction.update(!value || value === 'home' ? renderHome(interaction.guild, uid) : renderCategory(interaction.guild, uid, value));
+      return true;
+    }
+    await interaction.update(renderView(interaction.guild, value, uid));
     return true;
   }
   const admin = interaction.guild?.ownerId === interaction.user.id || interaction.member?.permissions?.has(P.Administrator) || interaction.member?.permissions?.has(P.ManageGuild);
   if (interaction.user.id !== uid && !admin) {
     await interaction.reply(payload({ title: 'Accès refusé', body: "Ce panneau ne t'appartient pas.", color: COLORS.gray, ephemeral: true }));
+    return true;
+  }
+  if (action === 'pnl_view') {
+    const view = interaction.values?.[0];
+    await interaction.update(renderView(interaction.guild, view, uid));
     return true;
   }
   if (action === 'pnl_back') { await interaction.update(renderHome(interaction.guild, uid)); return true; }
@@ -211,14 +317,59 @@ async function onInteraction(interaction) {
     return true;
   }
   if (action === 'pnl_open') {
-    const view = arg;
-    if (view === 'welcome') await require('./joinsettings').openInteraction(interaction);
-    else if (view === 'soutien') await require('./soutien').openInteraction(interaction);
-    else if (view === 'honeypot') await require('./honeypot').openInteraction(interaction);
-    else if (view === 'container') await require('./container').openBuilderInteraction(interaction);
+    if (arg === 'welcome') await require('./joinsettings').openInteraction(interaction);
+    else if (arg === 'soutien') await require('./soutien').openInteraction(interaction);
+    else if (arg === 'honeypot') await require('./honeypot').openInteraction(interaction);
+    else if (arg === 'container') await require('./container').openBuilderInteraction(interaction);
+    return true;
+  }
+  if (action === 'pnl_toggle' && TOGGLES.includes(arg)) {
+    const gid = interaction.guild.id;
+    let error = null;
+    if (arg === 'leave') {
+      const cur = leaveCfg(gid);
+      if (!cur.enabled && !cur.channelId) error = 'Choisis un salon : +setleave #salon';
+      else store.set(gid, 'leave', { ...cur, enabled: !cur.enabled });
+    } else if (arg === 'tickets') {
+      const cur = tickets.config(gid);
+      if (!cur.enabled && !cur.categoryId) error = 'Choisis une catégorie : +ticketconfig categorie #cat';
+      else tickets.setConfig(gid, { enabled: !cur.enabled });
+    } else if (arg === 'verify') {
+      const cur = verify.config(gid);
+      if (!cur.enabled && !cur.roleId) error = 'Choisis un rôle : +verifyrole @role';
+      else verify.setConfig(gid, { enabled: !cur.enabled });
+    } else if (arg === 'suggestions') {
+      const cur = suggestions.config(gid);
+      if (!cur.enabled && !cur.channelId) error = 'Choisis un salon : +suggestionconfig #salon';
+      else suggestions.setConfig(gid, { enabled: !cur.enabled });
+    } else if (arg === 'invites') {
+      invites.setConfig(gid, { enabled: !invites.config(gid).enabled });
+    }
+    if (error) {
+      await interaction.reply(payload({ title: 'Gestion', body: error, color: COLORS.gray, ephemeral: true }));
+      return true;
+    }
+    await interaction.update(renderView(interaction.guild, arg, uid));
+    return true;
+  }
+  if (action === 'pnl_am') {
+    const key = interaction.values?.[0];
+    if (!AM_KEYS.some(([k]) => k === key)) return true;
+    const s = automod.settings(interaction.guild.id);
+    s[key] = !s[key];
+    store.set(interaction.guild.id, automod.KEY, s);
+    await interaction.update(renderView(interaction.guild, 'automod', uid));
+    return true;
+  }
+  if (action === 'pnl_logev') {
+    const key = interaction.values?.[0];
+    if (!LOG_EVENTS.some(([k]) => k === key)) return true;
+    const l = logs.getConfig(interaction.guild.id);
+    logs.setConfig(interaction.guild.id, { events: { [key]: !l.events[key] } });
+    await interaction.update(renderView(interaction.guild, 'logs', uid));
     return true;
   }
   return false;
 }
 
-module.exports = { VIEWS, VIEW_META, renderHome, renderView, onInteraction, canPanel };
+module.exports = { VIEWS, GROUPS, renderHome, renderCategory, renderView, onInteraction, canPanel };

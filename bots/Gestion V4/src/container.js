@@ -136,22 +136,22 @@ function renderBuilder(state) {
 
   const menu = new StringSelectMenuBuilder()
     .setCustomId('ctn_menu')
-    .setPlaceholder('Sélectionnez une option')
+    .setPlaceholder('Ajouter ou modifier')
     .addOptions(
-      new StringSelectMenuOptionBuilder().setLabel('Actualiser le sélecteur').setValue('refresh'),
-      new StringSelectMenuOptionBuilder().setLabel('Ajouter une section').setValue('section'),
-      new StringSelectMenuOptionBuilder().setLabel('Ajouter un bouton').setValue('button'),
-      new StringSelectMenuOptionBuilder().setLabel('Ajouter un séparateur').setValue('separator'),
-      new StringSelectMenuOptionBuilder().setLabel('Ajouter un texte').setValue('text'),
-      new StringSelectMenuOptionBuilder().setLabel('Ajouter une image').setValue('image'),
-      new StringSelectMenuOptionBuilder().setLabel('Modifier la couleur').setValue('color'),
-      new StringSelectMenuOptionBuilder().setLabel('Modifier le spoiler').setValue('spoiler'),
-      new StringSelectMenuOptionBuilder().setLabel('Copier un container').setValue('copy'),
+      new StringSelectMenuOptionBuilder().setLabel('Actualiser').setValue('refresh'),
+      new StringSelectMenuOptionBuilder().setLabel('Section').setValue('section'),
+      new StringSelectMenuOptionBuilder().setLabel('Bouton').setValue('button'),
+      new StringSelectMenuOptionBuilder().setLabel('Séparateur').setValue('separator'),
+      new StringSelectMenuOptionBuilder().setLabel('Texte').setValue('text'),
+      new StringSelectMenuOptionBuilder().setLabel('Image').setValue('image'),
+      new StringSelectMenuOptionBuilder().setLabel('Couleur').setValue('color'),
+      new StringSelectMenuOptionBuilder().setLabel('Spoiler').setValue('spoiler'),
+      new StringSelectMenuOptionBuilder().setLabel('Copier').setValue('copy'),
     );
 
   const row1 = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('ctn_valider').setLabel('Valider').setStyle(ButtonStyle.Secondary).setDisabled(empty),
-    new ButtonBuilder().setCustomId('ctn_retirer').setLabel('Retirer le dernier component').setStyle(ButtonStyle.Secondary).setDisabled(empty),
+    new ButtonBuilder().setCustomId('ctn_retirer').setLabel('Retirer').setStyle(ButtonStyle.Secondary).setDisabled(empty),
   );
   const row2 = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('ctn_annuler').setLabel('Annuler').setStyle(ButtonStyle.Secondary),

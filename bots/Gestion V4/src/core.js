@@ -6,7 +6,7 @@ const store = require('./store');
 const settings = require('./settings');
 const { td, sep, V2, GRAY } = require('./ui');
 
-const BRAND = 'NexStudio • Gestion V4';
+const BRAND = 'NexStudio';
 const onOff = value => (value ? 'Activé' : 'Désactivé');
 const COLORS = { blue: GRAY, green: GRAY, red: GRAY, yellow: GRAY, gray: GRAY, dark: 0x4E5058, light: 0x99AAB5 };
 const NO_MENTIONS = { parse: [] };

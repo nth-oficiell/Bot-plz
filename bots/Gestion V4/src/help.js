@@ -1,19 +1,20 @@
 const {
-  ActionRowBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder
 } = require('discord.js');
 const { payload, COLORS, settings } = require('./core');
 
 const CATS = {
-  general: { label: 'Général', desc: 'Informations sur le serveur, les membres et le bot' },
-  owner: { label: 'Owner / Buyer', desc: 'Préfixe, owners, buyers, maintenance et sauvegarde' },
-  config: { label: 'Configuration', desc: 'Logs, autoroles, automod, bienvenue, soutien, honeypot, container' },
-  features: { label: 'Fonctionnalités', desc: 'Tickets, vérification, rôles par réaction, suggestions, invitations' },
-  moderation: { label: 'Modération', desc: 'Sanctions, purges, salons, rôles et vocal' },
-  messages: { label: 'Messages', desc: 'Dire, embed, annonce, sondage, épingler, sujet, renommer' },
-  utility: { label: 'Utilitaires', desc: 'Calculatrice, rappels, AFK, salons, rôles, mot de passe' }
+  general: { label: 'Général' },
+  owner: { label: 'Owner' },
+  config: { label: 'Config' },
+  features: { label: 'Fonctions' },
+  moderation: { label: 'Modération' },
+  messages: { label: 'Messages' },
+  utility: { label: 'Utilitaires' }
 };
 const ORDER = ['general', 'owner', 'config', 'features', 'moderation', 'messages', 'utility'];
-const BRAND = 'NexStudio • Aide Gestion V4';
+const PAGE_SIZE = 10;
+const FOOTER = 'NexStudio';
 
 const getPrefixModule = () => require('./prefix');
 const clip = (s, n = 100) => {
@@ -22,135 +23,124 @@ const clip = (s, n = 100) => {
 };
 const all = () => getPrefixModule().list();
 const byCat = category => all().filter(c => c.category === category);
+const pageCount = list => Math.max(1, Math.ceil(list.length / PAGE_SIZE));
 
-function categorySelect(uid, selected, prefix) {
-  const menu = new StringSelectMenuBuilder().setCustomId(`hlp_cat:${uid}`).setPlaceholder('Choisir une catégorie');
-  menu.addOptions(new StringSelectMenuOptionBuilder()
-    .setLabel('Accueil')
-    .setValue('home')
-    .setDescription('Vue d\'ensemble des 178 commandes')
-    .setDefault(!selected || selected === 'home'));
+function categorySelect(uid, selected) {
+  const menu = new StringSelectMenuBuilder().setCustomId(`hlp_cat:${uid}`).setPlaceholder('Catégorie');
+  menu.addOptions(new StringSelectMenuOptionBuilder().setLabel('Accueil').setValue('home').setDefault(!selected || selected === 'home'));
   for (const key of ORDER) {
-    const meta = CATS[key];
-    const count = byCat(key).length;
+    menu.addOptions(new StringSelectMenuOptionBuilder().setLabel(CATS[key].label).setValue(key).setDefault(selected === key));
+  }
+  return new ActionRowBuilder().addComponents(menu);
+}
+
+function commandSelect(prefix, uid, category, page, selectedName = '') {
+  const list = byCat(category);
+  const total = pageCount(list);
+  const safePage = Math.min(Math.max(0, page), total - 1);
+  const chunk = list.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId(`hlp_cmd:${uid}:${safePage}`)
+    .setPlaceholder(total > 1 ? `Commandes ${safePage + 1}/${total}` : 'Choisir une commande');
+  for (const cmd of chunk) {
     const opt = new StringSelectMenuOptionBuilder()
-      .setLabel(`${meta.label} · ${count} commandes`)
-      .setValue(key)
-      .setDescription(clip(meta.desc))
-      .setDefault(selected === key);
+      .setLabel(clip(`${prefix}${cmd.name}`, 100))
+      .setValue(cmd.name);
+    if (selectedName === cmd.name) opt.setDefault(true);
     menu.addOptions(opt);
   }
   return new ActionRowBuilder().addComponents(menu);
 }
 
-function commandSelects(uid, category, selectedName, prefix) {
-  const list = byCat(category);
-  if (!list.length) return [];
-  const chunks = [];
-  for (let n = 0; n < list.length; n += 25) chunks.push(list.slice(n, n + 25));
-  return chunks.map((chunk, page) => {
-    const menu = new StringSelectMenuBuilder()
-      .setCustomId(chunks.length > 1 ? `hlp_cmd:${uid}:${page}` : `hlp_cmd:${uid}`)
-      .setPlaceholder(chunks.length > 1 ? `Commandes ${page * 25 + 1} à ${page * 25 + chunk.length}` : 'Ouvrir une commande');
-    for (const cmd of chunk) {
-      const opt = new StringSelectMenuOptionBuilder()
-        .setLabel(clip(`${prefix}${cmd.name}`, 100))
-        .setValue(cmd.name)
-        .setDescription(clip(cmd.description));
-      if (selectedName === cmd.name) opt.setDefault(true);
-      menu.addOptions(opt);
-    }
-    return new ActionRowBuilder().addComponents(menu);
-  });
+function pageRow(uid, category, page) {
+  const total = pageCount(byCat(category));
+  if (total <= 1) return null;
+  const safePage = Math.min(Math.max(0, page), total - 1);
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`hlp_page:${uid}:${category}:${safePage - 1}`).setLabel('Précédent').setStyle(ButtonStyle.Secondary).setDisabled(safePage <= 0),
+    new ButtonBuilder().setCustomId(`hlp_page:${uid}:${category}:${safePage + 1}`).setLabel('Suivant').setStyle(ButtonStyle.Secondary).setDisabled(safePage >= total - 1)
+  );
 }
 
-function renderHome(prefix, uid, guild) {
-  const commands = all();
-  const counts = ORDER.map(key => `**${CATS[key].label}** — ${byCat(key).length} commandes`).join('\n');
-  const body = [
-    `**${commands.length} commandes** disponibles avec le préfixe \`${prefix}\`.`,
-    '',
-    counts,
-    '',
-    'Sélectionne une catégorie dans le menu ci-dessous pour voir ses commandes.',
-    `Aide directe : \`${prefix}help <commande>\` ou \`${prefix}help <catégorie>\`.`
-  ].join('\n');
+function renderHome(prefix, uid) {
   return payload({
-    title: 'Centre d\'aide • Gestion V4',
-    body,
+    title: 'Aide',
+    body: `**${all().length} commandes** · Préfixe \`${prefix}\``,
     color: COLORS.gray,
-    rows: [categorySelect(uid, 'home', prefix)],
-    footer: `${BRAND} • Préfixe ${prefix}`
+    rows: [categorySelect(uid, 'home')],
+    footer: FOOTER
   });
 }
 
-function renderCategory(prefix, uid, key, guild) {
-  if (!CATS[key]) return renderHome(prefix, uid, guild);
+function renderCategory(prefix, uid, key, guild, page = 0) {
+  if (!CATS[key]) return renderHome(prefix, uid);
   const list = byCat(key);
-  let body = '';
-  let cut = false;
-  for (const cmd of list) {
-    const line = `\`${prefix}${cmd.name}\` — ${clip(cmd.description, 75)}`;
-    if (body.length + line.length + 1 > 3500) { cut = true; break; }
-    body += (body ? '\n' : '') + line;
-  }
-  if (cut) body += '\n\nLe menu ci-dessous permet d\'ouvrir toutes les commandes de cette catégorie.';
+  const total = pageCount(list);
+  const safePage = Math.min(Math.max(0, page), total - 1);
+  const rows = [categorySelect(uid, key), commandSelect(prefix, uid, key, safePage)];
+  const nav = pageRow(uid, key, safePage);
+  if (nav) rows.push(nav);
   return payload({
-    title: `${CATS[key].label} · ${list.length} commandes`,
-    body: body || '*Aucune commande dans cette catégorie.*',
+    title: `${CATS[key].label} · ${list.length}`,
     color: COLORS.gray,
-    rows: [categorySelect(uid, key, prefix), ...commandSelects(uid, key, '', prefix)],
-    footer: `${BRAND} • Préfixe ${prefix}`
+    rows,
+    footer: FOOTER
   });
 }
 
 function renderCommand(prefix, uid, name, guild) {
   const cmd = getPrefixModule().get(name);
-  if (!cmd) return renderHome(prefix, uid, guild);
-  const meta = CATS[cmd.category] || { label: cmd.category };
-  const access = cmd.rootOnly ? 'Propriétaire principal du bot'
-    : cmd.ownerOnly ? 'Propriétaire du bot'
-      : cmd.buyerOnly ? 'Owners et buyers du bot'
-        : cmd.perms?.length ? 'Permission Discord requise (ou owner/buyer)' : 'Tout le monde';
-  const lines = [
-    `**Commande :** \`${prefix}${cmd.name}\``,
-    `**Description :** ${cmd.description}`,
-    `**Catégorie :** ${meta.label}`,
-    cmd.usage ? `**Utilisation :** \`${prefix}${cmd.name}${cmd.usage ? ' ' + cmd.usage : ''}\`` : null,
-    `**Accès :** ${access}`
+  if (!cmd) return renderHome(prefix, uid);
+  const category = CATS[cmd.category] ? cmd.category : 'general';
+  const list = byCat(category);
+  const index = Math.max(0, list.findIndex(c => c.name === cmd.name));
+  const page = Math.floor(index / PAGE_SIZE);
+  const access = cmd.rootOnly ? 'Owner principal'
+    : cmd.ownerOnly ? 'Owner'
+      : cmd.buyerOnly ? 'Owner / buyer'
+        : cmd.perms?.length ? 'Permission requise' : null;
+  const body = [
+    cmd.description,
+    cmd.usage ? `Utilisation : \`${prefix}${cmd.name}${cmd.usage ? ' ' + cmd.usage : ''}\`` : null,
+    access ? `Accès : ${access}` : null
   ].filter(Boolean).join('\n');
+  const rows = [categorySelect(uid, category), commandSelect(prefix, uid, category, page, cmd.name)];
+  const nav = pageRow(uid, category, page);
+  if (nav) rows.push(nav);
   return payload({
     title: `${prefix}${cmd.name}`,
-    body: `${lines}\n\nChoisis une autre commande ou une catégorie dans les menus ci-dessous.`,
+    body,
     color: COLORS.gray,
-    rows: [categorySelect(uid, cmd.category, prefix), ...commandSelects(uid, cmd.category, cmd.name, prefix)],
-    footer: `${BRAND} • Préfixe ${prefix}`
+    rows,
+    footer: FOOTER
   });
 }
 
 async function onInteraction(interaction) {
   const cid = interaction.customId || '';
   if (!cid.startsWith('hlp_')) return false;
-  const [head, uid] = cid.split(':');
-  if (!['hlp_cat', 'hlp_cmd'].includes(head)) return false;
+  const [head, uid, arg] = cid.split(':');
+  if (!['hlp_cat', 'hlp_cmd', 'hlp_page'].includes(head)) return false;
   if (interaction.user.id !== uid) {
     await interaction.reply(payload({
       title: 'Accès refusé',
-      body: "Ce panneau ne t'appartient pas. Lance la commande help toi-même pour ouvrir le tien.",
+      body: "Panneau d'un autre membre.",
       color: COLORS.gray,
       ephemeral: true
     }));
     return true;
   }
   const prefix = settings.getPrefix(interaction.guildId || interaction.guild?.id);
-  const value = interaction.values?.[0];
   let view;
   if (head === 'hlp_cat') {
+    const value = interaction.values?.[0];
     view = !value || value === 'home' || !CATS[value]
-      ? renderHome(prefix, uid, interaction.guild)
-      : renderCategory(prefix, uid, value, interaction.guild);
+      ? renderHome(prefix, uid)
+      : renderCategory(prefix, uid, value, interaction.guild, 0);
+  } else if (head === 'hlp_cmd') {
+    view = renderCommand(prefix, uid, interaction.values?.[0], interaction.guild);
   } else {
-    view = renderCommand(prefix, uid, value, interaction.guild);
+    view = renderCategory(prefix, uid, arg, interaction.guild, Number(interaction.customId.split(':')[3]) || 0);
   }
   await interaction.update(view);
   return true;

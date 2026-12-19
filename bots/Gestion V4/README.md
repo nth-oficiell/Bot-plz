@@ -50,13 +50,16 @@ Les owners et buyers contournent les permissions ; les autres membres doivent av
 ### Utilitaires (13)
 `calc`, `timestamp`, `remind`, `random`, `choose`, `afk`, `createchannel`, `deletechannel`, `createrole`, `deleterole`, `rolecolor`, `rolename`, `password`.
 
-## Panneaux améliorés
+## Panneaux compacts
 
-- `+help` (ouvre le **centre d'aide**) : container gris avec sélecteur de catégories (Accueil + 7 catégories) et sélecteurs de commandes ; `+help <catégorie>` et `+help <commande>` ouvrent directement la vue correspondante.
-- `+panel` et `+config` ouvrent le **panneau de gestion** : container gris, sélecteur de modules (Accueil, Bienvenue, Soutien, Honeypot, Constructeur de container, Automod, Logs, Tickets, Vérification, Rôles par réaction, Réponses automatiques, Sticky, Suggestions, Invitations) présent sur toutes les vues, boutons Retour, Actualiser, Ouvrir le panneau et Fermer.
-- `+joinsettings`, `+soutien`, `+honeypot` et `+container` ouvrent leurs panneaux interactifs dédiés (sélecteurs de salons, rôles, messages, sanction, boutons et formulaires) en style gris.
-- `+ticketpanel` envoie un panneau avec **sélecteur de type de demande** (Aide, Bug, Suggestion, Autre) qui ouvre le ticket correspondant ; `+verifypanel` et `+reactionrolepanel` envoient leurs panneaux aux membres.
-- Tous les boutons et menus sont neutres (gris), sans émoji, pour garder le même style que les containers. Les statuts sont écrits en toutes lettres (`Activé`, `Désactivé`, `Oui`, `Non`).
+- `+help` : centre d'aide gris et court, avec un petit sélecteur de catégories (Accueil + 7 catégories), un sélecteur de commandes paginé (10 commandes par page, sans description) et des boutons Précédent / Suivant.
+- `+panel` et `+config` ouvrent le panneau de gestion : petit sélecteur de catégories (Accueil, Salons, Automatisation, Communauté) puis petit sélecteur de modules (6 à 8 options, sans description). 21 vues courtes : Bienvenue, Départ, Soutien, Honeypot, Container, Ghostping, Automod, Seuils, Exemptions, Mots interdits, Logs, Répondeur, Sticky, Tickets, Vérification, Réactions, Suggestions, Invitations, Autorole, Modrole, Mute.
+- Boutons et sélecteurs d'action intégrés : Ouvrir (Bienvenue, Soutien, Honeypot, Container), Activer / Désactiver (Départ, Tickets, Vérification, Suggestions, Invitations), sélecteur Automod (5 options) et sélecteur d'événements de logs (3 options).
+- Les commandes de configuration ouvrent directement leur gros panneau : `+logs`, `+automodseuils`, `+automodexempt`, `+badwords`, `+autorole`, `+modrole`, `+muterole`, `+setmuterole`, `+leave`, `+setleave`, `+antilink`, `+antiinvite`, `+antispam`, `+anticaps`, `+antimention`, `+ghostping`, `+ticketconfig`, `+verify`, `+invitesconfig`, `+suggestionconfig` (sans argument).
+- `+joinsettings`, `+soutien`, `+honeypot` et `+container` ont des panneaux courts avec petits sélecteurs sans description.
+- `+ticketpanel` envoie un panneau court avec un sélecteur de 4 types (Aide, Bug, Suggestion, Autre) sans description ; `+verifypanel` et `+reactionrolepanel` envoient leurs panneaux aux membres.
+- Tous les boutons et menus sont gris, sans émoji, et les réponses sont réduites à l'essentiel. Les statuts sont écrits en toutes lettres (`Activé`, `Désactivé`, `Oui`, `Non`).
+- Le bot ne réagit qu'au préfixe actif : un changement global (`+prefix !`) désactive l'ancien préfixe, et un préfixe serveur (`+prefix serveur .`) remplace le préfixe global sur ce serveur.
 
 ## Fichiers principaux
 

@@ -10,7 +10,7 @@ function card(title, body, color = COLORS.gray) {
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(String(body || '')))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# NexStudio • Gestion V4 • Logs'));
+    .addTextDisplayComponents(td('-# NexStudio'));
   return { components: [c], flags: V2, allowedMentions: { parse: [] } };
 }
 

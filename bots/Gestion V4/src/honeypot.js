@@ -11,6 +11,7 @@ const DEFAULTS = { enabled: false, trapChannelId: null, logChannelId: null, sanc
 const TIMEOUT_MS = 24 * 60 * 60 * 1000;
 const NO_MENTIONS = { parse: [] };
 const settings = (guildId) => store.get(guildId, KEY, DEFAULTS);
+const channelOrMention = (id) => `<#${id}>`;
 
 const SANCTIONS = {
   ban: { label: 'Bannissement', word: 'ban', perm: PermissionFlagsBits.BanMembers, permName: 'Bannir des membres' },
@@ -31,42 +32,35 @@ function problems(guild, s) {
 function render(guild, userId) {
   const s = settings(guild.id);
   const id = (action) => `hp_${action}:${userId}`;
-  const channelRow = (action, channelId, placeholder = 'Fais un choix') => {
+  const channelRow = (action, channelId, placeholder) => {
     const m = new ChannelSelectMenuBuilder().setCustomId(id(action)).setPlaceholder(placeholder)
       .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setMinValues(0).setMaxValues(1);
     if (channelId && guild.channels.cache.has(channelId)) m.setDefaultChannels(channelId);
     return new ActionRowBuilder().addComponents(m);
   };
 
-  const sanctionMenu = new StringSelectMenuBuilder().setCustomId(id('sanction')).setPlaceholder('Fais un choix').addOptions(
+  const sanctionMenu = new StringSelectMenuBuilder().setCustomId(id('sanction')).setPlaceholder('Sanction').addOptions(
     Object.entries(SANCTIONS).map(([value, v]) =>
       new StringSelectMenuOptionBuilder().setLabel(v.label).setValue(value).setDefault(s.sanction === value)),
   );
 
   const c = new ContainerBuilder().setAccentColor(GRAY)
-    .addTextDisplayComponents(td('## Paramètres du système de honeypot'))
+    .addTextDisplayComponents(td('## Honeypot'))
     .addSeparatorComponents(sep())
     .addSectionComponents(new SectionBuilder()
-      .addTextDisplayComponents(td('**Statut du honeypot**\n-# Si activé, tout message envoyé dans le salon piège déclenche une sanction automatique'))
+      .addTextDisplayComponents(td(`**Statut${s.trapChannelId ? ` · ${channelOrMention(s.trapChannelId)}` : ''}**`))
       .setButtonAccessory(new ButtonBuilder().setCustomId(id('toggle'))
         .setLabel(s.enabled ? 'Activé' : 'Désactivé').setStyle(ButtonStyle.Secondary)))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('**Salon piège**\n-# Le salon dans lequel personne ne devrait écrire'))
-    .addActionRowComponents(channelRow('trap', s.trapChannelId))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('**Salon des logs**'))
-    .addActionRowComponents(channelRow('logs', s.logChannelId))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('**Sanction**'))
+    .addActionRowComponents(channelRow('trap', s.trapChannelId, 'Salon piège'))
+    .addActionRowComponents(channelRow('logs', s.logChannelId, 'Salon des logs'))
     .addActionRowComponents(new ActionRowBuilder().addComponents(sanctionMenu))
-    .addSeparatorComponents(sep())
     .addActionRowComponents(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(id('reset')).setLabel('Réinitialiser les paramètres').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(id('reset')).setLabel('Réinitialiser').setStyle(ButtonStyle.Secondary),
     ));
 
   const list = problems(guild, s);
-  if (list.length) c.addSeparatorComponents(sep()).addTextDisplayComponents(td(`**Problème détecté**\n${list.map((p) => `- ${p}`).join('\n')}`));
-  c.addSeparatorComponents(sep()).addTextDisplayComponents(td('-# NexStudio • Gestion V4'));
+  if (list.length) c.addSeparatorComponents(sep()).addTextDisplayComponents(td(list.map((p) => `- ${p}`).join('\n')));
+  c.addSeparatorComponents(sep()).addTextDisplayComponents(td('-# NexStudio'));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 

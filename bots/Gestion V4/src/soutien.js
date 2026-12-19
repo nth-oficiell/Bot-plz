@@ -15,42 +15,39 @@ function render(guild, userId) {
   const id = (action) => `sou_${action}:${userId}`;
   const toggle = (action, on) => new ButtonBuilder().setCustomId(id(action))
     .setLabel(on ? 'Activé' : 'Désactivé').setStyle(ButtonStyle.Secondary);
-  const roleSelect = (action, roleId) => {
-    const m = new RoleSelectMenuBuilder().setCustomId(id(action)).setPlaceholder('Fais un choix').setMinValues(0).setMaxValues(1);
+  const roleSelect = (action, roleId, placeholder) => {
+    const m = new RoleSelectMenuBuilder().setCustomId(id(action)).setPlaceholder(placeholder).setMinValues(0).setMaxValues(1);
     if (roleId && guild.roles.cache.has(roleId)) m.setDefaultRoles(roleId);
     return new ActionRowBuilder().addComponents(m);
   };
 
-  const list = s.messages.length ? s.messages.map((m) => `- \`${m.replace(/`/g, "'")}\``).join('\n') : 'Aucun message défini';
+  const list = s.messages.length ? s.messages.map((m) => `- \`${m.replace(/`/g, "'")}\``).join('\n') : 'Aucun';
 
-  const msgMenu = new StringSelectMenuBuilder().setCustomId(id('rm')).setPlaceholder('Messages acceptés configurés')
+  const msgMenu = new StringSelectMenuBuilder().setCustomId(id('rm')).setPlaceholder(s.messages.length ? `Messages (${s.messages.length})` : 'Aucun message')
     .setDisabled(!s.messages.length);
   if (s.messages.length) {
     msgMenu.addOptions(s.messages.map((m, i) =>
-      new StringSelectMenuOptionBuilder().setLabel(m.slice(0, 100)).setValue(String(i)).setDescription('Retirer ce message')));
+      new StringSelectMenuOptionBuilder().setLabel(m.slice(0, 100)).setValue(String(i))));
   } else {
     msgMenu.addOptions(new StringSelectMenuOptionBuilder().setLabel('Aucun message').setValue('none'));
   }
 
   const c = new ContainerBuilder().setAccentColor(GRAY)
-    .addTextDisplayComponents(td('## Paramètres du rôle soutien'))
+    .addTextDisplayComponents(td('## Soutien'))
     .addSeparatorComponents(sep())
-    .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('**Rôle selon le statut Discord**\n-# Le membre porte un message accepté dans son statut personnalisé')).setButtonAccessory(toggle('tstatus', s.statusEnabled)))
-    .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('**Rôle selon le tag du serveur**\n-# Le membre affiche le tag du serveur sur son profil')).setButtonAccessory(toggle('ttag', s.tagEnabled)))
+    .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('**Statut Discord**')).setButtonAccessory(toggle('tstatus', s.statusEnabled)))
+    .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('**Tag du serveur**')).setButtonAccessory(toggle('ttag', s.tagEnabled)))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('**Rôle de status**'))
-    .addActionRowComponents(roleSelect('rstatus', s.statusRole))
-    .addTextDisplayComponents(td('**Rôle de tag**'))
-    .addActionRowComponents(roleSelect('rtag', s.tagRole))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(`**Messages acceptés**\n${list}`))
+    .addActionRowComponents(roleSelect('rstatus', s.statusRole, 'Rôle statut'))
+    .addActionRowComponents(roleSelect('rtag', s.tagRole, 'Rôle tag'))
+    .addTextDisplayComponents(td(`**Messages**\n${list}`))
     .addActionRowComponents(new ActionRowBuilder().addComponents(msgMenu))
     .addActionRowComponents(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(id('add')).setLabel('Ajouter un message accepté').setStyle(ButtonStyle.Secondary).setDisabled(s.messages.length >= MAX_MESSAGES),
-      new ButtonBuilder().setCustomId(id('clear')).setLabel('Tout supprimer').setStyle(ButtonStyle.Secondary).setDisabled(!s.messages.length),
+      new ButtonBuilder().setCustomId(id('add')).setLabel('Ajouter').setStyle(ButtonStyle.Secondary).setDisabled(s.messages.length >= MAX_MESSAGES),
+      new ButtonBuilder().setCustomId(id('clear')).setLabel('Vider').setStyle(ButtonStyle.Secondary).setDisabled(!s.messages.length),
     ))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# NexStudio • Gestion V4'));
+    .addTextDisplayComponents(td('-# NexStudio'));
 
   return { components: [c], flags: V2, allowedMentions: { parse: [] } };
 }

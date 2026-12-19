@@ -9,10 +9,10 @@ const { payload, COLORS, settings, hasPerm, UserError } = require('./core');
 const KEY = 'tickets';
 const DEFAULTS = { enabled: false, categoryId: null, staffRoles: [], logChannelId: null, counter: 0, open: {} };
 const TYPES = {
-  aide: { label: 'Aide générale', desc: 'Une question ou besoin d\'aide' },
-  bug: { label: 'Signaler un bug', desc: 'Un problème ou dysfonctionnement à signaler' },
-  suggestion: { label: 'Suggestion', desc: 'Une idée pour améliorer le serveur' },
-  autre: { label: 'Autre demande', desc: 'Toute autre demande' }
+  aide: { label: 'Aide' },
+  bug: { label: 'Bug' },
+  suggestion: { label: 'Suggestion' },
+  autre: { label: 'Autre' }
 };
 
 function config(guildId) {
@@ -32,19 +32,18 @@ function isStaff(member, user, guildId, cfg) {
 }
 
 function renderPanel() {
-  const select = new StringSelectMenuBuilder().setCustomId('tk_open_select').setPlaceholder('Choisir le type de demande');
+  const select = new StringSelectMenuBuilder().setCustomId('tk_open_select').setPlaceholder('Type de ticket');
   for (const [value, info] of Object.entries(TYPES)) {
     select.addOptions(new StringSelectMenuOptionBuilder()
       .setLabel(info.label)
-      .setValue(value)
-      .setDescription(info.desc));
+      .setValue(value));
   }
   return payload({
     title: 'Support',
-    body: 'Besoin d\'aide ? Choisis le type de demande dans le menu ci-dessous pour ouvrir un ticket privé avec l\'équipe.\n\nUn seul ticket ouvert par membre.',
+    body: 'Choisis un type pour ouvrir un ticket.',
     color: COLORS.gray,
     rows: [new ActionRowBuilder().addComponents(select)],
-    footer: 'NexStudio • Support'
+    footer: 'NexStudio'
   });
 }
 
@@ -89,16 +88,16 @@ async function openTicket(interaction, type = 'aide') {
   const msg = await channel.send({
     ...payload({
       title: `Ticket #${id}`,
-      body: `Bienvenue <@${interaction.user.id}>.\n**Type :** ${typeInfo.label}\n\nUn membre de l'équipe va prendre en charge ta demande. Décris ton problème dans ce salon.`,
+      body: `<@${interaction.user.id}> · **${typeInfo.label}**\nDécris ta demande.`,
       color: COLORS.gray,
       rows: [ticketControls(channel.id)],
-      footer: `Ticket #${id} • ${guild.name}`
+      footer: `Ticket #${id}`
     }),
     allowedMentions: { users: [interaction.user.id] }
   }).catch(() => null);
   if (msg) await msg.pin().catch(() => {});
   await logs.sendLog(guild, 'Ticket ouvert', `**Ticket :** #${id} <#${channel.id}>\n**Type :** ${typeInfo.label}\n**Membre :** <@${interaction.user.id}> (\`${interaction.user.tag}\`)`, COLORS.green, 'members');
-  return interaction.reply(payload({ title: 'Ticket créé', body: `Ton ticket est ouvert : <#${channel.id}>\n**Type :** ${typeInfo.label}`, color: COLORS.gray, ephemeral: true }));
+  return interaction.reply(payload({ title: 'Ticket créé', body: `Ouvert : <#${channel.id}>`, color: COLORS.gray, ephemeral: true }));
 }
 
 async function transcriptOf(channel) {
