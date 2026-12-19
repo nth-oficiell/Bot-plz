@@ -9,6 +9,7 @@ const botconfig = require('./botconfig');
 const soutien = require('./soutien');
 const joinsettings = require('./joinsettings');
 const honeypot = require('./honeypot');
+const prison = require('./prison');
 const ghostping = require('./ghostping');
 const tickets = require('./tickets');
 const ticketrun = require('./ticketrun');
@@ -282,6 +283,15 @@ const HELP_CATEGORIES = {
     commands: [
       { name: '+joinsettings', desc: 'Configure le message de bienvenue (normal ou embed), le MP et la suppression automatique' },
       { name: '+variables', desc: 'Affiche les variables utilisables dans les messages de bienvenue' },
+      { name: '+prison', desc: 'Configure le système de prison (salon, rôle prisonnier, logs, MP) et synchronise les permissions des salons' },
+    ],
+  },
+  moderation: {
+    label: 'Modération',
+    description: 'Sanctions et modération des membres',
+    commands: [
+      { name: '+jail <@membre>', desc: 'Emprisonne un membre : il ne voit plus que le salon de prison' },
+      { name: '+unjail <@membre>', desc: 'Libère un membre emprisonné et lui rend ses rôles' },
     ],
   },
   gestionsalons: {
@@ -410,6 +420,9 @@ async function onMessage(message) {
   if (cmd === 'variables') {
     return message.channel.send(joinsettings.renderVariables()).catch((e) => console.error(e));
   }
+  if (cmd === 'prison') return prison.open(message);
+  if (cmd === 'jail') return prison.jail(message, parts.slice(1)).catch((e) => console.error('[+jail]', e));
+  if (cmd === 'unjail') return prison.unjail(message, parts.slice(1)).catch((e) => console.error('[+unjail]', e));
   if (cmd === 'soutien') {
     if (!isAllowed(message.member, message.author.id)) return;
     return soutien.open(message);
@@ -448,6 +461,7 @@ async function onInteraction(interaction) {
     if (interaction.customId?.startsWith('tkb_')) return await tickets.onInteraction(interaction);
     if (interaction.customId?.startsWith('tk_')) return await ticketrun.onInteraction(interaction);
     if (interaction.customId?.startsWith('hp_')) return await honeypot.onInteraction(interaction);
+    if (interaction.customId?.startsWith('pr_')) return await prison.onInteraction(interaction);
     if (interaction.customId?.startsWith('sou_')) return await soutien.onInteraction(interaction);
     if (interaction.customId?.startsWith('jst_') || interaction.customId?.startsWith('jse_')) return await joinsettings.onInteraction(interaction);
 
