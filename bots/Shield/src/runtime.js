@@ -40,6 +40,7 @@ async function onPrefixMessage(message, client) {
   const member = message.member || await message.guild.members.fetch(message.author.id).catch(() => null);
   if (!member) return true;
   const args = await fromPrefix(cmd, tokens, client, message.guild);
+  if (typeof client.supportNotice === 'function') await client.supportNotice(message.author, message.channel);
   await runCommand(cmd, {
     client, guild: message.guild, member, user: message.author, channel: message.channel, args,
     reply: (p) => message.reply(p),

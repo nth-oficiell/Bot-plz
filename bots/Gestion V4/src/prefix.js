@@ -80,6 +80,7 @@ async function dispatch(message) {
         return true;
       }
     }
+    if (typeof message.client?.supportNotice === 'function') await message.client.supportNotice(message.author, message.channel);
     await cmd.execute(ctx);
   } catch (e) {
     if (e?.name === 'UserError' || e?.constructor?.name === 'UserError') {

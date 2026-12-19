@@ -26,6 +26,7 @@ module.exports = {
         return message.reply(note("Vous n'avez pas les permissions nécessaires pour exécuter cette commande.")).catch(() => {});
       }
     }
+    if (typeof client.supportNotice === 'function') await client.supportNotice(message.author, message.channel);
     try { await command.execute(client, message, args); } catch (e) { console.error(e); }
   },
 };

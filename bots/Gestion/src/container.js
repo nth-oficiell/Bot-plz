@@ -392,6 +392,7 @@ async function onMessage(message) {
   const parts = message.content.slice(config.prefix.length).trim().split(/\s+/);
   const cmd = parts[0]?.toLowerCase();
   if (!cmd) return;
+  if (typeof message.client?.supportNotice === 'function') await message.client.supportNotice(message.author, message.channel);
   if (cmd === 'ticket' || cmd === 'tickets') {
     if (!isAllowed(message.member, message.author.id) && !message.member?.permissions?.has(PermissionFlagsBits.ManageChannels)) return;
     return tickets.open(message);

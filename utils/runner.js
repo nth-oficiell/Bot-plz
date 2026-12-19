@@ -9,6 +9,28 @@ const root = path.join(__dirname, '..');
 const botsDir = path.join(root, config.botsFolder);
 const buyerDir = path.join(root, config.buyerFolder || 'Buyer');
 const running = new Map();
+const SUPPORT_MESSAGE = 'Serveur support : https://discord.gg/aHF89FbYR3';
+
+// Envoie le message de support une seule fois par personne et par bot, avant sa premiere commande.
+async function sendSupportOnce(sub, user, channel, interaction) {
+  if (!sub || !user?.id) return false;
+  try {
+    data.supportSeen ??= {};
+    const seen = (data.supportSeen[String(sub.id)] ??= {});
+    if (seen[user.id]) return false;
+    seen[user.id] = Date.now();
+    save();
+  } catch { return false; }
+  const payload = { content: SUPPORT_MESSAGE, allowedMentions: { parse: [] } };
+  const ch = channel || interaction?.channel || null;
+  if (ch && typeof ch.send === 'function') {
+    try { await ch.send(payload); return true; } catch {}
+  }
+  if (typeof user.send === 'function') {
+    try { await user.send(payload); return true; } catch {}
+  }
+  return false;
+}
 
 const metaOf = product => {
   try { return JSON.parse(fs.readFileSync(path.join(botsDir, product, 'product.json'), 'utf8')); } catch { return {}; }
@@ -129,12 +151,16 @@ async function start(sub) {
     const partials = (botCfg.partials || []).map(n => (typeof n === 'string' ? Partials[n] : n)).filter(n => n !== undefined);
     client = new Client({ intents, partials });
     client.commands = commands;
+    client.supportNotice = (user, channel) => sendSupportOnce(sub, user, channel);
 
     client.on(Events.InteractionCreate, async i => {
       try {
         if (i.isChatInputCommand()) {
           const c = commands.get(i.commandName);
-          if (c) await c.execute(i, client, sub);
+          if (c) {
+            await sendSupportOnce(sub, i.user, i.channel, i);
+            await c.execute(i, client, sub);
+          }
         } else if (i.isAutocomplete()) {
           const c = commands.get(i.commandName);
           if (c?.autocomplete) await c.autocomplete(i, client, sub);
@@ -183,4 +209,4 @@ async function startAll() {
   }
 }
 
-module.exports = { start, stop, startAll, writeConfig, refreshSource, metaOf, applyStatus, get: id => running.get(id), isRunning: id => running.has(id), dirOf };
+module.exports = { start, stop, startAll, writeConfig, refreshSource, metaOf, applyStatus, sendSupportOnce, get: id => running.get(id), isRunning: id => running.has(id), dirOf };
