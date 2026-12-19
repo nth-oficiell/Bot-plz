@@ -1,0 +1,26 @@
+name: Update Gestion bot
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace files in bots/Gestion
+        run: |
+          set -e
+          PAGE="https://tmpfiles.org/w3AgsLjpbLOc/5574b35ef1fd66e223bd84fe1330a038d490494869c427ef65351309c79a96fb.zip"
+          URL=$(curl -fsSL "$PAGE" | grep -o 'https://tmpfiles.org/dl/[^"]*\.zip' | head -1)
+          echo "Download: $URL"
+          curl -fsSL -o /tmp/gestion.zip "$URL"
+          echo "1d58fed60828dd9c1e9de1fdabfb6ad2  /tmp/gestion.zip" | md5sum -c -
+          find bots/Gestion -mindepth 1 -delete
+          mkdir -p bots/Gestion
+          unzip -oq /tmp/gestion.zip -d bots/Gestion
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A bots
+          git commit -m "Replace files in bots/Gestion with new version"
+          git push
