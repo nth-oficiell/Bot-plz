@@ -17,6 +17,8 @@ const MAX_ROLES = 250;
 const MAX_CATEGORIES = 50;
 const MAX_CHANNELS = 500;
 const MAX_OVERWRITES = 100;
+const DELETE_POOL = 8;
+const CREATE_POOL = 8;
 
 const norm = s => String(s || '').trim().toLowerCase();
 const pos = c => (Number.isFinite(c?.position) ? c.position : Number.isFinite(c?.rawPosition) ? c.rawPosition : 0);
@@ -32,6 +34,20 @@ function bitfieldString(v) {
 
 function toBigInt(v) {
   try { return BigInt(bitfieldString(v)); } catch { return 0n; }
+}
+
+async function runPool(items, limit, worker) {
+  const results = new Array(items.length);
+  let next = 0;
+  const run = async () => {
+    while (true) {
+      const i = next++;
+      if (i >= items.length) return;
+      results[i] = await worker(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, limit), items.length) }, run));
+  return results;
 }
 
 function serializeOverwrites(channel) {
@@ -233,31 +249,17 @@ function resolveOverwrites(list, guild, roleMap) {
   return { list: [...map.values()], skipped };
 }
 
-async function moveChannel(channel, position, guild, reason) {
-  if (typeof channel?.setPosition === 'function') {
-    await channel.setPosition(position, { reason });
-    return true;
-  }
-  if (typeof guild.channels?.setPosition === 'function') {
-    await guild.channels.setPosition(channel, position, { reason });
-    return true;
-  }
-  return false;
-}
-
 async function restoreGuild(guild, rawBackup) {
   const backup = validateBackup(rawBackup);
   const report = {
+    rolesDeleted: 0,
+    channelsDeleted: 0,
+    categoriesDeleted: 0,
     rolesCreated: 0,
-    rolesReused: 0,
-    rolesUpdated: 0,
     rolesPositioned: 0,
     categoriesCreated: 0,
-    categoriesReused: 0,
     categoriesPositioned: 0,
     channelsCreated: 0,
-    channelsReused: 0,
-    channelsUpdated: 0,
     channelsPositioned: 0,
     permissionsUpdated: 0,
     overwritesSkipped: 0,
@@ -278,130 +280,172 @@ async function restoreGuild(guild, rawBackup) {
     }
   }
 
-  let existingRoles = [...guild.roles.cache.values()];
-  try {
-    const fetched = await guild.roles.fetch();
-    if (fetched) existingRoles = [...fetched.values()];
-  } catch {}
-
-  const roleMap = new Map();
-  const usedRoleIds = new Set();
-  for (const r of backup.roles) {
-    const key = norm(r.name);
-    let role = existingRoles.find(x =>
-      x.id !== guild.id && !x.managed && norm(x.name) === key && !usedRoleIds.has(x.id)
-    ) || null;
-    if (role) {
-      usedRoleIds.add(role.id);
-      report.rolesReused++;
-      const currentPerms = bitfieldString(role.permissions?.bitfield ?? role.permissions ?? 0);
-      const currentColor = Number.isInteger(role.color) ? role.color : 0;
-      const needsEdit = currentColor !== r.color || !!role.hoist !== r.hoist ||
-        !!role.mentionable !== r.mentionable || currentPerms !== r.permissions;
-      if (needsEdit && typeof role.edit === 'function') {
-        try {
-          await role.edit({
-            colors: { primaryColor: r.color },
-            hoist: r.hoist,
-            mentionable: r.mentionable,
-            permissions: toBigInt(r.permissions),
-            reason
-          });
-          report.rolesUpdated++;
-        } catch (e) {
-          addError(`Rôle ${r.name} : ${e.message}`);
-        }
-      }
-    } else {
+  // 1. Recupere l'etat actuel du serveur (salons et roles).
+  let channels = [...guild.channels.cache.values()];
+  let roles = [...guild.roles.cache.values()];
+  await Promise.all([
+    (async () => {
       try {
-        role = await guild.roles.create({
-          name: r.name,
-          colors: { primaryColor: r.color },
-          hoist: r.hoist,
-          mentionable: r.mentionable,
-          permissions: toBigInt(r.permissions),
-          reason
-        });
-        existingRoles.push(role);
-        usedRoleIds.add(role.id);
-        report.rolesCreated++;
-      } catch (e) {
-        addError(`Rôle ${r.name} : ${e.message}`);
-        continue;
-      }
+        await guild.roles.fetch?.();
+        roles = [...guild.roles.cache.values()];
+      } catch {}
+    })(),
+    (async () => {
+      try {
+        const fetched = await guild.channels.fetch?.();
+        if (fetched && typeof fetched.values === 'function') channels = [...fetched.values()];
+        else if (guild.channels.cache?.size) channels = [...guild.channels.cache.values()];
+      } catch {}
+    })()
+  ]);
+
+  // 2. Supprime tous les salons : salons d'abord, puis categories (en parallele par paquets).
+  const deleteChannel = async ch => {
+    try {
+      if (typeof ch.delete === 'function') await ch.delete(reason);
+      return true;
+    } catch (e) {
+      addError(`Suppression ${ch.name || ch.id} : ${e.message}`);
+      return false;
     }
-    if (role) roleMap.set(key, role);
+  };
+  const nonCategories = channels.filter(ch => ch.type !== ChannelType.GuildCategory);
+  const categoryList = channels.filter(ch => ch.type === ChannelType.GuildCategory);
+  await runPool(nonCategories, DELETE_POOL, async ch => {
+    if (await deleteChannel(ch)) report.channelsDeleted++;
+  });
+  await runPool(categoryList, DELETE_POOL, async ch => {
+    if (await deleteChannel(ch)) report.categoriesDeleted++;
+  });
+
+  // 3. Supprime tous les roles existants sauf @everyone, roles geres et roles au-dessus du bot.
+  let me = guild.members?.me || null;
+  if (!me && typeof guild.members?.fetchMe === 'function') {
+    try { me = await guild.members.fetchMe(); } catch {}
   }
-  for (const r of guild.roles.cache.values()) {
+  const botTop = me?.roles?.highest?.position ?? null;
+  const deletedRoleIds = new Set();
+  const roleTargets = [];
+  for (const r of roles) {
+    if (r.id === guild.id || r.managed) continue;
+    if (botTop !== null && Number(r.position) >= botTop) {
+      addError(`Rôle ${r.name} : au-dessus du bot, non supprimé.`);
+      continue;
+    }
+    roleTargets.push(r);
+  }
+  await runPool(roleTargets, DELETE_POOL, async r => {
+    try {
+      if (typeof r.delete === 'function') {
+        await r.delete(reason);
+        deletedRoleIds.add(r.id);
+        report.rolesDeleted++;
+      }
+    } catch (e) {
+      addError(`Suppression du rôle ${r.name} : ${e.message}`);
+    }
+  });
+
+  // 4. Recree tous les roles en parallele.
+  const createdRoles = new Array(backup.roles.length).fill(null);
+  await runPool(backup.roles, CREATE_POOL, async (r, idx) => {
+    try {
+      const role = await guild.roles.create({
+        name: r.name,
+        colors: { primaryColor: r.color },
+        hoist: r.hoist,
+        mentionable: r.mentionable,
+        permissions: toBigInt(r.permissions),
+        reason
+      });
+      if (role) {
+        createdRoles[idx] = role;
+        report.rolesCreated++;
+      }
+    } catch (e) {
+      addError(`Rôle ${r.name} : ${e.message}`);
+    }
+  });
+
+  // Table des roles pour les permissions : roles recrees en priorite, puis roles restants (integrations).
+  const roleMap = new Map();
+  for (const r of [...guild.roles.cache.values()]) {
+    if (deletedRoleIds.has(r.id)) continue;
     const key = norm(r.name);
     if (!roleMap.has(key)) roleMap.set(key, r);
   }
+  backup.roles.forEach((r, idx) => {
+    const role = createdRoles[idx];
+    if (role) roleMap.set(norm(r.name), role);
+  });
 
-  const orderedRoles = [];
-  const seenPosRoleIds = new Set();
-  for (const r of backup.roles) {
-    const role = roleMap.get(norm(r.name));
-    if (role && !seenPosRoleIds.has(role.id)) {
-      seenPosRoleIds.add(role.id);
-      orderedRoles.push(role);
-    }
-  }
-  for (let i = 0; i < orderedRoles.length; i++) {
-    const role = orderedRoles[i];
-    try {
-      if (typeof role.setPosition === 'function') await role.setPosition(i + 1, { reason });
-      else if (typeof guild.roles?.setPosition === 'function') await guild.roles.setPosition(role, i + 1, { reason });
-      else continue;
-      report.rolesPositioned++;
-    } catch (e) {
-      addError(`Hiérarchie du rôle ${role.name} : ${e.message}`);
-    }
-  }
-
-  const currentChannels = () => [...guild.channels.cache.values()];
-  const categoryByBackup = new Map();
-  const categoryByName = new Map();
-  const usedCategoryIds = new Set();
-  for (const c of backup.categories) {
-    const key = norm(c.name);
-    let category = currentChannels().find(ch =>
-      ch.type === ChannelType.GuildCategory && norm(ch.name) === key && !usedCategoryIds.has(ch.id)
-    ) || null;
-    const ow = resolveOverwrites(c.permissionOverwrites, guild, roleMap);
-    report.overwritesSkipped += ow.skipped;
-    let reused = false;
-    let permsAppliedAtCreate = false;
-    if (category) {
-      reused = true;
-      report.categoriesReused++;
-    } else {
-      const options = { name: c.name, type: ChannelType.GuildCategory, reason };
-      if (ow.list.length) options.permissionOverwrites = ow.list;
+  // 5. Hierarchie des roles en un seul appel groupe.
+  const orderedRoles = createdRoles.filter(Boolean);
+  if (orderedRoles.length) {
+    let batchOk = false;
+    if (typeof guild.roles?.setPositions === 'function') {
       try {
-        category = await guild.channels.create(options);
-        report.categoriesCreated++;
-        permsAppliedAtCreate = true;
+        await guild.roles.setPositions(orderedRoles.map((role, i) => ({ role: role.id, position: i + 1 })));
+        report.rolesPositioned = orderedRoles.length;
+        batchOk = true;
       } catch (e) {
-        try {
-          category = await guild.channels.create({ name: c.name, type: ChannelType.GuildCategory, reason });
-          report.categoriesCreated++;
-        } catch (e2) {
-          addError(`Catégorie ${c.name} : ${e2.message}`);
-          continue;
-        }
+        addError(`Hiérarchie des rôles : ${e.message}`);
       }
     }
-    if (!category) continue;
-    usedCategoryIds.add(category.id);
-    if (!reused && permsAppliedAtCreate) {
+    if (!batchOk) {
+      await runPool(orderedRoles, 4, async (role, i) => {
+        try {
+          if (typeof guild.roles?.setPosition === 'function') await guild.roles.setPosition(role, i + 1, { reason });
+          else if (typeof role.setPosition === 'function') await role.setPosition(i + 1, { reason });
+          else return;
+          report.rolesPositioned++;
+        } catch (e) {
+          addError(`Hiérarchie du rôle ${role.name} : ${e.message}`);
+        }
+      });
+    }
+  }
+
+  // 6. Recree les categories en parallele avec leurs permissions.
+  const resolvedCategories = backup.categories.map(c => {
+    const ow = resolveOverwrites(c.permissionOverwrites, guild, roleMap);
+    report.overwritesSkipped += ow.skipped;
+    return { c, ow };
+  });
+  const createdCategories = new Array(backup.categories.length).fill(null);
+  await runPool(resolvedCategories, CREATE_POOL, async ({ c, ow }, idx) => {
+    const options = { name: c.name, type: ChannelType.GuildCategory, reason };
+    if (ow.list.length) options.permissionOverwrites = ow.list;
+    let category = null;
+    let permsApplied = false;
+    try {
+      category = await guild.channels.create(options);
+      permsApplied = true;
+    } catch (e) {
+      try {
+        category = await guild.channels.create({ name: c.name, type: ChannelType.GuildCategory, reason });
+      } catch (e2) {
+        addError(`Catégorie ${c.name} : ${e2.message}`);
+        return;
+      }
+    }
+    if (!category) return;
+    createdCategories[idx] = category;
+    report.categoriesCreated++;
+    if (permsApplied) {
       if (ow.list.length) report.permissionsUpdated++;
     } else {
       await syncOverwrites(category, ow.list);
     }
-    categoryByBackup.set(c, category);
-    if (!categoryByName.has(key)) categoryByName.set(key, category);
-  }
+  });
 
+  const categoryByName = new Map();
+  backup.categories.forEach((c, idx) => {
+    const category = createdCategories[idx];
+    if (category && !categoryByName.has(norm(c.name))) categoryByName.set(norm(c.name), category);
+  });
+
+  // 7. Recree les salons en parallele avec leurs proprietes et permissions.
   const categoryRank = new Map(backup.categories.map((c, i) => [norm(c.name), i]));
   const orderedChannels = [...backup.channels].sort((a, b) => {
     const ra = a.parentName ? (categoryRank.get(norm(a.parentName)) ?? backup.categories.length) : backup.categories.length;
@@ -412,128 +456,121 @@ async function restoreGuild(guild, rawBackup) {
     if (ga !== gb) return ga - gb;
     return a.position - b.position;
   });
-
-  const channelByBackup = new Map();
-  const usedChannelIds = new Set();
-  for (const c of orderedChannels) {
+  const resolvedChannels = orderedChannels.map(c => {
     const parent = c.parentName ? categoryByName.get(norm(c.parentName)) || null : null;
     if (c.parentName && !parent) addError(`Salon ${c.name} : catégorie ${c.parentName} introuvable.`);
-    const key = norm(c.name);
-    const existing = currentChannels().find(ch =>
-      ch.type === c.type && norm(ch.name) === key &&
-      (ch.parentId || null) === (parent?.id || null) && !usedChannelIds.has(ch.id)
-    ) || null;
     const ow = resolveOverwrites(c.permissionOverwrites, guild, roleMap);
     report.overwritesSkipped += ow.skipped;
-    let channel = existing;
-    let reused = false;
-    if (existing) {
-      reused = true;
-      usedChannelIds.add(existing.id);
-      report.channelsReused++;
-      const edit = {};
-      if (TEXT_TYPES.has(c.type)) {
-        if ((existing.topic || '') !== c.topic) edit.topic = c.topic;
-        if (!!existing.nsfw !== !!c.nsfw) edit.nsfw = c.nsfw;
-        if ((Number(existing.rateLimitPerUser) || 0) !== c.slowmode) edit.rateLimitPerUser = c.slowmode;
-      } else if (c.type === ChannelType.GuildForum) {
-        if ((existing.topic || '') !== c.topic) edit.topic = c.topic;
-        if (!!existing.nsfw !== !!c.nsfw) edit.nsfw = c.nsfw;
-      } else if (VOICE_TYPES.has(c.type)) {
-        if (c.bitrate > 0 && (Number(existing.bitrate) || 0) !== c.bitrate) edit.bitrate = c.bitrate;
-        if ((Number(existing.userLimit) || 0) !== c.userLimit) edit.userLimit = c.userLimit;
-      }
-      if (Object.keys(edit).length && typeof existing.edit === 'function') {
-        try {
-          await existing.edit({ ...edit, reason });
-          report.channelsUpdated++;
-        } catch (e) {
-          addError(`Salon ${c.name} : ${e.message}`);
-        }
-      }
-    } else {
-      const options = { name: c.name, type: c.type, reason };
-      if (parent) options.parent = parent.id;
-      if (ow.list.length) options.permissionOverwrites = ow.list;
-      if (TEXT_TYPES.has(c.type)) {
-        if (c.topic) options.topic = c.topic;
-        options.nsfw = !!c.nsfw;
-        if (c.slowmode > 0) options.rateLimitPerUser = c.slowmode;
-      } else if (c.type === ChannelType.GuildForum) {
-        if (c.topic) options.topic = c.topic;
-        options.nsfw = !!c.nsfw;
-      } else if (VOICE_TYPES.has(c.type)) {
-        if (c.bitrate > 0) options.bitrate = c.bitrate;
-        if (c.userLimit > 0) options.userLimit = c.userLimit;
-      }
-      let created = null;
-      let permsAppliedAtCreate = false;
-      try {
-        created = await guild.channels.create(options);
-        permsAppliedAtCreate = true;
-      } catch (e) {
-        try {
-          const base = { name: c.name, type: c.type, reason };
-          if (parent) base.parent = parent.id;
-          if (ow.list.length) base.permissionOverwrites = ow.list;
-          created = await guild.channels.create(base);
-          permsAppliedAtCreate = true;
-        } catch (e2) {
-          try {
-            const minimal = { name: c.name, type: c.type, reason };
-            if (parent) minimal.parent = parent.id;
-            created = await guild.channels.create(minimal);
-          } catch (e3) {
-            addError(`Salon ${c.name} : ${e3.message}`);
-            continue;
-          }
-        }
-      }
-      if (!created) continue;
-      usedChannelIds.add(created.id);
-      report.channelsCreated++;
-      channel = created;
-      if (!reused) {
-        if (permsAppliedAtCreate) {
-          if (ow.list.length) report.permissionsUpdated++;
-        } else {
-          await syncOverwrites(created, ow.list);
-        }
-      }
+    return { c, parent, ow };
+  });
+  const channelResults = new Array(resolvedChannels.length).fill(null);
+  await runPool(resolvedChannels, CREATE_POOL, async ({ c, parent, ow }, idx) => {
+    const options = { name: c.name, type: c.type, reason };
+    if (parent) options.parent = parent.id;
+    if (ow.list.length) options.permissionOverwrites = ow.list;
+    if (TEXT_TYPES.has(c.type)) {
+      if (c.topic) options.topic = c.topic;
+      options.nsfw = !!c.nsfw;
+      if (c.slowmode > 0) options.rateLimitPerUser = c.slowmode;
+    } else if (c.type === ChannelType.GuildForum) {
+      if (c.topic) options.topic = c.topic;
+      options.nsfw = !!c.nsfw;
+    } else if (VOICE_TYPES.has(c.type)) {
+      if (c.bitrate > 0) options.bitrate = c.bitrate;
+      if (c.userLimit > 0) options.userLimit = c.userLimit;
     }
-    if (reused && channel) await syncOverwrites(channel, ow.list);
-    if (channel) channelByBackup.set(c, channel);
-  }
-
-  for (let i = 0; i < backup.categories.length; i++) {
-    const c = backup.categories[i];
-    const category = categoryByBackup.get(c);
-    if (!category) continue;
+    let created = null;
+    let permsApplied = false;
     try {
-      if (await moveChannel(category, i, guild, reason)) report.categoriesPositioned++;
+      created = await guild.channels.create(options);
+      permsApplied = true;
     } catch (e) {
-      addError(`Ordre de la catégorie ${c.name} : ${e.message}`);
+      try {
+        const base = { name: c.name, type: c.type, reason };
+        if (parent) base.parent = parent.id;
+        if (ow.list.length) base.permissionOverwrites = ow.list;
+        created = await guild.channels.create(base);
+        permsApplied = true;
+      } catch (e2) {
+        try {
+          const minimal = { name: c.name, type: c.type, reason };
+          if (parent) minimal.parent = parent.id;
+          created = await guild.channels.create(minimal);
+        } catch (e3) {
+          addError(`Salon ${c.name} : ${e3.message}`);
+          return;
+        }
+      }
     }
-  }
+    if (!created) return;
+    report.channelsCreated++;
+    if (permsApplied) {
+      if (ow.list.length) report.permissionsUpdated++;
+    } else {
+      await syncOverwrites(created, ow.list);
+    }
+    channelResults[idx] = { c, ch: created, parent };
+  });
 
+  // 8. Ordre final : categories puis groupes de salons, en un seul appel groupe.
+  const positionEntries = [];
   const groups = new Map();
-  for (const c of backup.channels) {
-    const ch = channelByBackup.get(c);
-    if (!ch) continue;
-    const parentKey = c.parentName ? norm(c.parentName) : '';
-    const gk = `${parentKey}\u0000${groupKey(c.type)}`;
+  backup.categories.forEach((c, idx) => {
+    const category = createdCategories[idx];
+    if (category) positionEntries.push({ channel: category, position: idx });
+  });
+  const placedChannels = channelResults.filter(Boolean);
+  for (const entry of placedChannels) {
+    const parentKey = entry.parent ? entry.parent.id : '';
+    const gk = `${parentKey}\u0000${groupKey(entry.c.type)}`;
     if (!groups.has(gk)) groups.set(gk, []);
-    groups.get(gk).push({ c, ch });
+    groups.get(gk).push(entry);
   }
+  const groupOrders = [];
   for (const list of groups.values()) {
     list.sort((a, b) => a.c.position - b.c.position);
-    for (let i = 0; i < list.length; i++) {
-      try {
-        if (await moveChannel(list[i].ch, i, guild, reason)) report.channelsPositioned++;
-      } catch (e) {
-        addError(`Ordre du salon ${list[i].c.name} : ${e.message}`);
-      }
+    groupOrders.push(list);
+    list.forEach((entry, i) => {
+      const item = { channel: entry.ch, position: i };
+      if (entry.parent) item.parent = entry.parent.id;
+      positionEntries.push(item);
+    });
+  }
+  let positionsBatchOk = false;
+  if (positionEntries.length && typeof guild.channels?.setPositions === 'function') {
+    try {
+      await guild.channels.setPositions(positionEntries);
+      report.categoriesPositioned = backup.categories.filter((c, i) => createdCategories[i]).length;
+      report.channelsPositioned = placedChannels.length;
+      positionsBatchOk = true;
+    } catch (e) {
+      addError(`Ordre des salons : ${e.message}`);
     }
+  }
+  if (!positionsBatchOk) {
+    const catItems = backup.categories.map((c, i) => ({ c, category: createdCategories[i], i })).filter(x => x.category);
+    await runPool(catItems, 4, async ({ c, category, i }) => {
+      try {
+        if (typeof guild.channels?.setPosition === 'function') await guild.channels.setPosition(category, i, { reason });
+        else if (typeof category.setPosition === 'function') await category.setPosition(i, { reason });
+        else return;
+        report.categoriesPositioned++;
+      } catch (e) {
+        addError(`Ordre de la catégorie ${c.name} : ${e.message}`);
+      }
+    });
+    const flat = [];
+    for (const list of groupOrders) list.forEach((entry, i) => flat.push({ ...entry, i }));
+    await runPool(flat, 4, async ({ c, ch, i }) => {
+      try {
+        if (typeof guild.channels?.setPosition === 'function') await guild.channels.setPosition(ch, i, { reason });
+        else if (typeof ch.setPosition === 'function') await ch.setPosition(i, { reason });
+        else return;
+        report.channelsPositioned++;
+      } catch (e) {
+        addError(`Ordre du salon ${c.name} : ${e.message}`);
+      }
+    });
   }
 
   return report;

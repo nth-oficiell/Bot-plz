@@ -19,7 +19,7 @@ module.exports = {
       '`/ping` — afficher la latence du bot',
       '',
       '**Sauvegarde :** rôles, catégories, salons et permissions de rôles.',
-      '**Restauration :** recrée les éléments manquants sans supprimer l\'existant.',
+      '**Restauration :** supprime tous les rôles et salons puis les recrée à l\'identique.',
       '**Permission requise :** Gérer le serveur ou Administrateur.'
     ].join('\n');
     return i.reply(ui.payload({ title: 'Ghost backup JS', body }));

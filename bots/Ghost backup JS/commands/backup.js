@@ -35,7 +35,7 @@ const backupCommand = {
       .setDescription("Afficher les détails d'une sauvegarde")
       .addStringOption(o => backupOption(o, 'Sauvegarde à afficher')))
     .addSubcommand(sc => sc.setName('restaurer')
-      .setDescription("Restaurer une sauvegarde sans supprimer l'existant")
+      .setDescription('Supprimer les rôles et salons actuels puis tout recréer depuis la sauvegarde')
       .addStringOption(o => backupOption(o, 'Sauvegarde à restaurer'))
       .addBooleanOption(o => o.setName('confirmer').setDescription('Confirmer la restauration').setRequired(true)))
     .addSubcommand(sc => sc.setName('supprimer')
@@ -123,15 +123,21 @@ const backupCommand = {
       await i.deferReply({ flags: MessageFlags.Ephemeral });
       const rec = store.get(i.guild.id, id);
       if (!rec) return i.editReply(ui.payload({ title: 'Introuvable', body: 'Sauvegarde introuvable.', edit: true }));
+      try { await i.editReply(ui.payload({
+        title: 'Restauration en cours',
+        body: `**Sauvegarde :** #${rec.id} · ${rec.name}\nSuppression des rôles et salons, puis recréation complète...`,
+        edit: true
+      })); } catch {}
       try {
         const r = await backupLib.restoreGuild(i.guild, rec.data);
         const lines = [
           `**Sauvegarde :** #${rec.id} · ${rec.name}`,
-          `**Rôles :** ${r.rolesCreated} créé(s), ${r.rolesReused} réutilisé(s), ${r.rolesUpdated || 0} mis à jour`,
+          `**Supprimés :** ${r.channelsDeleted || 0} salon(s), ${r.categoriesDeleted || 0} catégorie(s), ${r.rolesDeleted || 0} rôle(s)`,
+          `**Rôles recréés :** ${r.rolesCreated || 0}`,
+          `**Catégories recréées :** ${r.categoriesCreated || 0}`,
+          `**Salons recréés :** ${r.channelsCreated || 0}`,
           `**Hiérarchie :** ${r.rolesPositioned || 0} rôle(s), ${r.categoriesPositioned || 0} catégorie(s), ${r.channelsPositioned || 0} salon(s) positionné(s)`,
-          `**Catégories :** ${r.categoriesCreated} créée(s), ${r.categoriesReused} réutilisée(s)`,
-          `**Salons :** ${r.channelsCreated} créé(s), ${r.channelsReused} réutilisé(s), ${r.channelsUpdated || 0} mis à jour`,
-          `**Permissions :** ${r.permissionsUpdated || 0} salon(s)/catégorie(s) mis à jour`
+          `**Permissions :** ${r.permissionsUpdated || 0} salon(s)/catégorie(s) appliquée(s)`
         ];
         if (r.overwritesSkipped) {
           lines.push(`**Permissions ignorées :** ${r.overwritesSkipped} (membre ou rôle absent du serveur)`);
@@ -139,7 +145,7 @@ const backupCommand = {
         if (r.errors.length) {
           lines.push('', `**Avertissements (${r.errors.length}) :**`, ...r.errors.slice(0, 8).map(e => `- ${e}`));
         }
-        lines.push('', 'Les rôles et salons existants ne sont pas supprimés.');
+        lines.push('', "Les rôles gérés par une intégration et @everyone ne sont pas supprimés.");
         return i.editReply(ui.payload({
           title: r.errors.length ? 'Restauration terminée avec avertissements' : 'Restauration terminée',
           body: lines.join('\n').slice(0, 3900),

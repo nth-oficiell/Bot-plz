@@ -7,7 +7,7 @@ Bot Discord de **sauvegarde et restauration de serveur** compatible avec le **Bo
 - `/backup creer [nom]` : sauvegarde la structure du serveur (rôles, catégories, salons, permissions de rôles).
 - `/backup lister` : liste les sauvegardes du serveur (10 maximum).
 - `/backup info <id>` : affiche les détails d'une sauvegarde.
-- `/backup restaurer <id> confirmer:true` : recrée les rôles, catégories et salons manquants, met à jour les éléments existants (propriétés et permissions), restaure la hiérarchie des rôles, l'ordre des catégories et des salons, et les permissions (@everyone, rôles et membres présents) salon par salon. Les éléments en trop ne sont pas supprimés.
+- `/backup restaurer <id> confirmer:true` : supprime tous les salons puis tous les rôles (sauf @everyone, rôles gérés par une intégration et rôles au-dessus du bot), puis recrée tout depuis la sauvegarde : rôles, hiérarchie, catégories, salons, propriétés et permissions (@everyone, rôles et membres présents) salon par salon. Les opérations sont lancées en parallèle et les positions sont envoyées en un seul appel groupé pour aller vite.
 - `/backup supprimer <id>` : supprime une sauvegarde.
 - `/backup exporter <id>` : envoie la sauvegarde en fichier JSON.
 - `/backup importer <fichier> [nom]` : importe une sauvegarde depuis un fichier JSON (max 2,5 Mo).
@@ -17,7 +17,7 @@ Bot Discord de **sauvegarde et restauration de serveur** compatible avec le **Bo
 ## Permissions
 
 - Toutes les commandes `/backup` demandent la permission Discord **Gérer le serveur** (ou **Administrateur**), vérifiée à l'exécution. Aucun owner/buyer ni contournement.
-- Le bot doit avoir les permissions **Gérer les rôles**, **Gérer les salons** et **Voir les salons** pour restaurer. Son rôle doit être au-dessus des rôles à recréer.
+- Le bot doit avoir les permissions **Gérer les rôles**, **Gérer les salons** et **Voir les salons** pour restaurer. Son rôle doit être au-dessus des rôles à recréer et à supprimer.
 - Les permissions de rôle et `@everyone` sont restaurées sur chaque catégorie et chaque salon. Les permissions de membre sont restaurées seulement si le membre est encore présent dans le serveur ; sinon elles sont ignorées et comptées dans le rapport.
 - Les rôles gérés par une intégration ne sont pas recréés ; leurs permissions sur les salons sont restaurées seulement s'ils existent déjà dans le serveur cible.
 
