@@ -6,9 +6,7 @@ const {
 const CATEGORIES = [
   { name: 'Informations', value: 'info' },
   { name: 'Configuration', value: 'config' },
-  { name: 'Modération', value: 'mod' },
-  { name: 'Messages', value: 'messages' },
-  { name: 'Utilitaires', value: 'utility' },
+  { name: 'Protection du serveur', value: 'protection' },
   { name: 'Fun', value: 'fun' }
 ];
 

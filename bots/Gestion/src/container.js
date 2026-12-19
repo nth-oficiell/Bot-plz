@@ -296,11 +296,6 @@ const HELP_CATEGORIES = {
       { name: '+honeypot', desc: 'Configure le salon piège : tout message envoyé dedans déclenche une sanction automatique' },
     ],
   },
-  moderateur: {
-    label: 'Modérateur',
-    description: 'Commandes de modération',
-    commands: [],
-  },
 };
 
 // Remplit automatiquement les catégories avec toutes les commandes du bot (même liste qu'en slash)
@@ -310,7 +305,8 @@ function fillHelp() {
   helpFilled = true;
   const slashCatalog = require('./slash');
   const extra = {
-    configuration: { label: 'Configuration', description: 'Réglages du bot, logs, automod et rôles', commands: [] },
+    configuration: { label: 'Configuration', description: 'Réglages du bot, logs et rôles', commands: [] },
+    protection: { label: 'Protection du serveur', description: 'Protections automatiques du serveur (anti-liens, spam, invitations...)', commands: [] },
     tickets: {
       label: 'Gestion des tickets', description: 'Panneau de tickets et commandes dans un ticket',
       commands: [
@@ -330,8 +326,7 @@ function fillHelp() {
   };
   Object.assign(HELP_CATEGORIES, extra);
   const target = {
-    info: 'informations', config: 'configuration', mod: 'moderateur',
-    messages: 'embeds', utility: 'utilitaires', fun: 'fun',
+    info: 'informations', config: 'configuration', protection: 'protection', fun: 'fun',
   };
   for (const c of slashCatalog.all()) {
     if (prefixCmds.HANDLED_ELSEWHERE.has(c.name)) continue;

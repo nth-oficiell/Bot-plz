@@ -3,18 +3,13 @@ const { build } = require('../slash-core');
 const LABELS = {
   info: 'Informations',
   config: 'Configuration',
-  mod: 'Modération',
-  messages: 'Messages',
-  utility: 'Utilitaires',
+  protection: 'Protection du serveur',
   fun: 'Fun'
 };
 
 const CATALOGS = [
   require('./catalog-info'),
   require('./catalog-config'),
-  require('./catalog-mod'),
-  require('./catalog-messages'),
-  require('./catalog-utility'),
   require('./catalog-fun')
 ];
 

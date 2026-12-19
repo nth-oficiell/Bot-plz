@@ -226,7 +226,7 @@ function toggleAutomod(key, label) {
   return {
     name: key,
     description: `Activer ou désactiver l'option ${label} de l'automod`,
-    category: 'config',
+    category: 'protection',
     perms: P.ManageGuild,
     options: b => b.addBooleanOption(o => o.setName('activer').setDescription('Activer (oui) ou désactiver (non) ; vide = voir l\'état')),
     execute: i => {
@@ -249,10 +249,32 @@ defs.antispam = toggleAutomod('antispam', 'antispam');
 defs.anticaps = toggleAutomod('anticaps', 'anticaps');
 defs.antimention = toggleAutomod('antimention', 'antimention');
 
+defs.anti = {
+  name: 'anti',
+  description: 'Afficher l\'état des protections du serveur (antilien, anti-invitation, antispam, anticaps, antimention, mots interdits)',
+  category: 'protection',
+  perms: P.ManageGuild,
+  execute: i => {
+    if (!allowed(i)) return deny(i);
+    const s = automod.settings(i.guildId);
+    const onOff = v => (v ? 'activé' : 'désactivé');
+    return note(i, 'Protection du serveur', [
+      `**antilink :** ${onOff(s.antilink)}`,
+      `**antiinvite :** ${onOff(s.antiinvite)}`,
+      `**antispam :** ${onOff(s.antispam)}`,
+      `**anticaps :** ${onOff(s.anticaps)}`,
+      `**antimention :** ${onOff(s.antimention)}`,
+      `**badwords :** ${(s.badwords || []).length} mot(s) interdit(s)`,
+      '',
+      'Active ou désactive chaque protection avec sa commande, par exemple `+antilink oui`.'
+    ].join('\n'));
+  }
+};
+
 defs.badwords = {
   name: 'badwords',
   description: 'Gérer la liste des mots interdits par l\'automod',
-  category: 'config',
+  category: 'protection',
   perms: P.ManageGuild,
   options: b => b
     .addSubcommand(sc => sc.setName('ajouter').setDescription('Ajouter un mot interdit')
