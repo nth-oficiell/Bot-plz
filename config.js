@@ -23,9 +23,10 @@ module.exports = {
   // Durees proposees dans la boutique (en mois)
   durations: [
     { months: 1, label: '1 mois' },
+    { months: 2, label: '2 mois' },
     { months: 3, label: '3 mois' },
     { months: 6, label: '6 mois' },
-    { months: 12, label: '12 mois' },
+    { months: 12, label: '1 an' },
   ],
 
   // Moyens de paiement (id libre, label affiche)
@@ -38,14 +39,14 @@ module.exports = {
 
   // Prix par produit et par duree (en euros)
   prices: {
-    'Gestion': { 1: 5, 3: 12, 6: 20, 12: 35 },
-    'Gestion V4': { 1: 5, 3: 12, 6: 20, 12: 35 },
-    'Shield': { 1: 4, 3: 10, 6: 16, 12: 28 },
-    'Giveaway': { 1: 3, 3: 8, 6: 14, 12: 24 },
-    'Sanction': { 1: 4, 3: 10, 6: 16, 12: 28 },
-    'Blacklist': { 1: 3, 3: 8, 6: 14, 12: 24 },
-    'Voice Master': { 1: 3, 3: 8, 6: 14, 12: 24 },
-    'OAuth2 Restore': { 1: 4, 3: 10, 6: 16, 12: 28 },
+    'Gestion': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
+    'Gestion V4': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
+    'Shield': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
+    'Giveaway': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
+    'Blacklist': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
+    'Voice Master': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
+    'Sanction': { 1: 1.5, 2: 3, 3: 4.5, 6: 9, 12: 18 },
+    'OAuth2 Restore': { 1: 4, 2: 7, 3: 10, 6: 16, 12: 28 },
   },
 
   emojis: {
