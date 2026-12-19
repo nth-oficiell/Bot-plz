@@ -148,7 +148,7 @@ function start(client) {
         await Promise.all(members.slice(n, n + 15).map(m => checkMember(m).catch(() => {})));
       }
     }
-  }, 5 * 60 * 1000).unref?.();
+  }, 15 * 60 * 1000).unref?.();
 }
 
 async function open(message) {

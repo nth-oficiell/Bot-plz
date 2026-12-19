@@ -9,10 +9,23 @@ const DEFAULTS = { antilink: false, antiinvite: false, antispam: false, anticaps
 const LINKS = /(https?:\/\/|www\.)\S+/i;
 const INVITES = /(discord\.(gg|com\/invite|me)\/|discordapp\.com\/invite\/)\S+/i;
 const hits = new Map();
+const regexCache = new Map();
 const settings = guildId => store.get(guildId, KEY, DEFAULTS);
 
 function escapeRegex(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Une seule regex compilee et mise en cache par liste de mots interdits.
+function badwordRegex(words) {
+  const key = words.join('\u0000');
+  let re = regexCache.get(key);
+  if (!re) {
+    re = new RegExp(`(^|[^a-z0-9])(?:${words.map(escapeRegex).join('|')})([^a-z0-9]|$)`, 'i');
+    if (regexCache.size > 100) regexCache.clear();
+    regexCache.set(key, re);
+  }
+  return re;
 }
 
 function isExempt(message) {
@@ -66,8 +79,9 @@ async function onMessage(message) {
   }
   if (Array.isArray(s.badwords) && s.badwords.length) {
     const lower = content.toLowerCase();
-    const found = s.badwords.find(w => new RegExp(`(^|[^a-z0-9])${escapeRegex(w)}([^a-z0-9]|$)`, 'i').test(lower));
-    if (found) {
+    const m = badwordRegex(s.badwords).exec(lower);
+    if (m) {
+      const found = s.badwords.find(w => m[0].includes(String(w).toLowerCase())) || s.badwords[0];
       await punish(message, `Mot interdit (\`${found}\`)`);
       return true;
     }
@@ -78,6 +92,7 @@ async function onMessage(message) {
     const times = (hits.get(key) || []).filter(t => now - t < 5000);
     times.push(now);
     hits.set(key, times);
+    if (hits.size > 2000) for (const [k, v] of hits) if (!v.some(t => now - t < 5000)) hits.delete(k);
     if (times.length >= 6) {
       hits.delete(key);
       await punish(message, 'Spam détecté');

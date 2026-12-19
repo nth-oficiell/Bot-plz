@@ -7,7 +7,9 @@ const {
 
 const SELF = { name: 'onepage', description: 'Afficher toutes les commandes du bot sur une seule page.' };
 
+let cachedCommands = null;
 function listCommands() {
+  if (cachedCommands) return cachedCommands;
   const out = [];
   for (const file of fs.readdirSync(__dirname).filter(f => f.endsWith('.js') && f !== 'onepage.js').sort()) {
     const loaded = require(path.join(__dirname, file));
@@ -18,7 +20,8 @@ function listCommands() {
     }
   }
   out.push(SELF);
-  return out.sort((a, b) => a.name.localeCompare(b.name));
+  cachedCommands = out.sort((a, b) => a.name.localeCompare(b.name));
+  return cachedCommands;
 }
 
 module.exports = {

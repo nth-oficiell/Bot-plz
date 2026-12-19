@@ -32,8 +32,13 @@ async function sendSupportOnce(sub, user, channel, interaction) {
   return false;
 }
 
+const metaCache = new Map();
 const metaOf = product => {
-  try { return JSON.parse(fs.readFileSync(path.join(botsDir, product, 'product.json'), 'utf8')); } catch { return {}; }
+  if (metaCache.has(product)) return metaCache.get(product);
+  let meta = {};
+  try { meta = JSON.parse(fs.readFileSync(path.join(botsDir, product, 'product.json'), 'utf8')); } catch {}
+  if (meta && Object.keys(meta).length) metaCache.set(product, meta);
+  return meta;
 };
 const dirOf = sub => path.join(buyerDir, String(sub.id));
 const templateHasConfig = sub => fs.existsSync(path.join(botsDir, sub.product, 'config.js'));
@@ -184,7 +189,15 @@ async function start(sub) {
     sub.appId = client.user.id;
     save();
     applyStatus(client, sub);
-    try { await client.application.commands.set([...commands.values()].map(c => c.data.toJSON())); } catch (e) { console.error(e); }
+    // N'enregistre les commandes que si elles ont change : un PUT global est lent et limite par Discord.
+    try {
+      const payload = [...commands.values()].map(c => c.data.toJSON());
+      const existing = await client.application.commands.fetch();
+      const norm = list => JSON.stringify([...list]
+        .map(c => (typeof c.toJSON === 'function' ? c.toJSON() : c))
+        .sort((a, b) => String(a.name).localeCompare(String(b.name))));
+      if (norm(existing.values()) !== norm(payload)) await client.application.commands.set(payload);
+    } catch (e) { console.error(e); }
     running.set(sub.id, client);
     return { ok: true, name: sub.name };
   } catch (e) {
@@ -205,7 +218,7 @@ async function startAll() {
   for (const s of data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended)) {
     const r = await start(s);
     if (!r.ok) console.log(`[bot ${s.id}] ${r.error}`);
-    await new Promise(r => setTimeout(r, 1500));
+    await new Promise(r => setTimeout(r, 250));
   }
 }
 

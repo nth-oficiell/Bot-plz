@@ -18,7 +18,38 @@ let data = {
 };
 if (fs.existsSync(file)) data = { ...data, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
 
-const save = () => fs.writeFileSync(file, JSON.stringify(data, null, 2));
+// Ecritures regroupees : plusieurs save() rapproches ne font qu'une seule ecriture disque.
+let dirty = false;
+let timer = null;
+
+function writeNow() {
+  if (!dirty) return;
+  dirty = false;
+  if (timer) { clearTimeout(timer); timer = null; }
+  try {
+    const tmp = `${file}.tmp-${process.pid}`;
+    fs.writeFileSync(tmp, JSON.stringify(data));
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    console.error('[db] sauvegarde impossible :', e.message);
+  }
+}
+
+function save() {
+  dirty = true;
+  if (timer) return;
+  timer = setTimeout(writeNow, 300);
+}
+
+function flush() {
+  if (timer) { clearTimeout(timer); timer = null; }
+  writeNow();
+}
+
+process.on('exit', flush);
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => { flush(); process.exit(0); });
+}
 
 const genCode = () => crypto.randomBytes(6).toString('hex').toUpperCase().match(/.{4}/g).join('-');
 
@@ -31,4 +62,4 @@ function track(user) {
   }
 }
 
-module.exports = { data, save, genCode, track };
+module.exports = { data, save, flush, genCode, track };

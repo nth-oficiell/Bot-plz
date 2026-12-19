@@ -26,16 +26,12 @@ function normalize(raw) {
 }
 
 function settings(guildId) {
-  const s = normalize(store.get(guildId, KEY, DEFAULTS));
-  store.get(guildId, KEY, DEFAULTS);
-  const g = store.peek(guildId, KEY);
-  Object.assign(g, s);
-  return g;
+  return normalize(store.get(guildId, KEY, DEFAULTS));
 }
 
 function peek(guildId) {
   const s = store.peek(guildId, KEY);
-  return s ? normalize(structuredClone(s)) : null;
+  return s ? normalize(s) : null;
 }
 
 function escapeRegex(s) {
@@ -75,10 +71,11 @@ async function punish(message, reason) {
 
 async function onMessage(message) {
   if (!message.guild || message.author?.bot || !message.author) return false;
-  const s = peek(message.guild.id);
+  // Lecture directe sans copie : evite un structuredClone complet a chaque message.
+  const s = store.peek(message.guild.id, KEY);
   if (!s || isExempt(message, s)) return false;
   const content = message.content || '';
-  const th = s.thresholds;
+  const th = s.thresholds || THRESHOLD_DEFAULTS;
   if (!content && message.mentions.users.size < th.mentionUsers) return false;
 
   if (s.antiinvite && INVITES.test(content)) {
@@ -103,11 +100,11 @@ async function onMessage(message) {
       }
     }
   }
-  if (s.badwords.length) {
+  if (Array.isArray(s.badwords) && s.badwords.length) {
     const lower = content.toLowerCase();
     const m = badwordRegex(s.badwords).exec(lower);
     if (m) {
-      await punish(message, `Mot interdit (\`${s.badwords.find(w => m[0].includes(w.toLowerCase())) || 'filtre'}\`)`);
+      await punish(message, `Mot interdit (\`${s.badwords.find(w => m[0].includes(String(w).toLowerCase())) || 'filtre'}\`)`);
       return true;
     }
   }

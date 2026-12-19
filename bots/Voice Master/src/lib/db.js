@@ -9,9 +9,29 @@ try {
     data = { ...data, ...JSON.parse(fs.readFileSync(FILE, "utf8")) };
 } catch {  }
 
-function save() {
-    try { fs.writeFileSync(FILE, JSON.stringify(data, null, 2)); }
+let dirty = false;
+let timer = null;
+
+function flush() {
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (!dirty) return;
+    dirty = false;
+    try { fs.writeFileSync(FILE, JSON.stringify(data)); }
     catch (e) { console.log("[DB] erreur d'ecriture", e.message); }
 }
+
+// Ecritures regroupees : plusieurs modifications rapprochees ne font qu'une seule ecriture disque.
+function save() {
+    dirty = true;
+    if (timer) return;
+    timer = setTimeout(flush, 300);
+}
+
+const flushHooks = (globalThis.__botFlushHooks ||= new Set());
+if (!globalThis.__botFlushHooked) {
+    globalThis.__botFlushHooked = true;
+    process.on("exit", () => { for (const fn of globalThis.__botFlushHooks) { try { fn(); } catch {} } });
+}
+flushHooks.add(flush);
 
 module.exports = { get: () => data, save };

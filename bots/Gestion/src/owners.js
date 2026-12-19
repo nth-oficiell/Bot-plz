@@ -44,7 +44,9 @@ function list() {
 
 function isOwner(userId) {
   if (!userId) return false;
-  return list().includes(String(userId));
+  const id = String(userId);
+  if (primary() === id) return true;
+  return load().includes(id);
 }
 
 function isPrimary(userId) {

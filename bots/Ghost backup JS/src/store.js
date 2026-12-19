@@ -6,19 +6,24 @@ const FILE = path.join(DATA_DIR, 'backups.json');
 const MAX_BACKUPS = 10;
 const MAX_NAME = 60;
 
+let cache = null;
+
 function load() {
+  if (cache) return cache;
   try {
     const d = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-    return d && typeof d === 'object' && !Array.isArray(d) ? d : {};
+    cache = d && typeof d === 'object' && !Array.isArray(d) ? d : {};
   } catch {
-    return {};
+    cache = {};
   }
+  return cache;
 }
 
 function save(d) {
+  cache = d;
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const tmp = `${FILE}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(d, null, 2));
+  fs.writeFileSync(tmp, JSON.stringify(d));
   fs.renameSync(tmp, FILE);
 }
 

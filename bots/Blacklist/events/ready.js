@@ -12,7 +12,26 @@ module.exports = {
     const file = botconfig.dbFile();
     if (!fs.existsSync(file)) fs.writeFileSync(file, '{}', 'utf-8');
     client.db = JSON.parse(fs.readFileSync(file, 'utf-8') || '{}');
-    client.saveDB = () => fs.writeFileSync(file, JSON.stringify(client.db, null, 4));
+    // Sauvegarde regroupee : evite une ecriture disque complete a chaque commande.
+    let timer = null;
+    let dirty = false;
+    const flush = () => {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (!dirty) return;
+      dirty = false;
+      try { fs.writeFileSync(file, JSON.stringify(client.db)); } catch (e) { console.error('[blacklist db]', e.message); }
+    };
+    client.saveDB = () => {
+      dirty = true;
+      if (timer) return;
+      timer = setTimeout(flush, 300);
+    };
+    const flushHooks = (globalThis.__botFlushHooks ||= new Set());
+    if (!globalThis.__botFlushHooked) {
+      globalThis.__botFlushHooked = true;
+      process.on('exit', () => { for (const fn of globalThis.__botFlushHooks) { try { fn(); } catch {} } });
+    }
+    flushHooks.add(flush);
 
     const commands = new Collection();
     for (const f of fs.readdirSync(path.join(__dirname, '..', 'src', 'commands')).filter(f => f.endsWith('.js'))) {

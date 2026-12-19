@@ -18,7 +18,11 @@ module.exports = {
     }
     client.commands = commands;
 
+    // Ne charge les membres complets que pour les serveurs qui affichent un panneau de statistiques.
+    const db = require('../src/lib/db');
+    const stored = db.get();
     for (const guild of client.guilds.cache.values()) {
+      if (!stored.stats?.[guild.id]) continue;
       await guild.members.fetch({ withPresences: true }).catch(() => {});
     }
     await tempvoc.sweep(client).catch(() => {});

@@ -4,6 +4,22 @@ const { toSlash, fromSlash, fromPrefix } = require('./utils/command');
 const botconfig = require('./utils/botconfig');
 
 const list = () => require('./commands');
+let prefixMap = null;
+let handlerMap = null;
+const prefixCommands = () => {
+  if (!prefixMap) {
+    prefixMap = new Map();
+    for (const c of list()) if (c.prefix !== false && !prefixMap.has(c.name)) prefixMap.set(c.name, c);
+  }
+  return prefixMap;
+};
+const handlerCommands = () => {
+  if (!handlerMap) {
+    handlerMap = new Map();
+    for (const c of list()) if (c.handler && !handlerMap.has(c.handler.ns)) handlerMap.set(c.handler.ns, c);
+  }
+  return handlerMap;
+};
 const usage = (cmd) => `${botconfig.prefix()}${cmd.name} ${(cmd.args || []).map((a) => (a.required ? `<${a.name}>` : `[${a.name}]`)).join(' ')}`.trim();
 
 async function runCommand(cmd, ctx) {
@@ -35,7 +51,7 @@ async function onPrefixMessage(message, client) {
   if (!message.content.startsWith(PREFIX)) return false;
   const tokens = message.content.slice(PREFIX.length).trim().split(/\s+/);
   const name = (tokens.shift() || '').toLowerCase();
-  const cmd = list().find((c) => c.name === name && c.prefix !== false);
+  const cmd = prefixCommands().get(name);
   if (!cmd) return false;
   const member = message.member || await message.guild.members.fetch(message.author.id).catch(() => null);
   if (!member) return true;
@@ -50,9 +66,8 @@ async function onPrefixMessage(message, client) {
 
 async function onComponent(i) {
   if (!i.guild) return;
-  const handlers = Object.fromEntries(list().filter((c) => c.handler).map((c) => [c.handler.ns, c]));
   const [ns, ...parts] = i.customId.split(':');
-  const cmd = handlers[ns];
+  const cmd = handlerCommands().get(ns);
   if (!cmd) return;
   if (!hasAccess(cmd.access, i.member)) return i.reply(ephemeral(errorPayload("Tu n'as plus la permission d'utiliser ce panneau.")));
   return cmd.handler.handle(i, parts);

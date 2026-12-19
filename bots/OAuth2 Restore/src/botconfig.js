@@ -3,17 +3,23 @@ const path = require('path');
 
 const FILE = path.join(__dirname, '..', 'config.js');
 let cache = {};
-let last = 0;
+let last = -1;
+let checkedAt = 0;
+const CHECK_MS = 5000;
 
 function get() {
-  try {
-    const m = fs.statSync(FILE).mtimeMs;
-    if (m !== last) {
-      delete require.cache[require.resolve(FILE)];
-      cache = require(FILE);
-      last = m;
-    }
-  } catch {}
+  const now = Date.now();
+  if (last === -1 || now - checkedAt >= CHECK_MS) {
+    checkedAt = now;
+    try {
+      const m = fs.statSync(FILE).mtimeMs;
+      if (m !== last) {
+        delete require.cache[require.resolve(FILE)];
+        cache = require(FILE);
+        last = m;
+      }
+    } catch {}
+  }
   const c = cache || {};
   return {
     token: c.token || process.env.BOT_TOKEN || '',

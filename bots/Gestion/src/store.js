@@ -4,6 +4,8 @@ const path = require('path');
 const DIR = path.join(__dirname, '..', 'data');
 const FILE = path.join(DIR, 'guilds.json');
 let db = null;
+let dirty = false;
+let timer = null;
 
 function load() {
   if (db) return db;
@@ -11,22 +13,46 @@ function load() {
   return db;
 }
 
-function save() {
+function flush() {
+  if (timer) { clearTimeout(timer); timer = null; }
+  if (!dirty) return;
+  dirty = false;
   try {
     fs.mkdirSync(DIR, { recursive: true });
-    const tmp = FILE + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(load(), null, 2));
+    const tmp = `${FILE}.tmp-${process.pid}`;
+    fs.writeFileSync(tmp, JSON.stringify(load()));
     fs.renameSync(tmp, FILE);
   } catch (e) { console.error('Sauvegarde impossible :', e); }
 }
+
+// Ecritures regroupees : plusieurs modifications rapprochees ne font qu'une seule ecriture disque.
+function save() {
+  dirty = true;
+  if (timer) return;
+  timer = setTimeout(flush, 300);
+}
+
+const flushHooks = (globalThis.__botFlushHooks ||= new Set());
+if (!globalThis.__botFlushHooked) {
+  globalThis.__botFlushHooked = true;
+  process.on('exit', () => { for (const fn of globalThis.__botFlushHooks) { try { fn(); } catch {} } });
+}
+flushHooks.add(flush);
 
 const peek = (guildId, key) => load()[guildId]?.[key];
 
 function get(guildId, key, defaults) {
   const d = load();
   const g = (d[guildId] ??= {});
-  g[key] = { ...structuredClone(defaults), ...(g[key] || {}) };
-  return g[key];
+  let cur = g[key];
+  if (!cur || typeof cur !== 'object' || Array.isArray(cur)) {
+    cur = g[key] = structuredClone(defaults);
+    return cur;
+  }
+  for (const k in defaults) {
+    if (cur[k] === undefined) cur[k] = structuredClone(defaults[k]);
+  }
+  return cur;
 }
 
 function set(guildId, key, value) {

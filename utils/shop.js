@@ -14,7 +14,13 @@ const { text, sep, row, ts } = require('./ui');
 const runner = require('./runner');
 
 // Relit config.js depuis le disque (sans redemarrer le manager), meme si un autre module l'avait deja charge en cache.
+// La verification disque est limitee a une fois toutes les 2 secondes pour ne pas ralentir le panneau.
+const productsCache = { at: 0, list: [] };
+let lastCfgCheck = 0;
 function refreshConfig(force = false) {
+  const now = Date.now();
+  if (!force && now - lastCfgCheck < 2000) return;
+  lastCfgCheck = now;
   try {
     const m = fs.statSync(configPath).mtimeMs;
     if (force || m !== cfgMtime) {
@@ -23,6 +29,7 @@ function refreshConfig(force = false) {
       cfgMtime = m;
       E = config.emojis || E;
       botsDir = path.join(__dirname, '..', config.botsFolder || 'bots');
+      productsCache.at = 0;
     }
   } catch {}
 }
@@ -35,9 +42,14 @@ const getS = id => {
 
 const products = () => {
   refreshConfig();
-  return fs.existsSync(botsDir)
-    ? fs.readdirSync(botsDir, { withFileTypes: true }).filter(d => d.isDirectory() && config.prices[d.name]).map(d => d.name).slice(0, 25)
-    : [];
+  const now = Date.now();
+  if (now - productsCache.at > 10000) {
+    productsCache.at = now;
+    productsCache.list = fs.existsSync(botsDir)
+      ? fs.readdirSync(botsDir, { withFileTypes: true }).filter(d => d.isDirectory() && config.prices[d.name]).map(d => d.name).slice(0, 25)
+      : [];
+  }
+  return productsCache.list.slice();
 };
 const price = (p, m) => { refreshConfig(); return config.prices[p]?.[m] ?? 0; };
 const durLabel = m => { refreshConfig(); return config.durations.find(d => d.months === m)?.label ?? `${m} mois`; };

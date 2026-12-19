@@ -26,8 +26,8 @@ function compute(guild) {
     };
 }
 
-function statsPayload(guild) {
-    const s = compute(guild);
+function statsPayload(guild, pre) {
+    const s = pre || compute(guild);
     const body = [
         `**${guild.name} #Statistiques !**`,
         "",
@@ -70,15 +70,23 @@ async function postPanel(channel) {
     return sent;
 }
 
+const lastSig = new Map();
+const sign = (guild, s) => `${guild.name}|${s.members}|${s.online}|${s.active}|${s.inVoice}|${s.streaming}|${s.muted}`;
+
 async function refreshAll(client) {
     const data = db.get();
     for (const [guildId, ref] of Object.entries(data.stats)) {
         const guild = client.guilds.cache.get(guildId);
         if (!guild) continue;
         try {
+            const s = compute(guild);
+            const sig = sign(guild, s);
+            if (lastSig.get(ref.messageId) === sig) continue;
             const channel = await guild.channels.fetch(ref.channelId);
             const message = await channel.messages.fetch(ref.messageId);
-            await message.edit(statsPayload(guild));
+            if (lastSig.get(ref.messageId) === sig) continue;
+            await message.edit(statsPayload(guild, s));
+            lastSig.set(ref.messageId, sig);
         } catch (e) {
             if (e.code === 10003 || e.code === 10008) {
                 delete data.stats[guildId];

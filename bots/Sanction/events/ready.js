@@ -27,6 +27,6 @@ module.exports = {
     const h = setInterval(() => {
       if (!client.isReady()) return clearInterval(h);
       sweepMutes(client).catch(() => {});
-    }, 30 * 1000);
+    }, 60 * 1000);
   }
 };

@@ -3,9 +3,14 @@ const path = require('path');
 
 const FILE = path.join(__dirname, '..', '..', 'config.js');
 let cache = {};
-let last = 0;
+let last = -1;
+let checkedAt = 0;
+const CHECK_MS = 5000;
 
 function get() {
+  const now = Date.now();
+  if (last !== -1 && now - checkedAt < CHECK_MS) return cache;
+  checkedAt = now;
   try {
     const m = fs.statSync(FILE).mtimeMs;
     if (m !== last) {

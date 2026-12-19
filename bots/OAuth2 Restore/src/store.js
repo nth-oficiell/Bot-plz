@@ -3,29 +3,51 @@ const path = require('path');
 const { dataDir } = require('./botconfig');
 
 const FILE = path.join(dataDir(), 'members.json');
+let cache = null;
+let dirty = false;
+let timer = null;
 
 function load() {
+  if (cache) return cache;
   try {
     const d = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-    return d && typeof d === 'object' ? d : {};
+    cache = d && typeof d === 'object' ? d : {};
   } catch {
-    return {};
+    cache = {};
   }
+  return cache;
 }
 
-function save(d) {
+function flush() {
+  if (timer) { clearTimeout(timer); timer = null; }
+  if (!dirty || !cache) return;
+  dirty = false;
   try {
     fs.mkdirSync(path.dirname(FILE), { recursive: true });
     const tmp = `${FILE}.tmp-${process.pid}`;
-    fs.writeFileSync(tmp, JSON.stringify(d, null, 2));
+    fs.writeFileSync(tmp, JSON.stringify(cache));
     fs.renameSync(tmp, FILE);
   } catch (e) {
     console.error('[oauth2-restore]', e.message);
   }
 }
 
+const flushHooks = (globalThis.__botFlushHooks ||= new Set());
+if (!globalThis.__botFlushHooked) {
+  globalThis.__botFlushHooked = true;
+  process.on('exit', () => { for (const fn of globalThis.__botFlushHooks) { try { fn(); } catch {} } });
+}
+flushHooks.add(flush);
+
+function save(d) {
+  if (d) cache = d;
+  dirty = true;
+  if (timer) return;
+  timer = setTimeout(flush, 300);
+}
+
 const all = () => Object.values(load());
-const count = () => all().length;
+const count = () => Object.keys(load()).length;
 const get = id => load()[String(id)] || null;
 
 function saveMember(id, username, tok) {

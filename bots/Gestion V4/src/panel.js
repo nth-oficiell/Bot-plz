@@ -229,24 +229,35 @@ function detailBody(guild, view) {
   }
 }
 
-function activeCount(guild) {
+// Calcule le nombre de modules actifs a partir des valeurs deja lues (evite de relire le stockage).
+function activeCount(guild, pre = {}) {
   const gid = guild.id;
-  const a = automod.settings(gid);
+  const a = pre.a || automod.settings(gid);
+  const j = pre.j || store.peek(gid, 'join') || {};
+  const l = pre.l || leaveCfg(gid);
+  const sou = pre.sou || store.peek(gid, 'soutien') || {};
+  const hp = pre.hp || store.peek(gid, 'honeypot') || {};
+  const v = pre.v || verify.config(gid);
+  const s = pre.s || suggestions.config(gid);
+  const i = pre.i || invites.config(gid);
+  const log = pre.log || logs.getConfig(gid);
+  const gp = pre.gp ?? ghostping.channels(gid).length;
+  const ticketsSet = pre.ticketsSet ?? ((ticketdata.peek(gid)?.options?.length || 0) > 0);
   return [
-    store.peek(gid, 'join')?.enabled,
-    leaveCfg(gid).enabled,
-    store.peek(gid, 'soutien')?.statusEnabled || store.peek(gid, 'soutien')?.tagEnabled,
-    store.peek(gid, 'honeypot')?.enabled,
-    (ticketdata.peek(gid)?.options?.length || 0) > 0,
-    verify.config(gid).enabled,
-    suggestions.config(gid).enabled,
-    invites.config(gid).enabled,
+    j.enabled,
+    l.enabled,
+    sou.statusEnabled || sou.tagEnabled,
+    hp.enabled,
+    ticketsSet,
+    v.enabled,
+    s.enabled,
+    i.enabled,
     reactionroles.entries(gid).length > 0,
     autoresponder.triggers(gid).length > 0,
     Object.keys(sticky.channels(gid)).length > 0,
     AM_KEYS.some(([key]) => a[key]),
-    logs.getConfig(gid).channelId,
-    ghostping.channels(gid).length > 0,
+    log.channelId,
+    gp > 0,
     roleList(gid, 'autorole').length > 0,
     roleList(gid, 'modroles').length > 0,
     store.peek(gid, 'muterole')?.roleId
@@ -265,10 +276,12 @@ function renderHome(guild, uid) {
   const sou = store.peek(gid, 'soutien') || {};
   const log = logs.getConfig(gid);
   const gp = ghostping.channels(gid).length;
+  const ticketsSet = (ticketdata.peek(gid)?.options?.length || 0) > 0;
+  const active = activeCount(guild, { a, j, l, sou, hp, v, s, i, log, gp, ticketsSet });
   const body = [
-    `**Préfixe :** \`${settings.getPrefix(gid)}\` · **Modules actifs :** ${activeCount(guild)}/${MODULE_VIEWS.length}`,
+    `**Préfixe :** \`${settings.getPrefix(gid)}\` · **Modules actifs :** ${active}/${MODULE_VIEWS.length}`,
     `**Bienvenue :** ${onOff(j.enabled)} · **Départ :** ${onOff(l.enabled)} · **Logs :** ${channelOrNone(log.channelId)}`,
-    `**Tickets :** ${(ticketdata.peek(gid)?.options?.length || 0) > 0 ? 'Configuré' : 'Désactivé'} · **Vérification :** ${onOff(v.enabled)} · **Suggestions :** ${onOff(s.enabled)}`,
+    `**Tickets :** ${ticketsSet ? 'Configuré' : 'Désactivé'} · **Vérification :** ${onOff(v.enabled)} · **Suggestions :** ${onOff(s.enabled)}`,
     `**Automod :** ${AM_KEYS.filter(([key]) => a[key]).length}/5 · **Honeypot :** ${onOff(hp.enabled)} · **Soutien :** ${onOff(sou.statusEnabled || sou.tagEnabled)}`,
     `**Invitations :** ${onOff(i.enabled)} · **Ghostping :** ${gp ? `${gp} salon(s)` : 'Aucun'}`
   ].join('\n');

@@ -132,7 +132,7 @@ function start(client) {
       const guild = client.guilds.cache.get(gid);
       if (guild) for (const m of guild.members.cache.values()) checkMember(m).catch(() => {});
     }
-  }, 5 * 60 * 1000);
+  }, 15 * 60 * 1000);
 }
 
 async function open(message) {

@@ -7,13 +7,32 @@ let data = {};
 try { data = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
 
 let timer = null;
-function save() {
-  clearTimeout(timer);
-  timer = setTimeout(() => {
+let dirty = false;
+
+function flush() {
+  if (timer) { clearTimeout(timer); timer = null; }
+  if (!dirty) return;
+  dirty = false;
+  try {
     fs.mkdirSync(path.dirname(FILE), { recursive: true });
-    fs.writeFileSync(FILE, JSON.stringify(data, null, 2));
-  }, 400);
+    fs.writeFileSync(FILE, JSON.stringify(data));
+  } catch (e) { console.error('[shield db]', e.message); }
 }
+
+function save() {
+  dirty = true;
+  if (timer) return;
+  timer = setTimeout(flush, 400);
+}
+
+const flushHooks = (globalThis.__botFlushHooks ||= new Set());
+if (!globalThis.__botFlushHooked) {
+  globalThis.__botFlushHooked = true;
+  process.on('exit', () => { for (const fn of globalThis.__botFlushHooks) { try { fn(); } catch {} } });
+}
+flushHooks.add(flush);
+
+const prepared = new WeakSet();
 
 function guild(id) {
   data.guilds ||= {};
@@ -26,8 +45,12 @@ function guild(id) {
   g.whitelist ||= {};
   g.blacklist ||= {};
   g.modules ||= {};
-  for (const [k, d] of Object.entries(MODS)) {
-    g.modules[k] ||= { enabled: true, count: d.count, seconds: d.seconds, punishment: { type: 'mute', duration: 600000 } };
+  // Remplit les modules par defaut une seule fois par serveur (au lieu de chaque message).
+  if (!prepared.has(g.modules)) {
+    for (const [k, d] of Object.entries(MODS)) {
+      g.modules[k] ||= { enabled: true, count: d.count, seconds: d.seconds, punishment: { type: 'mute', duration: 600000 } };
+    }
+    prepared.add(g.modules);
   }
   return g;
 }

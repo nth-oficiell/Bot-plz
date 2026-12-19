@@ -1,46 +1,82 @@
 const { readFileSync, writeFileSync, existsSync, mkdirSync } = require('fs');
-const { dirname } = require('path');
+const { dirname, join } = require('path');
 
 const botconfig = require('./botconfig');
-const DB_PATH = require('path').join(__dirname, '..', 'data', 'db.json');
+const DB_PATH = join(__dirname, '..', 'data', 'db.json');
+
+let cache = null;
+let dirty = false;
+let timer = null;
 
 function ensureDir() {
   const dir = dirname(DB_PATH);
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
 }
 
+function defaultDb() {
+  return {
+    perms: {
+      1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [], 8: [], 9: [], 10: [], 11: [], 12: []
+    },
+    gestions: {
+      staff: [],
+      abus: [],
+      animateur: []
+    },
+    chefGestion: [],
+    muteRole: null,
+    sanctions: {},
+    avertissements: {},
+    mutes: {},
+    bans: {},
+    ranks: {}
+  };
+}
+
+function flush() {
+  if (timer) { clearTimeout(timer); timer = null; }
+  if (!dirty || !cache) return;
+  dirty = false;
+  try {
+    ensureDir();
+    writeFileSync(DB_PATH, JSON.stringify(cache));
+  } catch (e) { console.error('[sanction] sauvegarde impossible :', e.message); }
+}
+
+const flushHooks = (globalThis.__botFlushHooks ||= new Set());
+if (!globalThis.__botFlushHooked) {
+  globalThis.__botFlushHooked = true;
+  process.on('exit', () => { for (const fn of globalThis.__botFlushHooks) { try { fn(); } catch {} } });
+}
+flushHooks.add(flush);
+
+function markDirty() {
+  dirty = true;
+  if (timer) return;
+  timer = setTimeout(flush, 300);
+}
+
+// Base gardee en memoire : plus de lecture/ecriture complete du fichier a chaque commande.
 function load() {
-  ensureDir();
+  if (cache) return cache;
   if (!existsSync(DB_PATH)) {
-    const defaultDb = {
-      perms: {
-        1: [], 2: [], 3: [], 4: [], 5: [],
-        6: [], 7: [], 8: [], 9: [], 10: [], 11: [], 12: []
-      },
-      gestions: {
-        staff: [],
-        abus: [],
-        animateur: []
-      },
-      chefGestion: [],
-      muteRole: null,
-      sanctions: {},
-      avertissements: {},
-      mutes: {},
-      bans: {},
-      ranks: {}
-    };
-    save(defaultDb);
-    return defaultDb;
+    cache = defaultDb();
+    markDirty();
+    return cache;
   }
-  const db = JSON.parse(readFileSync(DB_PATH, 'utf-8'));
-  if (!db.chefGestion) db.chefGestion = [];
-  return db;
+  try {
+    const db = JSON.parse(readFileSync(DB_PATH, 'utf-8'));
+    if (!db.chefGestion) db.chefGestion = [];
+    cache = db;
+  } catch {
+    cache = defaultDb();
+  }
+  return cache;
 }
 
 function save(data) {
-  ensureDir();
-  writeFileSync(DB_PATH, JSON.stringify(data, null, 2));
+  if (data) cache = data;
+  markDirty();
 }
 
 function getDb() {

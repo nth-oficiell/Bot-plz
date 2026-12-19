@@ -6,6 +6,12 @@ const { sanctionLabel } = require('./ui');
 
 const buckets = new Map();
 const punishedAt = new Map();
+const charsRes = new Map();
+const charsRegex = (n) => {
+  let re = charsRes.get(n);
+  if (!re) { re = new RegExp(`(.)\\1{${n - 1},}`, 'su'); charsRes.set(n, re); }
+  return re;
+};
 const LINK_RE = /(https?:\/\/\S+|discord\.gg\/\S+|discord\.com\/invite\/\S+)/gi;
 
 function push(key, entry, windowMs) {
@@ -71,7 +77,7 @@ async function onMessage(message) {
   if (on('chars')) {
     m = g.modules.chars;
     const n = Math.max(2, m.count);
-    if (new RegExp(`(.)\\1{${n - 1},}`, 'su').test(message.content || '')) hits.push(['chars', `Caractère répété ${n}+ fois`]);
+    if (charsRegex(n).test(message.content || '')) hits.push(['chars', `Caractère répété ${n}+ fois`]);
   }
   if (on('mentions')) {
     m = g.modules.mentions;

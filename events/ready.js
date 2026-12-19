@@ -6,17 +6,26 @@ const runner = require('../utils/runner');
 const clientRole = require('../utils/clientrole');
 
 const stream = config.stream ?? { enabled: true, url: 'https://www.twitch.tv/airoytb' };
+let lastPresence = null;
 
 function updatePresence(client) {
   try {
-    if (stream.enabled === false) return client.user.setPresence({ status: 'online', activities: [] });
+    if (stream.enabled === false) {
+      if (lastPresence === 'off') return;
+      lastPresence = 'off';
+      return client.user.setPresence({ status: 'online', activities: [] });
+    }
     const active = data.subs.filter(s => !s.expired);
     const clients = new Set(active.map(s => s.ownerId)).size;
     const bots = active.length;
+    const name = `${clients} client${clients > 1 ? 's' : ''} & ${bots} bot${bots > 1 ? 's' : ''}`;
+    // Ne renvoie la presence que si le texte a change (evite un appel passerelle inutile chaque minute).
+    if (lastPresence === name) return;
+    lastPresence = name;
     client.user.setPresence({
       status: 'online',
       activities: [{
-        name: `${clients} client${clients > 1 ? 's' : ''} & ${bots} bot${bots > 1 ? 's' : ''}`,
+        name,
         type: ActivityType.Streaming,
         url: stream.url
       }]
@@ -48,7 +57,8 @@ module.exports = {
 
     const syncRole = () => clientRole.sync(client).catch(e => console.error('[clientrole]', e.message));
     syncRole();
-    setInterval(syncRole, 30 * 1000);
+    // Le role client change rarement : une verification toutes les 5 minutes suffit.
+    setInterval(syncRole, 5 * 60 * 1000);
 
     setInterval(async () => {
       const now = Date.now();
