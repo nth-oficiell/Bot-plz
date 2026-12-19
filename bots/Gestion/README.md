@@ -33,6 +33,7 @@ Toutes les commandes slash existent aussi avec le préfixe (ex. `+ban @membre ra
 - `+honeypot` : salon piège avec sanction automatique
 - `+giveaway <durée> <gagnants> <lot>` : lance un giveaway (bouton Participer) ; `+end`, `+pause`, `+unpause`, `+reroll` prennent l'ID du giveaway ou de son message ; `+list` liste les giveaways en cours
 - `+variables` : variables utilisables dans les messages de bienvenue
+- `+owner` : liste les owners du bot ; `+owner add @membre`, `+owner remove @membre`, `+owner clear` (réservé aux owners). L'owner principal est celui du bot (`ownerId`), les owners ajoutés sont enregistrés dans `data/owners.json` et ont accès à toutes les commandes et protections.
 
 Le propriétaire du bot et les administrateurs du serveur peuvent utiliser les commandes (`/joinsettings`, `/soutien`, `/honeypot`, `/container`, `/ghostping`, etc.). Les réglages sont enregistrés dans `data/guilds.json` (créé automatiquement, à conserver lors d'une mise à jour).
 La version de discord.js du manager doit être au moins 14.28.1 (formulaires avec envoi de fichier et boutons radio).

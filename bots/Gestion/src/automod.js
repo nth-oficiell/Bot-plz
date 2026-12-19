@@ -1,6 +1,6 @@
 const { PermissionFlagsBits: P } = require('discord.js');
 const store = require('./store');
-const botconfig = require('./botconfig');
+const owners = require('./owners');
 const logs = require('./logs');
 
 const KEY = 'automod';
@@ -16,7 +16,7 @@ function escapeRegex(s) {
 
 function isExempt(message) {
   if (message.author.id === message.guild.ownerId) return true;
-  if (String(botconfig.get().ownerId || '') === message.author.id) return true;
+  if (owners.isOwner(message.author.id)) return true;
   const member = message.member;
   if (!member) return false;
   if (member.permissions?.has(P.Administrator) || member.permissions?.has(P.ManageMessages)) return true;

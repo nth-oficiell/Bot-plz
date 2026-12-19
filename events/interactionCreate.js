@@ -9,6 +9,8 @@ const handlers = {
 };
 
 const OWNER_ONLY = /^(cart_|pay_|order_paid$|bot_|renew_)/;
+const GONE = new Set([10008, 10062, 40060]);
+const isGone = e => GONE.has(e?.code) || /Unknown (Message|interaction)/i.test(String(e?.message || ''));
 
 module.exports = {
   name: Events.InteractionCreate,
@@ -37,6 +39,8 @@ module.exports = {
         if (h) await h(i, ...args);
       }
     } catch (e) {
+      // Interaction expirée ou message supprimé : inutile de logger ou de répondre.
+      if (isGone(e)) return;
       console.error(e);
       const err = [text('Une erreur est survenue.')];
       try {

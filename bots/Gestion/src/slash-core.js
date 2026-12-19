@@ -3,6 +3,7 @@ const {
   MediaGalleryBuilder, MediaGalleryItemBuilder
 } = require('discord.js');
 const botconfig = require('./botconfig');
+const owners = require('./owners');
 const store = require('./store');
 const { td, sep, V2, ContainerBuilder } = require('./ui');
 
@@ -46,7 +47,7 @@ function friendlyError(e) {
   return e?.message || 'Une erreur est survenue.';
 }
 
-const isBotOwner = user => !!user && String(botconfig.get().ownerId || '') === user.id;
+const isBotOwner = user => owners.isOwner(user?.id);
 
 function hasPerm(member, user, perms = []) {
   if (isBotOwner(user)) return true;

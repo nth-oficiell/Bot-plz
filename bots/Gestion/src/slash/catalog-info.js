@@ -66,27 +66,36 @@ defs.onepage = {
   execute: i => {
     const slash = require('./index');
     const all = slash.all(true);
+    const prefix = botconfig.get().prefix || '+';
     const tickets = ['ticket', 'claim', 'unclaim', 'close', 'reopen', 'rename', 'transcript', 'stars', 'ticketadd', 'ticketremove'];
+    const prison = ['prison', 'jail', 'unjail'];
+    const owner = ['owner', 'owner add', 'owner remove', 'owner clear'];
     const normal = all.filter(c => !slash.defs[c.name]?.prefixOnly);
     const prefixOnly = all.filter(c => slash.defs[c.name]?.prefixOnly);
     const groups = Object.entries(slash.LABELS).map(([key, label]) => {
       const list = normal.filter(c => c.category === key);
       if (!list.length) return null;
-      return `**${label} (${list.length})**\n${list.map(c => `\`/${c.name}\``).join(', ')}`;
+      return `**${label} (${list.length})**\n${list.map(c => `\`${prefix}${c.name}\``).join(', ')}`;
     }).filter(Boolean);
     const known = new Set(Object.keys(slash.LABELS));
     const extra = normal.filter(c => !known.has(c.category));
-    if (extra.length) groups.push(`**Autres (${extra.length})**\n${extra.map(c => `\`/${c.name}\``).join(', ')}`);
-    if (prefixOnly.length) groups.push(`**Giveaway (préfixe) (${prefixOnly.length})**\n${prefixOnly.map(c => `\`+${c.name}\``).join(', ')}`);
+    if (extra.length) groups.push(`**Autres (${extra.length})**\n${extra.map(c => `\`${prefix}${c.name}\``).join(', ')}`);
+    if (prefixOnly.length) groups.push(`**Giveaway (préfixe) (${prefixOnly.length})**\n${prefixOnly.map(c => `\`${prefix}${c.name}\``).join(', ')}`);
     const body = [
-      `**Commandes :** ${all.length + tickets.length} (${normal.length} slash · ${prefixOnly.length + tickets.length} préfixe uniquement)`,
+      `**Commandes :** ${all.length + tickets.length + prison.length + owner.length} (toutes utilisables avec le préfixe \`${prefix}\`)`,
       '',
       groups.join('\n\n'),
       '',
       `**Gestion des tickets (préfixe) (${tickets.length})**`,
-      tickets.map(t => `\`+${t}\``).join(', '),
+      tickets.map(t => `\`${prefix}${t}\``).join(', '),
       '',
-      `-# Préfixe actuel : \`${botconfig.get().prefix || '+'}\``
+      `**Prison (préfixe) (${prison.length})**`,
+      prison.map(t => `\`${prefix}${t}\``).join(', '),
+      '',
+      `**Owner (préfixe) (${owner.length})**`,
+      owner.map(t => `\`${prefix}${t}\``).join(', '),
+      '',
+      `-# Préfixe actuel : \`${prefix}\``
     ].join('\n');
     return respond(i, { title: 'Toutes les commandes', body, color: COLORS.blue, footer: 'NexStudio • Gestion', ephemeral: false });
   }
