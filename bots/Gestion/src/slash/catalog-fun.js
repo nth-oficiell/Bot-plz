@@ -1,0 +1,172 @@
+const crypto = require('crypto');
+const { COLORS, respond, fail } = require('../slash-core');
+
+const pick = arr => arr[crypto.randomInt(0, arr.length)];
+const scoreOf = str => crypto.createHash('md5').update(String(str)).digest().readUInt32BE(0) % 101;
+
+const EIGHT_BALL = [
+  'Oui, absolument.', 'Non, pas maintenant.', 'C\'est certain.', 'Très probable.', 'Mes sources disent non.',
+  'Sans aucun doute.', 'Ne compte pas dessus.', 'Probablement.', 'Demande plus tard.', 'Oui.', 'Non.',
+  'Les signes pointent vers oui.', 'Les signes pointent vers non.', 'Impossible à prédire.', 'Fonce !'
+];
+
+const JOKES = [
+  'Pourquoi les plongeurs plongent-ils en arrière ? Parce que sinon ils tombent dans le bateau.',
+  'Que dit un informaticien quand il a faim ? « Je vais me faire un petit byte. »',
+  'Pourquoi le livre de maths est-il triste ? Parce qu\'il a trop de problèmes.',
+  'Que fait une fraise sur un cheval ? Tagada tagada.',
+  'Pourquoi les moutons ne vont jamais en boîte de nuit ? Parce qu\'ils ont peur du mouton-ball.',
+  'Quel est le comble pour un électricien ? De ne pas s\'en courant.',
+  'Pourquoi les canards sont-ils toujours à l\'heure ? Parce qu\'ils sont dans l\'étang.',
+  'Que dit un ordinateur quand il a froid ? « J\'ai le processeur gelé. »',
+  'Pourquoi la mer est-elle bleue ? Parce que les poissons font « bloup ».',
+  'Quel est le sport préféré des informaticiens ? Le surf sur le web.',
+  'Pourquoi les développeurs préfèrent-ils la nuit ? Parce que les bugs dorment.',
+  'Que boit un paresseux au petit-déjeuner ? Un café au lit.',
+  'Pourquoi les abeilles ont-elles du miel ? Parce qu\'elles ont un bon buzz.',
+  'Quel est le comble pour un mathématicien ? Perdre le fil de ses calculs.',
+  'Pourquoi les pirates utilisent-ils toujours un ordinateur ? Pour naviguer sur Internet.'
+];
+
+const QUOTES = [
+  'Le succès, c\'est tomber sept fois et se relever huit.',
+  'La meilleure façon de prédire l\'avenir, c\'est de le créer.',
+  'Un voyage de mille lieues commence toujours par un premier pas.',
+  'Ce n\'est pas parce que les choses sont difficiles que nous n\'osons pas, c\'est parce que nous n\'osons pas qu\'elles sont difficiles.',
+  'Le seul moyen de faire du bon travail, c\'est d\'aimer ce que l\'on fait.',
+  'La simplicité est la sophistication suprême.',
+  'Ils ne savaient pas que c\'était impossible, alors ils l\'ont fait.',
+  'Le meilleur moment pour planter un arbre, c\'était il y a vingt ans. Le deuxième meilleur moment, c\'est maintenant.',
+  'La créativité, c\'est l\'intelligence qui s\'amuse.',
+  'Tomber n\'est pas échouer, c\'est apprendre à se relever.',
+  'Fais de ton mieux jusqu\'à ce que tu saches mieux. Ensuite, quand tu sais mieux, fais mieux.',
+  'Le talent gagne des matchs, mais le travail d\'équipe gagne des championnats.',
+  'Une journée sans rire est une journée perdue.',
+  'Le code est comme une blague : si tu dois l\'expliquer, il n\'est pas drôle.',
+  'Ne remets pas à demain ce que tu peux automatiser aujourd\'hui.'
+];
+
+const RPS = { pierre: '🪨', papier: '📄', ciseaux: '✂️' };
+
+const defs = {};
+
+defs.coinflip = {
+  name: 'coinflip',
+  description: 'Lancer une pièce (pile ou face)',
+  category: 'fun',
+  execute: i => respond(i, {
+    title: 'Pile ou face',
+    body: `Résultat : **${crypto.randomInt(0, 2) ? 'Pile' : 'Face'}**`,
+    color: COLORS.blue,
+    ephemeral: false
+  })
+};
+
+defs.dice = {
+  name: 'dice',
+  description: 'Lancer un dé',
+  category: 'fun',
+  options: b => b.addIntegerOption(o => o.setName('faces').setDescription('Nombre de faces (6 par défaut)').setMinValue(2).setMaxValue(1000)),
+  execute: i => {
+    const faces = i.options.getInteger('faces') ?? 6;
+    const result = crypto.randomInt(1, faces + 1);
+    return respond(i, {
+      title: `Dé à ${faces} faces`,
+      body: `Résultat : **${result}**`,
+      color: COLORS.blue,
+      ephemeral: false
+    });
+  }
+};
+
+defs['8ball'] = {
+  name: '8ball',
+  description: 'Poser une question à la boule magique',
+  category: 'fun',
+  options: b => b.addStringOption(o => o.setName('question').setDescription('Ta question').setRequired(true).setMaxLength(300)),
+  execute: i => respond(i, {
+    title: 'Boule magique',
+    body: `**Question :** ${i.options.getString('question').trim()}\n**Réponse :** ${pick(EIGHT_BALL)}`,
+    color: COLORS.blue,
+    ephemeral: false
+  })
+};
+
+defs.love = {
+  name: 'love',
+  description: 'Calculer un pourcentage d\'amour entre deux membres',
+  category: 'fun',
+  options: b => b
+    .addUserOption(o => o.setName('membre2').setDescription('Second membre').setRequired(true))
+    .addUserOption(o => o.setName('membre1').setDescription('Premier membre (vous par défaut)')),
+  execute: i => {
+    const a = i.options.getUser('membre1') || i.user;
+    const b = i.options.getUser('membre2');
+    const score = a.id === b.id ? 100 : scoreOf([a.id, b.id].sort().join(':'));
+    const filled = Math.round(score / 10);
+    const bar = '█'.repeat(filled) + '░'.repeat(10 - filled);
+    return respond(i, {
+      title: 'Calculateur d\'amour',
+      body: `**${a.username}** ❤️ **${b.username}**\n\n\`${bar}\` **${score}%**`,
+      color: COLORS.red,
+      ephemeral: false
+    });
+  }
+};
+
+defs.rate = {
+  name: 'rate',
+  description: 'Noter un sujet sur 100',
+  category: 'fun',
+  options: b => b.addStringOption(o => o.setName('sujet').setDescription('Sujet à noter').setRequired(true).setMaxLength(200)),
+  execute: i => {
+    const subject = i.options.getString('sujet').trim();
+    const score = scoreOf(subject.toLowerCase());
+    const comment = score >= 90 ? 'Incroyable !' : score >= 70 ? 'Très bien !' : score >= 50 ? 'Pas mal.' : score >= 25 ? 'Peut mieux faire.' : 'Aïe...';
+    return respond(i, {
+      title: 'Note',
+      body: `**${subject}** : **${score}/100**\n${comment}`,
+      color: COLORS.blue,
+      ephemeral: false
+    });
+  }
+};
+
+defs.joke = {
+  name: 'joke',
+  description: 'Raconter une blague',
+  category: 'fun',
+  execute: i => respond(i, { title: 'Blague', body: pick(JOKES), color: COLORS.blue, ephemeral: false })
+};
+
+defs.rps = {
+  name: 'rps',
+  description: 'Jouer à pierre-papier-ciseaux contre le bot',
+  category: 'fun',
+  options: b => b.addStringOption(o => o.setName('choix').setDescription('Ton choix').setRequired(true).addChoices(
+    { name: 'Pierre', value: 'pierre' }, { name: 'Papier', value: 'papier' }, { name: 'Ciseaux', value: 'ciseaux' }
+  )),
+  execute: i => {
+    const user = i.options.getString('choix');
+    const bot = pick(Object.keys(RPS));
+    let result;
+    if (user === bot) result = 'Égalité !';
+    else if ((user === 'pierre' && bot === 'ciseaux') || (user === 'papier' && bot === 'pierre') || (user === 'ciseaux' && bot === 'papier')) result = 'Tu gagnes ! 🎉';
+    else result = 'Le bot gagne ! 🤖';
+    return respond(i, {
+      title: 'Pierre-papier-ciseaux',
+      body: `**Toi :** ${RPS[user]} ${user}\n**Bot :** ${RPS[bot]} ${bot}\n\n**${result}**`,
+      color: COLORS.blue,
+      ephemeral: false
+    });
+  }
+};
+
+defs.quote = {
+  name: 'quote',
+  description: 'Afficher une citation aléatoire',
+  category: 'fun',
+  execute: i => respond(i, { title: 'Citation', body: `*« ${pick(QUOTES)} »*`, color: COLORS.blue, ephemeral: false })
+};
+
+module.exports = defs;
