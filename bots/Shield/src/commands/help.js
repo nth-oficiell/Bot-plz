@@ -19,6 +19,7 @@ const sections = (PREFIX) => [
     ['/permission', 'Groupes de permissions des commandes'],
     ['/owners', 'Ajouter ou retirer un Owner'],
     [`${PREFIX}systeme`, 'Ajouter ou retirer un système'],
+    ['/onepage', 'Toutes les commandes sur une seule page'],
     ['/help', "Ce centre d'aide"],
   ] },
 ];

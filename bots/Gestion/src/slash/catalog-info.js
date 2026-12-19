@@ -59,6 +59,36 @@ defs.help = {
   }
 };
 
+defs.onepage = {
+  name: 'onepage',
+  description: 'Afficher toutes les commandes du bot sur une seule page',
+  category: 'info',
+  execute: i => {
+    const slash = require('./index');
+    const all = slash.all();
+    const tickets = ['ticket', 'claim', 'unclaim', 'close', 'reopen', 'rename', 'transcript', 'stars', 'ticketadd', 'ticketremove'];
+    const groups = Object.entries(slash.LABELS).map(([key, label]) => {
+      const list = all.filter(c => c.category === key);
+      if (!list.length) return null;
+      return `**${label} (${list.length})**\n${list.map(c => `\`/${c.name}\``).join(', ')}`;
+    }).filter(Boolean);
+    const known = new Set(Object.keys(slash.LABELS));
+    const extra = all.filter(c => !known.has(c.category));
+    if (extra.length) groups.push(`**Autres (${extra.length})**\n${extra.map(c => `\`/${c.name}\``).join(', ')}`);
+    const body = [
+      `**Commandes :** ${all.length} slash · ${tickets.length} tickets`,
+      '',
+      groups.join('\n\n'),
+      '',
+      `**Gestion des tickets (préfixe) (${tickets.length})**`,
+      tickets.map(t => `\`+${t}\``).join(', '),
+      '',
+      `-# Préfixe actuel : \`${botconfig.get().prefix || '+'}\``
+    ].join('\n');
+    return respond(i, { title: 'Toutes les commandes', body, color: COLORS.blue, footer: 'NexStudio • Gestion', ephemeral: false });
+  }
+};
+
 defs.ping = {
   name: 'ping',
   description: 'Afficher la latence du bot',

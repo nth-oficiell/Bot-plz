@@ -4,9 +4,9 @@ Intents privilégiés à activer par le client sur le Developer Portal de son bo
 Permissions du bot : voir les salons, envoyer des messages, intégrer des liens, joindre des fichiers, gérer les messages, gérer les rôles, gérer les salons, expulser/bannir/exclure temporairement des membres, déplacer et rendre sourd des membres en vocal.
 Le rôle du bot doit être placé au-dessus des rôles à attribuer.
 
-## Commandes slash (43 commandes)
+## Commandes slash (44 commandes)
 
-- **Informations (16)** : `/help`, `/ping`, `/botinfo`, `/uptime`, `/serverinfo`, `/membercount`, `/userinfo`, `/avatar`, `/banner`, `/roleinfo`, `/channelinfo`, `/roles`, `/emojis`, `/boosters`, `/inviteinfo`, `/botinvite`.
+- **Informations (17)** : `/help`, `/onepage`, `/ping`, `/botinfo`, `/uptime`, `/serverinfo`, `/membercount`, `/userinfo`, `/avatar`, `/banner`, `/roleinfo`, `/channelinfo`, `/roles`, `/emojis`, `/boosters`, `/inviteinfo`, `/botinvite`.
 - **Configuration (13)** : `/config`, `/logs`, `/autorole`, `/modrole`, `/muterole`, `/leave`, `/joinsettings`, `/soutien`, `/honeypot`, `/container`, `/ghostping`, `/variables`, `/testwelcome`.
 - **Protection du serveur (7)** : `/anti` (état des protections), `/antilink`, `/antiinvite`, `/antispam`, `/anticaps`, `/antimention`, `/badwords`.
 - **Fun (8)** : `/coinflip`, `/dice`, `/8ball`, `/love`, `/rate`, `/joke`, `/rps`, `/quote`.
@@ -21,6 +21,7 @@ Toutes les commandes slash existent aussi avec le préfixe (ex. `+ban @membre ra
 
 - `+ticket` : panneau Paramètres des tickets ; dans un ticket : `+claim`, `+unclaim`, `+close`, `+reopen`, `+rename`, `+transcript`, `+ticketadd`, `+ticketremove`, `+stars`
 
+- `+onepage` : affiche toutes les commandes du bot sur une seule page (commandes slash et commandes de tickets)
 - `+help` : liste des commandes par catégories (Home, Informations, Gestion des Embeds, Gestion Rôle, Gestion Serveur, Protection du serveur)
 - `+container` : constructeur de container (sections, boutons lien, séparateurs, textes, images, couleur, spoiler, copie d'un container)
 - `+soutien` : rôle de statut (un message accepté dans le statut Discord) et rôle de tag (tag du serveur porté)

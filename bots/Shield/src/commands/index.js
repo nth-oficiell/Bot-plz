@@ -8,4 +8,5 @@ module.exports = [
   require('./permission'),
   require('./owners'),
   require('./systeme'),
+  require('./onepage'),
 ];

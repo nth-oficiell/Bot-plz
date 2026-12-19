@@ -1,6 +1,6 @@
 # Bot Gestion V4 (NexStudio)
 
-Bot Discord **100 % préfixe** (aucune commande slash) avec **178 commandes** de gestion, de modération et de configuration. Préfixe par défaut : `+` (modifiable avec `+prefix`).
+Bot Discord **100 % préfixe** (aucune commande slash) avec **179 commandes** de gestion, de modération et de configuration. Préfixe par défaut : `+` (modifiable avec `+prefix`).
 
 Interface : **containers Components V2** avec titre `##`, séparateurs, **sélecteurs**, texte court, boutons colorés et pied de page `-# © NexStudio`, dans le style pro du bot Gestion. **Tout est gris** (`#99AAB5`) : messages généraux, logs, aide, panneau de configuration, panneaux `joinsettings`, `soutien`, `honeypot`, `container`, `tickets` et embeds. Tous les sélecteurs et boutons sont placés **dans** le container gris. Aucun émoji.
 
@@ -27,10 +27,10 @@ Interface : **containers Components V2** avec titre `##`, séparateurs, **sélec
 
 Les owners et buyers contournent les permissions ; les autres membres doivent avoir les permissions Discord ou les rôles de modération configurés (`+modroleadd`).
 
-## Les 178 commandes préfixe
+## Les 179 commandes préfixe
 
-### Général (22)
-`help`, `ping`, `botinfo`, `uptime`, `serverinfo`, `membercount`, `userinfo`, `avatar`, `banner`, `roleinfo`, `channelinfo`, `roles`, `emojis`, `stats`, `boosters`, `inviteinfo`, `botinvite`, `servericon`, `serverbanner`, `ids`, `perms`, `finduser`.
+### Général (23)
+`help`, `onepage`, `ping`, `botinfo`, `uptime`, `serverinfo`, `membercount`, `userinfo`, `avatar`, `banner`, `roleinfo`, `channelinfo`, `roles`, `emojis`, `stats`, `boosters`, `inviteinfo`, `botinvite`, `servericon`, `serverbanner`, `ids`, `perms`, `finduser`.
 
 ### Owner (12)
 `owner`, `owneradd`, `ownerremove`, `ownerinfo`, `buyer`, `buyeradd`, `buyerremove`, `buyerinfo`, `buyerclear`, `prefix`, `maintenance`, `backup`.
@@ -53,6 +53,7 @@ Les owners et buyers contournent les permissions ; les autres membres doivent av
 ## Panneaux style autres bots
 
 - `+help` : container blanc compact style Gestion : titre, liste des 7 catégories, sélecteur **Choisir une catégorie** (Accueil + catégories avec description courte) et pied `-# © NexStudio`. Chaque catégorie s'affiche en liste compacte `• \`+commande usage\`` + `└ description courte` (45 caractères max), avec le même sélecteur pour changer de catégorie. `+help <commande>` ouvre une fiche courte avec le sélecteur.
+- `+onepage` : affiche **toutes les commandes du bot sur une seule page** (container gris, une ligne par catégorie avec toutes les commandes).
 - `+panel` et `+config` ouvrent un **panneau blanc compact** : titre Configuration, résumé en 5 lignes (préfixe, modules actifs, états principaux), **deux sélecteurs** (Catégorie : Accueil, Salons, Automatisation, Communauté ; puis modules du groupe) et pied `-# © NexStudio`.
 - Chaque module s'ouvre sur une vue courte : titre, état en quelques lignes (sans paragraphe de description), sélecteurs Catégorie + Module et un bouton coloré (Ouvrir, Activer en vert, Désactiver en rouge) ou un sélecteur d'options (Automod, Logs). La navigation passe par les sélecteurs, sans bouton Retour.
 - 21 vues : Bienvenue, Départ, Soutien, Honeypot, Container, Ghostping, Automod, Seuils, Exemptions, Mots interdits, Logs, Répondeur, Sticky, Tickets, Vérification, Réactions, Suggestions, Invitations, Autorole, Modrole, Mute.
@@ -73,7 +74,7 @@ Les owners et buyers contournent les permissions ; les autres membres doivent av
 - `events/interactionCreate.js` : aide (`hlp_`), panneaux (`pnl_`), configuration des tickets (`tkb_`), tickets (`tk_`), vérification (`verify_`), suggestions (`sgt_`), puis interactions du constructeur de container.
 - `src/ticketdata.js`, `src/ticketrun.js`, `src/tickets.js` : système de tickets complet copié de Gestion (données, exécution, panneau), en gris et sans émojis.
 - `events/ready.js` : démarrage du soutien, des invitations et restauration des bannissements temporaires.
-- `src/prefix.js` : chargement du registre des 178 commandes et dispatch préfixe.
+- `src/prefix.js` : chargement du registre des 179 commandes et dispatch préfixe.
 - `src/cmds/*.js` : les 7 modules de commandes.
 - `src/help.js` : centre d'aide compact avec sélecteur de catégories sur chaque vue.
 - `src/panel.js` : panneau de gestion compact avec sélecteurs de catégories et de modules sur chaque vue.

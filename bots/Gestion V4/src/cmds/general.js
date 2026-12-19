@@ -16,7 +16,7 @@ async function targetMember(ctx, arg) {
 
 module.exports = [
   {
-    name: 'help', description: 'Afficher les 178 commandes ou l\'aide d\'une commande', category: 'general',
+    name: 'help', description: 'Afficher toutes les commandes ou l\'aide d\'une commande', category: 'general',
     execute: async ctx => {
       const prefix = require('../prefix');
       const p = settings.getPrefix(ctx.guild.id);
