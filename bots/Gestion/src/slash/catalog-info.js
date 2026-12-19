@@ -1,0 +1,309 @@
+const { version } = require('discord.js');
+const {
+  P, COLORS, botconfig, respond, ok, fail, note, fmtDuration, parseHex
+} = require('../slash-core');
+
+const CATEGORIES = [
+  { name: 'Informations', value: 'info' },
+  { name: 'Configuration', value: 'config' },
+  { name: 'Protection du serveur', value: 'protection' },
+  { name: 'Fun', value: 'fun' }
+];
+
+const defs = {};
+
+defs.help = {
+  name: 'help',
+  description: 'Afficher la liste des commandes ou l\'aide d\'une commande',
+  category: 'info',
+  options: b => b
+    .addStringOption(o => o.setName('commande').setDescription('Nom de la commande').setAutocomplete(true))
+    .addStringOption(o => o.setName('categorie').setDescription('Catégorie de commandes').addChoices(...CATEGORIES)),
+  autocomplete: i => {
+    const q = i.options.getFocused().toLowerCase();
+    const all = require('./index').all();
+    return i.respond(all.filter(c => c.name.includes(q)).slice(0, 25).map(c => ({
+      name: `/${c.name} - ${c.description}`.slice(0, 100),
+      value: c.name
+    })));
+  },
+  execute: i => {
+    const slash = require('./index');
+    const all = slash.all();
+    const requested = (i.options.getString('commande') || '').replace(/^\//, '').toLowerCase();
+    if (requested) {
+      const c = all.find(x => x.name === requested);
+      if (!c) return fail(i, 'Commande introuvable.');
+      return note(i, `/${c.name}`, `${c.description}\n\n**Catégorie :** ${slash.LABELS[c.category] || c.category}`);
+    }
+    const category = i.options.getString('categorie');
+    if (category) {
+      const list = all.filter(c => c.category === category);
+      return respond(i, {
+        title: `Commandes - ${slash.LABELS[category] || category} (${list.length})`,
+        body: list.map(c => `\`/${c.name}\` : ${c.description}`).join('\n'),
+        color: COLORS.blue,
+        ephemeral: true
+      });
+    }
+    const groups = Object.entries(slash.LABELS)
+      .map(([key, label]) => `**${label}** : ${all.filter(c => c.category === key).length} commande(s)`)
+      .join('\n');
+    return respond(i, {
+      title: 'Aide',
+      body: `Utilise \`/help commande:<nom>\` pour les détails ou \`/help categorie:<...>\` pour lister une catégorie.\n\n${groups}\n\n**Total : ${all.length} commandes**`,
+      color: COLORS.blue,
+      ephemeral: true,
+      footer: 'NexStudio • Gestion'
+    });
+  }
+};
+
+defs.ping = {
+  name: 'ping',
+  description: 'Afficher la latence du bot',
+  category: 'info',
+  execute: i => ok(i, 'Pong', `**Passerelle :** \`${i.client.ws.ping} ms\`\n**Uptime :** \`${fmtDuration(i.client.uptime)}\``)
+};
+
+defs.botinfo = {
+  name: 'botinfo',
+  description: 'Afficher les informations du bot',
+  category: 'info',
+  execute: i => {
+    const cfg = botconfig.get();
+    return note(i, 'Informations du bot', [
+      `**Nom :** ${i.client.user.tag}`,
+      `**ID :** \`${i.client.user.id}\``,
+      `**Serveurs :** ${i.client.guilds.cache.size}`,
+      `**Commandes :** ${i.client.commands?.size ?? '—'}`,
+      `**Préfixe :** \`${cfg.prefix || '+'}\``,
+      `**Uptime :** ${fmtDuration(i.client.uptime)}`,
+      `**Latence :** \`${i.client.ws.ping} ms\``,
+      `**discord.js :** \`v${version}\``
+    ].join('\n'));
+  }
+};
+
+defs.uptime = {
+  name: 'uptime',
+  description: 'Afficher depuis combien de temps le bot est en ligne',
+  category: 'info',
+  execute: i => ok(i, 'Uptime', `Le bot est en ligne depuis \`${fmtDuration(i.client.uptime)}\`.`)
+};
+
+defs.serverinfo = {
+  name: 'serverinfo',
+  description: 'Afficher les informations du serveur',
+  category: 'info',
+  execute: i => {
+    const g = i.guild;
+    const channels = g.channels.cache;
+    return note(i, 'Informations du serveur', [
+      `**Nom :** ${g.name}`,
+      `**ID :** \`${g.id}\``,
+      `**Propriétaire :** <@${g.ownerId}>`,
+      `**Membres :** ${g.memberCount}`,
+      `**Salons :** ${channels.size} (${channels.filter(c => c.isTextBased()).size} textuels, ${channels.filter(c => c.isVoiceBased()).size} vocaux)`,
+      `**Rôles :** ${g.roles.cache.size}`,
+      `**Émojis :** ${g.emojis.cache.size}`,
+      `**Boosts :** ${g.premiumSubscriptionCount || 0} (niveau ${g.premiumTier})`,
+      `**Créé le :** <t:${Math.floor(g.createdTimestamp / 1000)}:D> (<t:${Math.floor(g.createdTimestamp / 1000)}:R>)`
+    ].join('\n'));
+  }
+};
+
+defs.membercount = {
+  name: 'membercount',
+  description: 'Afficher le nombre de membres du serveur',
+  category: 'info',
+  execute: i => {
+    const g = i.guild;
+    const cached = g.members.cache;
+    const bots = cached.filter(m => m.user.bot).size;
+    const humans = cached.filter(m => !m.user.bot).size;
+    return note(i, 'Nombre de membres', [
+      `**Total :** ${g.memberCount}`,
+      `**Humains (en cache) :** ${humans}`,
+      `**Bots (en cache) :** ${bots}`
+    ].join('\n'));
+  }
+};
+
+defs.userinfo = {
+  name: 'userinfo',
+  description: 'Afficher les informations d\'un membre',
+  category: 'info',
+  options: b => b.addUserOption(o => o.setName('membre').setDescription('Membre à afficher (vous par défaut)')),
+  execute: async i => {
+    const user = i.options.getUser('membre') || i.user;
+    const member = await i.guild.members.fetch(user.id).catch(() => null);
+    const roles = member
+      ? member.roles.cache.filter(r => r.id !== i.guild.id).sort((a, b) => b.position - a.position).map(r => `<@&${r.id}>`).slice(0, 15).join(', ') || 'Aucun'
+      : '—';
+    const lines = [
+      `**Utilisateur :** ${user.tag} (<@${user.id}>)`,
+      `**ID :** \`${user.id}\``,
+      `**Compte créé :** <t:${Math.floor(user.createdTimestamp / 1000)}:D> (<t:${Math.floor(user.createdTimestamp / 1000)}:R>)`,
+      `**Bot :** ${user.bot ? 'Oui' : 'Non'}`
+    ];
+    if (member) {
+      lines.push(`**Pseudo serveur :** ${member.displayName}`);
+      if (member.joinedTimestamp) lines.push(`**A rejoint :** <t:${Math.floor(member.joinedTimestamp / 1000)}:D> (<t:${Math.floor(member.joinedTimestamp / 1000)}:R>)`);
+      lines.push(`**Rôles (${member.roles.cache.size - 1}) :** ${roles}`);
+    }
+    return note(i, 'Informations du membre', lines.join('\n'));
+  }
+};
+
+defs.avatar = {
+  name: 'avatar',
+  description: 'Afficher l\'avatar d\'un membre',
+  category: 'info',
+  options: b => b.addUserOption(o => o.setName('membre').setDescription('Membre (vous par défaut)')),
+  execute: i => {
+    const user = i.options.getUser('membre') || i.user;
+    const url = user.displayAvatarURL({ size: 1024, extension: 'png' });
+    return respond(i, {
+      title: `Avatar de ${user.username}`,
+      body: `[Lien direct](${url})`,
+      image: url,
+      color: COLORS.blue,
+      ephemeral: false
+    });
+  }
+};
+
+defs.banner = {
+  name: 'banner',
+  description: 'Afficher la bannière d\'un utilisateur',
+  category: 'info',
+  options: b => b.addUserOption(o => o.setName('membre').setDescription('Membre (vous par défaut)')),
+  execute: async i => {
+    const target = i.options.getUser('membre') || i.user;
+    const user = await i.client.users.fetch(target.id, { force: true }).catch(() => null);
+    const url = user?.bannerURL({ size: 1024 });
+    if (!url) return fail(i, 'Cet utilisateur n\'a pas de bannière.');
+    return respond(i, {
+      title: `Bannière de ${user.username}`,
+      body: `[Lien direct](${url})`,
+      image: url,
+      color: COLORS.blue,
+      ephemeral: false
+    });
+  }
+};
+
+defs.roleinfo = {
+  name: 'roleinfo',
+  description: 'Afficher les informations d\'un rôle',
+  category: 'info',
+  options: b => b.addRoleOption(o => o.setName('role').setDescription('Rôle à afficher').setRequired(true)),
+  execute: i => {
+    const role = i.options.getRole('role');
+    if (!role) return fail(i, 'Rôle introuvable.');
+    return note(i, 'Informations du rôle', [
+      `**Nom :** ${role.name} (<@&${role.id}>)`,
+      `**ID :** \`${role.id}\``,
+      `**Couleur :** \`${role.hexColor}\``,
+      `**Membres :** ${role.members.size}`,
+      `**Position :** ${role.position}`,
+      `**Affiché séparément :** ${role.hoist ? 'Oui' : 'Non'}`,
+      `**Mentionnable :** ${role.mentionable ? 'Oui' : 'Non'}`,
+      `**Géré par Discord :** ${role.managed ? 'Oui' : 'Non'}`,
+      `**Créé le :** <t:${Math.floor(role.createdTimestamp / 1000)}:D>`
+    ].join('\n'));
+  }
+};
+
+defs.channelinfo = {
+  name: 'channelinfo',
+  description: 'Afficher les informations d\'un salon',
+  category: 'info',
+  options: b => b.addChannelOption(o => o.setName('salon').setDescription('Salon à afficher (celui-ci par défaut)')),
+  execute: i => {
+    const ch = i.options.getChannel('salon') || i.channel;
+    const lines = [
+      `**Nom :** ${ch.name} (<#${ch.id}>)`,
+      `**ID :** \`${ch.id}\``,
+      `**Type :** ${ch.type}`,
+      `**Catégorie :** ${ch.parentId ? `<#${ch.parentId}>` : 'Aucune'}`,
+      `**Créé le :** <t:${Math.floor(ch.createdTimestamp / 1000)}:D>`
+    ];
+    if (ch.isTextBased?.()) {
+      lines.push(`**Sujet :** ${ch.topic || '*Aucun*'}`);
+      lines.push(`**Slowmode :** ${ch.rateLimitPerUser || 0}s`);
+    }
+    if (ch.isVoiceBased?.()) lines.push(`**Limite :** ${ch.userLimit || 'illimitée'}`);
+    return note(i, 'Informations du salon', lines.join('\n'));
+  }
+};
+
+defs.roles = {
+  name: 'roles',
+  description: 'Lister les rôles du serveur',
+  category: 'info',
+  execute: i => {
+    const list = i.guild.roles.cache.sort((a, b) => b.position - a.position).map(r => `<@&${r.id}> · \`${r.id}\``).slice(0, 45);
+    return note(i, `Rôles (${i.guild.roles.cache.size})`, list.join('\n') || 'Aucun rôle.');
+  }
+};
+
+defs.emojis = {
+  name: 'emojis',
+  description: 'Lister les émojis personnalisés du serveur',
+  category: 'info',
+  execute: i => {
+    const list = i.guild.emojis.cache.map(e => `${e} \`${e.name}\``).slice(0, 45);
+    return note(i, `Émojis (${i.guild.emojis.cache.size})`, list.join(' · ') || 'Aucun émoji personnalisé.');
+  }
+};
+
+defs.boosters = {
+  name: 'boosters',
+  description: 'Lister les boosters du serveur',
+  category: 'info',
+  execute: i => {
+    const list = i.guild.members.cache.filter(m => m.premiumSince).sort((a, b) => a.premiumSinceTimestamp - b.premiumSinceTimestamp);
+    const lines = list.first(40).map(m => `- <@${m.id}> depuis <t:${Math.floor(m.premiumSinceTimestamp / 1000)}:R>`);
+    return note(i, 'Boosters du serveur', [
+      `**Niveau :** ${i.guild.premiumTier} · **Boosts :** ${i.guild.premiumSubscriptionCount || 0}`,
+      '',
+      lines.join('\n') || '*Aucun booster actuellement.*'
+    ].join('\n'));
+  }
+};
+
+defs.inviteinfo = {
+  name: 'inviteinfo',
+  description: 'Afficher les informations d\'une invitation Discord',
+  category: 'info',
+  options: b => b.addStringOption(o => o.setName('code').setDescription('Code ou lien d\'invitation').setRequired(true).setMaxLength(200)),
+  execute: async i => {
+    const raw = i.options.getString('code').trim();
+    const code = raw.replace(/^https?:\/\/(www\.)?(discord\.gg|discord\.com\/invite|discordapp\.com\/invite)\//i, '').split(/[?#/]/)[0];
+    if (!code) return fail(i, 'Code d\'invitation invalide.');
+    let inv;
+    try { inv = await i.client.fetchInvite(code); } catch { return fail(i, 'Invitation invalide ou expirée.'); }
+    return note(i, 'Informations de l\'invitation', [
+      `**Code :** \`${inv.code}\``,
+      `**Serveur :** ${inv.guild?.name ?? 'Inconnu'}${inv.guild?.id ? ` (\`${inv.guild.id}\`)` : ''}`,
+      `**Salon :** ${inv.channel ? `${inv.channel.name ?? inv.channel.id}` : 'Inconnu'}`,
+      `**Créée par :** ${inv.inviter ? `${inv.inviter.tag}` : 'Inconnu'}`,
+      `**Utilisations :** ${inv.uses ?? 0}${inv.maxUses ? `/${inv.maxUses}` : ''}`,
+      `**Expire :** ${inv.expiresTimestamp ? `<t:${Math.floor(inv.expiresTimestamp / 1000)}:R>` : 'jamais'}`
+    ].join('\n'));
+  }
+};
+
+defs.botinvite = {
+  name: 'botinvite',
+  description: 'Obtenir le lien d\'invitation du bot',
+  category: 'info',
+  execute: i => {
+    const url = `https://discord.com/oauth2/authorize?client_id=${i.client.user.id}&permissions=8&scope=bot+applications.commands`;
+    return note(i, 'Inviter le bot', `[Cliquez ici pour inviter le bot](${url})\n\n\`${url}\``);
+  }
+};
+
+module.exports = defs;
