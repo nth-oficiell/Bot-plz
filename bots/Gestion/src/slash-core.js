@@ -3,8 +3,6 @@ const {
   MediaGalleryBuilder, MediaGalleryItemBuilder
 } = require('discord.js');
 const botconfig = require('./botconfig');
-const owners = require('./owners');
-const buyers = require('./buyers');
 const store = require('./store');
 const { td, sep, V2, ContainerBuilder } = require('./ui');
 
@@ -12,7 +10,6 @@ const COLORS = { blue: 0x5865F2, green: 0x57F287, red: 0xED4245, yellow: 0xFEE75
 
 function payload({ title, body, color = COLORS.blue, footer, image, rows = [], ephemeral = false } = {}) {
   const c = new ContainerBuilder();
-  if (color !== null && color !== undefined) c.setAccentColor(color);
   if (title) c.addTextDisplayComponents(td(`## ${title}`));
   if (title && (body || image || rows.length)) c.addSeparatorComponents(sep());
   if (body) c.addTextDisplayComponents(td(String(body)));
@@ -48,11 +45,10 @@ function friendlyError(e) {
   return e?.message || 'Une erreur est survenue.';
 }
 
-const isBotOwner = user => owners.isOwner(user?.id);
-const isBotBuyer = user => buyers.isBuyer(user?.id);
+const isBotOwner = user => !!user && String(botconfig.get().ownerId || '') === user.id;
 
 function hasPerm(member, user, perms = []) {
-  if (isBotOwner(user) || isBotBuyer(user)) return true;
+  if (isBotOwner(user)) return true;
   if (!member) return false;
   if (member.permissions.has(P.Administrator)) return true;
   return perms.every(p => member.permissions.has(p));
@@ -154,7 +150,7 @@ function build(def) {
 module.exports = {
   P, COLORS, botconfig, store, td, sep, V2, ContainerBuilder,
   payload, respond, ok, fail, note, friendlyError,
-  isBotOwner, isBotBuyer, hasPerm, hasModAccess,
+  isBotOwner, hasPerm, hasModAccess,
   parseDuration, fmtDuration, parseHex, validUrl, parseDateInput,
   requireTarget, build
 };

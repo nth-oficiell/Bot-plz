@@ -3,8 +3,6 @@ const {
   StringSelectMenuBuilder, StringSelectMenuOptionBuilder, ChannelType, MessageFlags, PermissionFlagsBits,
 } = require('discord.js');
 const T = require('./ticketdata');
-const owners = require('./owners');
-const buyers = require('./buyers');
 const { td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, ContainerBuilder } = require('./ui');
 
 const NO_MENTIONS = { parse: [] };
@@ -287,7 +285,7 @@ async function onInteraction(interaction) {
   const [head, uid] = interaction.customId.split(':');
   const action = head.slice(4); // retire "tkb_"
   if (interaction.user.id !== uid) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
-  if (!owners.isOwner(interaction.user.id) && !buyers.isBuyer(interaction.user.id) && !interaction.member.permissions.has(PermissionFlagsBits.Administrator) && !T.ADMIN(interaction.member)) {
+  if (!interaction.member.permissions.has(PermissionFlagsBits.Administrator) && !T.ADMIN(interaction.member)) {
     return interaction.reply(ephemeral('Permission insuffisante.'));
   }
   const guild = interaction.guild;

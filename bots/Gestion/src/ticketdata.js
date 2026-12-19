@@ -1,7 +1,5 @@
 const { PermissionFlagsBits, ButtonStyle, ChannelType } = require('discord.js');
 const store = require('./store');
-const owners = require('./owners');
-const buyers = require('./buyers');
 
 const KEY = 'tickets';
 
@@ -37,8 +35,7 @@ function get(guildId) {
 const peek = (guildId) => store.peek(guildId, KEY);
 const save = () => store.save();
 
-const ADMIN = (m) =>
-  owners.isOwner(m?.id) || buyers.isBuyer(m?.id) || !!m?.permissions?.has(PermissionFlagsBits.Administrator) || !!m?.permissions?.has(PermissionFlagsBits.ManageChannels);
+const ADMIN = (m) => m.permissions.has(PermissionFlagsBits.Administrator) || m.permissions.has(PermissionFlagsBits.ManageChannels);
 function isStaff(member, option) {
   if (ADMIN(member)) return true;
   return !!option && (option.accessRoles || []).some((r) => member.roles.cache.has(r));

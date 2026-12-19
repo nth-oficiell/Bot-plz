@@ -4,6 +4,8 @@ const LABELS = {
   info: 'Informations',
   utilitaires: 'Utilitaires',
   protection: 'Protection du serveur',
+  moderation: 'Modération',
+  logs: 'Logs',
   fun: 'Fun'
 };
 
@@ -11,7 +13,10 @@ const CATALOGS = [
   require('./catalog-info'),
   require('./catalog-config'),
   require('./catalog-giveaway'),
-  require('./catalog-fun')
+  require('./catalog-fun'),
+  require('./catalog-moderation'),
+  require('./catalog-antiraid'),
+  require('./catalog-logs')
 ];
 
 const defs = Object.assign({}, ...CATALOGS);

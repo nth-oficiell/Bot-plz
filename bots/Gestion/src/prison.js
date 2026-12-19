@@ -3,8 +3,7 @@ const {
   ChannelType, PermissionFlagsBits, MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags,
 } = require('discord.js');
 const store = require('./store');
-const owners = require('./owners');
-const buyers = require('./buyers');
+const botconfig = require('./botconfig');
 const { td, sep, V2, ephemeral, ContainerBuilder } = require('./ui');
 
 const KEY = 'prison';
@@ -15,7 +14,7 @@ const DM_GIF = 'https://cdn.discordapp.com/attachments/1578892083337371791/15839
 
 const settings = (guildId) => store.get(guildId, KEY, DEFAULTS);
 const isAdmin = (member, userId) =>
-  owners.isOwner(userId) || buyers.isBuyer(userId) || !!member?.permissions?.has(PermissionFlagsBits.Administrator);
+  String(botconfig.get().ownerId || '') === userId || !!member?.permissions?.has(PermissionFlagsBits.Administrator);
 const canModerate = (member, userId) =>
   isAdmin(member, userId) || !!member?.permissions?.has(PermissionFlagsBits.ModerateMembers);
 
@@ -219,7 +218,7 @@ async function jail(message, args) {
 
   if (s.dmEnabled) {
     const dm = new ContainerBuilder()
-      .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(DM_GIF)))
+      .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(botconfig.get().helpGif || DM_GIF)))
       .addTextDisplayComponents(td(`Vous avez été emprisonné par ${message.author}`));
     await target.send({ components: [dm], flags: V2 }).catch(() => {});
   }

@@ -1,25 +1,42 @@
 const store = require('./store');
 const { td, sep, V2, ContainerBuilder } = require('./ui');
 
-const COLORS = { blue: 0x5865F2, green: 0x57F287, red: 0xED4245, yellow: 0xFEE75C, gray: 0x99AAB5 };
+// Types de salons de logs configurables (commandes de la catégorie Logs)
+const TYPES = {
+  modlog: 'logs modération',
+  messagelog: 'logs messages',
+  raidlog: 'logs raid',
+  boostlog: 'logs boost',
+  ticketlog: 'logs tickets',
+  embedlog: 'logs embeds',
+  alerteperm: "salon d'alerte",
+  suggestions: 'salon suggestions',
+};
+const COLORS = {};
 
-function card(title, body, color = COLORS.blue) {
-  const c = new ContainerBuilder().setAccentColor(color);
+function card(title, body) {
+  const c = new ContainerBuilder();
   c.addTextDisplayComponents(td(`## ${title}`)).addSeparatorComponents(sep()).addTextDisplayComponents(td(String(body || '')));
   return { components: [c], flags: V2 };
 }
 
-function logChannel(guild) {
-  const id = store.peek(guild.id, 'logs')?.channelId;
+const getChannelId = (guildId, type) => store.peek(guildId, 'logchannels')?.[type] || null;
+function setChannelId(guildId, type, channelId) {
+  const cur = store.peek(guildId, 'logchannels') || {};
+  store.set(guildId, 'logchannels', { ...cur, [type]: channelId });
+}
+
+function logChannel(guild, type) {
+  const id = (type && getChannelId(guild.id, type)) || store.peek(guild.id, 'logs')?.channelId;
   if (!id) return null;
   return guild.channels.cache.get(id) || null;
 }
 
-async function sendLog(guild, title, body, color = COLORS.blue) {
+async function sendLog(guild, title, body, _color, type = 'modlog') {
   if (!guild) return;
-  const ch = logChannel(guild);
+  const ch = logChannel(guild, type);
   if (!ch || !ch.isTextBased()) return;
-  await ch.send({ ...card(title, body, color), allowedMentions: { parse: [] } }).catch(() => {});
+  await ch.send({ ...card(title, body), allowedMentions: { parse: [] } }).catch(() => {});
 }
 
 function addModLog(guildId, entry) {
@@ -39,7 +56,6 @@ function getModLogs(guildId, userId) {
 }
 
 async function record(guild, entry) {
-  const color = entry.color || COLORS.yellow;
   const title = entry.title || `Modération : ${entry.type}`;
   const body = entry.body || [
     `**Action :** ${entry.type}`,
@@ -48,7 +64,7 @@ async function record(guild, entry) {
     `**Raison :** ${entry.reason || 'Aucune raison fournie.'}`
   ].filter(Boolean).join('\n');
   if (guild) addModLog(guild.id, { type: entry.type, userId: entry.userId || null, moderatorId: entry.moderatorId || null, reason: entry.reason || '' });
-  if (guild) await sendLog(guild, title, body, color);
+  if (guild) await sendLog(guild, title, body, null, entry.logType || 'modlog');
 }
 
 async function memberLeave(member) {
@@ -57,7 +73,8 @@ async function memberLeave(member) {
     member.guild,
     'Membre parti',
     `**Membre :** ${member.user?.tag || member.id} (<@${member.id}>)\n**ID :** \`${member.id}\`\n**Membres restants :** ${member.guild.memberCount}`,
-    COLORS.gray
+    null,
+    'modlog'
   );
 }
 
@@ -70,7 +87,8 @@ async function messageDelete(message) {
     message.guild,
     'Message supprimé',
     `**Auteur :** ${message.author ? `<@${message.author.id}> (\`${message.author.tag}\`)` : 'inconnu'}\n**Salon :** <#${message.channelId}>\n**Contenu :** ${content ? content.slice(0, 700) : '*Aucun texte*'}${attachments ? `\n**Pièces jointes :** ${attachments}` : ''}`,
-    COLORS.red
+    null,
+    'messagelog'
   );
 }
 
@@ -83,8 +101,23 @@ async function messageUpdate(oldMessage, newMessage) {
     newMessage.guild,
     'Message modifié',
     `**Auteur :** <@${newMessage.author.id}> (\`${newMessage.author.tag}\`)\n**Salon :** <#${newMessage.channelId}>\n**Avant :** ${before ? before.slice(0, 400) : '*Aucun texte*'}\n**Après :** ${after ? after.slice(0, 400) : '*Aucun texte*'}`,
-    COLORS.yellow
+    null,
+    'messagelog'
   );
 }
 
-module.exports = { COLORS, card, sendLog, addModLog, getModLogs, record, memberLeave, messageDelete, messageUpdate };
+async function boostChange(oldMember, newMember) {
+  if (!newMember?.guild) return;
+  const was = !!oldMember?.premiumSinceTimestamp;
+  const is = !!newMember.premiumSinceTimestamp;
+  if (was === is) return;
+  await sendLog(
+    newMember.guild,
+    is ? 'Nouveau boost' : 'Boost retiré',
+    `**Membre :** <@${newMember.id}> (\`${newMember.user.tag}\`)\n**Boosts du serveur :** ${newMember.guild.premiumSubscriptionCount || 0}`,
+    null,
+    'boostlog'
+  );
+}
+
+module.exports = { TYPES, COLORS, card, sendLog, getChannelId, setChannelId, addModLog, getModLogs, record, memberLeave, messageDelete, messageUpdate, boostChange };

@@ -4,7 +4,9 @@
     "GuildMessages",
     "MessageContent",
     "GuildMembers",
-    "GuildPresences"
+    "GuildPresences",
+    "GuildModeration",
+    "GuildWebhooks"
   ],
   "partials": [
     "Channel",

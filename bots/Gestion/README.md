@@ -6,7 +6,7 @@ Le rôle du bot doit être placé au-dessus des rôles à attribuer.
 
 ## Commandes slash (38 commandes)
 
-- **Informations (18)** : `/help`, `/onepage`, `/ping`, `/botinfo`, `/uptime`, `/serverinfo`, `/membercount`, `/userinfo`, `/avatar`, `/banner`, `/roleinfo`, `/channelinfo`, `/roles`, `/emojis`, `/boosters`, `/inviteinfo`, `/support`, `/botinvite`.
+- **Informations (17)** : `/help`, `/onepage`, `/ping`, `/botinfo`, `/uptime`, `/serverinfo`, `/membercount`, `/userinfo`, `/avatar`, `/banner`, `/roleinfo`, `/channelinfo`, `/roles`, `/emojis`, `/boosters`, `/inviteinfo`, `/botinvite`.
 - **Utilitaires (6)** : `/joinsettings`, `/soutien`, `/honeypot`, `/container`, `/ghostping`, `/variables`.
 - **Protection du serveur (7)** : `/anti` (état des protections), `/antilink`, `/antiinvite`, `/antispam`, `/anticaps`, `/antimention`, `/badwords`.
 - **Fun (8)** : `/coinflip`, `/dice`, `/8ball`, `/love`, `/rate`, `/joke`, `/rps`, `/quote`.
@@ -21,6 +21,8 @@ Toutes les réponses utilisent des containers Discord (Components V2). `/help` p
 
 Toutes les commandes slash existent aussi avec le préfixe (ex. `+ban @membre raison`, `+mute @membre 10m spam`, `+clear 20`, `+calc 2+2`). Les arguments se donnent dans l'ordre affiché par `+help` ; en cas d'oubli le bot répond avec l'utilisation. `+help` liste les commandes par catégorie (Home, Informations, Gestion des Embeds, Gestion Rôle, Gestion Serveur, Gestion des salons, Utilitaires, Gestion des tickets, Protection du serveur, Gestion des Giveaway, Fun).
 
+- `+prison` : panneau Paramètres du système de prison (statut, MP aux prisonniers, salon de prison, rôle prisonnier, logs, synchroniser / désynchroniser le rôle) — catégorie Gestion Serveur
+- `+jail <@membre>` / `+unjail <@membre>` : emprisonne (le membre ne voit que le salon de prison, MP avec image) / libère — catégorie Modération
 - `+ticket` : panneau Paramètres des tickets ; dans un ticket : `+claim`, `+unclaim`, `+close`, `+reopen`, `+rename`, `+transcript`, `+ticketadd`, `+ticketremove`, `+stars`
 
 - `+onepage` : affiche toutes les commandes du bot sur une seule page (commandes slash, giveaway et tickets)
@@ -33,9 +35,14 @@ Toutes les commandes slash existent aussi avec le préfixe (ex. `+ban @membre ra
 - `+honeypot` : salon piège avec sanction automatique
 - `+giveaway <durée> <gagnants> <lot>` : lance un giveaway (bouton Participer) ; `+end`, `+pause`, `+unpause`, `+reroll` prennent l'ID du giveaway ou de son message ; `+list` liste les giveaways en cours
 - `+variables` : variables utilisables dans les messages de bienvenue
-- `+owner` : liste les owners du bot ; `+owner add @membre`, `+owner remove @membre`, `+owner clear` (réservé aux owners). L'owner principal est celui du bot (`ownerId`), les owners ajoutés sont enregistrés dans `data/owners.json` et ont accès à toutes les commandes et protections.
-- `+buyer` : liste les buyers du bot ; `+buyeradd @membre [note]`, `+buyerremove @membre`, `+buyerclear confirmer` (réservé aux owners) ; `+buyerinfo @membre` (owners et buyers). Les buyers sont enregistrés dans `data/buyers.json` et ont accès aux commandes et protections comme les owners.
-- `+support` : affiche le serveur support (https://discord.gg/qc66WNmGfx).
 
 Le propriétaire du bot et les administrateurs du serveur peuvent utiliser les commandes (`/joinsettings`, `/soutien`, `/honeypot`, `/container`, `/ghostping`, etc.). Les réglages sont enregistrés dans `data/guilds.json` (créé automatiquement, à conserver lors d'une mise à jour).
 La version de discord.js du manager doit être au moins 14.28.1 (formulaires avec envoi de fichier et boutons radio).
+
+
+## Modération, antiraid et logs (décembre 2026)
+
+- Modération (catégorie Modération) : `ban`, `unban`, `kick`, `mute`, `unmute`, `muterole`, `voicemute`, `voiceunmute`, `clear`, `slowmode`, `lock`, `unlock`, `hide`, `unhide`, `renew`, `massiverole`, `emoji`, `jail`, `unjail`.
+- Protection du serveur : `secur`, `antibot`, `antiadmin`, `antiban`, `antichannel`, `antirole`, `antiupdate`, `antidown`, `antieveryone`, `antiwebhook`, `antilink`, `punition`, `server`, `bypass`.
+- Logs : `modlog`, `messagelog`, `raidlog`, `boostlog`, `ticketlog`, `embedlog`, `setalerte`, `setsuggest`, `presetlogs`.
+- Le bot doit avoir « Voir les logs du serveur » pour que l'antiraid retrouve l'auteur des actions, et les intents GuildModeration et GuildWebhooks (déjà dans product.json).

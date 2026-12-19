@@ -16,14 +16,9 @@ const ticketrun = require('./ticketrun');
 const giveaway = require('./giveaway');
 const giveawayPanel = require('./giveawaypanel');
 const prefixCmds = require('./prefix');
-const owners = require('./owners');
-const ownerCommand = require('./ownercommand');
-const buyers = require('./buyers');
-const buyerCommand = require('./buyercommand');
 const config = {
   get prefix() { return botconfig.get().prefix || '+'; },
-  get owners() { return owners.list(); },
-  get buyers() { return buyers.list().map((b) => b.id); },
+  get owners() { return [botconfig.get().ownerId].filter(Boolean); },
   get helpGif() { return botconfig.get().helpGif || 'https://cdn.discordapp.com/attachments/1578892083337371791/1583908655483588729/DE830C9B-6A91-4CF8-A037-659B5A510D0E.gif?ex=6b281963&is=6b26c7e3&hm=ee8cdb92b4cf0609b68c226586e6d2a4c015087013d913cd23a6520f25b4a064&'; },
 };
 
@@ -266,12 +261,6 @@ const HELP_CATEGORIES = {
     description: 'Commandes d\'information',
     commands: [
       { name: '+help', desc: 'Affiche la liste des commandes' },
-      { name: '+owner [list/add/remove/clear] [@membre]', desc: 'Gère les owners du bot (accès total aux commandes et protections)' },
-      { name: '+buyer', desc: 'Liste les buyers du bot (owners et buyers)' },
-      { name: '+buyeradd <@membre> [note]', desc: 'Ajoute un buyer (owners)' },
-      { name: '+buyerremove <@membre>', desc: 'Retire un buyer (owners)' },
-      { name: '+buyerinfo <@membre>', desc: "Affiche les informations d'un buyer" },
-      { name: '+buyerclear confirmer', desc: 'Supprime tous les buyers (owners)' },
     ],
   },
   embeds: {
@@ -328,7 +317,8 @@ function fillHelp() {
   helpFilled = true;
   const slashCatalog = require('./slash');
   const extra = {
-    protection: { label: 'Protection du serveur', description: 'Protections automatiques du serveur (anti-liens, spam, invitations...)', commands: [] },
+    protection: { label: 'Protection du serveur', description: 'Antiraid : protections, punition, whitelist et verrouillage du serveur', commands: [] },
+    logs: { label: 'Logs', description: 'Salons de logs et configuration des journaux', commands: [] },
     tickets: {
       label: 'Gestion des tickets', description: 'Panneau de tickets et commandes dans un ticket',
       commands: [
@@ -349,7 +339,7 @@ function fillHelp() {
   };
   Object.assign(HELP_CATEGORIES, extra);
   const target = {
-    info: 'informations', protection: 'protection', giveaway: 'giveaway', fun: 'fun',
+    info: 'informations', protection: 'protection', moderation: 'moderation', logs: 'logs', giveaway: 'giveaway', fun: 'fun',
   };
   for (const c of slashCatalog.all(true)) {
     if (prefixCmds.HANDLED_ELSEWHERE.has(c.name)) continue;
@@ -401,7 +391,7 @@ function renderHelp(userId, key = 'home') {
 }
 
 const isAllowed = (member, userId) =>
-  config.owners.includes(userId) || config.buyers.includes(userId) || member?.permissions?.has(PermissionFlagsBits.Administrator);
+  config.owners.includes(userId) || member?.permissions?.has(PermissionFlagsBits.Administrator);
 
 async function onMessage(message) {
   if (message.author.bot || !message.guild) return;
@@ -413,11 +403,6 @@ async function onMessage(message) {
   const parts = message.content.slice(config.prefix.length).trim().split(/\s+/);
   const cmd = parts[0]?.toLowerCase();
   if (!cmd) return;
-  if (typeof message.client?.supportNotice === 'function') await message.client.supportNotice(message.author, message.channel);
-  if (cmd === 'owner' || cmd === 'owners') return ownerCommand.handle(message, parts.slice(1));
-  if (['buyer', 'buyers', 'buyeradd', 'buyerremove', 'buyerinfo', 'buyerclear'].includes(cmd)) {
-    return buyerCommand.handle(message, cmd, parts.slice(1));
-  }
   if (cmd === 'ticket' || cmd === 'tickets') {
     if (!isAllowed(message.member, message.author.id) && !message.member?.permissions?.has(PermissionFlagsBits.ManageChannels)) return;
     return tickets.open(message);
@@ -477,6 +462,7 @@ async function onInteraction(interaction) {
     if (interaction.customId?.startsWith('tk_')) return await ticketrun.onInteraction(interaction);
     if (interaction.customId?.startsWith('hp_')) return await honeypot.onInteraction(interaction);
     if (interaction.customId?.startsWith('pr_')) return await prison.onInteraction(interaction);
+    if (interaction.customId?.startsWith('ar_')) return await require('./antiraid').onInteraction(interaction);
     if (interaction.customId?.startsWith('sou_')) return await soutien.onInteraction(interaction);
     if (interaction.customId?.startsWith('jst_') || interaction.customId?.startsWith('jse_')) return await joinsettings.onInteraction(interaction);
 
