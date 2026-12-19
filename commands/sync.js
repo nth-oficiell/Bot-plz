@@ -13,7 +13,7 @@ module.exports = {
     .setDescription('Synchroniser le code depuis GitHub et redémarrer les bots (owners)'),
   execute: async i => {
     if (!config.ownerIds.includes(i.user.id)) return i.reply(v2e([text('Cette commande est réservée aux owners.')]));
-    await i.deferReply({ flags: MessageFlags.Ephemeral });
+    await i.deferReply();
     const { syncFromGithub } = require('../index');
 
     const history = [];

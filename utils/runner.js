@@ -141,7 +141,7 @@ async function start(sub) {
         }
       } catch (e) {
         console.error(`[bot ${sub.id}]`, e);
-        if (i.isRepliable() && !i.replied && !i.deferred) i.reply({ content: 'Une erreur est survenue.', ephemeral: true }).catch(() => {});
+        if (i.isRepliable() && !i.replied && !i.deferred) i.reply({ content: 'Une erreur est survenue.' }).catch(() => {});
       }
     });
     for (const e of events) client[e.once ? 'once' : 'on'](e.name, (...a) => e.execute(...a, client, sub));

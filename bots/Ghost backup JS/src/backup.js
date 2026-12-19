@@ -17,8 +17,8 @@ const MAX_ROLES = 250;
 const MAX_CATEGORIES = 50;
 const MAX_CHANNELS = 500;
 const MAX_OVERWRITES = 100;
-const DELETE_POOL = 8;
-const CREATE_POOL = 8;
+const DELETE_POOL = 10;
+const CREATE_POOL = 10;
 
 const norm = s => String(s || '').trim().toLowerCase();
 const pos = c => (Number.isFinite(c?.position) ? c.position : Number.isFinite(c?.rawPosition) ? c.rawPosition : 0);
@@ -75,9 +75,12 @@ function serializeOverwrites(channel) {
   return out.slice(0, MAX_OVERWRITES);
 }
 
+const validChannel = ch => !!(ch && typeof ch === 'object' && Number.isFinite(ch.type));
+const validRole = r => !!(r && typeof r === 'object' && r.id);
+
 function captureGuild(guild) {
   const roles = [...guild.roles.cache.values()]
-    .filter(r => r.id !== guild.id && !r.managed)
+    .filter(r => validRole(r) && r.id !== guild.id && !r.managed)
     .sort((a, b) => (Number(a.position) || 0) - (Number(b.position) || 0))
     .map(r => ({
       name: r.name,
@@ -88,7 +91,7 @@ function captureGuild(guild) {
       position: Number(r.position) || 0
     }));
 
-  const all = [...guild.channels.cache.values()];
+  const all = [...guild.channels.cache.values()].filter(validChannel);
   const categories = all
     .filter(c => c.type === ChannelType.GuildCategory)
     .sort((a, b) => pos(a) - pos(b))
@@ -281,20 +284,23 @@ async function restoreGuild(guild, rawBackup) {
   }
 
   // 1. Recupere l'etat actuel du serveur (salons et roles).
-  let channels = [...guild.channels.cache.values()];
-  let roles = [...guild.roles.cache.values()];
+  // Discord peut renvoyer des entrees nulles ou d'un type inconnu de discord.js : on les ignore.
+  let channels = [...guild.channels.cache.values()].filter(validChannel);
+  let roles = [...guild.roles.cache.values()].filter(validRole);
   await Promise.all([
     (async () => {
       try {
         await guild.roles.fetch?.();
-        roles = [...guild.roles.cache.values()];
+        roles = [...guild.roles.cache.values()].filter(validRole);
       } catch {}
     })(),
     (async () => {
       try {
         const fetched = await guild.channels.fetch?.();
-        if (fetched && typeof fetched.values === 'function') channels = [...fetched.values()];
-        else if (guild.channels.cache?.size) channels = [...guild.channels.cache.values()];
+        if (fetched && typeof fetched.values === 'function') {
+          const list = [...fetched.values()].filter(validChannel);
+          if (list.length || !fetched.size) channels = list;
+        } else if (guild.channels.cache?.size) channels = [...guild.channels.cache.values()].filter(validChannel);
       } catch {}
     })()
   ]);

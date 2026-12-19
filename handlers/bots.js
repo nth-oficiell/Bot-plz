@@ -77,7 +77,7 @@ module.exports = {
   },
 
   bot_token_modal: async (i, id) => {
-    await i.deferReply({ flags: MessageFlags.Ephemeral });
+    await i.deferReply();
     const s = own(i, id);
     if (!s) return i.editReply(v2([text('Bot introuvable ou abonnement expiré.')]));
     const token = i.fields.getTextInputValue('token').trim();
@@ -162,7 +162,7 @@ module.exports = {
   },
 
   bot_update_modal: async (i, id) => {
-    await i.deferReply({ flags: MessageFlags.Ephemeral });
+    await i.deferReply();
     const s = own(i, id);
     if (!s) return i.editReply(v2([text('Bot introuvable ou abonnement expiré.')]));
     const token = i.fields.getTextInputValue('token').trim();

@@ -13,7 +13,7 @@ module.exports = {
 
   execute: async i => {
     if (!config.ownerIds.includes(i.user.id)) return i.reply(v2e([text('Cette commande est réservée aux owners.')]));
-    await i.deferReply({ flags: MessageFlags.Ephemeral });
+    await i.deferReply();
     const message = i.options.getString('message').trim();
     const title = (i.options.getString('titre') || '').trim() || 'Annonce';
     const sendDm = i.options.getBoolean('dm') ?? true;

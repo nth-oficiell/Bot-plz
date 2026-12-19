@@ -4,7 +4,7 @@ const { text, v2 } = require('../utils/ui');
 module.exports = {
   data: new SlashCommandBuilder().setName('cleardm').setDescription('Supprime tous les messages du bot en DM'),
   execute: async (i, client) => {
-    await i.deferReply({ flags: MessageFlags.Ephemeral });
+    await i.deferReply();
     let n = 0;
     try {
       const dm = await i.user.createDM();

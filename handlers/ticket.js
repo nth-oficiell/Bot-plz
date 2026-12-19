@@ -34,7 +34,7 @@ module.exports = {
 
   ticket_modal: async (i, type) => {
     if (!T.TYPES[type]) return;
-    await i.deferReply({ flags: MessageFlags.Ephemeral });
+    await i.deferReply();
     const fields = {
       title: i.fields.getTextInputValue('title').trim(),
       details: i.fields.getTextInputValue('details').trim(),

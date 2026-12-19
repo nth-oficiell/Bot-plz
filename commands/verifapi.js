@@ -10,7 +10,7 @@ module.exports = {
     .setContexts(InteractionContextType.Guild),
   execute: async i => {
     if (!isStaff(i.member, i.user)) return i.reply(v2e([text('Cette commande est réservée au staff.')]));
-    await i.deferReply({ flags: MessageFlags.Ephemeral });
+    await i.deferReply();
     const results = await S.runChecks(i.client, i.guild);
     return i.editReply(S.reportPayload(results));
   }

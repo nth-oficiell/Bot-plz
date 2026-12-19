@@ -12,7 +12,7 @@ module.exports = {
     .setDescription('Redémarrer tous les bots actifs (owners)'),
   execute: async i => {
     if (!config.ownerIds.includes(i.user.id)) return i.reply(v2e([text('Cette commande est réservée aux owners.')]));
-    await i.deferReply({ flags: MessageFlags.Ephemeral });
+    await i.deferReply();
     const subs = data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended);
     let ok = 0;
     const fails = [];

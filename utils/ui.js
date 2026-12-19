@@ -21,6 +21,7 @@ function box(parts) {
 }
 
 const v2 = parts => ({ components: [box(parts)], flags: MessageFlags.IsComponentsV2 });
-const v2e = parts => ({ components: [box(parts)], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral });
+// Toutes les reponses du manager sont publiques : v2e garde le meme rendu sans le flag Ephemeral.
+const v2e = parts => v2(parts);
 
 module.exports = { text, sep, row, ts, box, v2, v2e };
