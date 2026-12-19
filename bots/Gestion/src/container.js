@@ -12,6 +12,8 @@ const honeypot = require('./honeypot');
 const ghostping = require('./ghostping');
 const tickets = require('./tickets');
 const ticketrun = require('./ticketrun');
+const giveaway = require('./giveaway');
+const giveawayPanel = require('./giveawaypanel');
 const prefixCmds = require('./prefix');
 const config = {
   get prefix() { return botconfig.get().prefix || '+'; },
@@ -305,7 +307,6 @@ function fillHelp() {
   helpFilled = true;
   const slashCatalog = require('./slash');
   const extra = {
-    configuration: { label: 'Configuration', description: 'Réglages du bot, logs et rôles', commands: [] },
     protection: { label: 'Protection du serveur', description: 'Protections automatiques du serveur (anti-liens, spam, invitations...)', commands: [] },
     tickets: {
       label: 'Gestion des tickets', description: 'Panneau de tickets et commandes dans un ticket',
@@ -322,13 +323,14 @@ function fillHelp() {
         { name: '+stars <@staff>', desc: 'Affiche les notes d\'un membre du staff' },
       ],
     },
+    giveaway: { label: 'Gestion des Giveaway', description: 'Lancer, gérer et retirer au sort des giveaways', commands: [] },
     fun: { label: 'Fun', description: 'Jeux et commandes amusantes', commands: [] },
   };
   Object.assign(HELP_CATEGORIES, extra);
   const target = {
-    info: 'informations', config: 'configuration', protection: 'protection', fun: 'fun',
+    info: 'informations', protection: 'protection', giveaway: 'giveaway', fun: 'fun',
   };
-  for (const c of slashCatalog.all()) {
+  for (const c of slashCatalog.all(true)) {
     if (prefixCmds.HANDLED_ELSEWHERE.has(c.name)) continue;
     const cat = HELP_CATEGORIES[target[c.category]];
     if (!cat) continue;
@@ -339,7 +341,7 @@ function fillHelp() {
 
 function homeList() {
   const rows = Object.entries(HELP_CATEGORIES).filter(([, c]) => !c.home)
-    .map(([, c]) => `• **${c.label}**\n└ ${c.description} (${c.commands.length} commande${c.commands.length > 1 ? 's' : ''})`);
+    .map(([, c]) => `• **${c.label}**`);
   return `Utilise le menu ci-dessous pour afficher les commandes d'une catégorie.\n\n${rows.join('\n')}`;
 }
 
@@ -369,7 +371,7 @@ function renderHelp(userId, key = 'home') {
     .setCustomId(`help_menu:${userId}`)
     .setPlaceholder(`• ${cat.label}`)
     .addOptions(Object.entries(HELP_CATEGORIES).map(([value, c]) =>
-      new StringSelectMenuOptionBuilder().setLabel(`• ${c.label}`).setValue(value).setDescription(c.description)));
+      new StringSelectMenuOptionBuilder().setLabel(`• ${c.label}`).setValue(value)));
 
   return {
     components: [container, new ActionRowBuilder().addComponents(menu)],
@@ -383,6 +385,7 @@ const isAllowed = (member, userId) =>
 async function onMessage(message) {
   if (message.author.bot || !message.guild) return;
   soutien.start(message.client);
+  giveaway.start(message.client);
   honeypot.onMessage(message).catch((e) => console.error(e));
   try { if (await ticketrun.onMessage(message)) return; } catch (e) { console.error('[ticket]', e); }
   if (!message.content.startsWith(config.prefix)) return;
@@ -394,6 +397,9 @@ async function onMessage(message) {
     return tickets.open(message);
   }
   try { if (await ticketrun.onCommand(message, cmd, parts.slice(1))) return; } catch (e) { console.error('[ticket]', e); }
+  if (cmd === 'giveaway' && parts.length === 1) {
+    return giveawayPanel.open(message).catch((e) => console.error('[+giveaway]', e));
+  }
   if (prefixCmds.handles(cmd)) {
     return prefixCmds.run(message, cmd, parts.slice(1), config.prefix).catch((e) => console.error(`[+${cmd}]`, e));
   }
@@ -437,6 +443,7 @@ async function onInteraction(interaction) {
       return interaction.update(renderHelp(ownerId, interaction.values[0]));
     }
 
+    if (interaction.customId?.startsWith('gw_')) return await giveaway.onInteraction(interaction);
     if (interaction.customId?.startsWith('tkb_')) return await tickets.onInteraction(interaction);
     if (interaction.customId?.startsWith('tk_')) return await ticketrun.onInteraction(interaction);
     if (interaction.customId?.startsWith('hp_')) return await honeypot.onInteraction(interaction);

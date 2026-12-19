@@ -5,7 +5,7 @@ const {
 
 const CATEGORIES = [
   { name: 'Informations', value: 'info' },
-  { name: 'Configuration', value: 'config' },
+  { name: 'Utilitaires', value: 'utilitaires' },
   { name: 'Protection du serveur', value: 'protection' },
   { name: 'Fun', value: 'fun' }
 ];
