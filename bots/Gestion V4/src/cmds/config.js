@@ -354,10 +354,10 @@ module.exports = [
     }
   },
   {
-    name: 'ghostping', description: 'Ouvrir le panneau des salons ghostping', category: 'config',
+    name: 'ghostping', description: 'Gérer les salons ghostping (mention temporaire des nouveaux membres)', category: 'config', usage: '[add|remove|list|clear] [#salon]',
     execute: ctx => {
       if (!canAdmin(ctx)) return deny(ctx);
-      return ctx.channel.send(require('../panel').renderView(ctx.guild, 'ghostping', ctx.author.id));
+      return ghostping.onCommand(ctx.message, ctx.args);
     }
   },
   {

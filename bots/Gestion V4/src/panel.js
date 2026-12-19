@@ -6,6 +6,7 @@ const settings = require('./settings');
 const { payload, COLORS, onOff } = require('./core');
 const logs = require('./logs');
 const tickets = require('./tickets');
+const ticketdata = require('./ticketdata');
 const verify = require('./verify');
 const reactionroles = require('./reactionroles');
 const autoresponder = require('./autoresponder');
@@ -49,7 +50,7 @@ const GROUPS = {
 const groupOf = view => Object.keys(GROUPS).find(key => GROUPS[key].views.includes(view)) || null;
 
 const MODULE_VIEWS = Object.keys(VIEWS).filter(view => view !== 'home');
-const TOGGLES = ['leave', 'tickets', 'verify', 'suggestions', 'invites'];
+const TOGGLES = ['leave', 'verify', 'suggestions', 'invites'];
 const OPENABLE = ['welcome', 'soutien', 'honeypot', 'container'];
 const AM_KEYS = [['antilink', 'Antilien'], ['antiinvite', 'Anti-invite'], ['antispam', 'Antispam'], ['anticaps', 'Anticaps'], ['antimention', 'Antimention']];
 const LOG_EVENTS = [['messages', 'Messages'], ['moderation', 'Modération'], ['members', 'Membres']];
@@ -97,7 +98,6 @@ function moduleMenu(uid, groupKey, selected) {
 function toggleState(guild, view) {
   const gid = guild.id;
   if (view === 'leave') return leaveCfg(gid).enabled;
-  if (view === 'tickets') return tickets.config(gid).enabled;
   if (view === 'verify') return verify.config(gid).enabled;
   if (view === 'suggestions') return suggestions.config(gid).enabled;
   if (view === 'invites') return invites.config(gid).enabled;
@@ -111,9 +111,7 @@ function controlRows(guild, uid, view) {
     )];
   }
   if (view === 'tickets') {
-    const on = tickets.config(guild.id).enabled;
     return [new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(`pnl_toggle:${uid}:tickets`).setLabel(on ? 'Désactiver' : 'Activer').setStyle(on ? ButtonStyle.Danger : ButtonStyle.Success),
       new ButtonBuilder().setCustomId(`pnl_open:${uid}:tickets`).setLabel('Configurer').setStyle(ButtonStyle.Primary)
     )];
   }
@@ -197,8 +195,9 @@ function detailBody(guild, view) {
       return `**Salons :** ${Object.keys(list).length ? Object.keys(list).map(id => `<#${id}>`).join(' ') : 'Aucun'}`;
     }
     case 'tickets': {
-      const t = tickets.config(gid);
-      return `**Statut :** ${onOff(t.enabled)} · **Ouverts :** ${Object.keys(t.open).length}\n**Catégorie :** ${channelOrNone(t.categoryId)}\n**Staff :** ${t.staffRoles.length ? t.staffRoles.map(id => `<@&${id}>`).join(' ') : 'Aucun'} · **Logs :** ${channelOrNone(t.logChannelId)}`;
+      const d = ticketdata.peek(gid) || {};
+      const open = Object.values(d.tickets || {}).filter(t => !t.closed).length;
+      return `**Options :** ${(d.options || []).length} · **Tickets ouverts :** ${open}\n**Panel :** ${d.panel?.sent ? 'Envoyé' : 'Non envoyé'}\n**Catégorie par défaut :** ${channelOrNone(d.settings?.defaultCategory)}`;
     }
     case 'verify': {
       const v = verify.config(gid);
@@ -238,7 +237,7 @@ function activeCount(guild) {
     leaveCfg(gid).enabled,
     store.peek(gid, 'soutien')?.statusEnabled || store.peek(gid, 'soutien')?.tagEnabled,
     store.peek(gid, 'honeypot')?.enabled,
-    tickets.config(gid).enabled,
+    (ticketdata.peek(gid)?.options?.length || 0) > 0,
     verify.config(gid).enabled,
     suggestions.config(gid).enabled,
     invites.config(gid).enabled,
@@ -259,7 +258,6 @@ function renderHome(guild, uid) {
   const a = automod.settings(gid);
   const j = store.peek(gid, 'join') || {};
   const l = leaveCfg(gid);
-  const t = tickets.config(gid);
   const s = suggestions.config(gid);
   const v = verify.config(gid);
   const i = invites.config(gid);
@@ -270,7 +268,7 @@ function renderHome(guild, uid) {
   const body = [
     `**Préfixe :** \`${settings.getPrefix(gid)}\` · **Modules actifs :** ${activeCount(guild)}/${MODULE_VIEWS.length}`,
     `**Bienvenue :** ${onOff(j.enabled)} · **Départ :** ${onOff(l.enabled)} · **Logs :** ${channelOrNone(log.channelId)}`,
-    `**Tickets :** ${onOff(t.enabled)} · **Vérification :** ${onOff(v.enabled)} · **Suggestions :** ${onOff(s.enabled)}`,
+    `**Tickets :** ${(ticketdata.peek(gid)?.options?.length || 0) > 0 ? 'Configuré' : 'Désactivé'} · **Vérification :** ${onOff(v.enabled)} · **Suggestions :** ${onOff(s.enabled)}`,
     `**Automod :** ${AM_KEYS.filter(([key]) => a[key]).length}/5 · **Honeypot :** ${onOff(hp.enabled)} · **Soutien :** ${onOff(sou.statusEnabled || sou.tagEnabled)}`,
     `**Invitations :** ${onOff(i.enabled)} · **Ghostping :** ${gp ? `${gp} salon(s)` : 'Aucun'}`
   ].join('\n');
@@ -358,7 +356,7 @@ async function onInteraction(interaction) {
     else if (arg === 'soutien') await require('./soutien').openInteraction(interaction);
     else if (arg === 'honeypot') await require('./honeypot').openInteraction(interaction);
     else if (arg === 'container') await require('./container').openBuilderInteraction(interaction);
-    else if (arg === 'tickets') await interaction.update(tickets.renderConfig(interaction.guild, uid));
+    else if (arg === 'tickets') await tickets.openInteraction(interaction);
     return true;
   }
   if (action === 'pnl_toggle' && TOGGLES.includes(arg)) {
@@ -368,10 +366,6 @@ async function onInteraction(interaction) {
       const cur = leaveCfg(gid);
       if (!cur.enabled && !cur.channelId) error = 'Choisis un salon : +setleave #salon';
       else store.set(gid, 'leave', { ...cur, enabled: !cur.enabled });
-    } else if (arg === 'tickets') {
-      const cur = tickets.config(gid);
-      if (!cur.enabled && !cur.categoryId) error = 'Choisis une catégorie : +ticketconfig categorie #cat';
-      else tickets.setConfig(gid, { enabled: !cur.enabled });
     } else if (arg === 'verify') {
       const cur = verify.config(gid);
       if (!cur.enabled && !cur.roleId) error = 'Choisis un rôle : +verifyrole @role';

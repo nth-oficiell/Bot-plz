@@ -31,34 +31,41 @@ function problems(guild, s) {
 function render(guild, userId) {
   const s = settings(guild.id);
   const id = (action) => `hp_${action}:${userId}`;
-  const channelRow = (action, channelId, placeholder) => {
-    const m = new ChannelSelectMenuBuilder().setCustomId(id(action)).setPlaceholder(placeholder)
+  const channelRow = (action, channelId) => {
+    const m = new ChannelSelectMenuBuilder().setCustomId(id(action)).setPlaceholder('Fais un choix')
       .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setMinValues(0).setMaxValues(1);
     if (channelId && guild.channels.cache.has(channelId)) m.setDefaultChannels(channelId);
     return new ActionRowBuilder().addComponents(m);
   };
 
-  const sanctionMenu = new StringSelectMenuBuilder().setCustomId(id('sanction')).setPlaceholder('Sanction').addOptions(
+  const sanctionMenu = new StringSelectMenuBuilder().setCustomId(id('sanction')).setPlaceholder('Fais un choix').addOptions(
     Object.entries(SANCTIONS).map(([value, v]) =>
       new StringSelectMenuOptionBuilder().setLabel(v.label).setValue(value).setDefault(s.sanction === value)),
   );
 
   const c = new ContainerBuilder().setAccentColor(GRAY)
-    .addTextDisplayComponents(td('## Honeypot'))
+    .addTextDisplayComponents(td('## Paramètres du système de honeypot'))
     .addSeparatorComponents(sep())
     .addSectionComponents(new SectionBuilder()
-      .addTextDisplayComponents(td(`**Statut :** ${s.enabled ? 'Activé' : 'Désactivé'}`))
+      .addTextDisplayComponents(td('**Statut du honeypot**\n-# Si activé, tout message envoyé dans le salon piège déclenche une sanction automatique'))
       .setButtonAccessory(new ButtonBuilder().setCustomId(id('toggle'))
         .setLabel(s.enabled ? 'Désactiver' : 'Activer').setStyle(s.enabled ? ButtonStyle.Danger : ButtonStyle.Success)))
-    .addActionRowComponents(channelRow('trap', s.trapChannelId, 'Salon piège'))
-    .addActionRowComponents(channelRow('logs', s.logChannelId, 'Salon des logs'))
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td('**Salon piège**\n-# Le salon dans lequel personne ne devrait écrire'))
+    .addActionRowComponents(channelRow('trap', s.trapChannelId))
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td('**Salon des logs**'))
+    .addActionRowComponents(channelRow('logs', s.logChannelId))
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td('**Sanction**'))
     .addActionRowComponents(new ActionRowBuilder().addComponents(sanctionMenu))
+    .addSeparatorComponents(sep())
     .addActionRowComponents(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(id('reset')).setLabel('Réinitialiser').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(id('reset')).setLabel('Réinitialiser les paramètres').setStyle(ButtonStyle.Secondary),
     ));
 
   const list = problems(guild, s);
-  if (list.length) c.addSeparatorComponents(sep()).addTextDisplayComponents(td(list.map((p) => `- ${p}`).join('\n')));
+  if (list.length) c.addSeparatorComponents(sep()).addTextDisplayComponents(td(`**Problème détecté**\n${list.map((p) => `- ${p}`).join('\n')}`));
   c.addSeparatorComponents(sep()).addTextDisplayComponents(td('-# © NexStudio'));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
@@ -70,18 +77,16 @@ function logPayload(userId, sanction, text, extra) {
     .addTextDisplayComponents(td('## Honeypot'))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(`<@${userId}> ${extra || `a été **${SANCTIONS[sanction].word}** pour avoir \`écrit dans le salon piège\``}`))
-    .addTextDisplayComponents(td(`**Message détecté**\n${text}`))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# © NexStudio'));
-  const components = [c];
+    .addTextDisplayComponents(td(`**Message détecté**\n${text}`));
   if (!extra && sanction !== 'kick') {
     const unban = sanction === 'ban';
-    components.push(new ActionRowBuilder().addComponents(
+    c.addSeparatorComponents(sep()).addActionRowComponents(new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId(`hp_${unban ? 'unban' : 'unmute'}:${userId}`)
-        .setLabel(unban ? 'Débannir l\'utilisateur' : 'Retirer l\'exclusion').setStyle(ButtonStyle.Secondary),
+        .setLabel(unban ? 'Débannir l\'utilisateur' : 'Retirer l\'exclusion').setStyle(ButtonStyle.Danger),
     ));
   }
-  return { components, flags: V2, allowedMentions: NO_MENTIONS };
+  c.addSeparatorComponents(sep()).addTextDisplayComponents(td('-# © NexStudio'));
+  return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
 async function onMessage(message) {

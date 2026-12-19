@@ -1,5 +1,5 @@
 const store = require('./store');
-const { td, sep, V2, WHITE, ContainerBuilder } = require('./ui');
+const { td, sep, V2, GRAY, ContainerBuilder } = require('./ui');
 
 const KEY = 'ghostping';
 const DELETE_AFTER_MS = 5000;
@@ -18,7 +18,7 @@ function resolveChannel(message, arg) {
 
 function renderList(guild) {
   const list = channels(guild.id).filter((id) => guild.channels.cache.has(id));
-  const c = new ContainerBuilder().setAccentColor(WHITE)
+  const c = new ContainerBuilder().setAccentColor(GRAY)
     .addTextDisplayComponents(td('## Salons Ghostping'))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(list.length ? list.map((id) => `- <#${id}>`).join('\n') : 'Aucun salon répertorié'))

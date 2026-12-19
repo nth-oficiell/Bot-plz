@@ -20,16 +20,16 @@ function remember(map, id, value) {
 }
 
 const VARIABLES = [
-  ['(user.mention)', 'Mention'],
-  ['(user.name)', 'Nom'],
-  ['(user.displayname)', 'Pseudo'],
-  ['(user.id)', 'ID membre'],
-  ['(user.avatar)', 'Avatar'],
-  ['(user.createdat)', 'Date du compte'],
+  ['(user.mention)', 'Mentionne le membre'],
+  ['(user.name)', "Nom d'utilisateur du membre"],
+  ['(user.displayname)', 'Pseudo du membre sur le serveur'],
+  ['(user.id)', 'Identifiant du membre'],
+  ['(user.avatar)', "Lien de l'avatar du membre (thumbnail, image, auteur...)"],
+  ['(user.createdat)', 'Date de création du compte'],
   ['(guild.name)', 'Nom du serveur'],
-  ['(guild.id)', 'ID serveur'],
-  ['(guild.members)', 'Membres'],
-  ['(guild.icon)', 'Icône du serveur'],
+  ['(guild.id)', 'Identifiant du serveur'],
+  ['(guild.members)', 'Nombre de membres du serveur'],
+  ['(guild.icon)', "Lien de l'icône du serveur"],
 ];
 
 function replaceVars(str, member) {
@@ -52,13 +52,13 @@ function replaceVars(str, member) {
 }
 
 function renderVariables(guildId) {
-  const list = VARIABLES.map(([n, d]) => `\`${n}\` — ${d}`).join('\n');
+  const list = VARIABLES.map(([n, d]) => `• \`${n}\`\n└ ${d}`).join('\n');
   const c = new ContainerBuilder().setAccentColor(GRAY)
     .addTextDisplayComponents(td('## Variables'))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(list))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# © NexStudio'));
+    .addTextDisplayComponents(td(`-# Utilisables dans les messages de bienvenue (${prefixOf(guildId)}joinsettings) · © NexStudio`));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
@@ -110,54 +110,57 @@ const delLine = (m) => (m.del ? `\`${m.del}s\`` : 'Désactivé');
 function render(sess, guild) {
   const d = sess.draft;
   const fields = [
-    `**Serveur :** ${d.enabled ? 'Activé' : 'Désactivé'} · ${d.channelId ? `<#${d.channelId}>` : 'Aucun salon'}`,
-    `**Message :** ${msgLine(d.msg)}${d.msg.del ? ` · ${d.msg.del}s` : ''}`,
-    `**MP :** ${d.dmEnabled ? 'Activé' : 'Désactivé'} · ${msgLine(d.dm)}${d.dm.del ? ` · ${d.dm.del}s` : ''}`,
+    '**Salon du message de bienvenue**', d.channelId ? `<#${d.channelId}>` : 'Aucun salon',
+    '**Message de bienvenue**', msgLine(d.msg),
+    '**Suppression automatique**', delLine(d.msg),
+    '**Salon du message de bienvenue MP**', 'Message privé',
+    '**Message de bienvenue MP**', msgLine(d.dm),
+    '**Suppression automatique MP**', delLine(d.dm),
   ].join('\n');
 
   const c = new ContainerBuilder().setAccentColor(GRAY)
-    .addTextDisplayComponents(td('## Arrivée'))
+    .addTextDisplayComponents(td("## Paramètres d'arrivée"))
+    .addTextDisplayComponents(td(`Pour le message de bienvenue **normal** ou **embed**, vous pouvez utiliser les variables présentes dans la commande \`${prefixOf(guild.id)}variables\`.`))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(fields))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# © NexStudio'));
+    .addTextDisplayComponents(td(fields));
 
-  const menu = new StringSelectMenuBuilder().setCustomId('jst_menu').setPlaceholder('Modifier').addOptions(
-    new StringSelectMenuOptionBuilder().setLabel('Actualiser').setValue('refresh'),
-    new StringSelectMenuOptionBuilder().setLabel('Salon').setValue('channel'),
-    new StringSelectMenuOptionBuilder().setLabel('Message serveur').setValue('msg'),
-    new StringSelectMenuOptionBuilder().setLabel('Suppression serveur').setValue('del'),
-    new StringSelectMenuOptionBuilder().setLabel('Message MP').setValue('dm'),
-    new StringSelectMenuOptionBuilder().setLabel('Suppression MP').setValue('dmdel'),
+  const menu = new StringSelectMenuBuilder().setCustomId('jst_menu').setPlaceholder('Fais un choix').addOptions(
+    new StringSelectMenuOptionBuilder().setLabel('» Actualiser le sélecteur').setValue('refresh'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier le salon du message de bienvenue').setValue('channel'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier le message de bienvenue').setValue('msg'),
+    new StringSelectMenuOptionBuilder().setLabel('Suppression du message').setValue('del'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier le message de bienvenue en MP').setValue('dm'),
+    new StringSelectMenuOptionBuilder().setLabel('Suppression du message en MP').setValue('dmdel'),
   );
 
-  const components = [c];
   if (sess.view === 'channel') {
-    components.push(new ActionRowBuilder().addComponents(
-      new ChannelSelectMenuBuilder().setCustomId('jst_channel').setPlaceholder('Salon du message')
+    c.addActionRowComponents(new ActionRowBuilder().addComponents(
+      new ChannelSelectMenuBuilder().setCustomId('jst_channel').setPlaceholder('Choisis le salon du message de bienvenue')
         .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setMinValues(1).setMaxValues(1),
     ));
-    components.push(new ActionRowBuilder().addComponents(
+    c.addActionRowComponents(new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('jst_back').setLabel('Retour').setStyle(ButtonStyle.Secondary),
     ));
   } else if (sess.view === 'type') {
     const typeMenu = new StringSelectMenuBuilder().setCustomId('jst_type')
       .setPlaceholder(`Type de message (${sess.target === 'dm' ? 'MP' : 'serveur'})`)
       .addOptions(
-        new StringSelectMenuOptionBuilder().setLabel('Message normal').setValue('normal').setDefault(d[sess.target].type === 'normal'),
-        new StringSelectMenuOptionBuilder().setLabel('Embed').setValue('embed').setDefault(d[sess.target].type === 'embed'),
+        new StringSelectMenuOptionBuilder().setLabel('Message de type normal').setValue('normal').setDefault(d[sess.target].type === 'normal'),
+        new StringSelectMenuOptionBuilder().setLabel('Message de type embed').setValue('embed').setDefault(d[sess.target].type === 'embed'),
         new StringSelectMenuOptionBuilder().setLabel('Retour').setValue('back'),
       );
-    components.push(new ActionRowBuilder().addComponents(typeMenu));
+    c.addActionRowComponents(new ActionRowBuilder().addComponents(typeMenu));
   } else {
-    components.push(new ActionRowBuilder().addComponents(menu));
-    components.push(new ActionRowBuilder().addComponents(
+    c.addActionRowComponents(new ActionRowBuilder().addComponents(menu));
+    c.addActionRowComponents(new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('jst_save').setLabel('Sauvegarder').setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setCustomId('jst_tsrv').setLabel(d.enabled ? 'Serveur : Activé' : 'Serveur : Désactivé').setStyle(d.enabled ? ButtonStyle.Danger : ButtonStyle.Success),
-      new ButtonBuilder().setCustomId('jst_tdm').setLabel(d.dmEnabled ? 'MP : Activé' : 'MP : Désactivé').setStyle(d.dmEnabled ? ButtonStyle.Danger : ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('jst_tsrv').setLabel(d.enabled ? 'Serveur activé' : 'Serveur désactivé').setStyle(d.enabled ? ButtonStyle.Danger : ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('jst_tdm').setLabel(d.dmEnabled ? 'MP activé' : 'MP désactivé').setStyle(d.dmEnabled ? ButtonStyle.Danger : ButtonStyle.Success),
     ));
   }
-  return { components, flags: V2, allowedMentions: NO_MENTIONS };
+  c.addSeparatorComponents(sep())
+    .addTextDisplayComponents(td('-# Vérifiez bien de valider vos modifications en cliquant sur les boutons ci-dessous · © NexStudio'));
+  return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
 async function open(message) {
@@ -168,18 +171,19 @@ async function open(message) {
 }
 
 function renderBuilder(bs, member) {
-  const menu = new StringSelectMenuBuilder().setCustomId('jse_menu').setPlaceholder('Modifier l\'embed').addOptions(
-    new StringSelectMenuOptionBuilder().setLabel('Titre').setValue('title'),
-    new StringSelectMenuOptionBuilder().setLabel('Description').setValue('description'),
-    new StringSelectMenuOptionBuilder().setLabel('Auteur').setValue('author'),
-    new StringSelectMenuOptionBuilder().setLabel('Footer').setValue('footer'),
-    new StringSelectMenuOptionBuilder().setLabel('Thumbnail').setValue('thumbnail'),
-    new StringSelectMenuOptionBuilder().setLabel('Timestamp').setValue('timestamp'),
-    new StringSelectMenuOptionBuilder().setLabel('Image').setValue('image'),
-    new StringSelectMenuOptionBuilder().setLabel('Couleur').setValue('color'),
+  const menu = new StringSelectMenuBuilder().setCustomId('jse_menu').setPlaceholder('Fais un choix').addOptions(
+    new StringSelectMenuOptionBuilder().setLabel('» Actualiser le sélecteur').setValue('refresh'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier le titre').setValue('title'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier la description').setValue('description'),
+    new StringSelectMenuOptionBuilder().setLabel("Modifier l'auteur").setValue('author'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier le footer').setValue('footer'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier le thumbnail').setValue('thumbnail'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier le timestamp').setValue('timestamp'),
+    new StringSelectMenuOptionBuilder().setLabel("Modifier l'image").setValue('image'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier la couleur').setValue('color'),
     new StringSelectMenuOptionBuilder().setLabel('Ajouter un field').setValue('addfield'),
-    new StringSelectMenuOptionBuilder().setLabel('Retirer un field').setValue('rmfield'),
-    new StringSelectMenuOptionBuilder().setLabel('Copier un embed').setValue('copy'),
+    new StringSelectMenuOptionBuilder().setLabel('Supprimer un field').setValue('rmfield'),
+    new StringSelectMenuOptionBuilder().setLabel('Copier un embed existant').setValue('copy'),
   );
   return {
     embeds: [toEmbed(bs.data, member, true)],
@@ -220,7 +224,7 @@ function builderModal(kind, d) {
       ['Image ? (lien ou (user.avatar))', short('url', false, { max: 512, placeholder: 'Lien (vide pour retirer)', value: d.image })],
     ]);
     case 'color': return modal('jse_m_color', T, [
-      ['Couleur hexadécimale (vide pour gris)', short('color', false, { max: 7, placeholder: '#99AAB5' })],
+      ['Couleur hexadécimale (vide pour défaut)', short('color', false, { max: 7, placeholder: '#5865F2' })],
     ]);
     case 'addfield': return modal('jse_m_addfield', T, [
       ['Nom du field', short('name', true, { max: 256, placeholder: 'Nom' })],

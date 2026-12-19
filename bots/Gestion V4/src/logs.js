@@ -1,7 +1,7 @@
 const store = require('./store');
-const { td, sep, V2, WHITE, ContainerBuilder } = require('./ui');
+const { td, sep, V2, GRAY, ContainerBuilder } = require('./ui');
 
-const COLORS = { blue: WHITE, green: WHITE, red: WHITE, yellow: WHITE, gray: WHITE, dark: WHITE, light: WHITE };
+const COLORS = { blue: GRAY, green: GRAY, red: GRAY, yellow: GRAY, gray: GRAY, dark: GRAY, light: GRAY };
 const EVENT_DEFAULTS = { messages: true, moderation: true, members: true };
 
 function card(title, body, color = COLORS.gray) {

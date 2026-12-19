@@ -1,8 +1,12 @@
+const { PermissionFlagsBits: P } = require('discord.js');
 const automod = require('../src/automod');
 const prefix = require('../src/prefix');
+const settings = require('../src/settings');
 const autoresponder = require('../src/autoresponder');
 const sticky = require('../src/sticky');
 const afk = require('../src/afk');
+const tickets = require('../src/tickets');
+const ticketrun = require('../src/ticketrun');
 
 module.exports = {
   name: 'messageCreate',
@@ -11,6 +15,31 @@ module.exports = {
     try {
       if (await automod.onMessage(message)) return;
     } catch (e) { console.error('[automod]', e); }
+    try {
+      if (await ticketrun.onMessage(message)) return;
+    } catch (e) { console.error('[ticket]', e); }
+
+    let ticketHandled = false;
+    try {
+      const matched = prefix.findPrefix(message.content || '', settings.getPrefix(message.guild.id), message.client);
+      if (matched) {
+        const raw = message.content.slice(matched.length).trim();
+        const parts = raw.split(/\s+/);
+        const cmd = (parts[0] || '').toLowerCase();
+        if (cmd === 'ticket' || cmd === 'tickets') {
+          const allowed = settings.isOwner(message.author) || settings.isBuyer(message.author)
+            || message.member?.permissions?.has(P.Administrator) || message.member?.permissions?.has(P.ManageChannels);
+          if (allowed) {
+            await tickets.open(message);
+            ticketHandled = true;
+          }
+        } else if (cmd) {
+          ticketHandled = await ticketrun.onCommand(message, cmd, parts.slice(1));
+        }
+      }
+    } catch (e) { console.error('[ticket]', e); }
+    if (ticketHandled) return;
+
     let handled = false;
     try {
       handled = await prefix.dispatch(message);

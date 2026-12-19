@@ -131,37 +131,36 @@ function buildContainer(state, { final = false, counter = true } = {}) {
 }
 
 function renderBuilder(state) {
-  const { container } = buildContainer(state, { counter: true });
+  const { container } = buildContainer(state, { counter: false });
   const empty = state.items.length === 0;
 
   const menu = new StringSelectMenuBuilder()
     .setCustomId('ctn_menu')
-    .setPlaceholder('Ajouter ou modifier')
+    .setPlaceholder('Sélectionnez une option')
     .addOptions(
-      new StringSelectMenuOptionBuilder().setLabel('Actualiser').setValue('refresh'),
-      new StringSelectMenuOptionBuilder().setLabel('Section').setValue('section'),
-      new StringSelectMenuOptionBuilder().setLabel('Bouton').setValue('button'),
-      new StringSelectMenuOptionBuilder().setLabel('Séparateur').setValue('separator'),
-      new StringSelectMenuOptionBuilder().setLabel('Texte').setValue('text'),
-      new StringSelectMenuOptionBuilder().setLabel('Image').setValue('image'),
-      new StringSelectMenuOptionBuilder().setLabel('Couleur').setValue('color'),
-      new StringSelectMenuOptionBuilder().setLabel('Spoiler').setValue('spoiler'),
-      new StringSelectMenuOptionBuilder().setLabel('Copier').setValue('copy'),
+      new StringSelectMenuOptionBuilder().setLabel('» Actualiser le sélecteur').setValue('refresh'),
+      new StringSelectMenuOptionBuilder().setLabel('Ajouter une section').setValue('section'),
+      new StringSelectMenuOptionBuilder().setLabel('Ajouter un bouton').setValue('button'),
+      new StringSelectMenuOptionBuilder().setLabel('Ajouter un séparateur').setValue('separator'),
+      new StringSelectMenuOptionBuilder().setLabel('Ajouter un texte').setValue('text'),
+      new StringSelectMenuOptionBuilder().setLabel('Ajouter une image').setValue('image'),
+      new StringSelectMenuOptionBuilder().setLabel('Modifier la couleur').setValue('color'),
+      new StringSelectMenuOptionBuilder().setLabel('Modifier le spoiler').setValue('spoiler'),
+      new StringSelectMenuOptionBuilder().setLabel('Copier un container').setValue('copy'),
     );
 
   const row1 = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('ctn_valider').setLabel('Valider').setStyle(ButtonStyle.Success).setDisabled(empty),
-    new ButtonBuilder().setCustomId('ctn_retirer').setLabel('Retirer').setStyle(ButtonStyle.Secondary).setDisabled(empty),
+    new ButtonBuilder().setCustomId('ctn_retirer').setLabel('Retirer le dernier component').setStyle(ButtonStyle.Danger).setDisabled(empty),
   );
   const row2 = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('ctn_annuler').setLabel('Annuler').setStyle(ButtonStyle.Danger),
+    new ButtonBuilder().setCustomId('ctn_annuler').setLabel('Annuler').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId('ctn_reset').setLabel('Réinitialiser').setStyle(ButtonStyle.Secondary),
   );
 
-  return {
-    components: [container, new ActionRowBuilder().addComponents(menu), row1, row2],
-    flags: MessageFlags.IsComponentsV2,
-  };
+  container.addActionRowComponents(new ActionRowBuilder().addComponents(menu), row1, row2);
+  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${state.items.length}/${MAX_ITEMS} composants utilisés`));
+  return { components: [container], flags: MessageFlags.IsComponentsV2 };
 }
 
 const textInput = (id, style, required, extra = {}) => {
@@ -183,20 +182,20 @@ function radio(id, options) {
 const MODALS = {
   section: () => new ModalBuilder().setCustomId('ctn_modal_section').setTitle('Ajouter une section').addLabelComponents(
     label('Texte de la section').setTextInputComponent(textInput('text', TextInputStyle.Paragraph, true, { max: 4000, placeholder: 'Entrez votre texte...' })),
-    label('Thumbnail').setFileUploadComponent(fileUpload('thumb')),
+    label('Ajouter un thumbnail').setFileUploadComponent(fileUpload('thumb')),
   ),
   button: () => new ModalBuilder().setCustomId('ctn_modal_button').setTitle('Ajouter une section bouton').addLabelComponents(
-    label('Texte (vide pour bouton simple)').setTextInputComponent(textInput('text', TextInputStyle.Paragraph, false, { max: 4000 })),
-    label('Nom du bouton').setTextInputComponent(textInput('name', TextInputStyle.Short, false, { max: 80 })),
-    label('Lien du bouton').setTextInputComponent(textInput('url', TextInputStyle.Short, true, { max: 512, placeholder: 'https://discord.gg/...' })),
-    label('Emoji (optionnel)').setTextInputComponent(textInput('emoji', TextInputStyle.Short, false, { max: 64 })),
+    label('Texte section (vide pour bouton classique)').setTextInputComponent(textInput('text', TextInputStyle.Paragraph, false, { max: 4000 })),
+    label('Nom bouton').setTextInputComponent(textInput('name', TextInputStyle.Short, false, { max: 80 })),
+    label('Lien bouton').setTextInputComponent(textInput('url', TextInputStyle.Short, true, { max: 512, placeholder: 'https://discord.gg/...' })),
+    label('Emoji bouton').setTextInputComponent(textInput('emoji', TextInputStyle.Short, false, { max: 64 })),
   ),
   separator: () => new ModalBuilder().setCustomId('ctn_modal_separator').setTitle('Ajouter un séparateur').addLabelComponents(
-    label('Taille').setRadioGroupComponent(radio('size', [
-      ['small', 'Petit', 'Séparateur discret'],
-      ['large', 'Grand', 'Séparateur plus large'],
+    label('Choix du séparateur').setRadioGroupComponent(radio('size', [
+      ['small', 'Petit', 'Un séparateur discret'],
+      ['large', 'Grand', 'Un séparateur plus large'],
     ])),
-    label('Ligne visible').setRadioGroupComponent(radio('line', [
+    label('Choix de ligne visible').setRadioGroupComponent(radio('line', [
       ['visible', 'Visible', 'La ligne sera affichée'],
       ['invisible', 'Invisible', 'La ligne sera masquée'],
     ])),
@@ -208,7 +207,7 @@ const MODALS = {
     label('Image').setFileUploadComponent(fileUpload('image')),
   ),
   color: () => new ModalBuilder().setCustomId('ctn_modal_color').setTitle('Modifier la couleur').addLabelComponents(
-    label('Couleur hexadécimale (vide pour gris)').setTextInputComponent(textInput('color', TextInputStyle.Short, false, { max: 7, placeholder: '#99AAB5' })),
+    label('Couleur hexadécimale (vide pour retirer)').setTextInputComponent(textInput('color', TextInputStyle.Short, false, { max: 7, placeholder: '#5865F2' })),
   ),
   copy: () => new ModalBuilder().setCustomId('ctn_modal_copy').setTitle('Copier un container').addLabelComponents(
     label('ID du message (même salon)').setTextInputComponent(textInput('id', TextInputStyle.Short, true, { max: 25, placeholder: '123456789012345678' })),

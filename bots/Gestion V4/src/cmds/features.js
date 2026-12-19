@@ -23,134 +23,59 @@ module.exports = [
       if (!ctx.can([P.ManageChannels])) return deny(ctx);
       const ch = textChannel(ctx, ctx.args[0], true);
       if (!ch?.isTextBased()) return ctx.fail('Salon textuel introuvable.');
+      const T = require('../ticketdata');
+      const data = T.get(ctx.guild.id);
+      if (!data.options.length) return ctx.fail("Ajoute au moins une option dans `+ticketconfig` avant d'envoyer le panneau.");
       try {
-        await ch.send(tickets.renderPanel());
+        const msg = await ch.send(tickets.panelPayload(data));
+        data.panel.channelId = ch.id;
+        data.panel.sent = { channelId: ch.id, messageId: msg.id };
+        T.save();
         return ctx.ok('Panneau envoyé', `Le panneau de tickets a été envoyé dans <#${ch.id}>.`);
       } catch (e) { return ctx.fail(`Impossible d'envoyer le panneau : ${e.message}`); }
     }
   },
   {
-    name: 'ticketconfig', description: 'Configurer le système de tickets', category: 'features', usage: '[activer|desactiver|categorie #cat|role @role|logs #salon]',
-    execute: ctx => {
+    name: 'ticketconfig', description: 'Ouvrir le panneau de configuration des tickets', category: 'features',
+    execute: async ctx => {
       if (!ctx.can([P.ManageChannels])) return deny(ctx);
-      const cfg = tickets.config(ctx.guild.id);
-      const action = (ctx.args[0] || '').toLowerCase();
-      if (!action) return ctx.channel.send(tickets.renderConfig(ctx.guild, ctx.author.id));
-      if (['activer', 'on'].includes(action)) {
-        if (!cfg.categoryId) return ctx.fail("Choisis d'abord une catégorie : `+ticketconfig categorie #categorie`.");
-        tickets.setConfig(ctx.guild.id, { enabled: true });
-        return ctx.ok('Tickets activés', `Les membres peuvent ouvrir un ticket depuis le panneau (\`${ctx.prefix}ticketpanel\`).`);
-      }
-      if (['desactiver', 'off'].includes(action)) {
-        tickets.setConfig(ctx.guild.id, { enabled: false });
-        return ctx.ok('Tickets désactivés', "Les membres ne peuvent plus ouvrir de ticket.");
-      }
-      if (action === 'categorie' || action === 'catégorie' || action === 'category') {
-        const cat = resolveChannel(ctx.guild, ctx.args[1], [ChannelType.GuildCategory]);
-        if (!cat) return ctx.fail('Catégorie introuvable. Exemple : `+ticketconfig categorie Tickets`.');
-        tickets.setConfig(ctx.guild.id, { categoryId: cat.id });
-        return ctx.ok('Catégorie des tickets définie', `Les tickets seront créés dans **${cat.name}**.`);
-      }
-      if (action === 'role' || action === 'staff') {
-        const role = resolveRole(ctx.guild, ctx.args[1]);
-        if (!role || role.id === ctx.guild.id) return ctx.fail('Rôle introuvable.');
-        const staffRoles = cfg.staffRoles.slice();
-        const has = staffRoles.includes(role.id);
-        tickets.setConfig(ctx.guild.id, { staffRoles: has ? staffRoles.filter(id => id !== role.id) : [...staffRoles, role.id] });
-        return ctx.ok('Rôles staff', `<@&${role.id}> ${has ? "n'est plus staff des tickets" : 'peut maintenant gérer les tickets'}.`);
-      }
-      if (action === 'logs' || action === 'log') {
-        const ch = resolveChannel(ctx.guild, ctx.args[1], [ChannelType.GuildText, ChannelType.GuildAnnouncement]);
-        if (!ch) return ctx.fail('Salon textuel introuvable.');
-        tickets.setConfig(ctx.guild.id, { logChannelId: ch.id });
-        return ctx.ok('Logs des tickets', `Les transcriptions et logs de tickets seront envoyés dans <#${ch.id}>.`);
-      }
-      return ctx.fail('Utilisation : `+ticketconfig [activer|desactiver|categorie #cat|role @role|logs #salon]`');
+      return tickets.open(ctx.message);
     }
   },
   {
     name: 'ticketclose', description: 'Fermer le ticket du salon actuel', category: 'features', usage: '[raison]',
-    execute: async ctx => {
-      const cfg = tickets.config(ctx.guild.id);
-      const ticket = cfg.open[ctx.channel.id];
-      if (!ticket) return ctx.fail("Ce salon n'est pas un ticket ouvert.");
-      if (ctx.author.id !== ticket.userId && !tickets.isStaff(ctx.member, ctx.author, ctx.guild.id, cfg)) return deny(ctx);
-      await tickets.closeTicket(ctx.guild, cfg, ctx.channel.id, ctx.author, ctx.args.join(' ').slice(0, 300) || 'Fermeture manuelle');
-    }
+    execute: ctx => require('../ticketrun').onCommand(ctx.message, 'close', ctx.args)
   },
   {
     name: 'ticketadd', description: 'Ajouter un membre au ticket actuel', category: 'features', usage: '<@membre>',
-    execute: async ctx => {
-      const cfg = tickets.config(ctx.guild.id);
-      if (!cfg.open[ctx.channel.id]) return ctx.fail("Ce salon n'est pas un ticket ouvert.");
-      if (!tickets.isStaff(ctx.member, ctx.author, ctx.guild.id, cfg)) return deny(ctx);
-      const member = await resolveMember(ctx, ctx.args[0], { hierarchy: false });
-      await ctx.channel.permissionOverwrites.edit(member.id, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true, AttachFiles: true }, { reason: `Ajouté au ticket par ${ctx.author.tag}` });
-      return ctx.ok('Membre ajouté', `<@${member.id}> a été ajouté au ticket.`);
-    }
+    execute: ctx => require('../ticketrun').onCommand(ctx.message, 'ticketadd', ctx.args)
   },
   {
     name: 'ticketremove', description: 'Retirer un membre du ticket actuel', category: 'features', usage: '<@membre>',
-    execute: async ctx => {
-      const cfg = tickets.config(ctx.guild.id);
-      if (!cfg.open[ctx.channel.id]) return ctx.fail("Ce salon n'est pas un ticket ouvert.");
-      if (!tickets.isStaff(ctx.member, ctx.author, ctx.guild.id, cfg)) return deny(ctx);
-      const member = await resolveMember(ctx, ctx.args[0], { hierarchy: false });
-      if (member.id === cfg.open[ctx.channel.id].userId) return ctx.fail('Impossible de retirer le créateur du ticket.');
-      await ctx.channel.permissionOverwrites.edit(member.id, { ViewChannel: false, SendMessages: false, ReadMessageHistory: false, AttachFiles: false }, { reason: `Retiré du ticket par ${ctx.author.tag}` });
-      return ctx.ok('Membre retiré', `<@${member.id}> a été retiré du ticket.`);
-    }
+    execute: ctx => require('../ticketrun').onCommand(ctx.message, 'ticketremove', ctx.args)
   },
   {
     name: 'ticketclaim', description: 'Réclamer le ticket du salon actuel', category: 'features',
-    execute: async ctx => {
-      const cfg = tickets.config(ctx.guild.id);
-      const ticket = cfg.open[ctx.channel.id];
-      if (!ticket) return ctx.fail("Ce salon n'est pas un ticket ouvert.");
-      if (!tickets.isStaff(ctx.member, ctx.author, ctx.guild.id, cfg)) return deny(ctx);
-      if (ticket.claimedBy === ctx.author.id) return ctx.note('Ticket', 'Tu as déjà réclamé ce ticket.');
-      ticket.claimedBy = ctx.author.id;
-      tickets.setConfig(ctx.guild.id, cfg);
-      await ctx.channel.send(payload({ title: 'Ticket réclamé', body: `<@${ctx.author.id}> prend en charge ce ticket.`, color: COLORS.blue, footer: `Ticket #${ticket.id}` })).catch(() => {});
-      return ctx.ok('Ticket réclamé', 'Tu prends en charge ce ticket.');
-    }
+    execute: ctx => require('../ticketrun').onCommand(ctx.message, 'claim', ctx.args)
   },
   {
     name: 'ticketrename', description: 'Renommer le salon du ticket actuel', category: 'features', usage: '<nom>',
-    execute: async ctx => {
-      const cfg = tickets.config(ctx.guild.id);
-      if (!cfg.open[ctx.channel.id]) return ctx.fail("Ce salon n'est pas un ticket ouvert.");
-      if (!tickets.isStaff(ctx.member, ctx.author, ctx.guild.id, cfg)) return deny(ctx);
-      const raw = ctx.args.join('-').toLowerCase().replace(/[^a-z0-9-_]/g, '').slice(0, 80);
-      if (!raw) return ctx.fail('Nom invalide.');
-      const name = `ticket-${raw}`.slice(0, 100);
-      await ctx.channel.setName(name, `Ticket renommé par ${ctx.author.tag}`);
-      return ctx.ok('Ticket renommé', `Le salon s'appelle maintenant **${name}**.`);
-    }
+    execute: ctx => require('../ticketrun').onCommand(ctx.message, 'rename', ctx.args)
   },
   {
     name: 'tickettranscript', description: 'Créer une transcription du ticket actuel', category: 'features',
-    execute: async ctx => {
-      const cfg = tickets.config(ctx.guild.id);
-      const ticket = cfg.open[ctx.channel.id];
-      if (!ticket) return ctx.fail("Ce salon n'est pas un ticket ouvert.");
-      if (!tickets.isStaff(ctx.member, ctx.author, ctx.guild.id, cfg)) return deny(ctx);
-      const text = await tickets.transcriptOf(ctx.channel);
-      const file = new AttachmentBuilder(Buffer.from(`Ticket #${ticket.id}\nMembre : ${ticket.userId}\n\n${text}`, 'utf8'), { name: `ticket-${ticket.id}.txt` });
-      const logCh = cfg.logChannelId ? ctx.guild.channels.cache.get(cfg.logChannelId) : null;
-      if (logCh?.isTextBased()) {
-        await logCh.send({ content: `Transcription du ticket #${ticket.id} (<#${ctx.channel.id}>)`, files: [file], allowedMentions: { parse: [] } });
-        return ctx.ok('Transcription envoyée', `La transcription a été envoyée dans <#${logCh.id}>.`);
-      }
-      await ctx.channel.send({ content: `Transcription du ticket #${ticket.id}`, files: [file] });
-    }
+    execute: ctx => require('../ticketrun').onCommand(ctx.message, 'transcript', ctx.args)
   },
   {
     name: 'ticketlist', description: 'Lister les tickets ouverts du serveur', category: 'features',
     execute: ctx => {
       if (!ctx.can([P.ManageChannels])) return deny(ctx);
-      const cfg = tickets.config(ctx.guild.id);
-      return ctx.note(`Tickets ouverts (${Object.keys(cfg.open).length})`, tickets.openMessage(cfg));
+      const d = require('../ticketdata').get(ctx.guild.id);
+      const entries = Object.entries(d.tickets).filter(([, t]) => !t.closed);
+      const body = entries.length
+        ? entries.map(([chId, t]) => `- <#${chId}> · <@${t.userId}>${t.claimedBy ? ` · claim <@${t.claimedBy}>` : ''}${t.motif ? ` · ${t.motif}` : ''}`).join('\n')
+        : '*Aucun ticket ouvert.*';
+      return ctx.note(`Tickets ouverts (${entries.length})`, body);
     }
   },
 

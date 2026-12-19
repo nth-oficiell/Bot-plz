@@ -4,11 +4,11 @@ const {
 const botconfig = require('./botconfig');
 const store = require('./store');
 const settings = require('./settings');
-const { td, sep, V2, WHITE } = require('./ui');
+const { td, sep, V2, GRAY } = require('./ui');
 
 const BRAND = '© NexStudio';
 const onOff = value => (value ? 'Activé' : 'Désactivé');
-const COLORS = { blue: WHITE, green: WHITE, red: WHITE, yellow: WHITE, gray: WHITE, dark: WHITE, light: WHITE };
+const COLORS = { blue: GRAY, green: GRAY, red: GRAY, yellow: GRAY, gray: GRAY, dark: GRAY, light: GRAY };
 const NO_MENTIONS = { parse: [] };
 
 function payload({ title, body, color = COLORS.gray, footer, image, rows = [], ephemeral = false } = {}) {
