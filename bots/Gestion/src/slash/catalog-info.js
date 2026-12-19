@@ -70,6 +70,7 @@ defs.onepage = {
     const tickets = ['ticket', 'claim', 'unclaim', 'close', 'reopen', 'rename', 'transcript', 'stars', 'ticketadd', 'ticketremove'];
     const prison = ['prison', 'jail', 'unjail'];
     const owner = ['owner', 'owner add', 'owner remove', 'owner clear'];
+    const buyer = ['buyer', 'buyeradd', 'buyerremove', 'buyerinfo', 'buyerclear'];
     const normal = all.filter(c => !slash.defs[c.name]?.prefixOnly);
     const prefixOnly = all.filter(c => slash.defs[c.name]?.prefixOnly);
     const groups = Object.entries(slash.LABELS).map(([key, label]) => {
@@ -82,7 +83,7 @@ defs.onepage = {
     if (extra.length) groups.push(`**Autres (${extra.length})**\n${extra.map(c => `\`${prefix}${c.name}\``).join(', ')}`);
     if (prefixOnly.length) groups.push(`**Giveaway (préfixe) (${prefixOnly.length})**\n${prefixOnly.map(c => `\`${prefix}${c.name}\``).join(', ')}`);
     const body = [
-      `**Commandes :** ${all.length + tickets.length + prison.length + owner.length} (toutes utilisables avec le préfixe \`${prefix}\`)`,
+      `**Commandes :** ${all.length + tickets.length + prison.length + owner.length + buyer.length} (toutes utilisables avec le préfixe \`${prefix}\`)`,
       '',
       groups.join('\n\n'),
       '',
@@ -94,6 +95,9 @@ defs.onepage = {
       '',
       `**Owner (préfixe) (${owner.length})**`,
       owner.map(t => `\`${prefix}${t}\``).join(', '),
+      '',
+      `**Buyer (préfixe) (${buyer.length})**`,
+      buyer.map(t => `\`${prefix}${t}\``).join(', '),
       '',
       `-# Préfixe actuel : \`${prefix}\``
     ].join('\n');
@@ -336,6 +340,19 @@ defs.inviteinfo = {
       `**Expire :** ${inv.expiresTimestamp ? `<t:${Math.floor(inv.expiresTimestamp / 1000)}:R>` : 'jamais'}`
     ].join('\n'));
   }
+};
+
+defs.support = {
+  name: 'support',
+  description: 'Afficher le serveur support du bot',
+  category: 'info',
+  execute: i => respond(i, {
+    title: 'Support',
+    body: 'Serveur support : https://discord.gg/qc66WNmGfx',
+    color: COLORS.blue,
+    ephemeral: false,
+    footer: 'NexStudio • Gestion'
+  })
 };
 
 defs.botinvite = {

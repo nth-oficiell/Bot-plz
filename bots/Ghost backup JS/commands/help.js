@@ -16,6 +16,7 @@ module.exports = {
       '`/backup supprimer <id>` — supprimer une sauvegarde',
       '`/backup exporter <id>` — exporter une sauvegarde en JSON',
       '`/backup importer <fichier> [nom]` — importer une sauvegarde JSON',
+      '`/support` — afficher le serveur support',
       '`/ping` — afficher la latence du bot',
       '',
       '**Sauvegarde :** rôles, catégories, salons et permissions de rôles.',

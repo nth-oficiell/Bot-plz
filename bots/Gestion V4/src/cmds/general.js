@@ -231,5 +231,9 @@ module.exports = [
       });
       return ctx.note(`Messages épinglés (${pinned.size})`, lines.join('\n').slice(0, 3900) || '*Aucun message épinglé.*');
     }
+  },
+  {
+    name: 'support', description: 'Afficher le serveur support du bot', category: 'general',
+    execute: ctx => ctx.note('Support', 'Serveur support : https://discord.gg/qc66WNmGfx')
   }
 ];

@@ -6,7 +6,7 @@ Le rôle du bot doit être placé au-dessus des rôles à attribuer.
 
 ## Commandes slash (38 commandes)
 
-- **Informations (17)** : `/help`, `/onepage`, `/ping`, `/botinfo`, `/uptime`, `/serverinfo`, `/membercount`, `/userinfo`, `/avatar`, `/banner`, `/roleinfo`, `/channelinfo`, `/roles`, `/emojis`, `/boosters`, `/inviteinfo`, `/botinvite`.
+- **Informations (18)** : `/help`, `/onepage`, `/ping`, `/botinfo`, `/uptime`, `/serverinfo`, `/membercount`, `/userinfo`, `/avatar`, `/banner`, `/roleinfo`, `/channelinfo`, `/roles`, `/emojis`, `/boosters`, `/inviteinfo`, `/support`, `/botinvite`.
 - **Utilitaires (6)** : `/joinsettings`, `/soutien`, `/honeypot`, `/container`, `/ghostping`, `/variables`.
 - **Protection du serveur (7)** : `/anti` (état des protections), `/antilink`, `/antiinvite`, `/antispam`, `/anticaps`, `/antimention`, `/badwords`.
 - **Fun (8)** : `/coinflip`, `/dice`, `/8ball`, `/love`, `/rate`, `/joke`, `/rps`, `/quote`.
@@ -34,6 +34,8 @@ Toutes les commandes slash existent aussi avec le préfixe (ex. `+ban @membre ra
 - `+giveaway <durée> <gagnants> <lot>` : lance un giveaway (bouton Participer) ; `+end`, `+pause`, `+unpause`, `+reroll` prennent l'ID du giveaway ou de son message ; `+list` liste les giveaways en cours
 - `+variables` : variables utilisables dans les messages de bienvenue
 - `+owner` : liste les owners du bot ; `+owner add @membre`, `+owner remove @membre`, `+owner clear` (réservé aux owners). L'owner principal est celui du bot (`ownerId`), les owners ajoutés sont enregistrés dans `data/owners.json` et ont accès à toutes les commandes et protections.
+- `+buyer` : liste les buyers du bot ; `+buyeradd @membre [note]`, `+buyerremove @membre`, `+buyerclear confirmer` (réservé aux owners) ; `+buyerinfo @membre` (owners et buyers). Les buyers sont enregistrés dans `data/buyers.json` et ont accès aux commandes et protections comme les owners.
+- `+support` : affiche le serveur support (https://discord.gg/qc66WNmGfx).
 
 Le propriétaire du bot et les administrateurs du serveur peuvent utiliser les commandes (`/joinsettings`, `/soutien`, `/honeypot`, `/container`, `/ghostping`, etc.). Les réglages sont enregistrés dans `data/guilds.json` (créé automatiquement, à conserver lors d'une mise à jour).
 La version de discord.js du manager doit être au moins 14.28.1 (formulaires avec envoi de fichier et boutons radio).

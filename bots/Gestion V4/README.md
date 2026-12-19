@@ -1,6 +1,6 @@
 # Bot Gestion V4 (NexStudio)
 
-Bot Discord **public 100 % préfixe** (aucune commande slash) avec **117 commandes** de gestion, de modération et de configuration. Préfixe par défaut : `+`, modifiable **par serveur** avec `+prefix` (permission Gérer le serveur ou Administrateur).
+Bot Discord **public 100 % préfixe** (aucune commande slash) avec **118 commandes** de gestion, de modération et de configuration. Préfixe par défaut : `+`, modifiable **par serveur** avec `+prefix` (permission Gérer le serveur ou Administrateur).
 
 Interface : **containers Components V2** avec titre `##`, séparateurs, **sélecteurs**, texte court, boutons colorés et pied de page `-# © NexStudio`, dans le style pro du bot Gestion. **Tout est gris** (`#99AAB5`) : messages généraux, logs, aide, panneau de configuration, panneaux `joinsettings`, `soutien`, `honeypot`, `container`, `tickets` et embeds. Tous les sélecteurs et boutons sont placés **dans** le container gris. Aucun émoji.
 
@@ -23,10 +23,10 @@ Interface : **containers Components V2** avec titre `##`, séparateurs, **sélec
 - Seules les **permissions Discord** comptent (Administrateur inclus) et les rôles de modération configurés (`+modroleadd`) ; aucun contournement owner/buyer. Le propriétaire du serveur garde son rôle habituel sans bypass spécial.
 - `prefix` : permission Gérer le serveur ou Administrateur.
 
-## Les 117 commandes préfixe
+## Les 118 commandes préfixe
 
-### Général (17)
-`help`, `onepage`, `ping`, `botinfo`, `serverinfo`, `userinfo`, `avatar`, `banner`, `roleinfo`, `channelinfo`, `roles`, `emojis`, `inviteinfo`, `botinvite`, `finduser`, `channels`, `pins`.
+### Général (18)
+`help`, `onepage`, `ping`, `botinfo`, `serverinfo`, `userinfo`, `avatar`, `banner`, `roleinfo`, `channelinfo`, `roles`, `emojis`, `inviteinfo`, `support`, `botinvite`, `finduser`, `channels`, `pins`.
 
 ### Configuration (27)
 `config`, `prefix`, `setlogs`, `autorole`, `autoroleadd`, `autoroleremove`, `autoroleclear`, `modrole`, `modroleadd`, `modroleremove`, `modroleclear`, `setmuterole`, `setleave`, `automod`, `automodseuils`, `automodexempt`, `badwords`, `badwordadd`, `badwordremove`, `badwordclear`, `joinsettings`, `soutien`, `honeypot`, `container`, `ghostping`, `variables`, `testwelcome`.
@@ -67,7 +67,7 @@ Interface : **containers Components V2** avec titre `##`, séparateurs, **sélec
 - `events/interactionCreate.js` : aide (`hlp_`), panneaux (`pnl_`), configuration des tickets (`tkb_`), tickets (`tk_`), vérification (`verify_`), suggestions (`sgt_`), puis interactions du constructeur de container.
 - `src/ticketdata.js`, `src/ticketrun.js`, `src/tickets.js` : système de tickets complet copié de Gestion (données, exécution, panneau), en gris et sans émojis.
 - `events/ready.js` : démarrage du soutien, des invitations et restauration des bannissements temporaires.
-- `src/prefix.js` : chargement du registre des 117 commandes et dispatch préfixe.
+- `src/prefix.js` : chargement du registre des 118 commandes et dispatch préfixe.
 - `src/cmds/*.js` : les 7 modules de commandes.
 - `src/help.js` : centre d'aide compact avec sélecteur de catégories sur chaque vue.
 - `src/panel.js` : panneau de gestion compact avec sélecteurs de catégories et de modules sur chaque vue.

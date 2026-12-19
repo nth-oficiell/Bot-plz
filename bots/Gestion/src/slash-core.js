@@ -4,6 +4,7 @@ const {
 } = require('discord.js');
 const botconfig = require('./botconfig');
 const owners = require('./owners');
+const buyers = require('./buyers');
 const store = require('./store');
 const { td, sep, V2, ContainerBuilder } = require('./ui');
 
@@ -48,9 +49,10 @@ function friendlyError(e) {
 }
 
 const isBotOwner = user => owners.isOwner(user?.id);
+const isBotBuyer = user => buyers.isBuyer(user?.id);
 
 function hasPerm(member, user, perms = []) {
-  if (isBotOwner(user)) return true;
+  if (isBotOwner(user) || isBotBuyer(user)) return true;
   if (!member) return false;
   if (member.permissions.has(P.Administrator)) return true;
   return perms.every(p => member.permissions.has(p));
@@ -152,7 +154,7 @@ function build(def) {
 module.exports = {
   P, COLORS, botconfig, store, td, sep, V2, ContainerBuilder,
   payload, respond, ok, fail, note, friendlyError,
-  isBotOwner, hasPerm, hasModAccess,
+  isBotOwner, isBotBuyer, hasPerm, hasModAccess,
   parseDuration, fmtDuration, parseHex, validUrl, parseDateInput,
   requireTarget, build
 };
