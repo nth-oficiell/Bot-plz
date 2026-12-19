@@ -11,7 +11,6 @@ const DEFAULTS = { enabled: false, trapChannelId: null, logChannelId: null, sanc
 const TIMEOUT_MS = 24 * 60 * 60 * 1000;
 const NO_MENTIONS = { parse: [] };
 const settings = (guildId) => store.get(guildId, KEY, DEFAULTS);
-const channelOrMention = (id) => `<#${id}>`;
 
 const SANCTIONS = {
   ban: { label: 'Bannissement', word: 'ban', perm: PermissionFlagsBits.BanMembers, permName: 'Bannir des membres' },
@@ -48,9 +47,9 @@ function render(guild, userId) {
     .addTextDisplayComponents(td('## Honeypot'))
     .addSeparatorComponents(sep())
     .addSectionComponents(new SectionBuilder()
-      .addTextDisplayComponents(td(`**Statut${s.trapChannelId ? ` · ${channelOrMention(s.trapChannelId)}` : ''}**`))
+      .addTextDisplayComponents(td(`**Statut :** ${s.enabled ? 'Activé' : 'Désactivé'}`))
       .setButtonAccessory(new ButtonBuilder().setCustomId(id('toggle'))
-        .setLabel(s.enabled ? 'Activé' : 'Désactivé').setStyle(s.enabled ? ButtonStyle.Danger : ButtonStyle.Success)))
+        .setLabel(s.enabled ? 'Désactiver' : 'Activer').setStyle(s.enabled ? ButtonStyle.Danger : ButtonStyle.Success)))
     .addActionRowComponents(channelRow('trap', s.trapChannelId, 'Salon piège'))
     .addActionRowComponents(channelRow('logs', s.logChannelId, 'Salon des logs'))
     .addActionRowComponents(new ActionRowBuilder().addComponents(sanctionMenu))

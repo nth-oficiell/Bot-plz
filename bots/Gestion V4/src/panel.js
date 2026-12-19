@@ -110,6 +110,13 @@ function controlRows(guild, uid, view) {
       new ButtonBuilder().setCustomId(`pnl_open:${uid}:${view}`).setLabel('Ouvrir').setStyle(ButtonStyle.Primary)
     )];
   }
+  if (view === 'tickets') {
+    const on = tickets.config(guild.id).enabled;
+    return [new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`pnl_toggle:${uid}:tickets`).setLabel(on ? 'Désactiver' : 'Activer').setStyle(on ? ButtonStyle.Danger : ButtonStyle.Success),
+      new ButtonBuilder().setCustomId(`pnl_open:${uid}:tickets`).setLabel('Configurer').setStyle(ButtonStyle.Primary)
+    )];
+  }
   if (TOGGLES.includes(view)) {
     const on = toggleState(guild, view);
     return [new ActionRowBuilder().addComponents(
@@ -351,6 +358,7 @@ async function onInteraction(interaction) {
     else if (arg === 'soutien') await require('./soutien').openInteraction(interaction);
     else if (arg === 'honeypot') await require('./honeypot').openInteraction(interaction);
     else if (arg === 'container') await require('./container').openBuilderInteraction(interaction);
+    else if (arg === 'tickets') await interaction.update(tickets.renderConfig(interaction.guild, uid));
     return true;
   }
   if (action === 'pnl_toggle' && TOGGLES.includes(arg)) {

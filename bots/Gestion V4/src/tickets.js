@@ -1,9 +1,10 @@
 const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, PermissionFlagsBits: P, AttachmentBuilder,
-  StringSelectMenuBuilder, StringSelectMenuOptionBuilder
+  StringSelectMenuBuilder, StringSelectMenuOptionBuilder, ChannelSelectMenuBuilder, RoleSelectMenuBuilder
 } = require('discord.js');
 const store = require('./store');
 const logs = require('./logs');
+const { GRAY } = require('./ui');
 const { payload, COLORS, settings, hasPerm, UserError } = require('./core');
 
 const KEY = 'tickets';
@@ -31,6 +32,53 @@ function isStaff(member, user, guildId, cfg) {
   return !!member?.roles?.cache?.some(r => cfg.staffRoles.includes(r.id));
 }
 
+const channelOrNone = id => (id ? `<#${id}>` : 'Aucun');
+
+function renderConfig(guild, uid) {
+  const cfg = config(guild.id);
+  const id = action => `tk_cfg_${action}:${uid}`;
+
+  const catMenu = new ChannelSelectMenuBuilder().setCustomId(id('cat')).setPlaceholder('Catégorie des tickets')
+    .setChannelTypes(ChannelType.GuildCategory).setMinValues(0).setMaxValues(1);
+  if (cfg.categoryId && guild.channels.cache.has(cfg.categoryId)) catMenu.setDefaultChannels(cfg.categoryId);
+
+  const logsMenu = new ChannelSelectMenuBuilder().setCustomId(id('logs')).setPlaceholder('Salon des logs')
+    .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setMinValues(0).setMaxValues(1);
+  if (cfg.logChannelId && guild.channels.cache.has(cfg.logChannelId)) logsMenu.setDefaultChannels(cfg.logChannelId);
+
+  const staffMenu = new RoleSelectMenuBuilder().setCustomId(id('roles')).setPlaceholder('Rôles staff')
+    .setMinValues(0).setMaxValues(25);
+  const validStaff = cfg.staffRoles.filter(roleId => guild.roles.cache.has(roleId));
+  if (validStaff.length) staffMenu.setDefaultRoles(validStaff);
+
+  const staff = cfg.staffRoles.length
+    ? `${cfg.staffRoles.slice(0, 8).map(roleId => `<@&${roleId}>`).join(' ')}${cfg.staffRoles.length > 8 ? ` +${cfg.staffRoles.length - 8}` : ''}`
+    : 'Aucun';
+
+  const body = [
+    `**Statut :** ${cfg.enabled ? 'Activé' : 'Désactivé'} · **Ouverts :** ${Object.keys(cfg.open).length}`,
+    `**Catégorie :** ${channelOrNone(cfg.categoryId)} · **Logs :** ${channelOrNone(cfg.logChannelId)}`,
+    `**Staff :** ${staff}`
+  ].join('\n');
+
+  return payload({
+    title: 'Tickets',
+    body,
+    color: GRAY,
+    rows: [
+      new ActionRowBuilder().addComponents(catMenu),
+      new ActionRowBuilder().addComponents(logsMenu),
+      new ActionRowBuilder().addComponents(staffMenu),
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId(id('toggle')).setLabel(cfg.enabled ? 'Désactiver' : 'Activer')
+          .setStyle(cfg.enabled ? ButtonStyle.Danger : ButtonStyle.Success),
+        new ButtonBuilder().setCustomId(id('refresh')).setLabel('Actualiser').setStyle(ButtonStyle.Secondary)
+      )
+    ],
+    footer: '© NexStudio'
+  });
+}
+
 function renderPanel() {
   const select = new StringSelectMenuBuilder().setCustomId('tk_open_select').setPlaceholder('Type de ticket');
   for (const [value, info] of Object.entries(TYPES)) {
@@ -40,8 +88,8 @@ function renderPanel() {
   }
   return payload({
     title: 'Support',
-    body: 'Choisis le type de ticket ci-dessous pour ouvrir un ticket privé avec l\'équipe.\n-# Un seul ticket ouvert par membre.',
-    color: COLORS.gray,
+    body: 'Choisis le type de ticket ci-dessous pour ouvrir un ticket privé.',
+    color: GRAY,
     rows: [new ActionRowBuilder().addComponents(select)],
     footer: '© NexStudio'
   });
@@ -88,16 +136,16 @@ async function openTicket(interaction, type = 'aide') {
   const msg = await channel.send({
     ...payload({
       title: `Ticket #${id}`,
-      body: `<@${interaction.user.id}> · **${typeInfo.label}**\nDécris ta demande.`,
-      color: COLORS.gray,
+      body: `**Membre :** <@${interaction.user.id}> · **Type :** ${typeInfo.label}\nDécris ta demande.`,
+      color: GRAY,
       rows: [ticketControls(channel.id)],
       footer: `Ticket #${id} • © NexStudio`
     }),
     allowedMentions: { users: [interaction.user.id] }
   }).catch(() => null);
   if (msg) await msg.pin().catch(() => {});
-  await logs.sendLog(guild, 'Ticket ouvert', `**Ticket :** #${id} <#${channel.id}>\n**Type :** ${typeInfo.label}\n**Membre :** <@${interaction.user.id}> (\`${interaction.user.tag}\`)`, COLORS.green, 'members');
-  return interaction.reply(payload({ title: 'Ticket créé', body: `Ouvert : <#${channel.id}>`, color: COLORS.gray, ephemeral: true }));
+  await logs.sendLog(guild, 'Ticket ouvert', `**Ticket :** #${id} <#${channel.id}>\n**Type :** ${typeInfo.label}\n**Membre :** <@${interaction.user.id}> (\`${interaction.user.tag}\`)`, GRAY, 'members');
+  return interaction.reply(payload({ title: 'Ticket créé', body: `Ouvert : <#${channel.id}>`, color: GRAY, ephemeral: true }));
 }
 
 async function transcriptOf(channel) {
@@ -132,13 +180,13 @@ async function closeTicket(guild, cfg, channelId, byUser, reason) {
     await ch.send(payload({
       title: 'Ticket fermé',
       body: `Fermé par <@${byUser.id}>.${reason ? `\n**Raison :** ${reason}` : ''}`,
-      color: COLORS.gray,
+      color: GRAY,
       footer: 'Ce salon sera supprimé dans 3 secondes.'
     })).catch(() => {});
     const timer = setTimeout(() => ch.delete(`Ticket fermé par ${byUser.tag}`).catch(() => {}), 3000);
     if (typeof timer.unref === 'function') timer.unref();
   }
-  await logs.sendLog(guild, 'Ticket fermé', `**Ticket :** #${ticket.id}\n**Membre :** <@${ticket.userId}>\n**Fermé par :** <@${byUser.id}>\n**Raison :** ${reason || 'Aucune'}`, COLORS.gray, 'members');
+  await logs.sendLog(guild, 'Ticket fermé', `**Ticket :** #${ticket.id}\n**Membre :** <@${ticket.userId}>\n**Fermé par :** <@${byUser.id}>\n**Raison :** ${reason || 'Aucune'}`, GRAY, 'members');
   return ticket;
 }
 
@@ -154,10 +202,50 @@ function openMessage(cfg) {
 async function onInteraction(interaction) {
   const cid = interaction.customId || '';
   if (!cid.startsWith('tk_')) return false;
+
+  if (cid.startsWith('tk_cfg_')) {
+    const [head, uid] = cid.split(':');
+    const deny = body => interaction.reply(payload({ title: 'Accès refusé', body, color: GRAY, ephemeral: true }));
+    if (interaction.user.id !== uid) { await deny("Ce panneau ne t'appartient pas, lance la commande toi-même."); return true; }
+    if (!hasPerm(interaction.member, interaction.user, [P.ManageChannels])) { await deny("Tu n'as pas la permission d'utiliser ce panneau."); return true; }
+    const guild = interaction.guild;
+    const cfg = config(guild.id);
+    if (interaction.isChannelSelectMenu()) {
+      const channelId = interaction.values?.[0] || null;
+      if (head === 'tk_cfg_cat') setConfig(guild.id, channelId ? { categoryId: channelId } : { categoryId: null, enabled: false });
+      else if (head === 'tk_cfg_logs') setConfig(guild.id, { logChannelId: channelId });
+      else return true;
+      await interaction.update(renderConfig(guild, uid));
+      return true;
+    }
+    if (interaction.isRoleSelectMenu() && head === 'tk_cfg_roles') {
+      const roles = (interaction.values || []).filter(roleId => roleId !== guild.id && !guild.roles.cache.get(roleId)?.managed);
+      setConfig(guild.id, { staffRoles: roles });
+      await interaction.update(renderConfig(guild, uid));
+      return true;
+    }
+    if (interaction.isButton()) {
+      if (head === 'tk_cfg_toggle') {
+        if (!cfg.enabled && !cfg.categoryId) {
+          await interaction.reply(payload({ title: 'Tickets', body: "Choisis une catégorie avant d'activer les tickets.", color: GRAY, ephemeral: true }));
+          return true;
+        }
+        setConfig(guild.id, { enabled: !cfg.enabled });
+        await interaction.update(renderConfig(guild, uid));
+        return true;
+      }
+      if (head === 'tk_cfg_refresh') {
+        await interaction.update(renderConfig(guild, uid));
+        return true;
+      }
+    }
+    return true;
+  }
+
   if (cid === 'tk_open') { await openTicket(interaction, 'aide'); return true; }
   if (cid === 'tk_open_select') {
     const type = interaction.values?.[0];
-    if (!TYPES[type]) return (await interaction.reply(payload({ title: 'Tickets', body: 'Type de demande invalide.', color: COLORS.gray, ephemeral: true })), true);
+    if (!TYPES[type]) return (await interaction.reply(payload({ title: 'Tickets', body: 'Type de demande invalide.', color: GRAY, ephemeral: true })), true);
     await openTicket(interaction, type);
     return true;
   }
@@ -174,16 +262,16 @@ async function onInteraction(interaction) {
     ticket.claimedBy = interaction.user.id;
     setConfig(guild.id, cfg);
     const ch = guild.channels.cache.get(channelId);
-    if (ch?.isTextBased()) await ch.send(payload({ title: 'Ticket réclamé', body: `<@${interaction.user.id}> prend en charge ce ticket.`, color: COLORS.blue, footer: `Ticket #${ticket.id}` })).catch(() => {});
-    return (await interaction.reply(payload({ title: 'Ticket réclamé', body: 'Tu prends en charge ce ticket.', color: COLORS.green, ephemeral: true })), true);
+    if (ch?.isTextBased()) await ch.send(payload({ title: 'Ticket réclamé', body: `<@${interaction.user.id}> prend en charge ce ticket.`, color: GRAY, footer: `Ticket #${ticket.id}` })).catch(() => {});
+    return (await interaction.reply(payload({ title: 'Ticket réclamé', body: 'Tu prends en charge ce ticket.', color: GRAY, ephemeral: true })), true);
   }
   if (head === 'tk_close') {
     if (interaction.user.id !== ticket.userId && !isStaff(interaction.member, interaction.user, guild.id, cfg)) return (await err('Tu ne peux pas fermer ce ticket.'), true);
-    await interaction.reply(payload({ title: 'Ticket fermé', body: 'Fermeture du ticket en cours.', color: COLORS.green, ephemeral: true }));
+    await interaction.reply(payload({ title: 'Ticket fermé', body: 'Fermeture du ticket en cours.', color: GRAY, ephemeral: true }));
     await closeTicket(guild, cfg, channelId, interaction.user, 'Bouton de fermeture');
     return true;
   }
   return false;
 }
 
-module.exports = { KEY, DEFAULTS, TYPES, config, setConfig, isStaff, renderPanel, ticketControls, openTicket, closeTicket, transcriptOf, openMessage, onInteraction, canManage: (member, user) => hasPerm(member, user, [P.ManageChannels]) || settings.isOwner(user) || settings.isBuyer(user) };
+module.exports = { KEY, DEFAULTS, TYPES, config, setConfig, isStaff, renderConfig, renderPanel, ticketControls, openTicket, closeTicket, transcriptOf, openMessage, onInteraction, canManage: (member, user) => hasPerm(member, user, [P.ManageChannels]) || settings.isOwner(user) || settings.isBuyer(user) };

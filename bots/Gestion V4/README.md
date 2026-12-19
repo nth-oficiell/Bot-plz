@@ -2,7 +2,7 @@
 
 Bot Discord **100 % préfixe** (aucune commande slash) avec **178 commandes** de gestion, de modération et de configuration. Préfixe par défaut : `+` (modifiable avec `+prefix`).
 
-Interface : tous les messages sont des **containers Components V2 blancs** (`#FFFFFF`), **sans aucun émoji**, avec titre `##`, séparateurs, **sélecteurs**, texte court, boutons colorés et pied de page `-# © NexStudio`, dans le style pro du bot Gestion.
+Interface : **containers Components V2** avec titre `##`, séparateurs, **sélecteurs**, texte court, boutons colorés et pied de page `-# © NexStudio`, dans le style pro du bot Gestion. Les messages généraux sont blancs (`#FFFFFF`) ; les panneaux `joinsettings`, `soutien`, `honeypot`, `container` et `tickets` sont **gris** (`#99AAB5`). Aucun émoji.
 
 ## Démarrage
 
@@ -10,7 +10,7 @@ Interface : tous les messages sont des **containers Components V2 blancs** (`#FF
 - Le fichier `config.js` est généré automatiquement par le manager dans `Buyer/<numéro>/config.js` (`prefix`, `ownerId`, `token`, `intents`, `partials`).
 - Les réglages des serveurs sont enregistrés dans `data/guilds.json` (créé automatiquement, à conserver lors d'une mise à jour).
 - Le rôle du bot doit être placé au-dessus des rôles à attribuer.
-- Toutes les réponses utilisent des **containers Discord (Components V2) blancs** avec pied `© NexStudio`.
+- Toutes les réponses utilisent des **containers Discord (Components V2)** avec pied `© NexStudio` (gris `#99AAB5` pour les panneaux de configuration, blanc pour le reste).
 
 ## Préfixe, owners et buyers
 
@@ -57,8 +57,12 @@ Les owners et buyers contournent les permissions ; les autres membres doivent av
 - Chaque module s'ouvre sur une vue courte : titre, état en quelques lignes (sans paragraphe de description), sélecteurs Catégorie + Module et un bouton coloré (Ouvrir, Activer en vert, Désactiver en rouge) ou un sélecteur d'options (Automod, Logs). La navigation passe par les sélecteurs, sans bouton Retour.
 - 21 vues : Bienvenue, Départ, Soutien, Honeypot, Container, Ghostping, Automod, Seuils, Exemptions, Mots interdits, Logs, Répondeur, Sticky, Tickets, Vérification, Réactions, Suggestions, Invitations, Autorole, Modrole, Mute.
 - Les commandes de configuration ouvrent directement leur panneau : `+logs`, `+automodseuils`, `+automodexempt`, `+badwords`, `+autorole`, `+modrole`, `+muterole`, `+setmuterole`, `+leave`, `+setleave`, `+antilink`, `+antiinvite`, `+antispam`, `+anticaps`, `+antimention`, `+ghostping`, `+ticketconfig`, `+verify`, `+invitesconfig`, `+suggestionconfig` (sans argument).
-- `+joinsettings`, `+soutien`, `+honeypot` et `+container` utilisent le même style blanc, les boutons colorés et le pied `© NexStudio`, avec des sélecteurs sans description.
-- `+ticketpanel` envoie un panneau avec texte, sélecteur de 4 types (Aide, Bug, Suggestion, Autre), boutons Réclamer (bleu) et Fermer (rouge) ; `+verifypanel` a un bouton vert Se vérifier ; les suggestions ont Pour (vert) et Contre (rouge).
+- `+joinsettings` : panneau gris compact avec 3 lignes d'état, sélecteur d'actions (Actualiser, Salon, Message serveur, Suppression serveur, Message MP, Suppression MP), sélecteur de type (Message normal, Embed, Retour) et boutons colorés Sauvegarder / Serveur / MP. Le constructeur d'embed garde son sélecteur et utilise un embed gris par défaut.
+- `+soutien` : panneau gris avec sections Statut Discord et Tag du serveur (boutons Activer/Désactiver), sélecteurs de rôle statut et tag, compteur et sélecteur des messages acceptés, boutons Ajouter et Vider.
+- `+honeypot` : panneau gris avec statut et bouton Activer/Désactiver, sélecteurs salon piège, salon des logs et sanction, bouton Réinitialiser.
+- `+container` : constructeur avec aperçu gris par défaut, sélecteur Ajouter ou modifier (9 options), boutons colorés Valider / Retirer / Annuler / Réinitialiser et modales courtes.
+- `+ticketconfig` (sans argument) ouvre un panneau gris avec sélecteurs Catégorie, Salon des logs et Rôles staff, boutons Activer/Désactiver et Actualiser. Il s'ouvre aussi depuis Configuration > Tickets > Configurer.
+- `+ticketpanel` envoie un panneau gris avec sélecteur de 4 types (Aide, Bug, Suggestion, Autre) ; les tickets ont les boutons Réclamer (bleu) et Fermer (rouge) ; `+verifypanel` a un bouton vert Se vérifier ; les suggestions ont Pour (vert) et Contre (rouge).
 - Aucun émoji dans les textes, boutons ou menus. Les statuts sont écrits en toutes lettres (`Activé`, `Désactivé`).
 - Le bot ne réagit qu'au préfixe actif : un changement global (`+prefix !`) désactive l'ancien préfixe, et un préfixe serveur (`+prefix serveur .`) remplace le préfixe global sur ce serveur.
 

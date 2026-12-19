@@ -35,7 +35,7 @@ module.exports = [
       if (!ctx.can([P.ManageChannels])) return deny(ctx);
       const cfg = tickets.config(ctx.guild.id);
       const action = (ctx.args[0] || '').toLowerCase();
-      if (!action) return ctx.channel.send(require('../panel').renderView(ctx.guild, 'tickets', ctx.author.id));
+      if (!action) return ctx.channel.send(tickets.renderConfig(ctx.guild, ctx.author.id));
       if (['activer', 'on'].includes(action)) {
         if (!cfg.categoryId) return ctx.fail("Choisis d'abord une catégorie : `+ticketconfig categorie #categorie`.");
         tickets.setConfig(ctx.guild.id, { enabled: true });

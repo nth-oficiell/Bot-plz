@@ -21,8 +21,6 @@ function render(guild, userId) {
     return new ActionRowBuilder().addComponents(m);
   };
 
-  const list = s.messages.length ? s.messages.map((m) => `- \`${m.replace(/`/g, "'")}\``).join('\n') : 'Aucun';
-
   const msgMenu = new StringSelectMenuBuilder().setCustomId(id('rm')).setPlaceholder(s.messages.length ? `Messages (${s.messages.length})` : 'Aucun message')
     .setDisabled(!s.messages.length);
   if (s.messages.length) {
@@ -40,7 +38,7 @@ function render(guild, userId) {
     .addSeparatorComponents(sep())
     .addActionRowComponents(roleSelect('rstatus', s.statusRole, 'Rôle statut'))
     .addActionRowComponents(roleSelect('rtag', s.tagRole, 'Rôle tag'))
-    .addTextDisplayComponents(td(`**Messages**\n${list}`))
+    .addTextDisplayComponents(td(`**Messages acceptés (${s.messages.length})**`))
     .addActionRowComponents(new ActionRowBuilder().addComponents(msgMenu))
     .addActionRowComponents(new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId(id('add')).setLabel('Ajouter').setStyle(ButtonStyle.Primary).setDisabled(s.messages.length >= MAX_MESSAGES),

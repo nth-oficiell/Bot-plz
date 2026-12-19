@@ -85,7 +85,7 @@ function buildContainer(state, { final = false, counter = true } = {}) {
   };
 
   const c = new ContainerBuilder();
-  c.setAccentColor(state.color ?? 0xFFFFFF);
+  c.setAccentColor(state.color ?? 0x99AAB5);
   if (state.spoiler) c.setSpoiler(true);
 
   for (const it of state.items) {
@@ -150,11 +150,11 @@ function renderBuilder(state) {
     );
 
   const row1 = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('ctn_valider').setLabel('Valider').setStyle(ButtonStyle.Secondary).setDisabled(empty),
+    new ButtonBuilder().setCustomId('ctn_valider').setLabel('Valider').setStyle(ButtonStyle.Success).setDisabled(empty),
     new ButtonBuilder().setCustomId('ctn_retirer').setLabel('Retirer').setStyle(ButtonStyle.Secondary).setDisabled(empty),
   );
   const row2 = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('ctn_annuler').setLabel('Annuler').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('ctn_annuler').setLabel('Annuler').setStyle(ButtonStyle.Danger),
     new ButtonBuilder().setCustomId('ctn_reset').setLabel('Réinitialiser').setStyle(ButtonStyle.Secondary),
   );
 
@@ -183,20 +183,20 @@ function radio(id, options) {
 const MODALS = {
   section: () => new ModalBuilder().setCustomId('ctn_modal_section').setTitle('Ajouter une section').addLabelComponents(
     label('Texte de la section').setTextInputComponent(textInput('text', TextInputStyle.Paragraph, true, { max: 4000, placeholder: 'Entrez votre texte...' })),
-    label('Ajouter un thumbnail').setFileUploadComponent(fileUpload('thumb')),
+    label('Thumbnail').setFileUploadComponent(fileUpload('thumb')),
   ),
   button: () => new ModalBuilder().setCustomId('ctn_modal_button').setTitle('Ajouter une section bouton').addLabelComponents(
-    label('Texte section (vide pour bouton classique)').setTextInputComponent(textInput('text', TextInputStyle.Paragraph, false, { max: 4000 })),
-    label('Nom bouton').setTextInputComponent(textInput('name', TextInputStyle.Short, false, { max: 80 })),
-    label('Lien bouton').setTextInputComponent(textInput('url', TextInputStyle.Short, true, { max: 512, placeholder: 'https://discord.gg/...' })),
-    label('Emoji bouton').setTextInputComponent(textInput('emoji', TextInputStyle.Short, false, { max: 64 })),
+    label('Texte (vide pour bouton simple)').setTextInputComponent(textInput('text', TextInputStyle.Paragraph, false, { max: 4000 })),
+    label('Nom du bouton').setTextInputComponent(textInput('name', TextInputStyle.Short, false, { max: 80 })),
+    label('Lien du bouton').setTextInputComponent(textInput('url', TextInputStyle.Short, true, { max: 512, placeholder: 'https://discord.gg/...' })),
+    label('Emoji (optionnel)').setTextInputComponent(textInput('emoji', TextInputStyle.Short, false, { max: 64 })),
   ),
   separator: () => new ModalBuilder().setCustomId('ctn_modal_separator').setTitle('Ajouter un séparateur').addLabelComponents(
-    label('Choix du séparateur').setRadioGroupComponent(radio('size', [
-      ['small', 'Petit', 'Un séparateur discret'],
-      ['large', 'Grand', 'Un séparateur plus large'],
+    label('Taille').setRadioGroupComponent(radio('size', [
+      ['small', 'Petit', 'Séparateur discret'],
+      ['large', 'Grand', 'Séparateur plus large'],
     ])),
-    label('Choix de ligne visible').setRadioGroupComponent(radio('line', [
+    label('Ligne visible').setRadioGroupComponent(radio('line', [
       ['visible', 'Visible', 'La ligne sera affichée'],
       ['invisible', 'Invisible', 'La ligne sera masquée'],
     ])),
@@ -208,7 +208,7 @@ const MODALS = {
     label('Image').setFileUploadComponent(fileUpload('image')),
   ),
   color: () => new ModalBuilder().setCustomId('ctn_modal_color').setTitle('Modifier la couleur').addLabelComponents(
-    label('Couleur hexadécimale (vide pour retirer)').setTextInputComponent(textInput('color', TextInputStyle.Short, false, { max: 7, placeholder: '#5865F2' })),
+    label('Couleur hexadécimale (vide pour gris)').setTextInputComponent(textInput('color', TextInputStyle.Short, false, { max: 7, placeholder: '#99AAB5' })),
   ),
   copy: () => new ModalBuilder().setCustomId('ctn_modal_copy').setTitle('Copier un container').addLabelComponents(
     label('ID du message (même salon)').setTextInputComponent(textInput('id', TextInputStyle.Short, true, { max: 25, placeholder: '123456789012345678' })),

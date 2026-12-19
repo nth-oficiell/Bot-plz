@@ -76,7 +76,7 @@ function toEmbed(d, member, preview = false) {
   if (d.thumbnail) safe(() => e.setThumbnail(r(d.thumbnail)));
   if (d.image) safe(() => e.setImage(r(d.image)));
   if (d.timestamp) e.setTimestamp();
-  if (d.color != null) e.setColor(d.color);
+  e.setColor(d.color ?? 0x99AAB5);
   for (const f of d.fields || []) safe(() => e.addFields({ name: r(f.name).slice(0, 256), value: r(f.value).slice(0, 1024), inline: !!f.inline }));
   if (preview && !hasContent(d)) e.setDescription('*Embed vide, utilise le menu ci-dessous pour le modifier.*');
   return e;
@@ -140,20 +140,22 @@ function render(sess, guild) {
     components.push(new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('jst_back').setLabel('Retour').setStyle(ButtonStyle.Secondary),
     ));
+  } else if (sess.view === 'type') {
+    const typeMenu = new StringSelectMenuBuilder().setCustomId('jst_type')
+      .setPlaceholder(`Type de message (${sess.target === 'dm' ? 'MP' : 'serveur'})`)
+      .addOptions(
+        new StringSelectMenuOptionBuilder().setLabel('Message normal').setValue('normal').setDefault(d[sess.target].type === 'normal'),
+        new StringSelectMenuOptionBuilder().setLabel('Embed').setValue('embed').setDefault(d[sess.target].type === 'embed'),
+        new StringSelectMenuOptionBuilder().setLabel('Retour').setValue('back'),
+      );
+    components.push(new ActionRowBuilder().addComponents(typeMenu));
   } else {
     components.push(new ActionRowBuilder().addComponents(menu));
     components.push(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('jst_save').setLabel('Sauvegarder').setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId('jst_save').setLabel('Sauvegarder').setStyle(ButtonStyle.Success),
       new ButtonBuilder().setCustomId('jst_tsrv').setLabel(d.enabled ? 'Serveur : Activé' : 'Serveur : Désactivé').setStyle(d.enabled ? ButtonStyle.Danger : ButtonStyle.Success),
       new ButtonBuilder().setCustomId('jst_tdm').setLabel(d.dmEnabled ? 'MP : Activé' : 'MP : Désactivé').setStyle(d.dmEnabled ? ButtonStyle.Danger : ButtonStyle.Success),
     ));
-    if (sess.view === 'type') {
-      components.push(new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('jst_type_normal').setLabel('Normal').setStyle(ButtonStyle.Primary),
-        new ButtonBuilder().setCustomId('jst_type_embed').setLabel('Embed').setStyle(ButtonStyle.Primary),
-        new ButtonBuilder().setCustomId('jst_back').setLabel('Retour').setStyle(ButtonStyle.Secondary),
-      ));
-    }
   }
   return { components, flags: V2, allowedMentions: NO_MENTIONS };
 }
@@ -185,8 +187,8 @@ function renderBuilder(bs, member) {
       new ActionRowBuilder().addComponents(menu),
       new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId('jse_destroy').setLabel('Détruire').setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId('jse_validate').setLabel('Valider').setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId('jse_delete').setLabel('Supprimer').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('jse_validate').setLabel('Valider').setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId('jse_delete').setLabel('Supprimer').setStyle(ButtonStyle.Danger),
       ),
     ],
     allowedMentions: NO_MENTIONS,
@@ -218,7 +220,7 @@ function builderModal(kind, d) {
       ['Image ? (lien ou (user.avatar))', short('url', false, { max: 512, placeholder: 'Lien (vide pour retirer)', value: d.image })],
     ]);
     case 'color': return modal('jse_m_color', T, [
-      ['Couleur hexadécimale (vide pour défaut)', short('color', false, { max: 7, placeholder: '#5865F2' })],
+      ['Couleur hexadécimale (vide pour gris)', short('color', false, { max: 7, placeholder: '#99AAB5' })],
     ]);
     case 'addfield': return modal('jse_m_addfield', T, [
       ['Nom du field', short('name', true, { max: 256, placeholder: 'Nom' })],
@@ -390,6 +392,29 @@ async function handle(interaction) {
   const label = () => (sess.target === 'dm' ? 'en MP' : 'du serveur');
 
   if (interaction.isStringSelectMenu()) {
+    if (interaction.customId === 'jst_type') {
+      const v = interaction.values[0];
+      if (v === 'back') { sess.view = 'main'; return refresh(); }
+      if (v === 'normal') {
+        return interaction.showModal(modal('jst_m_text', T, [
+          ['Le message de bienvenue', paragraph('content', true, {
+            max: 2000,
+            placeholder: 'Exemple : Bienvenue (user.mention), Nous sommes maintenant (guild.members) membres sur le serveur',
+            value: d[sess.target].type === 'normal' ? d[sess.target].content : '',
+          })],
+        ]));
+      }
+      if (v === 'embed') {
+        const cur = d[sess.target];
+        const bs = { userId: sess.userId, panelId: interaction.message.id, target: sess.target, data: cur.type === 'embed' && cur.embed ? structuredClone(cur.embed) : { fields: [] } };
+        bs.data.fields ??= [];
+        await interaction.reply(renderBuilder(bs, interaction.member));
+        const m = await interaction.fetchReply();
+        remember(builders, m.id, bs);
+        return;
+      }
+      return;
+    }
     const v = interaction.values[0];
     if (v === 'refresh') { sess.view = 'main'; return refresh(); }
     if (v === 'channel') { sess.view = 'channel'; return refresh(); }
