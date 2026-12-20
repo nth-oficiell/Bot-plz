@@ -27,7 +27,7 @@ const config = {
   get prefix() { return ownerMod.globalPrefix(); },
   get owners() { return owners.list(); },
   get buyers() { return buyers.list().map((b) => b.id); },
-  get helpGif() { return botconfig.get().helpGif || 'https://cdn.discordapp.com/attachments/1578892083337371791/1583908655483588729/DE830C9B-6A91-4CF8-A037-659B5A510D0E.gif?ex=6b281963&is=6b26c7e3&hm=ee8cdb92b4cf0609b68c226586e6d2a4c015087013d913cd23a6520f25b4a064&'; },
+  get helpGif() { return botconfig.get().helpGif || 'https://cdn.discordapp.com/attachments/1582771623763771626/1584310158530449438/fotor_creation_2026-12-20.gif?ex=6b298f50&is=6b283dd0&hm=5a3eb2ceff03de91909ab9e48ff6c4a0c8eba7bb0fbd6b933df72ee210821294&'; },
 };
 
 const MAX_ITEMS = 25;
