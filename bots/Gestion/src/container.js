@@ -402,6 +402,13 @@ function fillHelp() {
     fun: { label: 'Fun', description: 'Jeux et commandes amusantes', commands: [] },
   };
   Object.assign(HELP_CATEGORIES, extra);
+  // Ordre d'affichage des catégories dans le menu d'aide
+  const ORDER = ['home', 'informations', 'utilitaires', 'moderation', 'gestionsalons', 'gestionrole', 'gestionserveur', 'vocal',
+    'protection', 'logs', 'tickets', 'giveaway', 'embeds', 'fun', 'permission', 'configuration', 'owner'];
+  const sorted = [...ORDER.filter((k) => HELP_CATEGORIES[k]), ...Object.keys(HELP_CATEGORIES).filter((k) => !ORDER.includes(k))];
+  const entries = sorted.map((k) => [k, HELP_CATEGORIES[k]]);
+  for (const k of Object.keys(HELP_CATEGORIES)) delete HELP_CATEGORIES[k];
+  Object.assign(HELP_CATEGORIES, Object.fromEntries(entries));
   const target = {
     info: 'informations', protection: 'protection', moderation: 'moderation', logs: 'logs', permission: 'permission', vocal: 'vocal', giveaway: 'giveaway', fun: 'fun',
   };
