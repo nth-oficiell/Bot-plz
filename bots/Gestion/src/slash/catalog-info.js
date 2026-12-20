@@ -62,6 +62,8 @@ defs.help = {
   }
 };
 
+const EXTRA_COMMANDS = ['ticket', 'claim', 'unclaim', 'close', 'reopen', 'rename', 'transcript', 'stars', 'ticketadd', 'ticketremove', 'prison', 'jail', 'unjail'];
+
 defs.onepage = {
   name: 'onepage',
   description: 'Afficher toutes les commandes du bot sur une seule page',
@@ -69,25 +71,25 @@ defs.onepage = {
   execute: i => {
     const slash = require('./index');
     const all = slash.all(true);
-    const tickets = ['ticket', 'claim', 'unclaim', 'close', 'reopen', 'rename', 'transcript', 'stars', 'ticketadd', 'ticketremove'];
-    const normal = all.filter(c => !slash.defs[c.name]?.prefixOnly);
-    const prefixOnly = all.filter(c => slash.defs[c.name]?.prefixOnly);
+    const tickets = EXTRA_COMMANDS.slice(0, 10);
     const groups = Object.entries(slash.LABELS).map(([key, label]) => {
-      const list = normal.filter(c => c.category === key);
+      const list = all.filter(c => c.category === key);
       if (!list.length) return null;
-      return `**${label} (${list.length})**\n${list.map(c => `\`/${c.name}\``).join(', ')}`;
+      return `**${label} (${list.length})**\n${list.map(c => `\`+${c.name}\``).join(', ')}`;
     }).filter(Boolean);
     const known = new Set(Object.keys(slash.LABELS));
-    const extra = normal.filter(c => !known.has(c.category));
-    if (extra.length) groups.push(`**Autres (${extra.length})**\n${extra.map(c => `\`/${c.name}\``).join(', ')}`);
-    if (prefixOnly.length) groups.push(`**Giveaway (préfixe) (${prefixOnly.length})**\n${prefixOnly.map(c => `\`+${c.name}\``).join(', ')}`);
+    const extra = all.filter(c => !known.has(c.category));
+    if (extra.length) groups.push(`**Giveaway (${extra.length})**\n${extra.map(c => `\`+${c.name}\``).join(', ')}`);
     const body = [
-      `**Commandes :** ${all.length + tickets.length} (${normal.length} slash · ${prefixOnly.length + tickets.length} préfixe uniquement)`,
+      `**Commandes :** ${all.length + EXTRA_COMMANDS.length} (préfixe uniquement)`,
       '',
       groups.join('\n\n'),
       '',
-      `**Gestion des tickets (préfixe) (${tickets.length})**`,
+      `**Gestion des tickets (${tickets.length})**`,
       tickets.map(t => `\`+${t}\``).join(', '),
+      '',
+      `**Gestion Serveur (${EXTRA_COMMANDS.length - tickets.length})**`,
+      EXTRA_COMMANDS.slice(10).map(t => `\`+${t}\``).join(', '),
       '',
       `-# Préfixe actuel : \`${botconfig.get().prefix || '+'}\``
     ].join('\n');
@@ -112,7 +114,7 @@ defs.botinfo = {
       `**Nom :** ${i.client.user.tag}`,
       `**ID :** \`${i.client.user.id}\``,
       `**Serveurs :** ${i.client.guilds.cache.size}`,
-      `**Commandes :** ${i.client.commands?.size ?? '—'}`,
+      `**Commandes :** ${Object.keys(require('./index').defs).length + EXTRA_COMMANDS.length}`,
       `**Préfixe :** \`${cfg.prefix || '+'}\``,
       `**Uptime :** ${fmtDuration(i.client.uptime)}`,
       `**Latence :** \`${i.client.ws.ping} ms\``,

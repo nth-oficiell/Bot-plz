@@ -311,7 +311,7 @@ const HELP_CATEGORIES = {
   },
 };
 
-// Remplit automatiquement les catégories avec toutes les commandes du bot (même liste qu'en slash)
+// Remplit automatiquement les catégories avec toutes les commandes préfixe du bot
 let helpFilled = false;
 function fillHelp() {
   if (helpFilled) return;

@@ -23,5 +23,7 @@ function box(parts) {
 const v2 = parts => ({ components: [box(parts)], flags: MessageFlags.IsComponentsV2 });
 // Toutes les reponses du manager sont publiques : v2e garde le meme rendu sans le flag Ephemeral.
 const v2e = parts => v2(parts);
+// Reponse ephemere V2 : utilisee uniquement par les commandes du panneau de tickets.
+const v2eph = parts => ({ components: [box(parts)], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral });
 
-module.exports = { text, sep, row, ts, box, v2, v2e };
+module.exports = { text, sep, row, ts, box, v2, v2e, v2eph };

@@ -4,7 +4,7 @@ const {
 } = require('discord.js');
 const config = require('../config');
 const { data, save } = require('./db');
-const { text, sep, row, box, v2e } = require('./ui');
+const { text, sep, row, box, v2eph } = require('./ui');
 
 const ACCENT = 0x5865f2;
 const brand = () => config.brand || 'NexStudio';
@@ -61,7 +61,7 @@ function supportPanel() {
   ]);
 }
 
-const helpAnswer = key => v2e([text(faq()[key] || 'Aucune information disponible.')]);
+const helpAnswer = key => v2eph([text(faq()[key] || 'Aucune information disponible.')]);
 
 function ticketModal(type) {
   const bug = type === 'bug';
