@@ -1,6 +1,6 @@
 # Ghost backup JS (NexStudio)
 
-Bot Discord de **sauvegarde et restauration de serveur** compatible avec le **Bot Manager**. Toutes les commandes sont des commandes slash et toutes les réponses sont dans des containers **gris** (`#99AAB5`) avec le pied `© NexStudio`, sans émoji.
+Bot Discord de **sauvegarde et restauration de serveur** compatible avec le **Bot Manager**. Toutes les commandes sont des commandes slash et toutes les réponses sont dans des containers **sans couleur d'accent** avec le pied `© NexStudio`. Emojis utilisés : chargement `857273loading` (opérations en cours) et validation `94550discordblurplecheckmark` (opérations réussies).
 
 ## Commandes
 
@@ -33,5 +33,5 @@ Bot Discord de **sauvegarde et restauration de serveur** compatible avec le **Bo
 - `commands/backup.js`, `commands/help.js`, `commands/ping.js` : commandes slash.
 - `src/backup.js` : capture, validation et restauration.
 - `src/store.js` : stockage JSON par serveur.
-- `src/ui.js` : containers gris Components V2.
+- `src/ui.js` : containers Components V2 sans couleur.
 - `product.json` : configuration lue par le manager (statut par défaut `Watching /backup`).
