@@ -500,7 +500,7 @@ async function onMessage(message) {
 
 async function runCommand(message, cmd, parts) {
   if (cmd === 'ticket' || cmd === 'tickets') {
-    if (!isAllowed(message.member, message.author.id) && !message.member?.permissions?.has(PermissionFlagsBits.ManageChannels)) return;
+    if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id) && !message.member?.permissions?.has(PermissionFlagsBits.ManageChannels)) return;
     return tickets.open(message);
   }
   try { if (await ticketrun.onCommand(message, cmd, parts.slice(1))) return; } catch (e) { console.error('[ticket]', e); }
