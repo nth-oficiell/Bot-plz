@@ -1,13 +1,25 @@
 const {
-  SlashCommandBuilder, PermissionFlagsBits: P, MessageFlags, AttachmentBuilder
+  SlashCommandBuilder, PermissionFlagsBits: P, MessageFlags, AttachmentBuilder,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle
 } = require('discord.js');
 const store = require('../src/store');
 const backupLib = require('../src/backup');
 const ui = require('../src/ui');
 
+const { LOADING, CHECK, TITLE, TRASH, WARN, ERROR } = ui;
+const MODULES = ['Rôles', 'Catégories', 'Salons'];
+
+// Ligne de boutons désactivée (pagination + recherche) affichée quand il n'y a aucune sauvegarde
+const emptyListRow = () => new ActionRowBuilder().addComponents(
+  new ButtonBuilder().setCustomId('backup_list_prev').setLabel('‹').setStyle(ButtonStyle.Secondary).setDisabled(true),
+  new ButtonBuilder().setCustomId('backup_list_page').setLabel('1/1').setStyle(ButtonStyle.Secondary).setDisabled(true),
+  new ButtonBuilder().setCustomId('backup_list_next').setLabel('›').setStyle(ButtonStyle.Secondary).setDisabled(true),
+  new ButtonBuilder().setCustomId('backup_list_search').setLabel('Rechercher').setStyle(ButtonStyle.Success).setDisabled(true)
+);
+
 const canManage = i => !!(i.member?.permissions?.has(P.Administrator) || i.member?.permissions?.has(P.ManageGuild));
 const deny = i => i.reply(ui.payload({
-  title: 'Accès refusé',
+  title: `${ERROR} Accès refusé`,
   body: "Tu n'as pas la permission d'utiliser cette commande. Permission requise : Gérer le serveur.",
   ephemeral: true
 }));
@@ -51,7 +63,7 @@ const backupCommand = {
 
   async execute(i) {
     if (!i.guild) {
-      return i.reply(ui.payload({ title: 'Serveur requis', body: 'Cette commande fonctionne seulement dans un serveur.', ephemeral: true }));
+      return i.reply(ui.payload({ title: `${WARN} Serveur requis`, body: 'Cette commande fonctionne seulement dans un serveur.', ephemeral: true }));
     }
     if (!canManage(i)) return deny(i);
     const sub = i.options.getSubcommand();
@@ -59,10 +71,20 @@ const backupCommand = {
     if (sub === 'creer') {
       await i.deferReply({ flags: MessageFlags.Ephemeral });
       try {
+        await i.editReply(ui.payload({
+          title: `${LOADING} Sauvegarde en cours`,
+          body: `Merci de patienter pendant la création de ta sauvegarde.\n\n**Modules :**\n${MODULES.map(m => `- ${m} : ${LOADING}`).join('\n')}`,
+          edit: true
+        }));
+      } catch {}
+      try {
         const data = backupLib.captureGuild(i.guild);
         const name = store.cleanName(i.options.getString('nom'), defaultName());
         const rec = store.create(i.guild.id, { name, createdBy: i.user.id, data, guildName: i.guild.name });
         const body = [
+          `**Modules :**`,
+          ...MODULES.map(m => `- ${m} : ${CHECK}`),
+          '',
           `**ID :** ${rec.id}`,
           `**Nom :** ${rec.name}`,
           `**Rôles :** ${data.roles.length}`,
@@ -72,9 +94,9 @@ const backupCommand = {
           '',
           `Restauration : \`/backup restaurer id:${rec.id} confirmer:true\``
         ].join('\n');
-        return i.editReply(ui.payload({ title: 'Sauvegarde créée', body, edit: true }));
+        return i.editReply(ui.payload({ title: `${CHECK} Sauvegarde terminée`, body, edit: true }));
       } catch (e) {
-        return i.editReply(ui.payload({ title: 'Erreur', body: e.message || 'Impossible de créer la sauvegarde.', edit: true }));
+        return i.editReply(ui.payload({ title: `${ERROR} Erreur`, body: e.message || 'Impossible de créer la sauvegarde.', edit: true }));
       }
     }
 
@@ -82,14 +104,15 @@ const backupCommand = {
       const list = store.list(i.guild.id);
       if (!list.length) {
         return i.reply(ui.payload({
-          title: 'Sauvegardes',
-          body: 'Aucune sauvegarde pour ce serveur.\n\nCrée une sauvegarde avec `/backup creer`.',
+          title: `${TITLE} Tes sauvegardes (0/${store.MAX_BACKUPS})`,
+          body: "Tu n'as aucune sauvegarde.\n\nCrée une sauvegarde avec `/backup creer`.",
+          rows: [emptyListRow()],
           ephemeral: true
         }));
       }
       const lines = list.map(b => `**#${b.id}** · ${b.name}\n-# ${fmtDate(b.createdAt)} · ${b.roles} rôle(s) · ${b.categories} catégorie(s) · ${b.channels} salon(s)`);
       return i.reply(ui.payload({
-        title: `Sauvegardes (${list.length}/${store.MAX_BACKUPS})`,
+        title: `${TITLE} Sauvegardes (${list.length}/${store.MAX_BACKUPS})`,
         body: lines.join('\n').slice(0, 3900),
         ephemeral: true
       }));
@@ -97,7 +120,7 @@ const backupCommand = {
 
     if (sub === 'info') {
       const rec = store.get(i.guild.id, i.options.getString('id', true));
-      if (!rec) return i.reply(ui.payload({ title: 'Introuvable', body: 'Sauvegarde introuvable.', ephemeral: true }));
+      if (!rec) return i.reply(ui.payload({ title: `${WARN} Introuvable`, body: 'Sauvegarde introuvable.', ephemeral: true }));
       const s = store.summarize(rec);
       const body = [
         `**ID :** ${s.id}`,
@@ -107,7 +130,7 @@ const backupCommand = {
         `**Date :** ${fmtDate(s.createdAt)}`,
         `**Contenu :** ${s.roles} rôle(s), ${s.categories} catégorie(s), ${s.channels} salon(s)`
       ].join('\n');
-      return i.reply(ui.payload({ title: `Sauvegarde #${s.id}`, body, ephemeral: true }));
+      return i.reply(ui.payload({ title: `${TITLE} Sauvegarde #${s.id}`, body, ephemeral: true }));
     }
 
     if (sub === 'restaurer') {
@@ -115,16 +138,16 @@ const backupCommand = {
       const confirmer = i.options.getBoolean('confirmer');
       if (!confirmer) {
         return i.reply(ui.payload({
-          title: 'Restauration annulée',
+          title: `${WARN} Restauration annulée`,
           body: 'Mets `confirmer` à `true` pour lancer la restauration.',
           ephemeral: true
         }));
       }
       await i.deferReply({ flags: MessageFlags.Ephemeral });
       const rec = store.get(i.guild.id, id);
-      if (!rec) return i.editReply(ui.payload({ title: 'Introuvable', body: 'Sauvegarde introuvable.', edit: true }));
+      if (!rec) return i.editReply(ui.payload({ title: `${WARN} Introuvable`, body: 'Sauvegarde introuvable.', edit: true }));
       try { await i.editReply(ui.payload({
-        title: 'Restauration en cours',
+        title: `${LOADING} Restauration en cours`,
         body: `**Sauvegarde :** #${rec.id} · ${rec.name}\nSuppression des rôles et salons, puis recréation complète...`,
         edit: true
       })); } catch {}
@@ -147,20 +170,20 @@ const backupCommand = {
         }
         lines.push('', "Les rôles gérés par une intégration et @everyone ne sont pas supprimés.");
         return i.editReply(ui.payload({
-          title: r.errors.length ? 'Restauration terminée avec avertissements' : 'Restauration terminée',
+          title: r.errors.length ? `${WARN} Restauration terminée avec avertissements` : `${CHECK} Restauration terminée`,
           body: lines.join('\n').slice(0, 3900),
           edit: true
         }));
       } catch (e) {
-        return i.editReply(ui.payload({ title: 'Erreur', body: e.message || 'Impossible de restaurer la sauvegarde.', edit: true }));
+        return i.editReply(ui.payload({ title: `${ERROR} Erreur`, body: e.message || 'Impossible de restaurer la sauvegarde.', edit: true }));
       }
     }
 
     if (sub === 'supprimer') {
       const rec = store.remove(i.guild.id, i.options.getString('id', true));
-      if (!rec) return i.reply(ui.payload({ title: 'Introuvable', body: 'Sauvegarde introuvable.', ephemeral: true }));
+      if (!rec) return i.reply(ui.payload({ title: `${WARN} Introuvable`, body: 'Sauvegarde introuvable.', ephemeral: true }));
       return i.reply(ui.payload({
-        title: 'Sauvegarde supprimée',
+        title: `${TRASH} Sauvegarde supprimée`,
         body: `La sauvegarde **#${rec.id}** · ${rec.name} a été supprimée.`,
         ephemeral: true
       }));
@@ -168,7 +191,7 @@ const backupCommand = {
 
     if (sub === 'exporter') {
       const rec = store.get(i.guild.id, i.options.getString('id', true));
-      if (!rec) return i.reply(ui.payload({ title: 'Introuvable', body: 'Sauvegarde introuvable.', ephemeral: true }));
+      if (!rec) return i.reply(ui.payload({ title: `${WARN} Introuvable`, body: 'Sauvegarde introuvable.', ephemeral: true }));
       const exported = {
         format: 'ghost-backup-js',
         version: 1,
@@ -212,13 +235,13 @@ const backupCommand = {
           '',
           `Restauration : \`/backup restaurer id:${rec.id} confirmer:true\``
         ].join('\n');
-        return i.editReply(ui.payload({ title: 'Sauvegarde importée', body, edit: true }));
+        return i.editReply(ui.payload({ title: `${CHECK} Sauvegarde importée`, body, edit: true }));
       } catch (e) {
-        return i.editReply(ui.payload({ title: 'Import impossible', body: e.message || 'Fichier invalide.', edit: true }));
+        return i.editReply(ui.payload({ title: `${ERROR} Import impossible`, body: e.message || 'Fichier invalide.', edit: true }));
       }
     }
 
-    return i.reply(ui.payload({ title: 'Erreur', body: 'Sous-commande inconnue.', ephemeral: true }));
+    return i.reply(ui.payload({ title: `${ERROR} Erreur`, body: 'Sous-commande inconnue.', ephemeral: true }));
   },
 
   async autocomplete(i) {
