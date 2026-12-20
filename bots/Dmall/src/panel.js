@@ -446,7 +446,6 @@ function textModal(panel) {
   const input = new TextInputBuilder()
     .setCustomId('text')
     .setStyle(TextInputStyle.Paragraph)
-    .setLabel('Texte envoyé en message privé')
     .setRequired(true)
     .setMaxLength(2000);
   if (panel.text) input.setValue(panel.text);
@@ -460,7 +459,6 @@ function sendersModal(panel) {
   const input = new TextInputBuilder()
     .setCustomId('tokens')
     .setStyle(TextInputStyle.Paragraph)
-    .setLabel('Tokens de tes bots (1 par ligne)')
     .setRequired(false)
     .setMaxLength(4000)
     .setPlaceholder('Colle ici les tokens de tes propres bots');
