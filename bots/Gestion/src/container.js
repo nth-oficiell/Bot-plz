@@ -273,7 +273,426 @@ const HELP_CATEGORIES = {
       { name: '+owner [list/add/remove/clear] [@membre]', desc: 'Gère les owners du bot (accès total aux commandes et protections)' },
       { name: '+buyer', desc: 'Liste les buyers du bot (owners et buyers)' },
       { name: '+buyeradd <@membre> [note]', desc: 'Ajoute un buyer (owners)' },
-      { name: '+buyeradd <@membre> [note]', desc: 'Ajoute un buyer (owners)' },
+      { name: '+buyerremove <@membre>', desc: 'Retire un buyer (owners)' },
+      { name: '+buyerinfo <@membre>', desc: "Affiche les informations d'un buyer" },
+      { name: '+buyerclear confirmer', desc: 'Supprime tous les buyers (owners)' },
+    ],
+  },
+  embeds: {
+    label: 'Gestion des Embeds',
+    description: 'Création et gestion des containers',
+    commands: [
+      { name: '+container', desc: 'Ouvre le constructeur de container (sections, boutons, séparateurs, textes, images)' },
+    ],
+  },
+  owner: {
+    label: 'Owner',
+    description: 'Commandes réservées aux owners du bot',
+    commands: [
+      { name: '+blacklist <@user/ID/list/clear> [raison]', desc: 'Blacklist un utilisateur : banni de tous les serveurs du bot (ou affiche / vide la blacklist)' },
+      { name: '+blacklistinfo <@user/ID>', desc: 'Affiche des informations détaillées sur un utilisateur blacklisté' },
+      { name: '+blacklistlove <add/remove/clear/list> [@user/@role/ID]', desc: 'Gère la blacklist du système Love' },
+      { name: '+blpic <add/remove/clear/list> [@user/@role/ID]', desc: "Gère la blacklist d'images" },
+      { name: '+blplainte <add/remove/clear/list> [@user/@role/ID]', desc: 'Gère la blacklist des plaintes' },
+      { name: '+blreport <add/remove/clear/list> [@user/@role/ID]', desc: 'Gère la blacklist des reports' },
+      { name: '+blsticker <add/remove/clear/list> [@user/@role/ID]', desc: 'Gère la blacklist de stickers' },
+      { name: '+cmd <log/top> [channel] [on/off/reset]', desc: 'Gère les logs de commandes et affiche le top des commandes' },
+      { name: '+cooldown [on/off/time] [durée]', desc: 'Active, désactive ou configure le délai global entre chaque commande' },
+      { name: '+default <ban/clear/mute> <durée/nombre>', desc: 'Configure les valeurs par défaut des actions ban, clear et mute' },
+      { name: '+editblacklist <@user/ID> <newReason>', desc: "Modifie la raison d'un utilisateur blacklisté" },
+      { name: '+leave <ID>', desc: 'Fait quitter le bot du serveur indiqué' },
+      { name: '+maincolor [default/hex/couleur/random/discord]', desc: 'Change la couleur globale du bot (tous les serveurs par défaut)' },
+      { name: '+mainprefix <prefix>', desc: 'Change le préfixe global du bot (tous les serveurs par défaut)' },
+      { name: '+dm [@user/ID] <message>', desc: 'Envoie un message privé à une personne avec le bot' },
+      { name: '+permdesac <ban/guild/role/kick/admin/move/mute/deaf/everyone/webhook>', desc: 'Désactive une permission dangereuse pour tous les rôles du serveur' },
+      { name: '+prefix <prefix>', desc: 'Change le préfixe du bot sur le serveur' },
+      { name: '+serverlist', desc: 'Affiche la liste de tous les serveurs où le bot se trouve' },
+      { name: '+settings', desc: 'Affiche les paramètres du bot sur le serveur' },
+      { name: '+unblacklist <@user/ID>', desc: 'Retire quelqu\'un de la blacklist et le débannit de tous les serveurs' },
+    ],
+  },
+  configuration: {
+    label: 'Configuration',
+    description: 'Profil, statut et activité du bot',
+    commands: [
+      { name: '+activity [texte]', desc: 'Définit un statut personnalisé pour le bot' },
+      { name: '+botconfig', desc: "Modifie d'un coup le profil du bot" },
+      { name: '+clearactivity', desc: "Retire immédiatement l'activité actuelle du bot" },
+      { name: '+color [default/hex/couleur/random/discord]', desc: 'Change la couleur du bot ou affiche la couleur actuelle' },
+      { name: '+compet [texte]', desc: 'Définit le statut du bot en compétition' },
+      { name: '+dnd [texte]', desc: 'Change le statut du bot en ne pas déranger' },
+      { name: '+helptype', desc: "Configure le menu d'aide" },
+      { name: '+idle [texte]', desc: 'Change le statut du bot en inactif' },
+      { name: '+invisible [texte]', desc: 'Change le statut du bot en hors ligne' },
+      { name: '+listen [texte]', desc: 'Définit le statut du bot en listening' },
+      { name: '+online [texte]', desc: 'Change le statut du bot en connecté' },
+      { name: '+playto [texte]', desc: 'Définit le statut du bot en playing' },
+      { name: '+set <name/pic/banner/bio> <valeur> [serveur]', desc: 'Change le nom, la photo, la bannière ou la bio du bot (globalement ou pour un serveur)' },
+      { name: '+stream [texte]', desc: 'Définit le statut du bot en streaming' },
+      { name: '+watch [texte]', desc: 'Définit le statut du bot en watching' },
+    ],
+  },
+  gestionrole: {
+    label: 'Gestion Rôle',
+    description: 'Rôles automatiques (statut, tag du serveur)',
+    commands: [
+      { name: '+soutien', desc: 'Configure les rôles donnés selon le statut Discord et le tag du serveur' },
+    ],
+  },
+  gestionserveur: {
+    label: 'Gestion Serveur',
+    description: 'Paramètres du serveur (arrivée des membres)',
+    commands: [
+      { name: '+joinsettings', desc: 'Configure le message de bienvenue (normal ou embed), le MP et la suppression automatique' },
+      { name: '+variables', desc: 'Affiche les variables utilisables dans les messages de bienvenue' },
+      { name: '+prison', desc: 'Configure le système de prison (salon, rôle prisonnier, logs, MP) et synchronise les permissions des salons' },
+    ],
+  },
+  moderation: {
+    label: 'Modération',
+    description: 'Sanctions et modération des membres',
+    commands: [
+      { name: '+jail <@membre>', desc: 'Emprisonne un membre : il ne voit plus que le salon de prison' },
+      { name: '+unjail <@membre>', desc: 'Libère un membre emprisonné et lui rend ses rôles' },
+    ],
+  },
+  gestionsalons: {
+    label: 'Gestion des salons',
+    description: 'Paramètres liés aux salons',
+    commands: [
+      { name: '+ghostping <add/remove/list/clear> #salon', desc: 'Ping les nouveaux membres dans les salons choisis, message supprimé après 5 secondes' },
+    ],
+  },
+  utilitaires: {
+    label: 'Utilitaires',
+    description: 'Outils pratiques et protections automatiques',
+    commands: [
+      { name: '+honeypot', desc: 'Configure le salon piège : tout message envoyé dedans déclenche une sanction automatique' },
     ],
   },
 };
+
+// Remplit automatiquement les catégories avec toutes les commandes du bot (même liste qu'en slash)
+let helpFilled = false;
+function fillHelp() {
+  if (helpFilled) return;
+  helpFilled = true;
+  const slashCatalog = require('./slash');
+  const extra = {
+    protection: { label: 'Protection du serveur', description: 'Antiraid : protections, punition, whitelist et verrouillage du serveur', commands: [] },
+    vocal: { label: 'Gestion des vocals', description: 'Mute, déplacements, déconnexions et réglages des salons vocaux', commands: [] },
+    permission: { label: 'Permission', description: 'Niveaux de permission, accès aux commandes et salons bloqués', commands: [] },
+    logs: { label: 'Logs', description: 'Salons de logs et configuration des journaux', commands: [] },
+    tickets: {
+      label: 'Gestion des tickets', description: 'Panneau de tickets et commandes dans un ticket',
+      commands: [
+        { name: '+ticket', desc: 'Ouvre le panneau Paramètres des tickets (options, panel, catégories, logs)' },
+        { name: '+rename <nom>', desc: 'Renomme le ticket' },
+        { name: '+claim', desc: 'Prend en charge le ticket' },
+        { name: '+unclaim', desc: 'Libère le ticket' },
+        { name: '+close [motif]', desc: 'Ferme le ticket' },
+        { name: '+reopen', desc: 'Rouvre un ticket fermé' },
+        { name: '+transcript', desc: 'Génère le transcript du ticket' },
+        { name: '+ticketadd <@membre>', desc: 'Ajoute un membre au ticket' },
+        { name: '+ticketremove <@membre>', desc: 'Retire un membre du ticket' },
+        { name: '+stars <@staff>', desc: 'Affiche les notes d\'un membre du staff' },
+      ],
+    },
+    giveaway: { label: 'Gestion des Giveaway', description: 'Lancer, gérer et retirer au sort des giveaways', commands: [] },
+    fun: { label: 'Fun', description: 'Jeux et commandes amusantes', commands: [] },
+  };
+  Object.assign(HELP_CATEGORIES, extra);
+  const target = {
+    info: 'informations', protection: 'protection', moderation: 'moderation', logs: 'logs', permission: 'permission', vocal: 'vocal', giveaway: 'giveaway', fun: 'fun',
+  };
+  for (const c of slashCatalog.all(true)) {
+    if (prefixCmds.HANDLED_ELSEWHERE.has(c.name)) continue;
+    const cat = HELP_CATEGORIES[target[c.category]];
+    if (!cat) continue;
+    const desc = String(c.description || '');
+    cat.commands.push({ name: `+${prefixCmds.describe(c.name)}`, desc: desc.length > 70 ? `${desc.slice(0, 67)}...` : desc });
+  }
+}
+
+function homeList() {
+  const rows = Object.entries(HELP_CATEGORIES).filter(([, c]) => !c.home)
+    .map(([, c]) => `• **${c.label}**`);
+  return `Utilise le menu ci-dessous pour afficher les commandes d'une catégorie.\n\n${rows.join('\n')}`;
+}
+
+function renderHelp(userId, key = 'home') {
+  fillHelp();
+  const gc = globalcfg.get();
+  if (key === 'home' && gc.homePage === false) key = Object.keys(HELP_CATEGORIES).find((k) => !HELP_CATEGORIES[k].home) || 'home';
+  const cat = HELP_CATEGORIES[key] || HELP_CATEGORIES.home;
+  const list = cat.home ? homeList() : cat.commands.length
+    ? cat.commands.map((c) => `• \`${c.name}\`\n└ ${c.desc}`).join('\n')
+    : 'Aucune commande pour le moment.';
+
+  const container = new ContainerBuilder();
+  const accent = ownerMod.accentFor(null);
+  if (accent !== null && accent !== undefined) container.setAccentColor(accent);
+  if (config.helpGif) {
+    container.addMediaGalleryComponents(
+      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(config.helpGif)),
+    );
+  }
+  container
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${cat.label}`))
+    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(list.slice(0, 3900)))
+    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# • Préfixe actuel : ${config.prefix}`))
+    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent('-# © NexStudio'));
+
+  const entries = Object.entries(HELP_CATEGORIES).filter(([, c]) => !(c.home && gc.homePage === false));
+  const rows = [];
+  if (gc.helpType === 'bouton') {
+    for (let i = 0; i < entries.length && rows.length < 5; i += 5) {
+      rows.push(new ActionRowBuilder().addComponents(entries.slice(i, i + 5).map(([value, c]) =>
+        new ButtonBuilder().setCustomId(`help_btn:${userId}:${value}`).setLabel(c.label.slice(0, 80))
+          .setStyle(ButtonStyle.Secondary).setDisabled(value === key))));
+    }
+  } else {
+    rows.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder()
+      .setCustomId(`help_menu:${userId}`)
+      .setPlaceholder(`• ${cat.label}`)
+      .addOptions(entries.slice(0, 25).map(([value, c]) =>
+        new StringSelectMenuOptionBuilder().setLabel(`• ${c.label}`).setValue(value)))));
+  }
+
+  return {
+    components: [container, ...rows],
+    flags: MessageFlags.IsComponentsV2,
+  };
+}
+
+const isAllowed = (member, userId) =>
+  config.owners.includes(userId) || config.buyers.includes(userId) || member?.permissions?.has(PermissionFlagsBits.Administrator);
+
+async function onMessage(message) {
+  if (message.author.bot || !message.guild) return;
+  soutien.start(message.client);
+  giveaway.start(message.client);
+  honeypot.onMessage(message).catch((e) => console.error(e));
+  try { if (await ticketrun.onMessage(message)) return; } catch (e) { console.error('[ticket]', e); }
+  const prefix = ownerMod.guildPrefix(message.guild.id);
+  if (!message.content.startsWith(prefix)) return;
+  const parts = message.content.slice(prefix.length).trim().split(/\s+/);
+  const cmd = parts[0]?.toLowerCase();
+  if (!cmd) return;
+  if (typeof message.client?.supportNotice === 'function') await message.client.supportNotice(message.author, message.channel);
+  if (cmd === 'owner' || cmd === 'owners') return ownerCommand.handle(message, parts.slice(1));
+  if (['buyer', 'buyers', 'buyeradd', 'buyerremove', 'buyerinfo', 'buyerclear'].includes(cmd)) {
+    return buyerCommand.handle(message, cmd, parts.slice(1));
+  }
+  const verdict = permissions.check({ guild: message.guild, member: message.member, user: message.author, channel: message.channel }, cmd);
+  if (!verdict.ok) return permissions.deny(message, cmd, verdict);
+  if (permissions.isKnownCommand(cmd)) {
+    const wait = ownerMod.checkCooldown(message);
+    if (wait) return message.channel.send({ content: `Tu dois attendre ${wait}s avant de réutiliser une commande.`, allowedMentions: { parse: [] } }).catch(() => {});
+    ownerMod.logCommand(message, cmd).catch(() => {});
+  }
+  if (verdict.bypass) return permissions.run(() => runCommand(message, cmd, parts));
+  return runCommand(message, cmd, parts);
+}
+
+async function runCommand(message, cmd, parts) {
+  if (cmd === 'ticket' || cmd === 'tickets') {
+    if (!isAllowed(message.member, message.author.id) && !message.member?.permissions?.has(PermissionFlagsBits.ManageChannels)) return;
+    return tickets.open(message);
+  }
+  try { if (await ticketrun.onCommand(message, cmd, parts.slice(1))) return; } catch (e) { console.error('[ticket]', e); }
+  if (cmd === 'giveaway' && parts.length === 1) {
+    return giveawayPanel.open(message).catch((e) => console.error('[+giveaway]', e));
+  }
+  if (ownerMod.handles(cmd)) return ownerMod.run(message, cmd, parts.slice(1)).catch((e) => console.error(`[+${cmd}]`, e));
+  if (prefixCmds.handles(cmd)) {
+    return prefixCmds.run(message, cmd, parts.slice(1), ownerMod.guildPrefix(message.guild.id)).catch((e) => console.error(`[+${cmd}]`, e));
+  }
+  if (cmd === 'help') {
+    return message.channel.send(renderHelp(message.author.id)).catch((e) => console.error(e));
+  }
+  if (cmd === 'variables') {
+    return message.channel.send(joinsettings.renderVariables()).catch((e) => console.error(e));
+  }
+  if (cmd === 'prison') return prison.open(message);
+  if (cmd === 'jail') return prison.jail(message, parts.slice(1)).catch((e) => console.error('[+jail]', e));
+  if (cmd === 'unjail') return prison.unjail(message, parts.slice(1)).catch((e) => console.error('[+unjail]', e));
+  if (cmd === 'soutien') {
+    if (!isAllowed(message.member, message.author.id)) return;
+    return soutien.open(message);
+  }
+  if (cmd === 'ghostping') {
+    if (!isAllowed(message.member, message.author.id)) return;
+    return ghostping.onCommand(message, parts.slice(1));
+  }
+  if (cmd === 'honeypot') {
+    if (!isAllowed(message.member, message.author.id)) return;
+    return honeypot.open(message);
+  }
+  if (cmd === 'joinsettings') {
+    if (!isAllowed(message.member, message.author.id)) return;
+    return joinsettings.open(message);
+  }
+  if (cmd !== 'container') return;
+  if (!isAllowed(message.member, message.author.id)) return;
+
+  const state = newState(message.author.id);
+  const sent = await message.channel.send(renderBuilder(state)).catch((e) => console.error(e));
+  if (sent) sessions.set(sent.id, state);
+}
+
+const ephemeral = (content) => ({ content, flags: MessageFlags.Ephemeral });
+
+async function onInteraction(interaction) {
+  try {
+    if (interaction.isStringSelectMenu() && interaction.customId.startsWith('help_menu:')) {
+      const ownerId = interaction.customId.split(':')[1];
+      if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
+      return interaction.update(renderHelp(ownerId, interaction.values[0]));
+    }
+
+    if (interaction.isButton() && interaction.customId.startsWith('help_btn:')) {
+      const [, ownerId, key] = interaction.customId.split(':');
+      if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
+      return interaction.update(renderHelp(ownerId, key));
+    }
+    if (interaction.customId?.startsWith('ow_')) return await ownerMod.onInteraction(interaction);
+    if (interaction.customId?.startsWith('gw_')) return await giveaway.onInteraction(interaction);
+    if (interaction.customId?.startsWith('tkb_')) return await tickets.onInteraction(interaction);
+    if (interaction.customId?.startsWith('tk_')) return await ticketrun.onInteraction(interaction);
+    if (interaction.customId?.startsWith('hp_')) return await honeypot.onInteraction(interaction);
+    if (interaction.customId?.startsWith('pr_')) return await prison.onInteraction(interaction);
+    if (interaction.customId?.startsWith('tv_')) return await require('./tempvoice').onInteraction(interaction);
+    if (interaction.customId?.startsWith('pm_')) return await permissions.onInteraction(interaction);
+    if (interaction.customId?.startsWith('ar_')) return await require('./antiraid').onInteraction(interaction);
+    if (interaction.customId?.startsWith('sou_')) return await soutien.onInteraction(interaction);
+    if (interaction.customId?.startsWith('jst_') || interaction.customId?.startsWith('jse_')) return await joinsettings.onInteraction(interaction);
+
+    const isCtn = interaction.customId?.startsWith('ctn_');
+    if (!isCtn) return;
+
+    const msgId = interaction.message?.id;
+    const state = sessions.get(msgId);
+    if (!state) return interaction.reply(ephemeral('Cette session a expiré, relance la commande.'));
+    if (interaction.user.id !== state.userId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
+
+    if (interaction.isStringSelectMenu()) {
+      const choice = interaction.values[0];
+      if (choice === 'refresh') return interaction.update(renderBuilder(state));
+      if (choice === 'spoiler') { state.spoiler = !state.spoiler; return interaction.update(renderBuilder(state)); }
+      if (choice === 'color' || choice === 'copy') return interaction.showModal(MODALS[choice]());
+      if (state.items.length >= MAX_ITEMS) return interaction.reply(ephemeral(`Limite de ${MAX_ITEMS} composants atteinte.`));
+      return interaction.showModal(MODALS[choice]());
+    }
+
+    if (interaction.isButton()) {
+      switch (interaction.customId) {
+        case 'ctn_retirer':
+          state.items.pop();
+          return interaction.update(renderBuilder(state));
+        case 'ctn_reset':
+          state.items = []; state.color = null; state.spoiler = false;
+          return interaction.update(renderBuilder(state));
+        case 'ctn_annuler':
+          sessions.delete(msgId);
+          await interaction.deferUpdate();
+          return interaction.message.delete().catch(() => {});
+        case 'ctn_valider': {
+          if (!state.items.length) return interaction.reply(ephemeral('Ajoute au moins un composant.'));
+          await interaction.deferUpdate();
+          const { container, files } = buildContainer(state, { final: true, counter: false });
+          const attachments = [];
+          for (const f of files) {
+            const res = await fetch(f.url);
+            if (!res.ok) throw new Error(`Téléchargement impossible : ${f.url}`);
+            attachments.push(new AttachmentBuilder(Buffer.from(await res.arrayBuffer()), { name: f.name }));
+          }
+          await interaction.channel.send({ components: [container], files: attachments, flags: MessageFlags.IsComponentsV2 });
+          sessions.delete(msgId);
+          return interaction.message.delete().catch(() => {});
+        }
+      }
+      return;
+    }
+
+    if (interaction.isModalSubmit()) {
+      const f = interaction.fields;
+      const fail = (m) => interaction.reply(ephemeral(m));
+      let item = null;
+
+      switch (interaction.customId) {
+        case 'ctn_modal_section': {
+          const img = readImage(f, 'thumb');
+          if (img.error) return fail(img.error);
+          item = { type: 'section', text: f.getTextInputValue('text'), media: img.media };
+          break;
+        }
+        case 'ctn_modal_button': {
+          const url = parseUrl(f.getTextInputValue('url'));
+          if (!url) return fail('Lien invalide.');
+          const emoji = parseEmoji(f.getTextInputValue('emoji'));
+          if (emoji === false) return fail('Emoji invalide.');
+          item = { type: 'sectionButton', text: f.getTextInputValue('text').trim(), label: f.getTextInputValue('name').trim(), url, emoji };
+          break;
+        }
+        case 'ctn_modal_separator':
+          item = { type: 'separator', large: f.getRadioGroup('size') === 'large', divider: f.getRadioGroup('line') === 'visible' };
+          break;
+        case 'ctn_modal_text':
+          item = { type: 'text', text: f.getTextInputValue('text') };
+          break;
+        case 'ctn_modal_image': {
+          const img = readImage(f, 'image');
+          if (img.error) return fail(img.error);
+          item = { type: 'image', media: img.media };
+          break;
+        }
+        case 'ctn_modal_color': {
+          const raw = f.getTextInputValue('color').trim();
+          if (!raw) state.color = null;
+          else {
+            const c = parseColor(raw);
+            if (c === null) return fail('Couleur invalide, exemple : #5865F2');
+            state.color = c;
+          }
+          return interaction.update(renderBuilder(state));
+        }
+        case 'ctn_modal_copy': {
+          const target = await interaction.channel.messages.fetch(f.getTextInputValue('id').trim()).catch(() => null);
+          if (!target) return fail('Message introuvable dans ce salon.');
+          const raw = target.components.find((c) => c.type === 17)?.toJSON();
+          if (!raw) return fail('Ce message ne contient aucun container.');
+          const copy = convertContainer(raw);
+          const items = copy.items.slice(0, MAX_ITEMS);
+          while (items.length && checkLimits(items)) items.pop();
+          state.items = items; state.color = copy.color; state.spoiler = copy.spoiler;
+          return interaction.update(renderBuilder(state));
+        }
+        default: return;
+      }
+
+      const next = [...state.items, item];
+      const err = checkLimits(next);
+      if (err) return fail(err);
+      state.items = next;
+      return interaction.update(renderBuilder(state));
+    }
+  } catch (e) {
+    console.error(e);
+    const payload = ephemeral('Une erreur est survenue.');
+    if (interaction.deferred || interaction.replied) interaction.followUp(payload).catch(() => {});
+    else interaction.reply(payload).catch(() => {});
+  }
+}
+
+async function openBuilderInteraction(interaction) {
+  const state = newState(interaction.user.id);
+  await interaction.reply(renderBuilder(state));
+  const sent = await interaction.fetchReply();
+  sessions.set(sent.id, state);
+}
+
+module.exports = { onMessage, onInteraction, renderHelp, buildContainer, renderBuilder, MODALS, newState, convertContainer, openBuilderInteraction };
