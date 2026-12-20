@@ -15,7 +15,7 @@ const runner = require('./runner');
 
 // Relit config.js depuis le disque (sans redemarrer le manager), meme si un autre module l'avait deja charge en cache.
 // La verification disque est limitee a une fois toutes les 2 secondes pour ne pas ralentir le panneau.
-const productsCache = { at: 0, list: [] };
+const productsCache = { at: 0, names: [] };
 let lastCfgCheck = 0;
 function refreshConfig(force = false) {
   const now = Date.now();
@@ -44,19 +44,24 @@ const getS = id => {
 const HIDDEN_PRODUCTS = ['Ghost backup JS', 'Gestion V4', 'OAuth2 Restore', 'Everyone', 'Dmall'];
 const isHiddenProduct = name => HIDDEN_PRODUCTS.includes(name);
 
-const products = () => {
+const readProducts = includeHidden => {
   refreshConfig();
   const now = Date.now();
   if (now - productsCache.at > 10000) {
     productsCache.at = now;
-    productsCache.list = fs.existsSync(botsDir)
+    productsCache.names = fs.existsSync(botsDir)
       ? fs.readdirSync(botsDir, { withFileTypes: true })
-        .filter(d => d.isDirectory() && config.prices[d.name] && !isHiddenProduct(d.name))
+        .filter(d => d.isDirectory() && config.prices[d.name])
         .map(d => d.name).slice(0, 25)
       : [];
   }
-  return productsCache.list.slice();
+  const names = productsCache.names || [];
+  return { names, list: includeHidden ? names : names.filter(n => !isHiddenProduct(n)) };
 };
+// Bots achetables (boutique /buybot) : les bots retires de la vente sont masques.
+const products = () => readProducts(false).list;
+// Tous les bots, y compris ceux retires de la vente (/add bot pour les owners).
+const allProducts = () => readProducts(true).names;
 const price = (p, m) => { refreshConfig(); return config.prices[p]?.[m] ?? 0; };
 const durLabel = m => { refreshConfig(); return config.durations.find(d => d.months === m)?.label ?? `${m} mois`; };
 const fmt = n => `${Number(Number(n || 0).toFixed(2))}€`;
@@ -331,7 +336,7 @@ function grantOrder(order) {
 }
 
 module.exports = {
-  getS, products, isHiddenProduct, price, durLabel, fmt, subtotal, total, count, methodLabel, orderId,
+  getS, products, allProducts, isHiddenProduct, price, durLabel, fmt, subtotal, total, count, methodLabel, orderId,
   coupons, normalizeCode, couponState, couponDiscount, couponLabel, couponModal, maintenanceInfo,
   buildCart, addModal, removeModal, buildRecap, buildValidation, buildRenewPick, buildRenewDur, proofView, grantOrder
 };
