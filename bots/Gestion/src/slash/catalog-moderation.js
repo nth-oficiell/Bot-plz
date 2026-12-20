@@ -37,7 +37,7 @@ defs.ban = {
     if (member) { await requireTarget(i, user); checkHierarchy(i, member); }
     else if (user.id === i.user.id) throw new Error("Tu ne peux pas t'appliquer cette action à toi-même.");
     await user.send(`Tu as été banni de **${i.guild.name}** par ${i.user} pour la raison suivante :\n\n${reason}`).catch(() => {});
-    await i.guild.members.ban(user.id, { reason: `${i.user.tag} : ${reason}` });
+    await i.guild.members.ban(user.id, { reason: `${i.user.tag} : ${reason}`, deleteMessageSeconds: require('../owner').defaultsState(i.guildId).ban });
     await say(i, `${user} a été banni du serveur`);
     await logs.record(i.guild, { type: 'ban', userId: user.id, moderatorId: i.user.id, reason });
   }
@@ -277,7 +277,7 @@ defs.clear = {
     .addUserOption(o => o.setName('membre').setDescription('Ne supprimer que les messages de ce membre')),
   execute: async i => {
     if (!allowed(i, P.ManageMessages)) return deny(i);
-    const amount = Math.min(i.options.getInteger('nombre') || 100, 100);
+    const amount = Math.min(i.options.getInteger('nombre') || require('../owner').defaultsState(i.guildId).clear, 100);
     const target = i.options.getUser('membre');
     const channel = i.channel;
     // En commande à préfixe, le message de commande est supprimé avec les autres
