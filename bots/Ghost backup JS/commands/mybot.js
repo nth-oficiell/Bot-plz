@@ -32,6 +32,10 @@ module.exports = {
     .setName('mybot')
     .setDescription("Afficher le temps restant de l'abonnement et inviter le bot"),
   async execute(i, client, sub) {
+    if (sub?.ownerId && i.user.id !== sub.ownerId) {
+      const denied = new ContainerBuilder().addTextDisplayComponents(text('Seul le propriétaire du bot peut utiliser cette commande.'));
+      return i.reply({ components: [denied], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    }
     const expiresAt = Number(sub?.expiresAt);
     const name = sub?.name || client?.user?.username || 'Mon bot';
     const product = sub?.product || 'Bot personnalisé';
