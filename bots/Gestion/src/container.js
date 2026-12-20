@@ -23,6 +23,7 @@ const buyers = require('./buyers');
 const buyerCommand = require('./buyercommand');
 const ownerMod = require('./owner');
 const globalcfg = require('./globalcfg');
+const aliases = require('./aliases');
 const config = {
   get prefix() { return ownerMod.globalPrefix(); },
   get owners() { return owners.list(); },
@@ -503,6 +504,23 @@ function renderHelp(userId, key = 'home', ctx = {}) {
   };
 }
 
+// Index des commandes (nom -> usages, descriptions, catégorie) construit à partir du menu d'aide
+function commandIndex() {
+  fillHelp();
+  const index = new Map();
+  for (const [key, cat] of Object.entries(HELP_CATEGORIES)) {
+    if (cat.home) continue;
+    for (const c of cat.commands) {
+      const [first, ...rest] = String(c.name).replace(/^[+]/, '').split(' ');
+      const name = first.toLowerCase();
+      if (!name) continue;
+      if (!index.has(name)) index.set(name, { name, category: cat.label, key, entries: [] });
+      index.get(name).entries.push({ usage: rest.join(' ').trim(), desc: c.desc });
+    }
+  }
+  return index;
+}
+
 const isAllowed = (member, userId) =>
   config.owners.includes(userId) || config.buyers.includes(userId) || member?.permissions?.has(PermissionFlagsBits.Administrator);
 
@@ -515,8 +533,10 @@ async function onMessage(message) {
   const prefix = ownerMod.guildPrefix(message.guild.id);
   if (!message.content.startsWith(prefix)) return;
   const parts = message.content.slice(prefix.length).trim().split(/\s+/);
-  const cmd = parts[0]?.toLowerCase();
-  if (!cmd) return;
+  if (!parts[0]) return;
+  // Un alias est remplacé par le nom d'origine de la commande avant tout contrôle (permissions, cooldown, logs)
+  const cmd = aliases.resolve(parts[0].toLowerCase());
+  parts[0] = cmd;
   if (typeof message.client?.supportNotice === 'function') await message.client.supportNotice(message.author, message.channel);
   if (cmd === 'owner' || cmd === 'owners') return ownerCommand.handle(message, parts.slice(1));
   if (['buyer', 'buyers', 'buyeradd', 'buyerremove', 'buyerinfo', 'buyerclear'].includes(cmd)) {
@@ -730,4 +750,4 @@ async function openBuilderInteraction(interaction) {
   sessions.set(sent.id, state);
 }
 
-module.exports = { onMessage, onInteraction, renderHelp, buildContainer, renderBuilder, MODALS, newState, convertContainer, openBuilderInteraction };
+module.exports = { commandIndex, onMessage, onInteraction, renderHelp, buildContainer, renderBuilder, MODALS, newState, convertContainer, openBuilderInteraction };
