@@ -23,6 +23,12 @@ const FALLBACK_PORTS = 30;
 const PORT_RETRY_MS = 250;
 const CLOSE_TIMEOUT_MS = 1500;
 
+// Cle du serveur web : l'ID de l'abonnement (sub.id), ou a defaut subId de config.js.
+function entryKey(sub, cfg) {
+  const raw = sub && typeof sub === 'object' && sub.id !== undefined && sub.id !== null ? sub.id : cfg?.subId;
+  return raw !== undefined && raw !== null && String(raw).trim() !== '' ? raw : 'default';
+}
+
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -430,7 +436,7 @@ async function boot(id, entry, sub, client) {
 }
 
 function start(sub, client) {
-  const id = sub?.id ?? 'default';
+  const id = entryKey(sub, botconfig.get());
   const prev = servers.get(id);
   if (prev) {
     prev.stopped = true;
@@ -446,7 +452,7 @@ function start(sub, client) {
 }
 
 function stop(sub) {
-  const id = sub?.id ?? 'default';
+  const id = entryKey(sub, botconfig.get());
   const entry = servers.get(id);
   if (!entry) return closing.get(id) || Promise.resolve();
   entry.stopped = true;
@@ -468,7 +474,7 @@ function isActive(id) {
 // Demarre le serveur web si besoin (ex. configuration corrigee apres le demarrage du bot).
 // Retourne { ok, port } ou { ok: false, error }.
 async function ensure(sub, client) {
-  const id = sub?.id ?? 'default';
+  const id = entryKey(sub, botconfig.get());
   let entry = servers.get(id);
   if (!entry || entry.state === 'stopped') {
     entry = start(sub, client);
