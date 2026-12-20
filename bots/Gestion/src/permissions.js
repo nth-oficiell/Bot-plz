@@ -233,7 +233,7 @@ function applySnapshot(guildId, snap) {
 const configs = (guildId) => store.get(guildId, CONFIGS_KEY, {});
 
 module.exports = {
-  state, save, parseLevel, parseTargets, mention, mentionId, isOwnerLike, memberLevel, isKnownCommand, commandNames,
+  EXEMPT, state, save, parseLevel, parseTargets, mention, mentionId, isOwnerLike, memberLevel, isKnownCommand, commandNames,
   check, deny, denySlash, renderPerm, renderHelpAll, onInteraction, snapshot, applySnapshot, configs,
   run: permctx.run,
 };
