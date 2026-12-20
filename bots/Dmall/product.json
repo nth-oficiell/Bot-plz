@@ -1,0 +1,6 @@
+{
+  "intents": ["Guilds", "GuildMembers", "GuildMessages", "MessageContent", "DirectMessages"],
+  "partials": ["Channel", "Message"],
+  "defaults": { "prefix": "." },
+  "defaultStatus": { "type": "Watching", "text": ".dmall", "presence": "online" }
+}
