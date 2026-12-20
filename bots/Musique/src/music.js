@@ -128,6 +128,7 @@ function createState(guild, voiceChannel, textChannel) {
     idleTimer: null,
     startTimer: null,
     skipRequested: false,
+    pendingFallback: false,
     destroyed: false,
   };
   // Sans abonnement, le bot rejoint le vocal mais aucun son n'est envoye.
@@ -236,6 +237,50 @@ function handleIdle(guildId, resource, s = states.get(guildId)) {
   completeTrack(guildId, { skipped });
 }
 
+// YouTube bloque certains serveurs (VPS) : on bascule alors sur SoundCloud.
+const YOUTUBE_BLOCK_RE = /Sign in to confirm|not a bot|confirmer que vous n.?tes pas un robot/i;
+
+function shouldFallback(track, detail) {
+  return !!track
+    && track.provider !== 'soundcloud'
+    && !!track.query
+    && !/^https?:\/\//i.test(track.query)
+    && !track.__fallbackTried
+    && YOUTUBE_BLOCK_RE.test(String(detail || ''));
+}
+
+function retryOnSoundCloud(guildId, track, s) {
+  track.__fallbackTried = true;
+  s.pendingFallback = true;
+  send(s, null, `**${track.title}**\nYouTube bloque ce serveur. Je cherche la musique sur SoundCloud...`);
+  ytdlp.search(track.query, { provider: 'soundcloud' }).then((alt) => {
+    if (s.destroyed || !s.pendingFallback) return;
+    s.pendingFallback = false;
+    if (s.current && s.current !== track) {
+      s.queue.unshift(alt);
+      return;
+    }
+    send(s, 'Lecture en cours', trackLine(alt));
+    playTrack(guildId, alt);
+  }).catch((e) => {
+    if (s.destroyed || !s.pendingFallback) return;
+    s.pendingFallback = false;
+    if (s.current && s.current !== track) {
+      s.queue.unshift(track);
+      return;
+    }
+    s.current = null;
+    send(s, 'Lecture impossible', `**${track.title}**\nSoundCloud : ${e?.message || 'Aucun résultat.'}`);
+    const next = s.queue.shift();
+    if (next) {
+      send(s, 'Lecture en cours', trackLine(next));
+      playTrack(guildId, next);
+      return;
+    }
+    finishQueue(guildId, track);
+  });
+}
+
 function failTrack(guildId, resource, message, s = states.get(guildId)) {
   if (!s || s.destroyed || s.resource !== resource) return;
   const track = s.current;
@@ -244,7 +289,12 @@ function failTrack(guildId, resource, message, s = states.get(guildId)) {
   s.resource = null;
   s.errText = null;
   s.skipRequested = false;
-  send(s, 'Lecture impossible', `${track ? `**${track.title}**\n` : ''}${message || 'Erreur inconnue.'}`);
+  const detail = message || 'Erreur inconnue.';
+  if (shouldFallback(track, detail)) {
+    s.current = track;
+    return retryOnSoundCloud(guildId, track, s);
+  }
+  send(s, 'Lecture impossible', `${track ? `**${track.title}**\n` : ''}${detail}`);
   const next = s.queue.shift();
   if (next) {
     send(s, 'Lecture en cours', trackLine(next));
@@ -258,6 +308,10 @@ function nextOnOpenError(guildId, track, message, s) {
   s.current = null;
   s.resource = null;
   s.errText = null;
+  if (shouldFallback(track, message)) {
+    s.current = track;
+    return retryOnSoundCloud(guildId, track, s);
+  }
   send(s, 'Lecture impossible', `**${track.title}**\n${message}`);
   const next = s.queue.shift();
   if (next) {
@@ -274,12 +328,13 @@ function playTrack(guildId, track) {
   clearIdle(s);
   killProc(s);
   s.current = track;
+  s.pendingFallback = false;
   s.resource = null;
   s.errText = null;
 
   let handle;
   try {
-    handle = ytdlp.openStream(track.url);
+    handle = ytdlp.openStream(track);
   } catch (e) {
     return nextOnOpenError(guildId, track, ytdlp.explainError(e.message), s);
   }
@@ -289,9 +344,16 @@ function playTrack(guildId, track) {
     // Le volume inline (inlineVolume) sur WebmOpus choisit un chemin FFmpeg dans @discordjs/voice.
     // On demultiplexe donc le WebM nous-memes vers Opus : le volume passe par OpusDecoder/Encoder
     // (opusscript), sans FFmpeg.
-    const prism = loadPrism();
+    // Les sources sans Opus (SoundCloud) arrivent deja decodees en PCM par FFmpeg (mode raw).
+    const prism = handle.mode === 'raw' ? null : loadPrism();
     const demux = prism?.opus?.WebmDemuxer ? new prism.opus.WebmDemuxer() : null;
-    if (demux) {
+    if (handle.mode === 'raw') {
+      resource = createAudioResource(handle.stream, {
+        inputType: StreamType.Raw,
+        inlineVolume: true,
+        metadata: { track },
+      });
+    } else if (demux) {
       handle.stream.pipe(demux);
       resource = createAudioResource(demux, {
         inputType: StreamType.Opus,
@@ -378,6 +440,12 @@ function resume(guildId) {
 function skip(guildId) {
   const s = states.get(guildId);
   if (!s || !s.current) return { ok: false, reason: 'empty' };
+  if (s.pendingFallback) {
+    s.pendingFallback = false;
+    s.current = null;
+    completeTrack(guildId, { skipped: true });
+    return { ok: true };
+  }
   s.skipRequested = true;
   const stopped = s.player.stop(true);
   if (!stopped) {
