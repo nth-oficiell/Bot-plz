@@ -81,25 +81,40 @@ async function createFor(member) {
   const owned = Object.entries(st.channels).find(([id, v]) => v.ownerId === member.id && guild.channels.cache.has(id));
   if (owned) return member.voice.setChannel(owned[0], 'Vocal temporaire : salon existant').catch(() => {});
 
+  const me = guild.members.me;
   const parent = await pickParent(guild, st, src);
-  const overwrites = [...(parent?.permissionOverwrites?.cache.values() || [])]
+  const base = {
+    name: fmtName(st.name, member), type: ChannelType.GuildVoice, parent: parent?.id, userLimit: st.limit || 0,
+    reason: `Vocal temporaire de ${member.user.tag}`,
+  };
+  const inherited = [...(parent?.permissionOverwrites?.cache.values() || [])]
     .filter((o) => o.id !== member.id && !(st.hidden && o.id === guild.id))
     .map((o) => ({ id: o.id, type: o.type, allow: o.allow, deny: o.deny }));
-  if (st.hidden) overwrites.push({ id: guild.id, deny: [P.ViewChannel] });
-  overwrites.push({
-    id: member.id,
-    allow: [P.ViewChannel, P.Connect, P.Speak, ...(st.creatorMove ? [P.MoveMembers] : [])],
-  });
-  const channel = await guild.channels.create({
-    name: fmtName(st.name, member), type: ChannelType.GuildVoice, parent: parent?.id, userLimit: st.limit || 0,
-    permissionOverwrites: overwrites, reason: `Vocal temporaire de ${member.user.tag}`,
-  }).catch((e) => { console.error('[tempvoice] création', e.message); return null; });
+  if (st.hidden) inherited.push({ id: guild.id, deny: [P.ViewChannel] });
+  const ownerPerms = [P.ViewChannel, P.Connect, P.Speak, ...(st.creatorMove ? [P.MoveMembers] : [])];
+  // Le bot ne peut donner que des permissions qu'il possède lui-même dans la catégorie
+  const mine = parent ? me.permissionsIn(parent) : me.permissions;
+  const grantable = ownerPerms.filter((p) => mine.has(p));
+
+  // Tentatives de plus en plus simples : la première qui passe est utilisée
+  const attempts = [
+    [...inherited, { id: member.id, allow: grantable }],
+    [...(st.hidden ? [{ id: guild.id, deny: [P.ViewChannel] }] : []), { id: member.id, allow: grantable }],
+    [],
+  ];
+  let channel = null;
+  for (const permissionOverwrites of attempts) {
+    channel = await guild.channels.create({ ...base, permissionOverwrites }).catch((e) => { console.error('[tempvoice] création :', e.message); return null; });
+    if (channel) break;
+  }
   if (!channel) return;
-  st.channels[channel.id] = { ownerId: member.id };
+
+  const fresh = state(guild.id);
+  fresh.channels[channel.id] = { ownerId: member.id };
   save();
-  const moved = await member.voice.setChannel(channel, 'Vocal temporaire').then(() => true).catch(() => false);
+  const moved = await member.voice.setChannel(channel, 'Vocal temporaire').then(() => true).catch((e) => { console.error('[tempvoice] déplacement :', e.message, '(le bot a-t-il « Déplacer des membres » ?)'); return false; });
   if (!moved) return destroy(guild, channel.id);
-  if (st.panel) await channel.send(renderPanel(channel, member)).catch(() => {});
+  if (fresh.panel) await channel.send(renderPanel(channel, member)).catch((e) => console.error('[tempvoice] panel :', e.message));
 }
 
 async function destroy(guild, channelId) {

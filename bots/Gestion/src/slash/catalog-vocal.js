@@ -392,6 +392,7 @@ const PV_ACTIONS = ['rename', 'set', 'open', 'private', 'add', 'del', 'kick', 'm
 defs.tempvoice = {
   ...base,
   name: 'tempvoice',
+  prefixOnly: true,
   description: 'Configurer les vocaux temporaires (salon source, panel, rôles, commandes)',
   perms: P.ManageGuild,
   execute: i => {
@@ -403,6 +404,7 @@ defs.tempvoice = {
 defs.pv = {
   ...base,
   name: 'pv',
+  prefixOnly: true,
   description: 'Gérer ton salon vocal temporaire (rename, mute, kick, limit, transfer...)',
   options: b => b
     .addStringOption(o => o.setName('action').setDescription('Action à effectuer').setRequired(true).addChoices(...choices(...PV_ACTIONS)))
