@@ -1,8 +1,8 @@
 const path = require('path');
 const { Events, Collection } = require('discord.js');
-const { GiveawaysManager } = require('discord-giveaways');
 const ms = require('ms');
 const botconfig = require('../src/botconfig');
+const giveaway = require('../src/giveaway');
 
 module.exports = {
   name: Events.ClientReady,
@@ -18,9 +18,6 @@ module.exports = {
     }
     client.commands = commands;
 
-    client.giveawaysManager = new GiveawaysManager(client, {
-      storage: path.join(botconfig.dataDir(), 'giveaways.json'),
-      default: { botsCanWin: false, reaction: '🎉', lastChance: false },
-    });
+    giveaway.start(client);
   },
 };

@@ -1,4 +1,7 @@
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
+const { spawn } = require('child_process');
+const fs = require('fs');
+const path = require('path');
 const config = require('../config');
 const { data } = require('../utils/db');
 const { text, sep, v2, v2e } = require('../utils/ui');
@@ -6,11 +9,28 @@ const runner = require('../utils/runner');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const shortSha = sha => String(sha || '').slice(0, 7);
+const ROOT = path.join(__dirname, '..');
+
+// Lance le fichier relais restart.js : il attend la fin de ce processus puis relance le manager.
+function startManagerRestart() {
+  const relay = path.join(ROOT, 'restart.js');
+  if (!fs.existsSync(relay)) return { ok: false, error: 'fichier restart.js introuvable' };
+  try {
+    const child = spawn(process.execPath, [relay, String(process.pid)], {
+      cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true, env: process.env
+    });
+    child.on('error', () => {});
+    child.unref();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('sync')
-    .setDescription('Synchroniser le code depuis GitHub et redémarrer les bots (owners)'),
+    .setDescription('Synchroniser le code depuis GitHub et redémarrer les bots et le manager (owners)'),
   execute: async i => {
     if (!config.ownerIds.includes(i.user.id)) return i.reply(v2e([text('Cette commande est réservée aux owners.')]));
     await i.deferReply();
@@ -84,7 +104,11 @@ module.exports = {
     await stopProgress();
     const updated = res.updated.length;
     const removed = res.removed.length;
-    return i.editReply(v2([
+    const restart = startManagerRestart();
+    const footer = restart.ok
+      ? 'Le manager redémarre automatiquement pour appliquer ses propres fichiers.'
+      : `Redémarrage automatique impossible (${restart.error}) : redémarre l'hébergeur.`;
+    await i.editReply(v2([
       text('## Synchronisation GitHub'),
       sep(),
       text(
@@ -94,8 +118,9 @@ module.exports = {
         `**Bots actifs mis à jour :** ${refreshed}/${subs.length}\n` +
         `**Bots redémarrés :** ${started}/${subs.length}` +
         (errors.length ? `\n\n**Échecs :**\n${errors.slice(0, 15).map(e => `- ${e}`).join('\n')}` : '') +
-        '\n\n-# Les fichiers du manager lui-même seront pris en compte au prochain redémarrage complet de l\'hébergeur.'
+        `\n\n-# ${footer}`
       )
     ]));
+    if (restart.ok) setTimeout(() => process.exit(0), 700);
   }
 };

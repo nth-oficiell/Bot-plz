@@ -11,7 +11,7 @@ Bot Discord **100 % préfixe** : aucune commande slash n'est enregistrée. Lors 
 - **Informations (17)** : `+help`, `+onepage`, `+ping`, `+botinfo`, `+uptime`, `+serverinfo`, `+membercount`, `+userinfo`, `+avatar`, `+banner`, `+roleinfo`, `+channelinfo`, `+roles`, `+emojis`, `+boosters`, `+inviteinfo`, `+botinvite`.
 - **Utilitaires (6)** : `+joinsettings`, `+soutien`, `+honeypot`, `+container`, `+ghostping`, `+variables`.
 - **Gestion des Giveaway (6)** : `+giveaway` ouvre le panel Settings Giveaway (salon, prix, titre, description, réaction, durée, gagnants, rôle requis, lanceur, gagnant imposé, lancement) et `+giveaway <durée> <gagnants> <lot>` lance directement ; `+end`, `+pause`, `+unpause`, `+reroll`, `+list`.
-- **Modération (17)**, **Protection du serveur (14)**, **Logs (9)**, **Permission (11)**, **Fun (8)**, **Gestion des tickets (10)**, **Gestion Serveur** (`+prison`, `+jail`, `+unjail`) : voir `+help` et `+onepage`.
+- **Modération (21)**, **Protection du serveur (14)**, **Logs (9)**, **Permission (11)**, **Fun (8)**, **Gestion des tickets (10)**, **Gestion Serveur** (`+prison`, `+jail`, `+unjail`) : voir `+help` et `+onepage`.
 
 Toutes les réponses utilisent des containers Discord (Components V2). `+help` permet de lister les commandes par catégorie et `+onepage` affiche toutes les commandes sur une seule page.
 
@@ -31,6 +31,7 @@ Toutes les commandes s'utilisent avec le préfixe (ex. `+ban @membre raison`, `+
 - `+ghostping` : mention temporaire des nouveaux membres dans des salons choisis
 - `+anti` : état des protections du serveur (antilink, antiinvite, antispam, anticaps, antimention, badwords)
 - `+honeypot` : salon piège avec sanction automatique
+- `+warn`, `+warnings`, `+unwarn`, `+clearwarnings` : gestion des avertissements d'un membre (voir ci-dessous)
 - `+giveaway <durée> <gagnants> <lot>` : lance un giveaway (bouton Participer) ; `+end`, `+pause`, `+unpause`, `+reroll` prennent l'ID du giveaway ou de son message ; `+list` liste les giveaways en cours
 - `+variables` : variables utilisables dans les messages de bienvenue
 
@@ -40,7 +41,8 @@ La version de discord.js du manager doit être au moins 14.28.1 (formulaires ave
 
 ## Modération, antiraid et logs (décembre 2026)
 
-- Modération (catégorie Modération) : `ban`, `unban`, `kick`, `mute`, `unmute`, `muterole`, `voicemute`, `voiceunmute`, `clear`, `slowmode`, `lock`, `unlock`, `hide`, `unhide`, `renew`, `massiverole`, `emoji`, `jail`, `unjail`.
+- Modération (catégorie Modération) : `ban`, `unban`, `kick`, `mute`, `unmute`, `muterole`, `voicemute`, `voiceunmute`, `clear`, `slowmode`, `lock`, `unlock`, `hide`, `unhide`, `renew`, `massiverole`, `emoji`, `warn`, `warnings`, `unwarn`, `clearwarnings`, `jail`, `unjail`.
+- Avertissements : `+warn <@membre> [raison]` ajoute un avertissement (MP au membre + log de modération), `+warnings <@membre>` liste ses avertissements numérotés, `+unwarn <@membre> <numéro>` en retire un et `+clearwarnings <@membre>` les supprime tous. Les avertissements sont enregistrés par serveur dans `data/guilds.json` (clé `warns`).
 - Protection du serveur : `secur`, `antibot`, `antiadmin`, `antiban`, `antichannel`, `antirole`, `antiupdate`, `antidown`, `antieveryone`, `antiwebhook`, `antilink`, `punition`, `server`, `bypass`.
 - Logs : `modlog`, `messagelog`, `raidlog`, `boostlog`, `ticketlog`, `embedlog`, `setalerte`, `setsuggest`, `presetlogs`.
 - Le bot doit avoir « Voir les logs du serveur » pour que l'antiraid retrouve l'auteur des actions, et les intents GuildModeration et GuildWebhooks (déjà dans product.json).

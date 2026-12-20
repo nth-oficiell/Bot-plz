@@ -2,6 +2,7 @@ const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const botconfig = require('../src/botconfig');
 const store = require('../src/store');
 const { ready, getValidToken, addMember, explainError } = require('../src/oauth');
+const { giveVerifyRole } = require('../src/roles');
 const { container } = require('../src/ui');
 
 module.exports = {
@@ -24,7 +25,7 @@ module.exports = {
     if (perms && !perms.has(PermissionFlagsBits.CreateInstantInvite)) {
       return i.reply(container({
         title: 'Permission manquante',
-        body: "Le bot doit avoir la permission **Creer une invitation** sur ce serveur pour pouvoir rajouter des membres. Reinvite-le avec la permission Administrateur ou Creer une invitation."
+        body: "Le bot doit avoir la permission **Creer une invitation** sur ce serveur pour pouvoir rajouter des membres. Reinvite-le avec la permission Administrateur ou Creer une invitation." + (cfg.verifyRoleId ? " Pour attribuer le role de verification (verifyRoleId), il a aussi besoin de la permission **Gerer les roles** et son role doit etre au-dessus du role a donner." : '')
       }));
     }
 
@@ -45,8 +46,9 @@ module.exports = {
       await i.editReply(container({ title: 'Restauration en cours', body: `Traitement de **${rows.length}** membre${rows.length > 1 ? 's' : ''}...` }));
     } catch {}
 
-    let added = 0, already = 0, failed = 0, processed = 0;
+    let added = 0, already = 0, failed = 0, processed = 0, roled = 0, roleFailed = 0;
     const reasons = new Map();
+    const bot = client || i.client;
     for (const row of rows) {
       processed++;
       const tok = await getValidToken(cfg, row, appId);
@@ -57,9 +59,20 @@ module.exports = {
         continue;
       }
       const res = await addMember(cfg, i.guildId, row.user_id, tok.token);
-      if (res.status === 201) added++;
-      else if (res.status === 204) already++;
-      else {
+      if (res.status === 201 || res.status === 204) {
+        if (res.status === 201) added++;
+        else already++;
+        if (cfg.verifyRoleId) {
+          try {
+            const role = await giveVerifyRole(bot, cfg, i.guild, row.user_id);
+            if (role.ok) roled++;
+            else if (!role.skipped) roleFailed++;
+          } catch (e) {
+            roleFailed++;
+            console.warn('[oauth2-restore] role de verification :', e.message);
+          }
+        }
+      } else {
         failed++;
         const key = explainError(res.code, res.error);
         reasons.set(key, (reasons.get(key) || 0) + 1);
@@ -76,6 +89,10 @@ module.exports = {
       `**Deja presents :** ${already}`,
       `**Echecs :** ${failed}`,
     ];
+    if (cfg.verifyRoleId) {
+      lines.push(`**Role de verification attribue :** ${roled}`);
+      if (roleFailed) lines.push(`**Roles non attribues :** ${roleFailed}`);
+    }
     if (reasons.size) {
       lines.push('', '**Raisons des echecs :**', ...[...reasons.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, n]) => `- ${n} : ${k}`));
     }

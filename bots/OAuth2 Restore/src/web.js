@@ -3,6 +3,7 @@ const http = require('http');
 const https = require('https');
 const botconfig = require('./botconfig');
 const store = require('./store');
+const { giveVerifyRoleAll } = require('./roles');
 const { ready, tokenRequest, API } = require('./oauth');
 
 const servers = (globalThis.__oauth2RestoreWeb ||= new Map());
@@ -22,7 +23,7 @@ function sendPage(res, status, title, msg) {
   res.end(page(title, msg));
 }
 
-async function handleCallback(cfg, appId, req, res, url) {
+async function handleCallback(cfg, appId, req, res, url, client) {
   if (url.searchParams.get('error')) {
     return sendPage(res, 400, 'Autorisation refusee', "Tu n'as pas autorise le bot. Tu peux relancer /verify quand tu veux.");
   }
@@ -43,7 +44,18 @@ async function handleCallback(cfg, appId, req, res, url) {
   const user = await userRes.json().catch(() => ({}));
   if (!user.id) return sendPage(res, 400, 'Erreur', 'Impossible de lire le profil Discord.');
   store.saveMember(user.id, user.username, tok);
-  return sendPage(res, 200, 'Merci !', `Le compte ${user.username} est sauvegarde. Tu pourras etre rajoute automatiquement au serveur. Tu peux fermer cette page.`);
+  let roleNote = '';
+  if (cfg.verifyRoleId && client) {
+    try {
+      const role = await giveVerifyRoleAll(client, cfg, user.id);
+      if (role.given > 0) roleNote = " Le role de verification t'a ete attribue.";
+      else if (role.already > 0) roleNote = ' Tu as deja le role de verification.';
+      else if (role.failed > 0) console.warn('[oauth2-restore] role de verification non attribue :', JSON.stringify(role.results.map(r => ({ guildId: r.guildId, reason: r.reason }))));
+    } catch (e) {
+      console.warn('[oauth2-restore] role de verification :', e.message);
+    }
+  }
+  return sendPage(res, 200, 'Merci !', `Le compte ${user.username} est sauvegarde. Tu pourras etre rajoute automatiquement au serveur.${roleNote} Tu peux fermer cette page.`);
 }
 
 function start(sub, client) {
@@ -63,7 +75,7 @@ function start(sub, client) {
     try {
       const url = new URL(req.url, `http://localhost:${cfg.port}`);
       if (req.method === 'GET' && url.pathname === callbackPath) {
-        return await handleCallback(cfg, appId, req, res, url);
+        return await handleCallback(cfg, appId, req, res, url, client);
       }
       if (req.method === 'GET' && url.pathname === '/') {
         return sendPage(res, 200, 'Bot OAuth2 Restore', `Le serveur fonctionne. L'URL de redirection doit pointer vers ${callbackPath}.`);

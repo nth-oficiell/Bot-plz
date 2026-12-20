@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const path = require('path');
 const { Client, GatewayIntentBits, Partials, ActivityType, Events } = require('discord.js');
 const { data, save } = require('./db');
+const errorlog = require('./errorlog');
 const config = require('../config');
 
 const root = path.join(__dirname, '..');
@@ -160,6 +161,10 @@ async function start(sub) {
     client = new Client({ intents, partials });
     client.commands = commands;
     client.supportNotice = (user, channel) => sendSupportOnce(sub, user, channel);
+    client.on(Events.Error, e => {
+      console.error(`[bot ${sub.id}] erreur client :`, e);
+      errorlog.record(sub, e, 'client');
+    });
 
     client.on(Events.InteractionCreate, async i => {
       try {
@@ -175,10 +180,18 @@ async function start(sub) {
         }
       } catch (e) {
         console.error(`[bot ${sub.id}]`, e);
+        errorlog.record(sub, e, i.isChatInputCommand?.() ? `commande /${i.commandName}` : 'interaction');
         if (i.isRepliable() && !i.replied && !i.deferred) i.reply({ content: 'Une erreur est survenue.' }).catch(() => {});
       }
     });
-    for (const e of events) client[e.once ? 'once' : 'on'](e.name, (...a) => e.execute(...a, client, sub));
+    for (const e of events) {
+      client[e.once ? 'once' : 'on'](e.name, (...a) => {
+        Promise.resolve().then(() => e.execute(...a, client, sub)).catch(err => {
+          console.error(`[bot ${sub.id}] ${e.name} :`, err);
+          errorlog.record(sub, err, `event ${e.name}`);
+        });
+      });
+    }
 
     const ready = new Promise((res, rej) => {
       const t = setTimeout(() => rej(new Error('Delai de connexion depasse.')), 30000);
@@ -215,6 +228,7 @@ async function start(sub) {
     const msg = /disallowed intents/i.test(e.message)
       ? 'Intents privilégiés non activés : activez Server Members Intent et Message Content Intent sur le Developer Portal du bot.'
       : /token/i.test(e.message) ? 'Token invalide.' : e.message;
+    errorlog.record(sub, new Error(msg), 'demarrage');
     return { ok: false, error: msg };
   }
 }

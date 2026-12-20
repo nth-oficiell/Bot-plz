@@ -18,6 +18,8 @@ module.exports = {
     avis: '',
     paiement: '',
     ticketLogs: '',
+    // Salon du journal d'erreurs des bots clients et du manager (optionnel).
+    errors: '',
   },
 
   // Durees proposees dans la boutique (en mois)

@@ -4,6 +4,7 @@ const https = require('https');
 const crypto = require('crypto');
 const vm = require('vm');
 const config = require('./config');
+const errorlog = require('./utils/errorlog');
 
 const ROOT = __dirname;
 const GITHUB_OWNER = 'nth-oficiell';
@@ -16,6 +17,46 @@ const SYNC_TIMEOUT_MS = 15000;
 const log = (...args) => console.log('[sync]', ...args);
 const warn = (...args) => console.warn('[sync]', ...args);
 const shortSha = sha => String(sha || '').slice(0, 7);
+const MANAGER_PID_FILE = path.join(ROOT, 'data', 'manager.pid');
+
+function pidAlive(pid) {
+  if (!pid) return false;
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+}
+
+// Verrou d'instance : un seul manager tourne a la fois (relais de /sync ou relance de l'hebergeur).
+function acquireManagerLock() {
+  try { fs.mkdirSync(path.dirname(MANAGER_PID_FILE), { recursive: true }); } catch {}
+  for (let attempt = 0; attempt < 20; attempt++) {
+    try {
+      const fd = fs.openSync(MANAGER_PID_FILE, 'wx');
+      try { fs.writeFileSync(fd, String(process.pid)); } finally { fs.closeSync(fd); }
+      return true;
+    } catch (e) {
+      if (e.code !== 'EEXIST') return true; // disque non inscriptible : ne pas bloquer le demarrage
+      let pid = 0;
+      let age = 0;
+      try {
+        pid = Number(fs.readFileSync(MANAGER_PID_FILE, 'utf8').trim()) || 0;
+        age = Date.now() - fs.statSync(MANAGER_PID_FILE).mtimeMs;
+      } catch { continue; }
+      if (pid && pid !== process.pid && pidAlive(pid)) return false;
+      if (!pid && age < 3000) {
+        // Un autre processus vient de creer le fichier et n'a pas encore ecrit son PID.
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+        continue;
+      }
+      try { fs.unlinkSync(MANAGER_PID_FILE); } catch {}
+    }
+  }
+  return false;
+}
+
+function releaseManagerLock() {
+  try {
+    if (fs.readFileSync(MANAGER_PID_FILE, 'utf8').trim() === String(process.pid)) fs.unlinkSync(MANAGER_PID_FILE);
+  } catch {}
+}
 
 function apiUrl(endpoint) {
   return `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}${endpoint}`;
@@ -137,6 +178,11 @@ function mergeConfigBuffer(localBuffer, remoteBuffer) {
   const remotePrices = remote.prices && typeof remote.prices === 'object' ? remote.prices : {};
   const localPrices = local.prices && typeof local.prices === 'object' ? local.prices : {};
   merged.prices = { ...remotePrices, ...localPrices };
+  const remoteChannels = remote.channels && typeof remote.channels === 'object' ? remote.channels : {};
+  const localChannels = local.channels && typeof local.channels === 'object' ? local.channels : {};
+  if (Object.keys(remoteChannels).length || Object.keys(localChannels).length) {
+    merged.channels = { ...remoteChannels, ...localChannels };
+  }
   if (JSON.stringify(merged) === JSON.stringify(local)) return localBuffer;
   return Buffer.from(`module.exports = ${JSON.stringify(merged, null, 2)};\n`, 'utf8');
 }
@@ -342,6 +388,11 @@ async function syncFromGithub(options = {}) {
 }
 
 async function main() {
+  if (!acquireManagerLock()) {
+    console.log('Un autre manager tourne deja (data/manager.pid). Arret de ce processus.');
+    process.exit(0);
+  }
+  process.on('exit', releaseManagerLock);
   await syncFromGithub();
   // La fusion de config.js a pu ajouter des prix : on vide le cache pour que le manager lise le fichier a jour.
   try { delete require.cache[require.resolve('./config')]; } catch {}
@@ -363,15 +414,18 @@ async function main() {
     client[e.once ? 'once' : 'on'](e.name, (...a) => e.execute(...a, client));
   }
 
-  process.on('unhandledRejection', e => console.error(e));
+  process.on('unhandledRejection', e => { console.error(e); errorlog.record(null, e, 'manager'); });
+  process.on('uncaughtException', e => { console.error(e); errorlog.record(null, e, 'manager'); process.exit(1); });
+  client.on('error', e => { console.error('[manager]', e); errorlog.record(null, e, 'client'); });
   client.login(config.token);
 }
 
 if (require.main === module) {
   main().catch(e => {
     console.error(e);
+    errorlog.record(null, e, 'demarrage');
     process.exit(1);
   });
 }
 
-module.exports = { syncFromGithub, mergeConfigBuffer, isProtected };
+module.exports = { syncFromGithub, mergeConfigBuffer, isProtected, acquireManagerLock, releaseManagerLock, pidAlive };

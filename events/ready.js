@@ -4,6 +4,7 @@ const { data, save } = require('../utils/db');
 const { text, sep, v2 } = require('../utils/ui');
 const runner = require('../utils/runner');
 const clientRole = require('../utils/clientrole');
+const errorlog = require('../utils/errorlog');
 
 const stream = config.stream ?? { enabled: true, url: 'https://www.twitch.tv/airoytb' };
 let lastPresence = null;
@@ -38,6 +39,7 @@ module.exports = {
   once: true,
   async execute(c, client) {
     console.log(`Manager connecté : ${client.user.tag}`);
+    errorlog.setClient(client);
     const body = [...client.commands.values()].map(x => x.data.toJSON());
     try {
       let cmds = null;

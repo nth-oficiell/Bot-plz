@@ -382,4 +382,95 @@ defs.emoji = {
   }
 };
 
+// ---------- Avertissements ----------
+const warnState = guildId => {
+  const state = store.get(guildId, 'warns', { nextId: 0, users: {} });
+  state.nextId = Number(state.nextId) || 0;
+  state.users ??= {};
+  return state;
+};
+
+defs.warn = {
+  name: 'warn',
+  description: 'Avertir un membre',
+  category: 'moderation',
+  perms: P.ModerateMembers,
+  options: b => b.addUserOption(o => userOpt(o, 'Membre à avertir')).addStringOption(reasonOpt),
+  execute: async i => {
+    if (!allowed(i, P.ModerateMembers)) return deny(i);
+    const user = i.options.getUser('membre');
+    const member = await requireTarget(i, user);
+    checkHierarchy(i, member);
+    const reason = reasonOf(i);
+    const state = warnState(i.guildId);
+    const list = (state.users[user.id] ??= []);
+    const id = ++state.nextId;
+    list.push({ id, reason, moderatorId: i.user.id, at: Date.now() });
+    store.save();
+    await user.send(`Tu as reçu un avertissement sur **${i.guild.name}** par ${i.user} pour la raison suivante :\n\n${reason}`).catch(() => {});
+    await say(i, `${user} a été averti (avertissement n°${id}) : ${reason}`);
+    await logs.record(i.guild, { type: 'warn', userId: user.id, moderatorId: i.user.id, reason });
+  }
+};
+
+defs.warnings = {
+  name: 'warnings',
+  description: "Afficher les avertissements d'un membre",
+  category: 'moderation',
+  perms: P.ModerateMembers,
+  options: b => b.addUserOption(o => userOpt(o, 'Membre concerné')),
+  execute: async i => {
+    if (!allowed(i, P.ModerateMembers)) return deny(i);
+    const user = i.options.getUser('membre');
+    const state = warnState(i.guildId);
+    const list = state.users[user.id] || [];
+    if (!list.length) return say(i, `${user} n'a aucun avertissement.`);
+    return say(i, `**Avertissements de ${user} (${list.length})**\n${list.map(w => `**#${w.id}** · <t:${Math.floor(w.at / 1000)}:d> · <@${w.moderatorId}> · ${w.reason}`).join('\n')}`);
+  }
+};
+
+defs.unwarn = {
+  name: 'unwarn',
+  description: 'Retirer un avertissement à un membre',
+  category: 'moderation',
+  perms: P.ModerateMembers,
+  options: b => b
+    .addUserOption(o => userOpt(o, 'Membre concerné'))
+    .addIntegerOption(o => o.setName('numero').setDescription("Numéro de l'avertissement").setRequired(true).setMinValue(1)),
+  execute: async i => {
+    if (!allowed(i, P.ModerateMembers)) return deny(i);
+    const user = i.options.getUser('membre');
+    const numero = i.options.getInteger('numero');
+    const state = warnState(i.guildId);
+    const list = state.users[user.id] || [];
+    const idx = list.findIndex(w => w.id === numero);
+    if (idx === -1) return fail(i, `Aucun avertissement n°${numero} pour ce membre.`);
+    list.splice(idx, 1);
+    if (!list.length) delete state.users[user.id];
+    store.save();
+    await say(i, `Avertissement n°${numero} retiré à ${user}`);
+    await logs.record(i.guild, { type: 'unwarn', userId: user.id, moderatorId: i.user.id, reason: `Avertissement n°${numero} retiré` });
+  }
+};
+
+defs.clearwarnings = {
+  name: 'clearwarnings',
+  description: "Supprimer tous les avertissements d'un membre",
+  category: 'moderation',
+  perms: P.ModerateMembers,
+  options: b => b.addUserOption(o => userOpt(o, 'Membre concerné')),
+  execute: async i => {
+    if (!allowed(i, P.ModerateMembers)) return deny(i);
+    const user = i.options.getUser('membre');
+    const state = warnState(i.guildId);
+    const list = state.users[user.id] || [];
+    if (!list.length) return fail(i, `${user} n'a aucun avertissement.`);
+    const count = list.length;
+    delete state.users[user.id];
+    store.save();
+    await say(i, `${count} avertissement(s) supprimé(s) à ${user}`);
+    await logs.record(i.guild, { type: 'clearwarnings', userId: user.id, moderatorId: i.user.id, reason: `${count} avertissement(s) supprimé(s)` });
+  }
+};
+
 module.exports = defs;
