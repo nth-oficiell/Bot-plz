@@ -18,18 +18,18 @@ module.exports = {
         body: `${err}\n\n**A renseigner dans \`config.js\` :**\n- \`clientSecret\` : secret OAuth2 de l'application du bot\n- \`publicUrl\` (optionnel) : URL HTTP publique du bot, ex. \`http://1.2.3.4:20280/callback\` (vide = adresse IP publique detectee automatiquement)\n\n**Sans HTTPS sur ton hebergeur :** laisse \`redirectUri\` et \`relayUrl\` vides. Le bot utilise le relais HTTPS par defaut \`https://nth-oficiell.github.io/Bot-plz/oauth.html\` : ajoute cette URL dans Developer Portal > OAuth2 > Redirects.\n\n**Application du bot :** \`${appId || 'inconnue'}\`\n\nUtilise \`/tuto\` pour la configuration complete.`
       }));
     }
-    const up = await web.ensure(sub, client || i.client);
-    if (!up) {
+    const server = await web.ensure(sub, client || i.client);
+    if (!server.ok) {
       return i.reply(container({
         title: 'Serveur de verification indisponible',
-        body: `Le serveur web du bot n'a pas pu demarrer sur le port \`${cfg.port}\`. Verifie que le port est libre et que l'URL de redirection pointe bien vers ce bot.`
+        body: `${server.error}\n\nVerifie que le port est libre (un seul bot OAuth2 Restore par port) et que \`publicUrl\`, s'il est renseigne, pointe vers le port du bot. Puis relance \`/verify\`. Utilise \`/tuto\` pour la configuration complete.`
       }));
     }
-    const link = await web.issueAuthUrl(cfg, appId);
+    const link = await web.issueAuthUrl(cfg, appId, server.port);
     if (link.error) {
       return i.reply(container({
         title: 'Adresse publique introuvable',
-        body: `${link.error}\n\nLe relais HTTPS a besoin de l'adresse HTTP du bot pour renvoyer le membre vers lui. Renseigne \`publicUrl\` dans \`config.js\` (ex. \`http://1.2.3.4:${cfg.port}/callback\`), puis relance \`/verify\`.`
+        body: `${link.error}\n\nLe relais HTTPS a besoin de l'adresse HTTP du bot pour renvoyer le membre vers lui. Renseigne \`publicUrl\` dans \`config.js\` (ex. \`http://1.2.3.4:${server.port}/callback\`), puis relance \`/verify\`.`
       }));
     }
     return i.reply(container({

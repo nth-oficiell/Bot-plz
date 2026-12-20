@@ -13,13 +13,25 @@ function clientId(cfg, appId) {
   return appId || cfg.clientId || '';
 }
 
+// Vrai si l'URL est la page relais du depot (ou une copie sur GitHub Pages).
+function isRelayPage(raw) {
+  try {
+    const u = new URL(String(raw || '').trim());
+    const d = new URL(DEFAULT_RELAY_URL);
+    if (u.origin === d.origin && u.pathname === d.pathname) return true;
+    return /\.github\.io$/i.test(u.hostname) && /\/oauth\.html$/i.test(u.pathname);
+  } catch { return false; }
+}
+
 // Mode relais : relayUrl explicite, ou relais par defaut si redirectUri est vide.
+// Si redirectUri contient l'URL du relais, le mode relais est aussi utilise (le state est ajoute).
 // Si redirectUri est renseigne (ancienne configuration HTTPS), le mode direct est conserve.
 function relayUrl(cfg) {
   const explicit = String(cfg.relayUrl || '').trim();
   if (explicit) return explicit;
-  if (String(cfg.redirectUri || '').trim()) return '';
-  return DEFAULT_RELAY_URL;
+  const redirect = String(cfg.redirectUri || '').trim();
+  if (redirect && !isRelayPage(redirect)) return '';
+  return redirect || DEFAULT_RELAY_URL;
 }
 
 function effectiveRedirectUri(cfg) {
@@ -27,7 +39,9 @@ function effectiveRedirectUri(cfg) {
 }
 
 function callbackPath(cfg) {
-  for (const key of ['publicUrl', 'redirectUri']) {
+  const keys = ['publicUrl'];
+  if (!isRelayPage(cfg.redirectUri)) keys.push('redirectUri');
+  for (const key of keys) {
     try {
       const raw = String(cfg[key] || '').trim();
       if (!raw) continue;
@@ -83,7 +97,7 @@ async function detectPublicIp() {
 
 // URL HTTP(S) que le navigateur du membre doit joindre apres le relais.
 // publicUrl est prioritaire ; sinon adresse IP publique detectee + port du bot.
-async function publicCallback(cfg) {
+async function publicCallback(cfg, actualPort) {
   const raw = String(cfg.publicUrl || '').trim();
   if (raw) {
     const url = normalizePublicUrl(raw, cfg);
@@ -91,13 +105,15 @@ async function publicCallback(cfg) {
       ? { url }
       : { error: 'publicUrl invalide : utilise une URL http:// ou https:// complete, par exemple http://1.2.3.4:20280/callback.' };
   }
+  const configured = Math.floor(Number(actualPort)) || Math.floor(Number(cfg.port)) || 20280;
+  const port = configured > 0 && configured <= 65535 ? configured : 20280;
   const ip = await detectPublicIp();
   if (!ip) {
-    return { error: `Adresse publique du bot introuvable : renseigne publicUrl dans config.js (ex. http://1.2.3.4:${cfg.port || 20280}/callback) et ouvre le port ${cfg.port || 20280}.` };
+    return { error: `Adresse publique du bot introuvable : renseigne publicUrl dans config.js (ex. http://1.2.3.4:${port}/callback) et ouvre le port ${port}.` };
   }
   const host = ip.includes(':') ? `[${ip}]` : ip;
   const scheme = cfg.tlsCert && cfg.tlsKey ? 'https' : 'http';
-  return { url: `${scheme}://${host}:${cfg.port}${callbackPath(cfg)}` };
+  return { url: `${scheme}://${host}:${port}${callbackPath(cfg)}` };
 }
 
 // Discord refuse d'ajouter un membre si le jeton OAuth2 vient d'une autre application (erreur 50025).
@@ -202,7 +218,7 @@ function explainError(code, error) {
 }
 
 module.exports = {
-  API, SCOPES, DEFAULT_RELAY_URL, clientId, relayUrl, effectiveRedirectUri, callbackPath,
+  API, SCOPES, DEFAULT_RELAY_URL, clientId, isRelayPage, relayUrl, effectiveRedirectUri, callbackPath,
   encodeState, decodeState, publicCallback, detectPublicIp,
   ready, authUrl, tokenRequest, getValidToken, addMember, explainError
 };

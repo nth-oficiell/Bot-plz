@@ -30,10 +30,10 @@ Aucun certificat, tunnel ou reverse proxy n'est necessaire sur l'hebergeur du bo
 Le manager genere `Buyer/<numero>/config.js` avec les valeurs de `product.json` (`defaults`). Renseignez dans ce fichier :
 
 - `clientSecret` : le secret OAuth2 de **l'application du bot** (Developer Portal > OAuth2).
-- `redirectUri` : **laissez vide** pour utiliser le relais HTTPS par defaut. Sinon, URL de callback exacte en HTTPS (ex. `https://mondomaine.fr/callback`) pour un mode direct avec reverse proxy.
+- `redirectUri` : **laissez vide** pour utiliser le relais HTTPS par defaut. Ne mettez pas l'URL du relais ici : elle va seulement dans Developer Portal > OAuth2 > Redirects. (Si vous l'y mettez quand meme, le bot la traite comme le relais.) Sinon, URL de callback exacte en HTTPS (ex. `https://mondomaine.fr/callback`) pour un mode direct avec reverse proxy.
 - `relayUrl` : **laissez vide** pour le relais par defaut (`https://nth-oficiell.github.io/Bot-plz/oauth.html`). Vous pouvez mettre une autre page de relais HTTPS (par ex. hebergee chez vous).
-- `publicUrl` (optionnel) : URL HTTP publique du bot, par ex. `http://1.2.3.4:20280/callback`. Si vide, le bot detecte son IP publique et utilise `http://IP:20280/callback`. A renseigner si le bot est derriere une redirection de port ou un tunnel.
-- `port` : port du serveur web du callback (20280 par defaut). Chaque bot OAuth2 Restore doit avoir son propre port.
+- `publicUrl` (optionnel) : URL HTTP publique du bot, par ex. `http://1.2.3.4:20280/callback`. Si vide, le bot detecte son IP publique et utilise `http://IP:<port>/callback`. A renseigner si le bot est derriere une redirection de port ou un tunnel. Si `publicUrl` est une URL `http://` avec un port (ex. `http://1.2.3.4:25565/callback`), le bot ecoute sur ce port.
+- `port` : port du serveur web du callback (20280 par defaut). Chaque bot OAuth2 Restore doit avoir son propre port. Si ce port est deja utilise et que `publicUrl` est vide, le bot essaie automatiquement les ports suivants (20281, 20282...) puis un port libre choisi par le systeme. Le port utilise est affiche dans la console au demarrage et dans le lien `/verify`.
 - `tlsCert` et `tlsKey` (optionnel) : chemins des certificats et cle pour servir le HTTPS directement depuis le bot (mode direct).
 - `verifyRoleId` (optionnel) : ID du role a donner automatiquement aux membres verifies via `/verify` et aux membres ajoutes par `/restore`. Laisser vide pour desactiver. Le bot doit avoir la permission **Gerer les roles** et son role doit etre au-dessus du role a donner.
 
@@ -73,6 +73,12 @@ Si `verifyRoleId` est renseigne dans `config.js` :
 - Pendant `/restore`, le role est attribue a chaque membre ajoute ou deja present. Le resultat affiche `Role de verification attribue` et, si besoin, `Roles non attribues`.
 - L'attribution du role ne fait jamais echouer `/verify` ni `/restore`. Si elle echoue, verifiez que le bot a la permission **Gerer les roles** et que son role est au-dessus du role a donner.
 
+## Depannage de `/verify`
+
+- **« Serveur de verification indisponible »** : le message indique la cause (port deja utilise, port refuse, certificats illisibles). Si `publicUrl` est renseigne avec un port, le bot doit utiliser ce port : liberez-le ou changez `publicUrl` et `port`. Si `publicUrl` est vide, le bot essaie automatiquement les ports suivants (`20281`, `20282`...). Ouvrez le port utilise sur l'hebergeur. Le serveur web est ferme automatiquement quand le bot s'arrete ou redemarre.
+- **La page du relais affiche « Lien invalide »** : le lien a ete genere sans `state`, souvent parce que `redirectUri` est renseigne dans `config.js`. Laissez `redirectUri` et `relayUrl` vides : l'URL du relais va seulement dans Developer Portal > OAuth2 > Redirects. Apres correction, relancez `/verify` (les anciens boutons restent invalides). Si `redirectUri` contient l'URL du relais, le bot l'utilise maintenant comme relais.
+- **La page du relais affiche « Lien expire »** : le lien `/verify` a plus de 15 minutes ou a deja servi. Relancez `/verify`.
+
 ## Pourquoi `/restore` echoue
 
 - **Application differente** : le jeton OAuth2 doit etre delivre par la meme application que le token du bot. Sinon Discord repond `50025 Invalid OAuth2 access token`. `/verify` utilise maintenant automatiquement l'ID du bot.
@@ -81,7 +87,7 @@ Si `verifyRoleId` est renseigne dans `config.js` :
 - **Adresse publique** : le navigateur du membre doit pouvoir joindre `publicUrl` (ou `http://IP:port/callback`). Ouvrez le port sur l'hebergeur ou renseignez `publicUrl`.
 - **Lien expire** : un lien `/verify` expire apres 15 minutes ou apres usage. Il faut relancer `/verify`.
 - **Permission manquante** : le bot doit etre membre du serveur avec la permission **Creer une invitation** (ou Administrateur). Pour le role de verification (`verifyRoleId`), il lui faut aussi **Gerer les roles**.
-- **Port deja utilise** : un seul bot OAuth2 Restore peut ecouter sur un meme port. Chaque bot doit avoir son propre `port`.
+- **Port deja utilise** : un seul bot OAuth2 Restore peut ecouter sur un meme port. Chaque bot doit avoir son propre `port`, ou laissez `publicUrl` vide pour que le bot prenne le port libre suivant.
 - **Membre non sauvegarde** : seuls les membres qui ont fait `/verify` jusqu'au bout (page « Merci ! ») peuvent etre rajoutes.
 
 ## Donnees

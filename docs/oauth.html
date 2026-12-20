@@ -35,19 +35,20 @@
         for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         return new TextDecoder().decode(bytes);
       }
+      var INVALID = "Lien invalide : relance la commande /verify sur Discord. Admin : laisse redirectUri et relayUrl vides dans config.js (cote bot), l'URL du relais va seulement dans Developer Portal > OAuth2 > Redirects.";
       var p = new URLSearchParams(location.search);
       var state = p.get('state');
       var code = p.get('code');
       var error = p.get('error');
       var errorDesc = p.get('error_description');
-      if (!state) return fail("Lien invalide : relance la commande /verify sur Discord.");
+      if (!state) return fail(INVALID);
       var target;
-      try { target = JSON.parse(decodeState(state)); } catch (e) { return fail("Lien invalide : relance la commande /verify sur Discord."); }
+      try { target = JSON.parse(decodeState(state)); } catch (e) { return fail(INVALID); }
       if (!target || typeof target.u !== 'string' || !/^https?:\/\//i.test(target.u)) {
-        return fail("Lien invalide : relance la commande /verify sur Discord.");
+        return fail(INVALID);
       }
       var dest;
-      try { dest = new URL(target.u); } catch (e) { return fail("Lien invalide : relance la commande /verify sur Discord."); }
+      try { dest = new URL(target.u); } catch (e) { return fail(INVALID); }
       if (code) dest.searchParams.set('code', code);
       if (error) {
         dest.searchParams.set('error', error);
