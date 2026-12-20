@@ -156,35 +156,6 @@ defs.unmute = {
   }
 };
 
-// ---------- Mute vocal ----------
-function voiceMute(name, value) {
-  defs[name] = {
-    name,
-    description: value ? 'Rendre muet en vocal un membre' : 'Retirer le mute vocal d\'un membre',
-    category: 'moderation',
-    perms: P.MuteMembers,
-    options: b => b.addUserOption(o => userOpt(o)).addStringOption(reasonOpt),
-    execute: async i => {
-      if (!allowed(i, P.MuteMembers)) return deny(i);
-      const user = i.options.getUser('membre');
-      const member = await i.guild.members.fetch(user.id).catch(() => null);
-      if (!member) return fail(i, "Ce membre n'est pas sur le serveur.");
-      if (!member.voice.channelId) return fail(i, "Ce membre n'est pas dans un salon vocal.");
-      if (member.voice.serverMute === value) return fail(i, value ? 'Ce membre est déjà mute vocal.' : "Ce membre n'est pas mute vocal.");
-      if (value) checkHierarchy(i, member);
-      const reason = reasonOf(i);
-      await member.voice.setMute(value, `${i.user.tag} : ${reason}`);
-      await user.send(value
-        ? `Tu as été **mute vocal** sur **${i.guild.name}**, raison : **${reason}**.`
-        : `Tu n'es plus **mute vocal** sur **${i.guild.name}**.`).catch(() => {});
-      await say(i, `${user} a été ${value ? 'mute' : 'unmute'} en vocal`);
-      await logs.record(i.guild, { type: name, userId: user.id, moderatorId: i.user.id, reason });
-    }
-  };
-}
-voiceMute('voicemute', true);
-voiceMute('voiceunmute', false);
-
 // ---------- Salons ----------
 const channelOpt = o => o.setName('salon').setDescription('Salon concerné (par défaut : le salon actuel)')
   .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildVoice, ChannelType.GuildForum, ChannelType.GuildStageVoice);
