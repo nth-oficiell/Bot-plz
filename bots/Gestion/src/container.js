@@ -457,7 +457,7 @@ function renderHelp(userId, key = 'home', ctx = {}) {
   if (key === 'home' && gc.homePage === false) key = Object.keys(HELP_CATEGORIES).find((k) => !HELP_CATEGORIES[k].home) || 'home';
   const cat = HELP_CATEGORIES[key] || HELP_CATEGORIES.home;
   const list = cat.home ? '' : cat.commands.length
-    ? cat.commands.map((c) => `• \`${c.name}\`\n└ ${c.desc}`).join('\n')
+    ? cat.commands.map((c) => `· \`${c.name}\`\n-# └ **${c.desc}**`).join('\n')
     : 'Aucune commande pour le moment.';
   const prefix = ownerMod.guildPrefix(ctx.guild?.id) || config.prefix;
 
