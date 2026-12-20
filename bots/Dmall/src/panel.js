@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder,
+  ActionRowBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder,
   ModalBuilder, LabelBuilder, TextInputBuilder, TextInputStyle, MessageFlags, PermissionFlagsBits,
 } = require('discord.js');
 const botconfig = require('./botconfig');
@@ -9,11 +9,14 @@ const senders = require('./senders');
 const { ACCENT, td, sep, ContainerBuilder, container } = require('./ui');
 
 // Vitesse entre deux MP : 0 = automatique (vitesse autorisee par Discord, le bot attend si Discord demande une pause).
+// En mode automatique, plusieurs MP partent en meme temps (AUTO_CONCURRENCY) pour aller plus vite.
 // Le panel permet aussi de choisir un delai fixe : 0,1 s (100 ms), 0,5 s, 1 s, 2, 3, 5, 10, 20, 30 ou 60 secondes.
 const SEND_DELAY_MS = 0;
 const MIN_DELAY_MS = 100;
 const MAX_DELAY_SECONDS = 300;
 const DELAYS = [0, 0.1, 0.5, 1, 2, 3, 5, 10, 20, 30, 60];
+const AUTO_CONCURRENCY = 6;
+const EDIT_THROTTLE_MS = 700;
 
 // pid -> etat du panel
 const panels = new Map();
@@ -83,14 +86,17 @@ function progressLines(panel) {
   if (panel.lastError && !panel.sending) {
     return ['**Progression**', `Erreur · ${String(panel.lastError).slice(0, 180)}`];
   }
+  if (panel.phase === 'fetch') {
+    return ['**Progression**', '-# Préparation · récupération des membres du serveur...'];
+  }
   if (panel.sending || panel.finished) {
-    const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : (panel.finished ? 100 : 0);
+    const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
     const full = Math.round(pct / 10);
     const bar = `${'▰'.repeat(full)}${'▱'.repeat(10 - full)}`;
     const bits = [`${s.sent || 0} envoyé${(s.sent || 0) > 1 ? 's' : ''}`, `${s.failed || 0} échoué${(s.failed || 0) > 1 ? 's' : ''}`];
     if (s.closed) bits.push(`${s.closed} MP fermé${s.closed > 1 ? 's' : ''}`);
     if (s.skipped) bits.push(`${s.skipped} exclu${s.skipped > 1 ? 's' : ''} (bots ou .dm off)`);
-    const state = panel.sending ? 'Envoi en cours' : (panel.stopped ? 'Arrêté' : 'Terminé');
+    const state = panel.sending ? 'Envoi des MP en cours' : (panel.stopped ? 'Arrêté' : 'Terminé');
     return [
       '**Progression**',
       `\`${bar}\` **${pct} %** · ${done} / ${total}`,
@@ -124,7 +130,7 @@ function renderPayload(panel) {
   const hints = [];
   if (panel.warning) hints.push(`-# ${panel.warning}`);
   if (!guilds.length && connecting) hints.push('-# Connexion des bots émetteurs...');
-  if (!allSenders.length && !connecting) hints.push("-# Ajoute tes bots avec leurs tokens : bouton « Bots émetteurs ».");
+  if (!allSenders.length && !connecting) hints.push("-# Ajoute tes bots avec leurs tokens : menu « Actions » puis « Bots émetteurs ».");
   if (allSenders.length && !guilds.length && !connecting) hints.push('-# Aucun serveur disponible avec tes bots.');
   if (guilds.length > 25) hints.push(`-# ${guilds.length} serveurs : les 25 plus gros sont dans la liste.`);
 
@@ -153,29 +159,17 @@ function renderPayload(panel) {
     .addTextDisplayComponents(td(body))
     .addSeparatorComponents(sep());
 
-  const buttons = [
-    new ButtonBuilder()
-      .setCustomId(`dm_text:${panel.pid}`)
-      .setStyle(ButtonStyle.Secondary)
-      .setLabel('Modifier le texte')
-      .setDisabled(panel.sending),
-    new ButtonBuilder()
-      .setCustomId(`dm_senders:${panel.pid}`)
-      .setStyle(ButtonStyle.Secondary)
-      .setLabel('Bots émetteurs')
-      .setDisabled(panel.sending),
-    new ButtonBuilder()
-      .setCustomId(`dm_start:${panel.pid}`)
-      .setStyle(ButtonStyle.Success)
-      .setLabel('Lancer')
-      .setDisabled(panel.sending),
-    new ButtonBuilder()
-      .setCustomId(`dm_stop:${panel.pid}`)
-      .setStyle(ButtonStyle.Danger)
-      .setLabel('Arrêter')
-      .setDisabled(!panel.sending),
-  ];
-  c.addActionRowComponents(new ActionRowBuilder().addComponents(...buttons));
+  // Selecteur d'actions (remplace les boutons).
+  const actionSelect = new StringSelectMenuBuilder()
+    .setCustomId(`dm_action:${panel.pid}`)
+    .setPlaceholder(panel.sending ? 'Envoi en cours...' : 'Actions')
+    .addOptions(
+      new StringSelectMenuOptionBuilder().setLabel('Modifier le texte').setValue('text').setDescription('Écrire le message privé'),
+      new StringSelectMenuOptionBuilder().setLabel('Bots émetteurs').setValue('senders').setDescription('Ajouter ou retirer tes tokens'),
+      new StringSelectMenuOptionBuilder().setLabel("Lancer l'envoi").setValue('start').setDescription('Envoyer les MP à tout le serveur'),
+      new StringSelectMenuOptionBuilder().setLabel("Arrêter l'envoi").setValue('stop').setDescription("Stopper l'envoi en cours"),
+    );
+  c.addActionRowComponents(new ActionRowBuilder().addComponents(actionSelect));
 
   const curSec = isAutoDelay(panel) ? 0 : delaySeconds(panel);
   const delayOptions = DELAYS.map((sec) => {
@@ -231,6 +225,17 @@ async function editPanel(panel) {
   } catch {}
 }
 
+// Met a jour le panel pendant l'envoi sans ralentir les MP (au plus une edition toutes les ~700 ms).
+function scheduleEdit(panel, minMs = EDIT_THROTTLE_MS) {
+  if (!panel.message || panel.editTimer) return;
+  const wait = Math.max(0, minMs - (Date.now() - (panel.lastEdit || 0)));
+  panel.editTimer = setTimeout(() => {
+    panel.editTimer = null;
+    editPanel(panel).catch(() => {});
+  }, wait);
+  if (panel.editTimer.unref) panel.editTimer.unref();
+}
+
 // Le panel montre uniquement les serveurs des bots du membre ou il peut gerer les messages (ou tous pour le proprietaire du bot).
 async function openerCanManage(entry, userId) {
   if (isOwner(userId)) return true;
@@ -276,12 +281,14 @@ async function openPanel(message, client) {
     sending: false,
     stopped: false,
     finished: false,
+    phase: 'idle',
     lastError: null,
     warning: null,
     stats: { total: 0, sent: 0, failed: 0, closed: 0, skipped: 0 },
     lastEdit: 0,
     delayMs: SEND_DELAY_MS,
-    wake: null,
+    wakes: new Set(),
+    editTimer: null,
   };
   panels.set(pid, panel);
   if (panels.size > 200) {
@@ -310,13 +317,18 @@ function sleepPanel(panel, ms) {
     let timer = null;
     const done = () => {
       if (timer) clearTimeout(timer);
-      if (panel.wake === done) panel.wake = null;
+      panel.wakes?.delete(done);
       resolve();
     };
     timer = setTimeout(done, ms);
     if (timer.unref) timer.unref();
-    panel.wake = done;
+    if (!panel.wakes) panel.wakes = new Set();
+    panel.wakes.add(done);
   });
+}
+
+function wakeAll(panel) {
+  if (panel.wakes) for (const w of [...panel.wakes]) w();
 }
 
 // Envoie un MP. En mode automatique, discord.js attend tout seul quand Discord demande une pause (limite de debit).
@@ -326,7 +338,7 @@ async function sendDm(user, panel) {
   for (let attempt = 0; ; attempt++) {
     try {
       await user.send(payload);
-      return;
+      return true;
     } catch (e) {
       const status = Number(e?.status ?? e?.code);
       const rawRetry = Number(e?.retryAfter ?? e?.rawError?.retry_after ?? 0);
@@ -334,15 +346,17 @@ async function sendDm(user, panel) {
       if (!rateLimited || attempt >= 4 || panel.stopped) throw e;
       const waitMs = Math.min(60000, Math.max(1000, Math.ceil(rawRetry > 1000 ? rawRetry : rawRetry * 1000)));
       await sleepPanel(panel, waitMs);
-      if (panel.stopped) return;
+      if (panel.stopped) return false;
     }
   }
 }
 
 async function launch(panel) {
+  if (panel.editTimer) { clearTimeout(panel.editTimer); panel.editTimer = null; }
   panel.sending = true;
   panel.stopped = false;
   panel.finished = false;
+  panel.phase = 'fetch';
   panel.lastError = null;
   panel.warning = null;
   panel.stats = { total: 0, sent: 0, failed: 0, closed: 0, skipped: 0 };
@@ -380,41 +394,82 @@ async function launch(panel) {
     const targets = [...users.values()].filter(u => !u.bot && u.options.length && !optout.isOptedOut(u.id));
     panel.stats.total = targets.length;
     panel.stats.skipped = users.size - targets.length;
+    panel.phase = 'sending';
     await editPanel(panel);
-    // Repartit les MP entre les bots emetteurs presents sur le serveur (chacun son tour).
-    let turn = 0;
-    for (const t of targets) {
-      if (panel.stopped) break;
-      if (optout.isOptedOut(t.id)) {
-        panel.stats.skipped++;
-        panel.stats.total = Math.max(0, panel.stats.total - 1);
-        continue;
+    // En mode automatique : plusieurs MP en parallele (AUTO_CONCURRENCY) pour aller plus vite.
+    // En mode delai fixe : un seul envoi a la fois, avec le delai choisi entre chaque MP.
+    const workerCount = panel.delayMs > 0 ? 1 : Math.min(AUTO_CONCURRENCY, Math.max(1, targets.length));
+    let next = 0;
+    const runWorker = async () => {
+      while (!panel.stopped) {
+        const i = next++;
+        if (i >= targets.length) return;
+        const t = targets[i];
+        if (optout.isOptedOut(t.id)) {
+          panel.stats.skipped++;
+          panel.stats.total = Math.max(0, panel.stats.total - 1);
+          scheduleEdit(panel, 400);
+          continue;
+        }
+        // Repartit les MP entre les bots emetteurs presents sur le serveur (chacun son tour).
+        const pick = t.options[i % t.options.length];
+        try {
+          const ok = await sendDm(pick, panel);
+          if (ok) panel.stats.sent++;
+        } catch (e) {
+          panel.stats.failed++;
+          if (Number(e?.code) === 50007 || /Cannot send messages to this user/i.test(String(e?.message))) panel.stats.closed++;
+        }
+        scheduleEdit(panel, EDIT_THROTTLE_MS);
+        if (panel.stopped) return;
+        if (panel.delayMs > 0) await sleepPanel(panel, panel.delayMs);
       }
-      const pick = t.options[turn % t.options.length];
-      turn++;
-      try {
-        await sendDm(pick, panel);
-        panel.stats.sent++;
-      } catch (e) {
-        panel.stats.failed++;
-        if (Number(e?.code) === 50007 || /Cannot send messages to this user/i.test(String(e?.message))) panel.stats.closed++;
-      }
-      if (Date.now() - panel.lastEdit >= 3000) await editPanel(panel);
-      if (panel.stopped) break;
-      if (panel.delayMs > 0) await sleepPanel(panel, panel.delayMs);
-    }
+    };
+    await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
   } catch (e) {
     panel.lastError = e?.message || 'envoi impossible';
   } finally {
+    if (panel.editTimer) { clearTimeout(panel.editTimer); panel.editTimer = null; }
     panel.sending = false;
     panel.finished = true;
-    panel.wake = null;
+    panel.phase = panel.lastError ? 'error' : 'done';
+    wakeAll(panel);
     await editPanel(panel);
   }
 }
 
 function ephemeral(content) {
   return { content, flags: MessageFlags.Ephemeral };
+}
+
+function textModal(panel) {
+  const input = new TextInputBuilder()
+    .setCustomId('text')
+    .setStyle(TextInputStyle.Paragraph)
+    .setLabel('Texte envoyé en message privé')
+    .setRequired(true)
+    .setMaxLength(2000);
+  if (panel.text) input.setValue(panel.text);
+  return new ModalBuilder()
+    .setCustomId(`dm_text:${panel.pid}`)
+    .setTitle('Texte du message')
+    .addLabelComponents(new LabelBuilder().setLabel('Texte envoyé en message privé').setTextInputComponent(input));
+}
+
+function sendersModal(panel) {
+  const input = new TextInputBuilder()
+    .setCustomId('tokens')
+    .setStyle(TextInputStyle.Paragraph)
+    .setLabel('Tokens de tes bots (1 par ligne)')
+    .setRequired(false)
+    .setMaxLength(4000)
+    .setPlaceholder('Colle ici les tokens de tes propres bots');
+  const current = senders.rawTokens(panel.userId).join('\n');
+  if (current && current.length <= 4000) input.setValue(current);
+  return new ModalBuilder()
+    .setCustomId(`dm_senders:${panel.pid}`)
+    .setTitle('Bots émetteurs')
+    .addLabelComponents(new LabelBuilder().setLabel('Tokens de tes bots (1 par ligne)').setTextInputComponent(input));
 }
 
 async function onInteraction(interaction) {
@@ -457,6 +512,27 @@ async function onInteraction(interaction) {
     return;
   }
 
+  if (interaction.isStringSelectMenu() && id.startsWith('dm_action:')) {
+    const action = String(interaction.values?.[0] || '');
+    if (action === 'stop') {
+      if (!panel.sending) return interaction.reply(ephemeral("Aucun envoi n'est en cours.")).catch(() => {});
+      panel.stopped = true;
+      wakeAll(panel);
+      return interaction.reply(ephemeral("Arrêt de l'envoi demandé.")).catch(() => {});
+    }
+    if (panel.sending) return interaction.reply(ephemeral('Un envoi est déjà en cours.')).catch(() => {});
+    if (action === 'text') return interaction.showModal(textModal(panel));
+    if (action === 'senders') return interaction.showModal(sendersModal(panel));
+    if (action === 'start') {
+      if (!panel.text) return interaction.reply(ephemeral("Modifie d'abord le texte du message.")).catch(() => {});
+      if (!panel.serverId) return interaction.reply(ephemeral("Choisis d'abord un serveur dans la liste.")).catch(() => {});
+      await interaction.deferUpdate().catch(() => {});
+      launch(panel).catch(e => console.error('[dmall]', e));
+      return;
+    }
+    return interaction.reply(ephemeral('Action inconnue.')).catch(() => {});
+  }
+
   if (interaction.isStringSelectMenu() && id.startsWith('dm_delay:')) {
     if (panel.sending) return interaction.reply(ephemeral('Un envoi est déjà en cours.')).catch(() => {});
     const raw = String(interaction.values?.[0] || 'auto');
@@ -471,6 +547,7 @@ async function onInteraction(interaction) {
   }
 
   if (interaction.isStringSelectMenu() && id.startsWith('dm_server:')) {
+    if (panel.sending) return interaction.reply(ephemeral('Un envoi est déjà en cours.')).catch(() => {});
     const value = interaction.values?.[0];
     if (value && value !== 'none') {
       if (!(panel.guilds || []).some(g => g.id === value)) {
@@ -481,57 +558,10 @@ async function onInteraction(interaction) {
     return interaction.update(renderPayload(panel)).catch(() => {});
   }
 
-  if (interaction.isButton()) {
-    if (id.startsWith('dm_text:')) {
-      if (panel.sending) return interaction.reply(ephemeral('Un envoi est déjà en cours.')).catch(() => {});
-      const input = new TextInputBuilder()
-        .setCustomId('text')
-        .setStyle(TextInputStyle.Paragraph)
-        .setLabel('Texte envoyé en message privé')
-        .setRequired(true)
-        .setMaxLength(2000);
-      if (panel.text) input.setValue(panel.text);
-      const modal = new ModalBuilder()
-        .setCustomId(`dm_text:${panel.pid}`)
-        .setTitle('Texte du message')
-        .addLabelComponents(new LabelBuilder().setLabel('Texte envoyé en message privé').setTextInputComponent(input));
-      return interaction.showModal(modal);
-    }
-    if (id.startsWith('dm_senders:')) {
-      if (panel.sending) return interaction.reply(ephemeral('Un envoi est déjà en cours.')).catch(() => {});
-      const input = new TextInputBuilder()
-        .setCustomId('tokens')
-        .setStyle(TextInputStyle.Paragraph)
-        .setLabel('Tokens de tes bots (1 par ligne)')
-        .setRequired(false)
-        .setMaxLength(4000)
-        .setPlaceholder('Colle ici les tokens de tes propres bots');
-      const current = senders.rawTokens(panel.userId).join('\n');
-      if (current && current.length <= 4000) input.setValue(current);
-      const modal = new ModalBuilder()
-        .setCustomId(`dm_senders:${panel.pid}`)
-        .setTitle('Bots émetteurs')
-        .addLabelComponents(new LabelBuilder().setLabel('Tokens de tes bots (1 par ligne)').setTextInputComponent(input));
-      return interaction.showModal(modal);
-    }
-    if (id.startsWith('dm_start:')) {
-      if (panel.sending) return interaction.reply(ephemeral('Un envoi est déjà en cours.')).catch(() => {});
-      if (!panel.text) return interaction.reply(ephemeral("Modifie d'abord le texte du message.")).catch(() => {});
-      if (!panel.serverId) return interaction.reply(ephemeral("Choisis d'abord un serveur dans la liste.")).catch(() => {});
-      await interaction.deferUpdate().catch(() => {});
-      launch(panel).catch(e => console.error('[dmall]', e));
-      return;
-    }
-    if (id.startsWith('dm_stop:')) {
-      if (!panel.sending) return interaction.reply(ephemeral("Aucun envoi n'est en cours.")).catch(() => {});
-      panel.stopped = true;
-      if (panel.wake) panel.wake();
-      return interaction.reply(ephemeral("Arrêt de l'envoi demandé.")).catch(() => {});
-    }
-  }
+  return interaction.reply(ephemeral('Action inconnue.')).catch(() => {});
 }
 
 module.exports = {
-  SEND_DELAY_MS, MIN_DELAY_MS, DELAYS, panels, canUse, isOwner, renderPayload, openPanel, launch, editPanel, onInteraction, memberCount,
-  refreshGuilds, isAutoDelay, delayLabel, delayOptionLabel, sendDm, progressLines, senderSummary,
+  SEND_DELAY_MS, MIN_DELAY_MS, DELAYS, AUTO_CONCURRENCY, panels, canUse, isOwner, renderPayload, openPanel, launch, editPanel, onInteraction, memberCount,
+  refreshGuilds, isAutoDelay, delayLabel, delayOptionLabel, sendDm, progressLines, senderSummary, scheduleEdit, sleepPanel, wakeAll,
 };

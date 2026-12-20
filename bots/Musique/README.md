@@ -55,12 +55,11 @@ module.exports = {
 };
 ```
 
-Serveurs Lavalink publics utilisés si `lavalinkHost` est vide :
+Serveur Lavalink public utilisé si `lavalinkHost` est vide :
 
-- `lavalinkv4.serenetia.com:443` (secure)
-- `lava-v4.millohost.my.id:443` (secure)
+- `lavalinkv4.serenetia.com:443` (secure, mot de passe accepté : n'importe lequel)
 
-Ces serveurs publics peuvent être lents ou hors ligne par moments. Pour un usage sérieux, installe ton propre serveur Lavalink (Java 17+, dépôt `lavalink-devs/Lavalink`, version 4) et renseigne les 4 champs ci-dessus.
+Ce serveur public peut être lent, fermer la connexion ou être hors ligne par moments (les autres serveurs publics testés, comme MilloHost, renvoient une erreur 502 et ont été retirés). Le bot se reconnecte automatiquement toutes les 10 secondes et n'affiche qu'un message d'erreur toutes les 30 secondes pour ne pas remplir les logs. Pour un usage sérieux et fiable, installe ton propre serveur Lavalink (Java 17+, dépôt `lavalink-devs/Lavalink`, version 4) et renseigne les 4 champs ci-dessus.
 
 ### Intents à activer (Developer Portal du bot)
 
@@ -78,7 +77,7 @@ Ces serveurs publics peuvent être lents ou hors ligne par moments. Pour un usag
 
 ## Dépannage
 
-- **`Aucun serveur Lavalink connecte pour le moment`** : attends quelques secondes et relance `+play`. Si le message reste, les serveurs publics sont peut-être hors ligne : configure ton propre serveur avec `lavalinkHost` / `lavalinkPort` / `lavalinkPassword` / `lavalinkSecure` dans `Buyer/<numero>/config.js`, puis redémarre le bot.
+- **`Aucun serveur Lavalink connecte pour le moment`** : attends quelques secondes et relance `+play`. Si le message reste, le serveur public est peut-être hors ligne ou a fermé la connexion : regarde les logs (`Lavalink deconnecte ... reconnexion automatique`, `serveur indisponible (502)`) et configure ton propre serveur avec `lavalinkHost` / `lavalinkPort` / `lavalinkPassword` / `lavalinkSecure` dans `Buyer/<numero>/config.js`, puis redémarre le bot. Un serveur public ne garantit pas la disponibilité.
 - **`La source demande une connexion (YouTube bloque le serveur Lavalink)`** : YouTube bloque l'adresse IP du serveur Lavalink public. Le bot essaie SoundCloud automatiquement ; sinon utilise ton propre serveur Lavalink avec des cookies YouTube (`youtube` + `plugins` dans la config Lavalink).
 - **`Le bot ne rejoint pas le vocal`** : vérifie les permissions **Se connecter** et **Parler** du bot dans le salon.
 - **`Aucun son`** : vérifie `+volume`, que le bot n'est pas en pause, et que le serveur Lavalink est connecte (regarde les logs du manager : `[musique] Lavalink connecte : ...`).

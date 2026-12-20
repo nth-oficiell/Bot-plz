@@ -4,14 +4,44 @@ const botconfig = require('./botconfig');
 // Serveurs Lavalink publics (v4) utilises si aucun serveur perso n'est configure
 // (lavalinkHost vide dans Buyer/<numero>/config.js).
 const DEFAULT_NODES = [
-  { id: 'serenetia', host: 'lavalinkv4.serenetia.com', port: 443, authorization: 'https://seretia.link/discord', secure: true, retryAmount: 3, retryDelay: 5000 },
-  { id: 'millohost', host: 'lava-v4.millohost.my.id', port: 443, authorization: 'https://discord.gg/mjS5J2K3ep', secure: true, retryAmount: 3, retryDelay: 5000 },
+  { id: 'serenetia', host: 'lavalinkv4.serenetia.com', port: 443, authorization: 'https://seretia.link/discord', secure: true, retryAmount: 100, retryDelay: 10000 },
 ];
 
 const NO_NODE = 'Aucun serveur Lavalink connecte pour le moment. Reessaie dans quelques secondes.';
+const LOG_THROTTLE_MS = 30000;
 
 let manager = null;
 let clientRef = null;
+const lastLog = new Map();
+
+// Evite de remplir les logs quand un serveur public tombe en boucle.
+function logThrottled(kind, key, message) {
+  const now = Date.now();
+  if (now - (lastLog.get(key) || 0) < LOG_THROTTLE_MS) return;
+  lastLog.set(key, now);
+  if (kind === 'error') console.error(message);
+  else console.warn(message);
+}
+
+function nodeErrorText(error) {
+  const raw = String(error?.message || error || '').trim();
+  if (/Unexpected server response: 502|\b502\b/.test(raw)) return 'serveur indisponible (502)';
+  if (/Unexpected server response: 403|\b403\b/.test(raw)) return 'acces refuse (403)';
+  if (/ENOTFOUND|EAI_AGAIN/i.test(raw)) return 'adresse introuvable';
+  if (/ECONNREFUSED/i.test(raw)) return 'connexion refusee';
+  if (/ETIMEDOUT|timeout/i.test(raw)) return 'delai depasse';
+  if (/ECONNRESET|socket hang up/i.test(raw)) return 'connexion interrompue';
+  if (/Unable to connect after (\d+) attempts/i.test(raw)) return `connexion impossible apres ${raw.match(/(\d+)/)?.[1] || ''} essais`;
+  return raw.slice(0, 120) || 'erreur inconnue';
+}
+
+function disconnectText(txt) {
+  const raw = String(txt || '').trim();
+  if (raw === '1000') return 'fermeture par le serveur (1000)';
+  if (raw === '1006') return 'connexion perdue (1006)';
+  if (raw === '4000') return 'limite de connexions du serveur public (4000)';
+  return raw ? raw.slice(0, 120) : 'connexion perdue';
+}
 
 function nodesFromConfig() {
   const cfg = botconfig.get();
@@ -22,8 +52,8 @@ function nodesFromConfig() {
       port: Number(cfg.lavalinkPort) || 2333,
       authorization: String(cfg.lavalinkPassword || ''),
       secure: cfg.lavalinkSecure === true || cfg.lavalinkSecure === 'true',
-      retryAmount: 10,
-      retryDelay: 5000,
+      retryAmount: 100,
+      retryDelay: 10000,
     }];
   }
   return DEFAULT_NODES.map((n) => ({ ...n }));
@@ -63,11 +93,15 @@ function attach(client) {
   client.on?.('raw', (data) => {
     try { m.sendRawData(data); } catch (e) { console.error('[musique] raw :', e?.message || e); }
   });
-  m.nodeManager.on('error', (node, error) => console.error(`[musique] Lavalink ${node?.id || ''} :`, error?.message || error));
-  m.nodeManager.on('connect', (node) => console.log(`[musique] Lavalink connecte : ${node?.id || ''}`));
+  m.nodeManager.on('error', (node, error) => {
+    logThrottled('error', `error:${node?.id || ''}`, `[musique] Lavalink ${node?.id || ''} : ${nodeErrorText(error)}`);
+  });
+  m.nodeManager.on('connect', (node) => {
+    logThrottled('warn', `connect:${node?.id || ''}`, `[musique] Lavalink connecte : ${node?.id || ''}`);
+  });
   m.nodeManager.on('disconnect', (node, reason) => {
     const txt = typeof reason === 'string' ? reason : (reason?.message || reason?.code || '');
-    console.warn(`[musique] Lavalink deconnecte (${node?.id || ''}) : ${txt}`);
+    logThrottled('warn', `disconnect:${node?.id || ''}`, `[musique] Lavalink deconnecte (${node?.id || ''}) : ${disconnectText(txt)} - reconnexion automatique`);
   });
   try {
     Promise.resolve(m.init({ id: String(client.user.id), username: String(client.user.username || 'Musique') }))
@@ -186,6 +220,8 @@ module.exports = {
   isReady,
   toDisplay,
   explainError,
+  nodeErrorText,
+  disconnectText,
   search,
   cleanup,
 };
