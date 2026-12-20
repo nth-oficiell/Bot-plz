@@ -21,8 +21,10 @@ const owners = require('./owners');
 const ownerCommand = require('./ownercommand');
 const buyers = require('./buyers');
 const buyerCommand = require('./buyercommand');
+const ownerMod = require('./owner');
+const globalcfg = require('./globalcfg');
 const config = {
-  get prefix() { return botconfig.get().prefix || '+'; },
+  get prefix() { return ownerMod.globalPrefix(); },
   get owners() { return owners.list(); },
   get buyers() { return buyers.list().map((b) => b.id); },
   get helpGif() { return botconfig.get().helpGif || 'https://cdn.discordapp.com/attachments/1578892083337371791/1583908655483588729/DE830C9B-6A91-4CF8-A037-659B5A510D0E.gif?ex=6b281963&is=6b26c7e3&hm=ee8cdb92b4cf0609b68c226586e6d2a4c015087013d913cd23a6520f25b4a064&'; },
@@ -283,6 +285,53 @@ const HELP_CATEGORIES = {
       { name: '+container', desc: 'Ouvre le constructeur de container (sections, boutons, séparateurs, textes, images)' },
     ],
   },
+  owner: {
+    label: 'Owner',
+    description: 'Commandes réservées aux owners du bot',
+    commands: [
+      { name: '+blacklist <@user/ID/list/clear> [raison]', desc: 'Blacklist un utilisateur : banni de tous les serveurs du bot (ou affiche / vide la blacklist)' },
+      { name: '+blacklistinfo <@user/ID>', desc: 'Affiche des informations détaillées sur un utilisateur blacklisté' },
+      { name: '+blacklistlove <add/remove/clear/list> [@user/@role/ID]', desc: 'Gère la blacklist du système Love' },
+      { name: '+blpic <add/remove/clear/list> [@user/@role/ID]', desc: "Gère la blacklist d'images" },
+      { name: '+blplainte <add/remove/clear/list> [@user/@role/ID]', desc: 'Gère la blacklist des plaintes' },
+      { name: '+blreport <add/remove/clear/list> [@user/@role/ID]', desc: 'Gère la blacklist des reports' },
+      { name: '+blsticker <add/remove/clear/list> [@user/@role/ID]', desc: 'Gère la blacklist de stickers' },
+      { name: '+cmd <log/top> [channel] [on/off/reset]', desc: 'Gère les logs de commandes et affiche le top des commandes' },
+      { name: '+cooldown [on/off/time] [durée]', desc: 'Active, désactive ou configure le délai global entre chaque commande' },
+      { name: '+default <ban/clear/mute> <durée/nombre>', desc: 'Configure les valeurs par défaut des actions ban, clear et mute' },
+      { name: '+editblacklist <@user/ID> <newReason>', desc: "Modifie la raison d'un utilisateur blacklisté" },
+      { name: '+leave <ID>', desc: 'Fait quitter le bot du serveur indiqué' },
+      { name: '+maincolor [default/hex/couleur/random/discord]', desc: 'Change la couleur globale du bot (tous les serveurs par défaut)' },
+      { name: '+mainprefix <prefix>', desc: 'Change le préfixe global du bot (tous les serveurs par défaut)' },
+      { name: '+dm [@user/ID] <message>', desc: 'Envoie un message privé à une personne avec le bot' },
+      { name: '+permdesac <ban/guild/role/kick/admin/move/mute/deaf/everyone/webhook>', desc: 'Désactive une permission dangereuse pour tous les rôles du serveur' },
+      { name: '+prefix <prefix>', desc: 'Change le préfixe du bot sur le serveur' },
+      { name: '+serverlist', desc: 'Affiche la liste de tous les serveurs où le bot se trouve' },
+      { name: '+settings', desc: 'Affiche les paramètres du bot sur le serveur' },
+      { name: '+unblacklist <@user/ID>', desc: 'Retire quelqu\'un de la blacklist et le débannit de tous les serveurs' },
+    ],
+  },
+  configuration: {
+    label: 'Configuration',
+    description: 'Profil, statut et activité du bot',
+    commands: [
+      { name: '+activity [texte]', desc: 'Définit un statut personnalisé pour le bot' },
+      { name: '+botconfig', desc: "Modifie d'un coup le profil du bot" },
+      { name: '+clearactivity', desc: "Retire immédiatement l'activité actuelle du bot" },
+      { name: '+color [default/hex/couleur/random/discord]', desc: 'Change la couleur du bot ou affiche la couleur actuelle' },
+      { name: '+compet [texte]', desc: 'Définit le statut du bot en compétition' },
+      { name: '+dnd [texte]', desc: 'Change le statut du bot en ne pas déranger' },
+      { name: '+helptype', desc: "Configure le menu d'aide" },
+      { name: '+idle [texte]', desc: 'Change le statut du bot en inactif' },
+      { name: '+invisible [texte]', desc: 'Change le statut du bot en hors ligne' },
+      { name: '+listen [texte]', desc: 'Définit le statut du bot en listening' },
+      { name: '+online [texte]', desc: 'Change le statut du bot en connecté' },
+      { name: '+playto [texte]', desc: 'Définit le statut du bot en playing' },
+      { name: '+set <name/pic/banner/bio> <valeur> [serveur]', desc: 'Change le nom, la photo, la bannière ou la bio du bot (globalement ou pour un serveur)' },
+      { name: '+stream [texte]', desc: 'Définit le statut du bot en streaming' },
+      { name: '+watch [texte]', desc: 'Définit le statut du bot en watching' },
+    ],
+  },
   gestionrole: {
     label: 'Gestion Rôle',
     description: 'Rôles automatiques (statut, tag du serveur)',
@@ -373,12 +422,16 @@ function homeList() {
 
 function renderHelp(userId, key = 'home') {
   fillHelp();
+  const gc = globalcfg.get();
+  if (key === 'home' && gc.homePage === false) key = Object.keys(HELP_CATEGORIES).find((k) => !HELP_CATEGORIES[k].home) || 'home';
   const cat = HELP_CATEGORIES[key] || HELP_CATEGORIES.home;
   const list = cat.home ? homeList() : cat.commands.length
     ? cat.commands.map((c) => `• \`${c.name}\`\n└ ${c.desc}`).join('\n')
     : 'Aucune commande pour le moment.';
 
   const container = new ContainerBuilder();
+  const accent = ownerMod.accentFor(null);
+  if (accent !== null && accent !== undefined) container.setAccentColor(accent);
   if (config.helpGif) {
     container.addMediaGalleryComponents(
       new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(config.helpGif)),
@@ -387,20 +440,30 @@ function renderHelp(userId, key = 'home') {
   container
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${cat.label}`))
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(list))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(list.slice(0, 3900)))
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# • Préfixe actuel : ${config.prefix}`))
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
     .addTextDisplayComponents(new TextDisplayBuilder().setContent('-# © NexStudio'));
 
-  const menu = new StringSelectMenuBuilder()
-    .setCustomId(`help_menu:${userId}`)
-    .setPlaceholder(`• ${cat.label}`)
-    .addOptions(Object.entries(HELP_CATEGORIES).map(([value, c]) =>
-      new StringSelectMenuOptionBuilder().setLabel(`• ${c.label}`).setValue(value)));
+  const entries = Object.entries(HELP_CATEGORIES).filter(([, c]) => !(c.home && gc.homePage === false));
+  const rows = [];
+  if (gc.helpType === 'bouton') {
+    for (let i = 0; i < entries.length && rows.length < 5; i += 5) {
+      rows.push(new ActionRowBuilder().addComponents(entries.slice(i, i + 5).map(([value, c]) =>
+        new ButtonBuilder().setCustomId(`help_btn:${userId}:${value}`).setLabel(c.label.slice(0, 80))
+          .setStyle(ButtonStyle.Secondary).setDisabled(value === key))));
+    }
+  } else {
+    rows.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder()
+      .setCustomId(`help_menu:${userId}`)
+      .setPlaceholder(`• ${cat.label}`)
+      .addOptions(entries.slice(0, 25).map(([value, c]) =>
+        new StringSelectMenuOptionBuilder().setLabel(`• ${c.label}`).setValue(value)))));
+  }
 
   return {
-    components: [container, new ActionRowBuilder().addComponents(menu)],
+    components: [container, ...rows],
     flags: MessageFlags.IsComponentsV2,
   };
 }
@@ -414,8 +477,9 @@ async function onMessage(message) {
   giveaway.start(message.client);
   honeypot.onMessage(message).catch((e) => console.error(e));
   try { if (await ticketrun.onMessage(message)) return; } catch (e) { console.error('[ticket]', e); }
-  if (!message.content.startsWith(config.prefix)) return;
-  const parts = message.content.slice(config.prefix.length).trim().split(/\s+/);
+  const prefix = ownerMod.guildPrefix(message.guild.id);
+  if (!message.content.startsWith(prefix)) return;
+  const parts = message.content.slice(prefix.length).trim().split(/\s+/);
   const cmd = parts[0]?.toLowerCase();
   if (!cmd) return;
   if (typeof message.client?.supportNotice === 'function') await message.client.supportNotice(message.author, message.channel);
@@ -425,6 +489,11 @@ async function onMessage(message) {
   }
   const verdict = permissions.check({ guild: message.guild, member: message.member, user: message.author, channel: message.channel }, cmd);
   if (!verdict.ok) return permissions.deny(message, cmd, verdict);
+  if (permissions.isKnownCommand(cmd)) {
+    const wait = ownerMod.checkCooldown(message);
+    if (wait) return message.channel.send({ content: `Tu dois attendre ${wait}s avant de réutiliser une commande.`, allowedMentions: { parse: [] } }).catch(() => {});
+    ownerMod.logCommand(message, cmd).catch(() => {});
+  }
   if (verdict.bypass) return permissions.run(() => runCommand(message, cmd, parts));
   return runCommand(message, cmd, parts);
 }
@@ -438,8 +507,9 @@ async function runCommand(message, cmd, parts) {
   if (cmd === 'giveaway' && parts.length === 1) {
     return giveawayPanel.open(message).catch((e) => console.error('[+giveaway]', e));
   }
+  if (ownerMod.handles(cmd)) return ownerMod.run(message, cmd, parts.slice(1)).catch((e) => console.error(`[+${cmd}]`, e));
   if (prefixCmds.handles(cmd)) {
-    return prefixCmds.run(message, cmd, parts.slice(1), config.prefix).catch((e) => console.error(`[+${cmd}]`, e));
+    return prefixCmds.run(message, cmd, parts.slice(1), ownerMod.guildPrefix(message.guild.id)).catch((e) => console.error(`[+${cmd}]`, e));
   }
   if (cmd === 'help') {
     return message.channel.send(renderHelp(message.author.id)).catch((e) => console.error(e));
@@ -484,6 +554,12 @@ async function onInteraction(interaction) {
       return interaction.update(renderHelp(ownerId, interaction.values[0]));
     }
 
+    if (interaction.isButton() && interaction.customId.startsWith('help_btn:')) {
+      const [, ownerId, key] = interaction.customId.split(':');
+      if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
+      return interaction.update(renderHelp(ownerId, key));
+    }
+    if (interaction.customId?.startsWith('ow_')) return await ownerMod.onInteraction(interaction);
     if (interaction.customId?.startsWith('gw_')) return await giveaway.onInteraction(interaction);
     if (interaction.customId?.startsWith('tkb_')) return await tickets.onInteraction(interaction);
     if (interaction.customId?.startsWith('tk_')) return await ticketrun.onInteraction(interaction);
