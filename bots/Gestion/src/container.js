@@ -421,36 +421,52 @@ function fillHelp() {
   }
 }
 
-function homeList() {
-  const rows = Object.entries(HELP_CATEGORIES).filter(([, c]) => !c.home)
-    .map(([, c]) => `• **${c.label}**`);
-  return `Utilise le menu ci-dessous pour afficher les commandes d'une catégorie.\n\n${rows.join('\n')}`;
+const NEX_COLOR = 0x6366f1;
+
+function homeContent(userId, ctx) {
+  const prefix = ownerMod.guildPrefix(ctx.guild?.id) || config.prefix;
+  const total = Object.values(HELP_CATEGORIES).reduce((n, c) => n + c.commands.length, 0);
+  const cats = Object.values(HELP_CATEGORIES).filter((c) => !c.home).length;
+  const links = [`[Serveur support](${ownerMod.SUPPORT})`];
+  if (ctx.client?.user) links.push(`[Inviter le bot](${ownerMod.inviteUrl(ctx.client)})`);
+  return [
+    `## 🏠 Accueil NexStudio`,
+    `Salut <@${userId}>, ravi de te voir ! Voici le point de départ pour découvrir toutes les commandes de **NexStudio**.`,
+    `### • Informations\n> • Préfixe : \`${prefix}\`\n> • Catégories : \`${cats}\`\n> • Commandes : \`${total}\``,
+    `### • Pour bien démarrer\n> • \`${prefix}helpall\` : commandes accessibles selon ton niveau\n> • \`${prefix}onepage\` : toutes les commandes sur une seule page\n> • \`${prefix}perm\` : gérer les permissions`,
+    `### • Bon à savoir\n> • Un paramètre entre \`<...>\` est obligatoire\n> • Un paramètre entre \`[...]\` est facultatif`,
+    `### • Liens\n> ${links.join(' • ')}`,
+  ].join('\n\n');
 }
 
-function renderHelp(userId, key = 'home') {
+function renderHelp(userId, key = 'home', ctx = {}) {
   fillHelp();
   const gc = globalcfg.get();
   if (key === 'home' && gc.homePage === false) key = Object.keys(HELP_CATEGORIES).find((k) => !HELP_CATEGORIES[k].home) || 'home';
   const cat = HELP_CATEGORIES[key] || HELP_CATEGORIES.home;
-  const list = cat.home ? homeList() : cat.commands.length
+  const list = cat.home ? homeContent(userId, ctx) : cat.commands.length
     ? cat.commands.map((c) => `• \`${c.name}\`\n└ ${c.desc}`).join('\n')
     : 'Aucune commande pour le moment.';
+  const prefix = ownerMod.guildPrefix(ctx.guild?.id) || config.prefix;
 
-  const container = new ContainerBuilder();
-  const accent = ownerMod.accentFor(null);
-  if (accent !== null && accent !== undefined) container.setAccentColor(accent);
+  const sep = () => new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true);
+  const accent = ownerMod.accentFor(ctx.guild?.id) ?? NEX_COLOR;
+  const banner = new ContainerBuilder().setAccentColor(accent);
   if (config.helpGif) {
-    container.addMediaGalleryComponents(
+    banner.addMediaGalleryComponents(
       new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(config.helpGif)),
     );
+  } else {
+    banner.addTextDisplayComponents(new TextDisplayBuilder().setContent('## NexStudio'));
   }
-  container
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${cat.label}`))
-    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(list.slice(0, 3900)))
-    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# • Préfixe actuel : ${config.prefix}`))
-    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
+
+  const container = new ContainerBuilder().setAccentColor(accent);
+  if (!cat.home) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${cat.label}`)).addSeparatorComponents(sep());
+  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(list.slice(0, 3900)))
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(cat.home
+      ? 'Utilise le menu ci-dessous pour parcourir les catégories !'
+      : `-# Préfixe actuel : ${prefix}`))
     .addTextDisplayComponents(new TextDisplayBuilder().setContent('-# © NexStudio'));
 
   const entries = Object.entries(HELP_CATEGORIES).filter(([, c]) => !(c.home && gc.homePage === false));
@@ -470,8 +486,9 @@ function renderHelp(userId, key = 'home') {
   }
 
   return {
-    components: [container, ...rows],
+    components: [banner, container, ...rows],
     flags: MessageFlags.IsComponentsV2,
+    allowedMentions: { parse: [] },
   };
 }
 
@@ -519,7 +536,7 @@ async function runCommand(message, cmd, parts) {
     return prefixCmds.run(message, cmd, parts.slice(1), ownerMod.guildPrefix(message.guild.id)).catch((e) => console.error(`[+${cmd}]`, e));
   }
   if (cmd === 'help') {
-    return message.channel.send(renderHelp(message.author.id)).catch((e) => console.error(e));
+    return message.channel.send(renderHelp(message.author.id, 'home', { client: message.client, guild: message.guild })).catch((e) => console.error(e));
   }
   if (cmd === 'variables') {
     return message.channel.send(joinsettings.renderVariables()).catch((e) => console.error(e));
@@ -558,13 +575,13 @@ async function onInteraction(interaction) {
     if (interaction.isStringSelectMenu() && interaction.customId.startsWith('help_menu:')) {
       const ownerId = interaction.customId.split(':')[1];
       if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
-      return interaction.update(renderHelp(ownerId, interaction.values[0]));
+      return interaction.update(renderHelp(ownerId, interaction.values[0], { client: interaction.client, guild: interaction.guild }));
     }
 
     if (interaction.isButton() && interaction.customId.startsWith('help_btn:')) {
       const [, ownerId, key] = interaction.customId.split(':');
       if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
-      return interaction.update(renderHelp(ownerId, key));
+      return interaction.update(renderHelp(ownerId, key, { client: interaction.client, guild: interaction.guild }));
     }
     if (interaction.customId?.startsWith('ow_')) return await ownerMod.onInteraction(interaction);
     if (interaction.customId?.startsWith('gw_')) return await giveaway.onInteraction(interaction);
