@@ -12,6 +12,9 @@ module.exports = {
     .addUserOption(o => o.setName('membre').setDescription('Membre a rajouter (tous les membres par defaut)').setRequired(false)),
 
   execute: async (i, client, sub) => {
+    if (!i.guild || !i.guildId) {
+      return i.reply(container({ title: 'Serveur requis', body: "Cette commande s'utilise uniquement dans un serveur." }));
+    }
     const cfg = botconfig.get();
     const appId = client?.user?.id || i.client?.user?.id || '';
     const err = ready(cfg, appId);

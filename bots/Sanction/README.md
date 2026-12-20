@@ -1,7 +1,7 @@
 # Syndicats (produit du manager)
 
 Intent privilégié à activer par le client sur le Developer Portal de son bot : Server Members Intent.
-Permissions du bot : Expulser, Bannir, Gérer les rôles, Gérer les messages (et son rôle placé au-dessus des rôles qu'il attribue).
+Permissions du bot : Expulser, Bannir, Gérer les rôles, Gérer les messages (et son rôle placé au-dessus des rôles qu'il attribue). Pour le suivi de `/invite` (joins/leaves), ajouter aussi Gérer le serveur.
 
 Configuration dans Discord (propriétaire du bot ou du serveur) :
 - /setperm niveau:9 role:@Admin action:Ajouter (niveaux 1 à 12)

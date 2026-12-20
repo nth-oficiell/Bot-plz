@@ -32,12 +32,23 @@ module.exports = {
     const member = await interaction.guild.members.fetch(target.id).catch(() => null);
     if (!member) return interaction.reply({ content: 'Membre introuvable.', ephemeral: true });
 
-    await member.kick(raison).catch(() => {});
+    if (member.id === interaction.user.id || member.id === interaction.client.user.id) {
+      return interaction.reply({ content: 'Impossible d\'expulser cet utilisateur.', ephemeral: true });
+    }
+    if (!member.kickable) {
+      return interaction.reply({ content: 'Impossible d\'expulser ce membre : son rôle est plus haut que celui du bot ou c\'est le propriétaire du serveur.', ephemeral: true });
+    }
+    try {
+      await member.kick(raison);
+    } catch (e) {
+      const why = e.code === 50013 ? 'le bot n\'a pas la permission d\'expulser des membres.' : (e.message || 'erreur Discord.');
+      return interaction.reply({ content: `Impossible d'expulser ce membre : ${why}`, ephemeral: true });
+    }
 
     const db = getDb();
     if (!db.sanctions) db.sanctions = {};
     if (!db.sanctions[target.id]) db.sanctions[target.id] = [];
-    db.sanctions[target.id].push({ type: 'Kick', reason: raison, moderator: interaction.user.id, date: new Date().toLocaleDateString('fr-FR') });
+    db.sanctions[target.id].push({ id: `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, type: 'Kick', reason: raison, moderator: interaction.user.id, date: new Date().toLocaleDateString('fr-FR') });
     saveDb(db);
 
     const container = new ContainerBuilder()

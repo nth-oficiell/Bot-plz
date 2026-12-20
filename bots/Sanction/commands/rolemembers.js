@@ -19,13 +19,18 @@ module.exports = {
     const role = interaction.options.getRole('role');
     await interaction.deferReply();
 
-    await interaction.guild.members.fetch();
+    try {
+      await interaction.guild.members.fetch();
+    } catch {
+      await interaction.editReply({ content: 'Impossible de charger les membres du serveur.' });
+      return;
+    }
     const members = role.members;
     const memberList = [...members.values()].map(m => `- <@${m.id}> (\`${m.user.username}\`)`);
 
-    const chunks = [];
-    for (let i = 0; i < memberList.length; i += 20) {
-      chunks.push(memberList.slice(i, i + 20));
+    const shown = memberList.slice(0, 20);
+    if (memberList.length > shown.length) {
+      shown.push(`... et **${memberList.length - shown.length}** autre(s) membre(s).`);
     }
 
     const container = new ContainerBuilder()
@@ -41,7 +46,7 @@ module.exports = {
         new TextDisplayBuilder().setContent(
           members.size === 0
             ? 'Aucun membre ne possède ce rôle.'
-            : (chunks[0] || []).join('\n')
+            : shown.join('\n')
         )
       );
 

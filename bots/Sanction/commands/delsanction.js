@@ -34,8 +34,8 @@ module.exports = {
 
     const options = sanctions.slice(0, 25).map((s, i) => ({
       label: `${i + 1}. ${s.type} - ${s.date}`,
-      description: s.reason.slice(0, 50),
-      value: `${i}`,
+      description: (s.reason || 'Aucune raison').slice(0, 50),
+      value: s.id !== undefined ? String(s.id) : `i${i}`,
     }));
 
     const select = new StringSelectMenuBuilder()

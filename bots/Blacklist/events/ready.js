@@ -11,7 +11,15 @@ module.exports = {
 
     const file = botconfig.dbFile();
     if (!fs.existsSync(file)) fs.writeFileSync(file, '{}', 'utf-8');
-    client.db = JSON.parse(fs.readFileSync(file, 'utf-8') || '{}');
+    let loaded = {};
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf-8') || '{}');
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) loaded = parsed;
+      else console.error('[blacklist db] contenu invalide, base reinitialisee.');
+    } catch (e) {
+      console.error('[blacklist db] fichier illisible :', e.message);
+    }
+    client.db = loaded;
     // Sauvegarde regroupee : evite une ecriture disque complete a chaque commande.
     let timer = null;
     let dirty = false;

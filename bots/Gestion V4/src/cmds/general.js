@@ -20,7 +20,8 @@ module.exports = [
     execute: async ctx => {
       const prefix = require('../prefix');
       const p = settings.getPrefix(ctx.guild.id);
-      const q = (ctx.args[0] || '').toLowerCase();
+      const rawArg = (ctx.args[0] || '').toLowerCase();
+      const q = rawArg.startsWith(p) ? rawArg.slice(p.length) : rawArg;
       if (q && help.CATS[q]) return ctx.channel.send(help.renderCategory(p, ctx.author.id, q, ctx.guild));
       if (q) {
         const cmd = prefix.get(q);

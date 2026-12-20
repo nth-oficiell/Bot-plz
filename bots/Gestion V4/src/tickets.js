@@ -73,7 +73,15 @@ async function publish(interaction, d) {
       if (!msg) return fail('Message introuvable dans ce salon.');
       if (msg.author.id !== interaction.client.user.id) return fail('Je ne peux modifier que mes propres messages.');
       const keep = msg.components.map((c) => c.toJSON()).filter((c) => !JSON.stringify(c).includes('"tk_open'));
-      sent = await msg.edit({ components: [...keep, ...openRows(d).map((r) => r.toJSON())], allowedMentions: NO_MENTIONS });
+      const rows = openRows(d).map((r) => r.toJSON());
+      let comps = [...keep, ...rows];
+      // Message Components V2 avec container : on ajoute les boutons dans le container.
+      if (keep.length && keep.every((c) => c.type === 17)) {
+        comps = keep;
+        for (const c of comps) c.components.push(...rows);
+      }
+      const isV2 = msg.flags?.has?.(MessageFlags.IsComponentsV2) || comps.some((c) => c.type === 17);
+      sent = await msg.edit({ components: comps, ...(isV2 ? { flags: MessageFlags.IsComponentsV2 } : {}), allowedMentions: NO_MENTIONS });
     } else {
       sent = await channel.send(panelPayload(d));
     }
@@ -303,6 +311,9 @@ async function onInteraction(interaction) {
   const err = (m) => interaction.reply(ephemeral(m));
   const done = () => { T.save(); return refresh(); };
   const vals = () => interaction.values;
+  // Actions qui ont besoin de l'option en cours d'edition (session perdue apres un redemarrage).
+  const OPTION_ACTIONS = ['osave', 'odel', 'oemoji', 'otext', 'odesc', 'oname', 'omsg', 'ologdel', 'ocat', 'ocolor', 'olog', 'omention', 'oaccess', 'omotifs', 'm_oemoji', 'm_otext', 'm_odesc', 'm_oname', 'm_omsg', 'm_omotif'];
+  if (!sess.draft && OPTION_ACTIONS.includes(action)) return err('Session expirée, rouvre le menu.');
   // Les formulaires portent l'identifiant de leur proprietaire, comme les boutons et menus
   const show = (m) => interaction.showModal(m.setCustomId(`${m.data.custom_id}:${uid}`));
 

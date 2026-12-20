@@ -60,7 +60,14 @@ module.exports = {
     const member = await interaction.guild.members.fetch(target.id).catch(() => null);
     if (!member) return interaction.reply({ content: 'Membre introuvable.', ephemeral: true });
 
-    await member.roles.add(muteRoleId).catch(() => {});
+    if (!member.roles.cache.has(muteRoleId)) {
+      try {
+        await member.roles.add(muteRoleId);
+      } catch (e) {
+        const why = e.code === 50013 ? 'le bot n\'a pas la permission Gérer les rôles ou son rôle est trop bas.' : (e.message || 'erreur Discord.');
+        return interaction.reply({ content: `Impossible d'appliquer le mute : ${why}`, ephemeral: true });
+      }
+    }
 
     const expiresAt = Date.now() + durationMs;
     if (!db.mutes) db.mutes = {};
@@ -77,6 +84,7 @@ module.exports = {
     if (!db.sanctions) db.sanctions = {};
     if (!db.sanctions[target.id]) db.sanctions[target.id] = [];
     db.sanctions[target.id].push({
+      id: `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
       type: 'TempMute',
       reason: raison,
       moderator: interaction.user.id,
@@ -85,17 +93,19 @@ module.exports = {
     });
     saveDb(db);
 
+    // setTimeout est limite a ~24,8 jours : au-dela, le balayage de ready.js libere le mute a l'expiration.
+    const delay = Math.min(durationMs, 2147483647);
     setTimeout(async () => {
       if (!interaction.client.isReady()) return;
       const freshDb = getDb();
       const currentMute = freshDb.mutes?.[target.id];
-      if (currentMute && currentMute.expiresAt <= Date.now()) {
+      if (currentMute && currentMute.expiresAt && currentMute.expiresAt <= Date.now()) {
         const freshMember = await interaction.guild.members.fetch(target.id).catch(() => null);
         if (freshMember && muteRoleId) await freshMember.roles.remove(muteRoleId).catch(() => {});
         delete freshDb.mutes[target.id];
         saveDb(freshDb);
       }
-    }, durationMs);
+    }, delay);
 
     const container = new ContainerBuilder()
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## TempMute appliqué`))

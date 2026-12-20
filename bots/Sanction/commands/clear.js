@@ -19,7 +19,16 @@ module.exports = {
     const nombre = interaction.options.getInteger('nombre');
     await interaction.deferReply({ ephemeral: true });
 
-    const deleted = await interaction.channel.bulkDelete(nombre, true).catch(() => null);
+    let deleted;
+    try {
+      deleted = await interaction.channel.bulkDelete(nombre, true);
+    } catch (e) {
+      const why = e.code === 50013
+        ? 'le bot n\'a pas la permission de gérer les messages.'
+        : 'les messages de plus de 14 jours ne peuvent pas être supprimés en masse.';
+      await interaction.editReply({ content: `Impossible de supprimer les messages : ${why}` });
+      return;
+    }
     const count = deleted?.size ?? 0;
 
     const container = new ContainerBuilder()

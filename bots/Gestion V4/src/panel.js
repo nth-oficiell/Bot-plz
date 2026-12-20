@@ -363,11 +363,25 @@ async function onInteraction(interaction) {
     return true;
   }
   if (action === 'pnl_open') {
-    if (arg === 'welcome') await require('./joinsettings').openInteraction(interaction);
-    else if (arg === 'soutien') await require('./soutien').openInteraction(interaction);
-    else if (arg === 'honeypot') await require('./honeypot').openInteraction(interaction);
-    else if (arg === 'container') await require('./container').openBuilderInteraction(interaction);
-    else if (arg === 'tickets') await tickets.openInteraction(interaction);
+    // Memes permissions que les commandes : panneaux avances = Administrateur, tickets = Gerer les salons.
+    const perms = interaction.member?.permissions;
+    const isAdmin = !!perms?.has(P.Administrator);
+    if (arg === 'tickets') {
+      if (!isAdmin && !perms?.has(P.ManageChannels)) {
+        await interaction.reply(payload({ title: 'Accès refusé', body: "Il faut la permission Gérer les salons pour configurer les tickets.", color: COLORS.gray, ephemeral: true }));
+        return true;
+      }
+      await tickets.openInteraction(interaction);
+    } else if (arg === 'welcome' || arg === 'soutien' || arg === 'honeypot' || arg === 'container') {
+      if (!isAdmin) {
+        await interaction.reply(payload({ title: 'Accès refusé', body: "Il faut la permission Administrateur pour ouvrir ce panneau.", color: COLORS.gray, ephemeral: true }));
+        return true;
+      }
+      if (arg === 'welcome') await require('./joinsettings').openInteraction(interaction);
+      else if (arg === 'soutien') await require('./soutien').openInteraction(interaction);
+      else if (arg === 'honeypot') await require('./honeypot').openInteraction(interaction);
+      else await require('./container').openBuilderInteraction(interaction);
+    }
     return true;
   }
   if (action === 'pnl_toggle' && TOGGLES.includes(arg)) {

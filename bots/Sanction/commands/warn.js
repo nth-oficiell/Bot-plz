@@ -34,6 +34,7 @@ module.exports = {
     if (!db.sanctions[target.id]) db.sanctions[target.id] = [];
 
     const warn = {
+      id: `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
       type: 'Warn',
       reason: raison,
       moderator: interaction.user.id,

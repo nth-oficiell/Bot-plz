@@ -8,6 +8,7 @@ module.exports = {
   execute: async i => i.reply(container({
     title: 'Commandes',
     body: [
+      '- `/tuto [partie]` : configuration, utilisation et depannage du bot',
       '- `/verify` : autoriser le bot a te rajouter a un serveur',
       '- `/restore [membre]` : rajouter les membres sauvegardes sur ce serveur (administrateur)',
       '- `/count` : voir le nombre de membres sauvegardes (administrateur)',

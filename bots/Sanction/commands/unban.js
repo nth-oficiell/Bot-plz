@@ -19,13 +19,22 @@ module.exports = {
     const userPerm = getUserPerm(interaction.member);
     if (userPerm < 9) return interaction.reply({ content: 'Permission insuffisante (Perm 9).', ephemeral: true });
 
-    const idInput = interaction.options.getString('id');
+    const idInput = interaction.options.getString('id').trim();
     const raison = interaction.options.getString('raison') || 'Aucune raison fournie.';
+
+    if (!/^\d{15,21}$/.test(idInput)) {
+      return interaction.reply({ content: 'ID invalide : fournis l\'ID numérique de l\'utilisateur (clic droit > Copier l\'identifiant).', ephemeral: true });
+    }
 
     const ban = await interaction.guild.bans.fetch(idInput).catch(() => null);
     if (!ban) return interaction.reply({ content: 'Cet utilisateur n\'est pas banni.', ephemeral: true });
 
-    await interaction.guild.members.unban(idInput, raison).catch(() => {});
+    try {
+      await interaction.guild.members.unban(idInput, raison);
+    } catch (e) {
+      const why = e.code === 50013 ? 'le bot n\'a pas la permission de bannir des membres.' : (e.message || 'erreur Discord.');
+      return interaction.reply({ content: `Impossible de débannir cet utilisateur : ${why}`, ephemeral: true });
+    }
 
     const container = new ContainerBuilder()
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## Unban effectué`))

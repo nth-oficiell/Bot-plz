@@ -6,8 +6,12 @@ const FILE = path.join(DIR, "data.json");
 
 let data = { generators: {}, temp: {}, stats: {} };
 try {
-    data = { ...data, ...JSON.parse(fs.readFileSync(FILE, "utf8")) };
+    const parsed = JSON.parse(fs.readFileSync(FILE, "utf8"));
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) data = { ...data, ...parsed };
 } catch {  }
+for (const key of ["generators", "temp", "stats"]) {
+    if (!data[key] || typeof data[key] !== "object" || Array.isArray(data[key])) data[key] = {};
+}
 
 let dirty = false;
 let timer = null;
@@ -16,8 +20,12 @@ function flush() {
     if (timer) { clearTimeout(timer); timer = null; }
     if (!dirty) return;
     dirty = false;
-    try { fs.writeFileSync(FILE, JSON.stringify(data)); }
-    catch (e) { console.log("[DB] erreur d'ecriture", e.message); }
+    try {
+        // Ecriture atomique : un fichier temporaire puis un renommage, pour ne jamais perdre la base.
+        const tmp = `${FILE}.tmp-${process.pid}`;
+        fs.writeFileSync(tmp, JSON.stringify(data));
+        fs.renameSync(tmp, FILE);
+    } catch (e) { console.log("[DB] erreur d'ecriture", e.message); }
 }
 
 // Ecritures regroupees : plusieurs modifications rapprochees ne font qu'une seule ecriture disque.

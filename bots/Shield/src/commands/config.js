@@ -4,7 +4,7 @@ const {
 } = require('discord.js');
 const db = require('../utils/db');
 const MODS = require('../settings/modules');
-const { box, text, sep, payload, ephemeral, errorPayload, btn, moduleSelect, e, emo, sanctionLabel, parseDuration, formatDuration, SANCTIONS } = require('../utils/ui');
+const { box, text, sep, payload, ephemeral, errorPayload, btn, moduleSelect, e, emo, sanctionLabel, parseDuration, durationInput, SANCTIONS } = require('../utils/ui');
 
 function homeView(guild, uid) {
   const g = db.guild(guild.id);
@@ -57,7 +57,7 @@ module.exports = {
           const modal = new ModalBuilder().setCustomId(`cfg:dur:${uid}:${id}`).setTitle(`Mute · ${MODS[id].label}`.slice(0, 45));
           modal.addComponents(new ActionRowBuilder().addComponents(
             new TextInputBuilder().setCustomId('duration').setLabel('Durée (ex : 30m, 1h, 2d)').setStyle(TextInputStyle.Short)
-              .setValue(cur.type === 'mute' ? formatDuration(cur.duration).replace(/ /g, '').replace('min', 'm') : '1h').setRequired(true)));
+              .setValue(cur.type === 'mute' ? durationInput(cur.duration) : '1h').setRequired(true)));
           return i.showModal(modal);
         }
         g.modules[id].punishment = { type };

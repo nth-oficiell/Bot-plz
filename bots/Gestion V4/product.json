@@ -6,6 +6,7 @@
     "GuildMembers",
     "GuildPresences",
     "GuildInvites",
+    "GuildVoiceStates",
     "MessageContent"
   ],
   "partials": [

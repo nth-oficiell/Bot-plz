@@ -58,15 +58,17 @@ function statsPayload(guild, pre) {
 
 async function postPanel(channel) {
     const data = db.get();
+    data.stats ??= {};
     const old = data.stats[channel.guild.id];
-    if (old) {
+    const sent = await channel.send(statsPayload(channel.guild));
+    data.stats[channel.guild.id] = { channelId: channel.id, messageId: sent.id };
+    db.save();
+    // Ne supprime l'ancien panneau qu'apres l'envoi du nouveau (si l'envoi echoue, l'ancien reste valide).
+    if (old?.channelId && old?.messageId && old.messageId !== sent.id) {
         const oldChannel = await channel.guild.channels.fetch(old.channelId).catch(() => null);
         const oldMsg = await oldChannel?.messages?.fetch(old.messageId).catch(() => null);
         await oldMsg?.delete().catch(() => {});
     }
-    const sent = await channel.send(statsPayload(channel.guild));
-    data.stats[channel.guild.id] = { channelId: channel.id, messageId: sent.id };
-    db.save();
     return sent;
 }
 
@@ -75,9 +77,15 @@ const sign = (guild, s) => `${guild.name}|${s.members}|${s.online}|${s.active}|$
 
 async function refreshAll(client) {
     const data = db.get();
+    if (!data.stats) return;
     for (const [guildId, ref] of Object.entries(data.stats)) {
         const guild = client.guilds.cache.get(guildId);
         if (!guild) continue;
+        if (!ref?.channelId || !ref?.messageId) {
+            delete data.stats[guildId];
+            db.save();
+            continue;
+        }
         try {
             const s = compute(guild);
             const sig = sign(guild, s);
@@ -90,6 +98,7 @@ async function refreshAll(client) {
         } catch (e) {
             if (e.code === 10003 || e.code === 10008) {
                 delete data.stats[guildId];
+                lastSig.delete(ref.messageId);
                 db.save();
             }
         }

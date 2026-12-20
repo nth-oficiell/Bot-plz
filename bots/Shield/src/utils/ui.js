@@ -48,11 +48,20 @@ function formatDuration(ms) {
   return [d && `${d}j`, h && `${h}h`, mi && `${mi}min`, s && `${s}s`].filter(Boolean).join(' ') || '0s';
 }
 
+// Valeur par defaut du champ de duree, toujours acceptee par parseDuration (une seule unite).
+function durationInput(ms) {
+  const m = Math.max(1000, Math.min(28 * 864e5, Math.round(Number(ms) || 0)));
+  if (m % 864e5 === 0) return `${m / 864e5}d`;
+  if (m % 36e5 === 0) return `${m / 36e5}h`;
+  if (m % 6e4 === 0) return `${m / 6e4}m`;
+  return `${Math.round(m / 1000)}s`;
+}
+
 const SANCTIONS = { none: 'Aucune', derank: 'Derank', kick: 'Kick', ban: 'Ban', mute: 'Mute' };
 const sanctionLabel = (p) => (p.type === 'mute' ? `Mute (${formatDuration(p.duration)})` : SANCTIONS[p.type] || 'Aucune');
 const thresholdLabel = (m) => (m.seconds == null ? `${m.count} répétitions` : `${m.count} en ${m.seconds}s`);
 
 module.exports = {
   e, emo, box, text, sep, payload, ephemeral, errorPayload, okPayload, btn, moduleSelect,
-  parseDuration, formatDuration, sanctionLabel, thresholdLabel, SANCTIONS,
+  parseDuration, formatDuration, durationInput, sanctionLabel, thresholdLabel, SANCTIONS,
 };

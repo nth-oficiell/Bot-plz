@@ -189,8 +189,8 @@ function buildSanctionEmbed(target, sanctions, page, totalPages) {
   } else {
     const pageItems = sanctions.slice((page - 1) * 10, page * 10);
     const list = pageItems.map((s, i) =>
-      `${(page - 1) * 10 + i + 1}. **${s.type}** - ${s.reason} *(${s.date})*`
-    ).join('\n');
+      `${(page - 1) * 10 + i + 1}. **${s.type}** - ${s.reason || 'Aucune raison'} *(${s.date})*`
+    ).join('\n').slice(0, 3900);
     container.addTextDisplayComponents(
       new TextDisplayBuilder().setContent(list)
     );
@@ -247,8 +247,8 @@ function buildAvertEmbed(target, averts, page, totalPages) {
   } else {
     const pageItems = averts.slice((page - 1) * 10, page * 10);
     const list = pageItems.map((a, i) =>
-      `${(page - 1) * 10 + i + 1}. ${a.reason} *(${a.date})*`
-    ).join('\n');
+      `${(page - 1) * 10 + i + 1}. ${a.reason || 'Aucune raison'} *(${a.date})*`
+    ).join('\n').slice(0, 3900);
     container.addTextDisplayComponents(
       new TextDisplayBuilder().setContent(list)
     );
@@ -299,7 +299,7 @@ function buildBanListEmbed(bans, page, totalPages) {
   } else {
     const list = bans.items.map((b, i) =>
       `${(page - 1) * 15 + i + 1}. ${b.user.username} (\`${b.user.id}\`) - ${b.reason || 'Aucune raison fournie.'}`
-    ).join('\n');
+    ).join('\n').slice(0, 3900);
     container.addTextDisplayComponents(
       new TextDisplayBuilder().setContent(list)
     );
@@ -351,7 +351,7 @@ function buildMuteListEmbed(mutes, muteRoleId, page, totalPages) {
     const pageItems = mutes.slice((page - 1) * 10, page * 10);
     const list = pageItems.map((m, i) =>
       `${(page - 1) * 10 + i + 1}. <@${m.userId}> (\`${m.username}\` | \`${m.userId}\`) | ${m.duration || 'permanent'}`
-    ).join('\n');
+    ).join('\n').slice(0, 3900);
     container.addTextDisplayComponents(
       new TextDisplayBuilder().setContent(list)
     );
@@ -381,7 +381,7 @@ function buildMuteListEmbed(mutes, muteRoleId, page, totalPages) {
 function buildRankEmbed(target, selectedPerm, db, confirmationMsg = null) {
   const perms = db.perms || {};
   const roleIds = perms[selectedPerm] || [];
-  const roleList = roleIds.length > 0 ? roleIds.map(r => `<@&${r}>`).join(', ') : 'Aucun rôle configuré';
+  const roleList = roleIds.length > 0 ? roleIds.map(r => `<@&${r}>`).join(', ').slice(0, 3500) : 'Aucun rôle configuré';
 
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
@@ -418,7 +418,7 @@ function buildRankEmbed(target, selectedPerm, db, confirmationMsg = null) {
     .setCustomId(`rank_perm_select_${target.id}`)
     .setPlaceholder(`Perm ${selectedPerm}`)
     .addOptions(
-      Array.from({ length: 9 }, (_, i) => ({
+      Array.from({ length: 12 }, (_, i) => ({
         label: `Perm ${i + 1}`,
         value: `${i + 1}`,
         default: selectedPerm === i + 1,
@@ -446,7 +446,7 @@ function buildGestionEmbed(target, db, confirmationMsg = null) {
   const detailText = gestionTypes.map(g => {
     const roleList = g.roles.map(r => `<@&${r}>`).join(', ') || 'Aucun rôle configuré';
     return `- **${g.label}** : ${roleList}`;
-  }).join('\n');
+  }).join('\n').slice(0, 3900);
 
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
@@ -523,19 +523,19 @@ function buildPermEmbed(db) {
   const lines = Object.entries(perms).map(([p, roles]) => {
     const roleList = roles.length > 0 ? roles.map(r => `<@&${r}>`).join(', ') : 'Aucun rôle';
     return `- **Perm ${p}** : ${roleList}`;
-  }).join('\n');
+  }).join('\n').slice(0, 3000);
 
   const gestions = db.gestions || {};
   const gestionLabels = { staff: 'Gestion Staff', abus: 'Gestion Abus', animateur: 'Animateur' };
   const gestionLines = ['staff', 'abus', 'animateur'].map(key => {
     const roles = gestions[key] || [];
-    const roleList = roles.length > 0 ? roles.map(r => `<@&${r}>`).join(', ') : 'Aucun rôle';
+    const roleList = roles.length > 0 ? roles.map(r => `<@&${r}>`).join(', ').slice(0, 900) : 'Aucun rôle';
     return `- **${gestionLabels[key]}** : ${roleList}`;
   }).join('\n');
 
   const chefGestionRoles = db.chefGestion || [];
   const chefGestionLine = chefGestionRoles.length > 0
-    ? chefGestionRoles.map(r => `<@&${r}>`).join(', ')
+    ? chefGestionRoles.map(r => `<@&${r}>`).join(', ').slice(0, 900)
     : 'Aucun rôle';
 
   const container = new ContainerBuilder()
@@ -574,11 +574,17 @@ function buildPermEmbed(db) {
 
 function getPageCommands(page, userCommands) {
   const pages = {
-    config: [],
+    config: [
+      { name: 'setperm', desc: 'Configurer les rôles associés à une permission.' },
+      { name: 'setgest', desc: 'Configurer les rôles d\'une gestion.' },
+      { name: 'setmute', desc: 'Configurer le rôle utilisé pour les mutes.' },
+      { name: 'setchefgestion', desc: 'Configurer les rôles de Chef gestion (Perm 7).' },
+    ],
     admin: [
       { name: 'help', desc: 'Afficher les commandes auxquelles tu as accès.' },
       { name: 'helpall', desc: 'Afficher les commandes sans description.' },
       { name: 'invite', desc: 'Afficher les joins et leaves d\'invitations d\'un utilisateur.' },
+      { name: 'onepage', desc: 'Afficher toutes les commandes du bot sur une seule page.' },
       { name: 'perm', desc: 'Afficher les rôles configurés pour chaque permission.' },
     ],
     gestion: [

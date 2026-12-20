@@ -257,7 +257,10 @@ module.exports = [
   },
   {
     name: 'badwords', description: 'Ouvrir le panneau des mots interdits', category: 'config',
-    execute: ctx => ctx.channel.send(require('../panel').renderView(ctx.guild, 'badwords', ctx.author.id))
+    execute: ctx => {
+      if (!canManage(ctx)) return deny(ctx);
+      return ctx.channel.send(require('../panel').renderView(ctx.guild, 'badwords', ctx.author.id));
+    }
   },
   {
     name: 'badwordadd', description: 'Ajouter un mot interdit à l\'automod', category: 'config', usage: '<mot>',

@@ -108,6 +108,7 @@ function stop(sub) {
   const entry = servers.get(id);
   if (entry) {
     try { entry.server.close(); } catch {}
+    try { entry.server.closeAllConnections?.(); } catch {}
     servers.delete(id);
   }
 }
@@ -128,6 +129,7 @@ async function ensure(sub, client) {
   if (!entry) return false;
   if (entry.state === 'starting') {
     await new Promise(resolve => {
+      if (entry.state !== 'starting') return resolve();
       const t = setTimeout(resolve, 1500);
       const done = () => { clearTimeout(t); resolve(); };
       entry.server.once('listening', done);

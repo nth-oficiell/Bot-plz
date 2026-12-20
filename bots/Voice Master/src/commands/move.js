@@ -11,12 +11,14 @@ module.exports = {
     guildOwnerOnly: false,
     botOwnerOnly: true,
     async execute(client, message, args) {
-        const member = message.mentions.members.first() || message.guild.members.cache.get(args[0]);
-        if (!member) return message.channel.send(msg(`Aucun membre trouve pour \`${args[0] || "rien"}\``));
+        const raw = args[0] || "";
+        const member = message.mentions.members.first() || message.guild.members.cache.get(raw) || (/^\d+$/.test(raw) ? await message.guild.members.fetch(raw).catch(() => null) : null);
+        if (!member) return message.channel.send(msg(`Aucun membre trouve pour \`${raw || "rien"}\``));
         if (!member.voice.channel) return message.channel.send(msg(`${member.user.username} n'est connecte dans aucun salon vocal`));
 
-        const channel = message.mentions.channels.first() || message.guild.channels.cache.get(args[1]) || await message.guild.channels.fetch(args[1]).catch(() => null);
-        if (!channel || !args[1] || !channelType.includes(channel.type)) return message.channel.send(msg("Veuillez mentionner un salon vocal valide"));
+        const arg = args[1];
+        const channel = message.mentions.channels.first() || (arg ? (message.guild.channels.cache.get(arg) || await message.guild.channels.fetch(arg).catch(() => null)) : null);
+        if (!channel || !channelType.includes(channel.type)) return message.channel.send(msg("Veuillez mentionner un salon vocal valide"));
 
         member.voice.setChannel(channel)
             .then(() => message.channel.send(msg(`${member.user.username} a ete deplace vers ${channel}`)))

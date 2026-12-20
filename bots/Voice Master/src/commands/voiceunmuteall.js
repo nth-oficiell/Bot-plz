@@ -31,7 +31,7 @@ module.exports = {
 
         await interaction.deferReply({ flags: 64 });
         const i = await run(channel);
-        interaction.editReply(edit(`${i} membre(s) unmute(s)`));
+        await interaction.editReply(edit(`${i} membre(s) unmute(s)`));
     },
     get data() {
         return new SlashCommandBuilder()

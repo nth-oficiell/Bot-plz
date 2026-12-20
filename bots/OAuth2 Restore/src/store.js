@@ -52,11 +52,14 @@ const get = id => load()[String(id)] || null;
 
 function saveMember(id, username, tok) {
   const d = load();
-  d[String(id)] = {
-    user_id: String(id),
-    username,
+  const key = String(id);
+  const prev = d[key];
+  d[key] = {
+    user_id: key,
+    username: username || prev?.username || '',
     access_token: tok.access_token,
-    refresh_token: tok.refresh_token,
+    // Discord ne renvoie pas toujours un nouveau refresh_token : on garde l'ancien.
+    refresh_token: tok.refresh_token || prev?.refresh_token || '',
     expires_at: Math.floor(Date.now() / 1000) + Number(tok.expires_in || 0) - 60,
   };
   save(d);

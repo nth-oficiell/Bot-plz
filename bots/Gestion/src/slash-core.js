@@ -10,6 +10,7 @@ const COLORS = { blue: 0x5865F2, green: 0x57F287, red: 0xED4245, yellow: 0xFEE75
 
 function payload({ title, body, color = COLORS.blue, footer, image, rows = [], ephemeral = false } = {}) {
   const c = new ContainerBuilder();
+  if (color !== null && color !== undefined) c.setAccentColor(color);
   if (title) c.addTextDisplayComponents(td(`## ${title}`));
   if (title && (body || image || rows.length)) c.addSeparatorComponents(sep());
   if (body) c.addTextDisplayComponents(td(String(body)));
@@ -19,7 +20,7 @@ function payload({ title, body, color = COLORS.blue, footer, image, rows = [], e
     c.addSeparatorComponents(sep());
     c.addTextDisplayComponents(td(`-# ${footer}`));
   }
-  return { components: [c], flags: V2 | (ephemeral ? MessageFlags.Ephemeral : 0) };
+  return { components: [c], flags: V2 | (ephemeral ? MessageFlags.Ephemeral : 0), allowedMentions: { parse: [] } };
 }
 
 async function respond(i, opts) {
@@ -136,13 +137,15 @@ function build(def) {
     data: builder,
     async execute(i, client, sub) {
       try {
+        // Le manager passe l'abonnement en 3e argument : on transmet toujours le nom du sous-commande (ou null).
+        const subName = i.viaPrefix ? sub : (typeof i.options?.getSubcommand === 'function' ? i.options.getSubcommand(false) : null);
         if (!i.viaPrefix && i.guild && i.member) {
           const permissions = require('./permissions');
           const verdict = permissions.check({ guild: i.guild, member: i.member, user: i.user, channel: i.channel }, def.name);
           if (!verdict.ok) return await permissions.denySlash(i, verdict, def.name);
-          if (verdict.bypass) return await require('./permctx').run(() => def.execute(i, client, sub));
+          if (verdict.bypass) return await require('./permctx').run(() => def.execute(i, client, subName));
         }
-        return await def.execute(i, client, sub);
+        return await def.execute(i, client, subName);
       } catch (e) {
         console.error(`[commande /${def.name}]`, e);
         try { await fail(i, friendlyError(e)); } catch (e2) { console.error(`[commande /${def.name}]`, e2); }

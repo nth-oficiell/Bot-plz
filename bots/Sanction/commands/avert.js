@@ -34,7 +34,7 @@ module.exports = {
     if (!db.avertissements[target.id]) db.avertissements[target.id] = [];
 
     const avert = {
-      id: Date.now().toString(),
+      id: `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
       reason: raison,
       moderator: interaction.user.id,
       date: new Date().toLocaleDateString('fr-FR'),
@@ -43,7 +43,7 @@ module.exports = {
 
     if (!db.sanctions) db.sanctions = {};
     if (!db.sanctions[target.id]) db.sanctions[target.id] = [];
-    db.sanctions[target.id].push({ type: 'Avertissement', reason: raison, moderator: interaction.user.id, date: avert.date });
+    db.sanctions[target.id].push({ id: `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, avertId: avert.id, type: 'Avertissement', reason: raison, moderator: interaction.user.id, date: avert.date });
 
     saveDb(db);
 

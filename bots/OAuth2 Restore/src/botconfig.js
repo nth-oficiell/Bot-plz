@@ -28,7 +28,7 @@ function get() {
     clientId: c.clientId || process.env.CLIENT_ID || '',
     clientSecret: c.clientSecret || process.env.CLIENT_SECRET || '',
     redirectUri: c.redirectUri || process.env.REDIRECT_URI || '',
-    port: Number(c.port || process.env.PORT || 8080),
+    port: Number(c.port || process.env.PORT || 20280),
     tlsCert: c.tlsCert || process.env.TLS_CERT || '',
     tlsKey: c.tlsKey || process.env.TLS_KEY || '',
   };

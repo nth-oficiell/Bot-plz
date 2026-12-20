@@ -31,7 +31,7 @@ module.exports = {
     } else {
       const list = absences.map((a, i) =>
         `${i + 1}. <@${a.userId}> - ${a.raison} *(${a.duree})* - depuis le ${a.date}`
-      ).join('\n');
+      ).join('\n').slice(0, 3900);
       container.addTextDisplayComponents(
         new TextDisplayBuilder().setContent(list)
       );

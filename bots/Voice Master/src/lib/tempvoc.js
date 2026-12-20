@@ -1,6 +1,6 @@
 const {
     ChannelType, PermissionFlagsBits, ContainerBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
-    ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags,
+    ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags, OverwriteType,
     UserSelectMenuBuilder, StringSelectMenuBuilder
 } = require("discord.js");
 const db = require("./db");
@@ -85,10 +85,12 @@ async function createFor(client, state) {
 
     try {
         const generator = state.channel;
+        if (!generator) return;
 
-        const me = guild.members.me;
+        const me = guild.members.me ?? await guild.members.fetch(client.user.id).catch(() => null);
+        const botPerms = me ? generator.permissionsFor(me) : null;
         const need = [P.ViewChannel, P.Connect, P.MoveMembers, P.ManageChannels];
-        const missing = need.filter(f => !generator.permissionsFor(me)?.has(f));
+        const missing = need.filter(f => !botPerms?.has(f));
         const names = { [P.ViewChannel]: "Voir le salon", [P.Connect]: "Se connecter", [P.MoveMembers]: "Déplacer des membres", [P.ManageChannels]: "Gérer les salons" };
         if (missing.length) {
             console.log("[TEMPVOC] permissions manquantes dans le generateur :", missing.map(f => names[f]).join(", "));
@@ -99,7 +101,7 @@ async function createFor(client, state) {
         const permissionOverwrites = [...overwrites.values()]
             .filter(o => o.id !== member.id)
             .map(o => ({ id: o.id, type: o.type, allow: o.allow, deny: o.deny }));
-        permissionOverwrites.push({ id: member.id, allow: [P.ViewChannel, P.Connect, P.Speak] });
+        permissionOverwrites.push({ id: member.id, type: OverwriteType.Member, allow: [P.ViewChannel, P.Connect, P.Speak] });
 
         const channel = await guild.channels.create({
             name: `Salon de ${member.displayName}`.slice(0, 100),
@@ -308,7 +310,7 @@ async function handle(client, interaction) {
     if (kind === "s" && interaction.isStringSelectMenu()) {
         if (action === "privacy") {
             const p = PRIVACY[interaction.values[0]];
-            if (!p) return;
+            if (!p) return interaction.update(edit("Choix invalide."));
             try { await channel.permissionOverwrites.edit(channel.guild.id, p.over); }
             catch { return interaction.update(edit("Impossible de modifier la confidentialité.")); }
             return interaction.update(edit(`Confidentialité : **${p.label}**`));
@@ -364,9 +366,11 @@ async function handle(client, interaction) {
     if (kind === "m" && interaction.isModalSubmit()) {
         const value = interaction.fields.getTextInputValue("value").trim();
         if (action === "name") {
-            try { await channel.setName(value.slice(0, 100)); }
+            const name = value.slice(0, 100);
+            if (!name) return deny(interaction, "Entrez un nom de salon valide.");
+            try { await channel.setName(name); }
             catch { return deny(interaction, "Impossible de renommer le salon (Discord limite à 2 changements toutes les 10 minutes)."); }
-            return interaction.reply(msg(`Salon renommé : **${value.slice(0, 100)}**`, { ephemeral: true }));
+            return interaction.reply(msg(`Salon renommé : **${name}**`, { ephemeral: true }));
         }
         if (action === "limit") {
             const n = parseInt(value, 10);

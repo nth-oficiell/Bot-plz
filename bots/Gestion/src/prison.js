@@ -151,10 +151,11 @@ async function onInteraction(interaction) {
 
 function checkReady(guild) {
   const s = settings(guild.id);
-  if (!s.enabled) return { error: 'Le système de prison est désactivé. Active-le avec `+prison`.' };
-  if (!s.jailChannelId || !s.roleId) return { error: 'Configure le salon de prison et le rôle prisonnier avec `+prison`.' };
+  const p = botconfig.get().prefix || '+';
+  if (!s.enabled) return { error: `Le système de prison est désactivé. Active-le avec \`${p}prison\`.` };
+  if (!s.jailChannelId || !s.roleId) return { error: `Configure le salon de prison et le rôle prisonnier avec \`${p}prison\`.` };
   const role = guild.roles.cache.get(s.roleId);
-  if (!role) return { error: 'Le rôle prisonnier est introuvable : reconfigure-le avec `+prison`.' };
+  if (!role) return { error: `Le rôle prisonnier est introuvable : reconfigure-le avec \`${p}prison\`.` };
   if (!role.editable) return { error: 'Le rôle prisonnier est au-dessus de mon rôle le plus haut : je ne peux pas l\'attribuer.' };
   return { s, role };
 }

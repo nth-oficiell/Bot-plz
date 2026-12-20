@@ -58,7 +58,10 @@ module.exports = [
   // ===== Vérification =====
   {
     name: 'verify', description: 'Ouvrir le panneau de la vérification', category: 'features',
-    execute: ctx => ctx.channel.send(require('../panel').renderView(ctx.guild, 'verify', ctx.author.id))
+    execute: ctx => {
+      if (!ctx.can([P.ManageRoles])) return deny(ctx);
+      return ctx.channel.send(require('../panel').renderView(ctx.guild, 'verify', ctx.author.id));
+    }
   },
   {
     name: 'verifyrole', description: 'Définir le rôle donné par la vérification', category: 'features', usage: '<@role>',

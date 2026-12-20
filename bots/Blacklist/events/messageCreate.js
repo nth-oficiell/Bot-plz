@@ -6,7 +6,10 @@ module.exports = {
     if (!message.inGuild() || message.author.bot || !client.db) return;
 
     if (client.db[message.author.id]) {
-      return message.member?.ban({ reason: client.db[message.author.id].reason }).catch(() => {});
+      const reason = client.db[message.author.id].reason;
+      const member = message.member || await message.guild.members.fetch(message.author.id).catch(() => null);
+      if (member) await member.ban({ reason }).catch(err => console.error('[blacklist] ban impossible :', err.message));
+      return;
     }
 
     const { prefix, owners } = client.config;

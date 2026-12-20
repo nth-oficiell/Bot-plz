@@ -12,7 +12,13 @@ module.exports = {
     if (userPerm < 6) return interaction.reply({ content: 'Permission insuffisante (Perm 6).', ephemeral: true });
 
     await interaction.deferReply();
-    const bans = await interaction.guild.bans.fetch();
+    let bans;
+    try {
+      bans = await interaction.guild.bans.fetch();
+    } catch {
+      await interaction.editReply({ content: 'Impossible de lire la liste des bannis : il manque au bot la permission "Bannir des membres".' });
+      return;
+    }
     const banArray = [...bans.values()];
     const totalPages = Math.max(1, Math.ceil(banArray.length / 15));
     const pageItems = banArray.slice(0, 15);

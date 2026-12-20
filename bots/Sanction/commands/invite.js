@@ -1,6 +1,7 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { getUserPerm } = require('../utils/db.js');
 const { buildInviteEmbed } = require('../utils/components.js');
+const invites = require('../utils/invites.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -22,7 +23,8 @@ module.exports = {
     if (!target && idInput) target = await interaction.client.users.fetch(idInput).catch(() => null);
     if (!target) target = interaction.user;
 
-    const result = buildInviteEmbed(target, 0, 0, 0);
+    const s = await invites.stats(interaction.guild, target.id);
+    const result = buildInviteEmbed(target, s.joins, s.leaves, s.invites);
     await interaction.reply({ components: result.components, flags: result.flags });
   }
 };

@@ -34,8 +34,8 @@ module.exports = {
 
     const options = averts.slice(0, 25).map((a, i) => ({
       label: `${i + 1}. Avert - ${a.date}`,
-      description: a.reason.slice(0, 50),
-      value: `${i}`,
+      description: (a.reason || 'Aucune raison').slice(0, 50),
+      value: a.id !== undefined ? String(a.id) : `i${i}`,
     }));
 
     const select = new StringSelectMenuBuilder()

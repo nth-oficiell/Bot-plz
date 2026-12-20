@@ -144,6 +144,7 @@ async function tryClaim(channel, member) {
   const d = T.get(channel.guild.id);
   const t = d.tickets[channel.id];
   const o = d.options.find((x) => x.id === t.optionId);
+  if (t.closed) return 'Ce ticket est fermé.';
   if (t.userId === member.id) return 'Vous ne pouvez pas auto-claim';
   if (!T.isStaff(member, o)) return 'Vous n\'avez pas la permission de claim ce ticket';
   if (t.claimedBy === member.id) { await clearClaim(channel); return null; }
@@ -274,10 +275,12 @@ async function onInteraction(interaction) {
     case 'tk_close':
       if (!staff && t.userId !== member.id) return interaction.reply(ephemeral('Vous n\'avez pas la permission de fermer ce ticket.'));
       return interaction.showModal(modal('tk_m_close', 'Clôture du ticket', [['Raison de la clôture', paragraph('reason', false, { max: 500 })]]));
-    case 'tk_m_close':
+    case 'tk_m_close': {
+      if (!staff && t.userId !== member.id) return interaction.reply(ephemeral('Vous n\'avez pas la permission de fermer ce ticket.'));
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       await closeTicket(interaction.guild, interaction.channel, member, interaction.fields.getTextInputValue('reason').trim());
       return interaction.editReply(plain('Ticket fermé.')).catch(() => {});
+    }
     case 'tk_claim': {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const err = await tryClaim(interaction.channel, member);
@@ -370,7 +373,9 @@ async function onCommand(message, cmd, args) {
   const t = d.tickets[channel.id];
   if (!t) { await reply('Cette commande doit être utilisée dans un ticket.'); return true; }
   const o = d.options.find((x) => x.id === t.optionId);
-  if (!T.isStaff(member, o) && !(cmd === 'transcript' && t.userId === member.id)) return true;
+  // L'auteur du ticket peut fermer son ticket et demander son transcript.
+  const authorAllowed = t.userId === member.id && (cmd === 'transcript' || cmd === 'close');
+  if (!T.isStaff(member, o) && !authorAllowed) return true;
 
   switch (cmd) {
     case 'rename': {

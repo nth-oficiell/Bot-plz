@@ -19,8 +19,9 @@ module.exports = {
     guildOwnerOnly: false,
     botOwnerOnly: true,
     async execute(client, message, args) {
-        const channel = message.mentions.channels.first() || message.guild.channels.cache.get(args[0]) || await message.guild.channels.fetch(args[0]).catch(() => null);
-        if (!channel || !args[0] || !channelType.includes(channel.type)) return message.channel.send(msg("Veuillez mentionner un salon vocal valide"));
+        const arg = args[0];
+        const channel = message.mentions.channels.first() || (arg ? (message.guild.channels.cache.get(arg) || await message.guild.channels.fetch(arg).catch(() => null)) : null);
+        if (!channel || !channelType.includes(channel.type)) return message.channel.send(msg("Veuillez mentionner un salon vocal valide"));
         if (channel.members.size === 0) return message.channel.send(msg("Il n'y a aucun membre dans ce salon vocal"));
 
         const i = await run(channel);
@@ -33,7 +34,7 @@ module.exports = {
 
         await interaction.deferReply({ flags: 64 });
         const i = await run(channel);
-        interaction.editReply(edit(`${i} membre(s) deconnecte(s) du salon ${channel}`));
+        await interaction.editReply(edit(`${i} membre(s) deconnecte(s) du salon ${channel}`));
     },
     get data() {
         return new SlashCommandBuilder()

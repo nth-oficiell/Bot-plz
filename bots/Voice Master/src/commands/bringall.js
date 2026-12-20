@@ -4,7 +4,7 @@ const channelType = [ChannelType.GuildVoice, ChannelType.GuildStageVoice];
 
 async function run(guild, channel) {
     let i = 0;
-    for (const member of guild.members.cache.filter(m => !m.user.bot && m.voice.channel).values()) {
+    for (const member of guild.members.cache.filter(m => !m.user.bot && m.voice?.channelId && m.voice.channelId !== channel.id).values()) {
         try { await member.voice.setChannel(channel); i++; } catch { }
     }
     return i;
@@ -19,8 +19,9 @@ module.exports = {
     guildOwnerOnly: false,
     botOwnerOnly: true,
     async execute(client, message, args) {
-        const channel = message.mentions.channels.first() || message.guild.channels.cache.get(args[0]) || await message.guild.channels.fetch(args[0]).catch(() => null);
-        if (!channel || !args[0] || !channelType.includes(channel.type)) return message.channel.send(msg("Veuillez mentionner un salon vocal valide"));
+        const arg = args[0];
+        const channel = message.mentions.channels.first() || (arg ? (message.guild.channels.cache.get(arg) || await message.guild.channels.fetch(arg).catch(() => null)) : null);
+        if (!channel || !channelType.includes(channel.type)) return message.channel.send(msg("Veuillez mentionner un salon vocal valide"));
 
         const i = await run(message.guild, channel);
         message.channel.send(msg(`${i} membre(s) deplace(s) dans ${channel}`));
@@ -31,7 +32,7 @@ module.exports = {
 
         await interaction.deferReply({ flags: 64 });
         const i = await run(interaction.guild, channel);
-        interaction.editReply(edit(`${i} membre(s) deplace(s) dans ${channel}`));
+        await interaction.editReply(edit(`${i} membre(s) deplace(s) dans ${channel}`));
     },
     get data() {
         return new SlashCommandBuilder()

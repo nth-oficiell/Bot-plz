@@ -10,8 +10,9 @@ module.exports = {
     guildOwnerOnly: false,
     botOwnerOnly: true,
     async execute(client, message, args) {
-        const member = message.mentions.members.first() || message.guild.members.cache.get(args[0]);
-        if (!member) return message.channel.send(msg(`Aucun membre trouve pour \`${args[0] || "rien"}\``));
+        const raw = args[0] || "";
+        const member = message.mentions.members.first() || message.guild.members.cache.get(raw) || (/^\d+$/.test(raw) ? await message.guild.members.fetch(raw).catch(() => null) : null);
+        if (!member) return message.channel.send(msg(`Aucun membre trouve pour \`${raw || "rien"}\``));
         if (!member.voice.channel) return message.channel.send(msg(`${member.user.username} n'est connecte dans aucun salon vocal`));
 
         member.voice.disconnect()

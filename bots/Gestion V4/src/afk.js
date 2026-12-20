@@ -1,4 +1,5 @@
 const store = require('./store');
+const settings = require('./settings');
 const { payload, COLORS, fmtDuration } = require('./core');
 
 const KEY = 'afk';
@@ -32,7 +33,8 @@ async function onMessage(message) {
   const list = users(message.guild.id);
   if (!Object.keys(list).length) return;
   const self = list[message.author.id];
-  if (self && !(message.content || '').toLowerCase().startsWith('+afk')) {
+  const afkCmd = `${settings.getPrefix(message.guild.id)}afk`.toLowerCase();
+  if (self && !(message.content || '').toLowerCase().startsWith(afkCmd)) {
     remove(message.guild.id, message.author.id);
     await message.channel.send({
       ...payload({ body: `<@${message.author.id}> n'est plus AFK.`, color: COLORS.green }),

@@ -26,12 +26,24 @@ module.exports = {
 
     const db = getDb();
     const muteRoleId = db.muteRole;
+    if (!muteRoleId) return interaction.reply({ content: 'Aucun rôle mute configuré. Utilisez `/setmute` pour le configurer.', ephemeral: true });
     const member = await interaction.guild.members.fetch(target.id).catch(() => null);
     if (!member) return interaction.reply({ content: 'Membre introuvable.', ephemeral: true });
 
-    if (muteRoleId) await member.roles.remove(muteRoleId).catch(() => {});
-    delete db.mutes?.[target.id];
-    saveDb(db);
+    const hasRole = member.roles.cache.has(muteRoleId);
+    if (!hasRole && !db.mutes?.[target.id]) {
+      return interaction.reply({ content: 'Ce membre n\'est pas mute.', ephemeral: true });
+    }
+    try {
+      if (hasRole) await member.roles.remove(muteRoleId);
+    } catch (e) {
+      const why = e.code === 50013 ? 'le bot n\'a pas la permission Gérer les rôles ou son rôle est trop bas.' : (e.message || 'erreur Discord.');
+      return interaction.reply({ content: `Impossible de retirer le rôle mute : ${why}`, ephemeral: true });
+    }
+    if (db.mutes?.[target.id]) {
+      delete db.mutes[target.id];
+      saveDb(db);
+    }
 
     const container = new ContainerBuilder()
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## Unmute effectué`))

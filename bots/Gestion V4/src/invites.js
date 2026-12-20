@@ -42,7 +42,6 @@ async function onJoin(member) {
   const guild = member?.guild;
   if (!guild) return;
   const cfg = config(guild.id);
-  if (!cfg.enabled) return;
   const before = cache.get(guild.id) || await cacheGuild(guild);
   let current;
   try { current = await guild.invites.fetch(); } catch { return; }
@@ -54,7 +53,8 @@ async function onJoin(member) {
   const next = new Map();
   for (const inv of current.values()) next.set(inv.code, inv.uses || 0);
   cache.set(guild.id, next);
-  if (!used) return;
+  // Le cache reste a jour meme quand le suivi est desactive, pour detecter la bonne invitation plus tard.
+  if (!cfg.enabled || !used) return;
   const inviter = used.inviter ? `<@${used.inviter.id}>` : 'inconnu';
   await logs.sendLog(
     guild,

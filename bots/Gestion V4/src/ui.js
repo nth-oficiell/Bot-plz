@@ -1,6 +1,7 @@
 const {
   ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags,
   ModalBuilder, TextInputBuilder, TextInputStyle, LabelBuilder, RadioGroupBuilder, RadioGroupOptionBuilder,
+  StringSelectMenuBuilder, UserSelectMenuBuilder, RoleSelectMenuBuilder, MentionableSelectMenuBuilder, ChannelSelectMenuBuilder,
 } = require('discord.js');
 
 const td = (content) => new TextDisplayBuilder().setContent(content);
@@ -27,7 +28,13 @@ function modal(customId, title, rows) {
   const m = new ModalBuilder().setCustomId(customId).setTitle(title.slice(0, 45));
   for (const [lbl, comp] of rows) {
     const l = new LabelBuilder().setLabel(lbl.slice(0, 45));
+    // Un label accepte un seul composant interactif : chaque type a sa methode dediee.
     if (comp instanceof RadioGroupBuilder) l.setRadioGroupComponent(comp);
+    else if (comp instanceof StringSelectMenuBuilder) l.setStringSelectMenuComponent(comp);
+    else if (comp instanceof UserSelectMenuBuilder) l.setUserSelectMenuComponent(comp);
+    else if (comp instanceof RoleSelectMenuBuilder) l.setRoleSelectMenuComponent(comp);
+    else if (comp instanceof MentionableSelectMenuBuilder) l.setMentionableSelectMenuComponent(comp);
+    else if (comp instanceof ChannelSelectMenuBuilder) l.setChannelSelectMenuComponent(comp);
     else l.setTextInputComponent(comp);
     m.addLabelComponents(l);
   }

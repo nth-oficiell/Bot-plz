@@ -1,4 +1,4 @@
-const { readFileSync, writeFileSync, existsSync, mkdirSync } = require('fs');
+const { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync } = require('fs');
 const { dirname, join } = require('path');
 
 const botconfig = require('./botconfig');
@@ -29,7 +29,10 @@ function defaultDb() {
     avertissements: {},
     mutes: {},
     bans: {},
-    ranks: {}
+    ranks: {},
+    absences: {},
+    invites: {},
+    inviteMembers: {}
   };
 }
 
@@ -39,7 +42,9 @@ function flush() {
   dirty = false;
   try {
     ensureDir();
-    writeFileSync(DB_PATH, JSON.stringify(cache));
+    const tmp = `${DB_PATH}.tmp-${process.pid}`;
+    writeFileSync(tmp, JSON.stringify(cache));
+    renameSync(tmp, DB_PATH);
   } catch (e) { console.error('[sanction] sauvegarde impossible :', e.message); }
 }
 
@@ -65,9 +70,20 @@ function load() {
     return cache;
   }
   try {
-    const db = JSON.parse(readFileSync(DB_PATH, 'utf-8'));
-    if (!db.chefGestion) db.chefGestion = [];
-    cache = db;
+    const raw = JSON.parse(readFileSync(DB_PATH, 'utf-8'));
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('db invalide');
+    const base = defaultDb();
+    cache = { ...base, ...raw };
+    const perms = { ...base.perms, ...(raw.perms && typeof raw.perms === 'object' ? raw.perms : {}) };
+    for (let p = 1; p <= 12; p++) perms[p] = Array.isArray(perms[p]) ? perms[p] : [];
+    cache.perms = perms;
+    const gestions = { ...base.gestions, ...(raw.gestions && typeof raw.gestions === 'object' ? raw.gestions : {}) };
+    for (const key of ['staff', 'abus', 'animateur']) gestions[key] = Array.isArray(gestions[key]) ? gestions[key] : [];
+    cache.gestions = gestions;
+    if (!Array.isArray(cache.chefGestion)) cache.chefGestion = [];
+    for (const key of ['sanctions', 'avertissements', 'mutes', 'bans', 'ranks', 'absences', 'invites', 'inviteMembers']) {
+      if (!cache[key] || typeof cache[key] !== 'object' || Array.isArray(cache[key])) cache[key] = {};
+    }
   } catch {
     cache = defaultDb();
   }
@@ -87,19 +103,32 @@ function saveDb(data) {
   save(data);
 }
 
-function isOwner(member) {
-  const cfg = botconfig.get();
-  if (cfg.ownerId && member.id === cfg.ownerId) return true;
-  if (member.guild && member.guild.ownerId === member.id) return true;
-  if (cfg.ownerRoleId && member.roles.cache.has(cfg.ownerRoleId)) return true;
+function hasAnyRole(member, roleIds) {
+  if (!roleIds?.length || !member) return false;
+  const roles = member.roles?.cache ?? member.roles;
+  if (!roles) return false;
+  if (Array.isArray(roles)) return roleIds.some(id => roles.includes(id));
+  if (typeof roles.has === 'function') return roleIds.some(id => roles.has(id));
   return false;
 }
 
+function isOwner(member) {
+  if (!member) return false;
+  const cfg = botconfig.get();
+  if (cfg.ownerId && member.id === cfg.ownerId) return true;
+  if (member.guild && member.guild.ownerId === member.id) return true;
+  return hasAnyRole(member, cfg.ownerRoleId ? [cfg.ownerRoleId] : []);
+}
+
 function getUserPerm(member) {
+  if (!member) return 0;
+  // Le proprietaire du bot, le proprietaire du serveur et le role owner ont tous les droits.
+  if (isOwner(member)) return 12;
   const db = load();
   for (let p = 12; p >= 1; p--) {
-    const roles = db.perms[p] || [];
-    if (roles.some(roleId => member.roles.cache.has(roleId))) {
+    // Les roles Chef gestion donnent la Perm 7 (voir /perm).
+    const roles = p === 7 ? [...(db.perms[p] || []), ...(db.chefGestion || [])] : (db.perms[p] || []);
+    if (hasAnyRole(member, roles)) {
       return p;
     }
   }
@@ -119,7 +148,7 @@ function getCommandsForPerm(perm) {
     9: ['unban'],
     10: [],
     11: [],
-    12: []
+    12: ['setchefgestion', 'setgest', 'setmute', 'setperm']
   };
   return commandsByPerm[perm] || [];
 }

@@ -4,7 +4,10 @@ const MODS = require('../settings/modules');
 
 const FILE = path.join(__dirname, '..', '..', 'data', 'db.json');
 let data = {};
-try { data = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
+try {
+  const parsed = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+  data = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+} catch {}
 
 let timer = null;
 let dirty = false;
@@ -49,6 +52,7 @@ function guild(id) {
   if (!prepared.has(g.modules)) {
     for (const [k, d] of Object.entries(MODS)) {
       g.modules[k] ||= { enabled: true, count: d.count, seconds: d.seconds, punishment: { type: 'mute', duration: 600000 } };
+      g.modules[k].punishment ||= { type: 'mute', duration: 600000 };
     }
     prepared.add(g.modules);
   }

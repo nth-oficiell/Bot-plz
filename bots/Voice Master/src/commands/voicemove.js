@@ -20,11 +20,12 @@ module.exports = {
     botOwnerOnly: true,
     async execute(client, message, args) {
         const mentioned = [...message.mentions.channels.values()];
-        const channel = mentioned[0] || message.guild.channels.cache.get(args[0]) || await message.guild.channels.fetch(args[0]).catch(() => null);
-        const channel2 = mentioned[1] || message.guild.channels.cache.get(args[1]) || await message.guild.channels.fetch(args[1]).catch(() => null);
+        const arg1 = args[0], arg2 = args[1];
+        const channel = mentioned[0] || (arg1 ? (message.guild.channels.cache.get(arg1) || await message.guild.channels.fetch(arg1).catch(() => null)) : null);
+        const channel2 = mentioned[1] || (arg2 ? (message.guild.channels.cache.get(arg2) || await message.guild.channels.fetch(arg2).catch(() => null)) : null);
 
-        if (!channel || !args[0] || !channelType.includes(channel.type)) return message.channel.send(msg("Veuillez mentionner un salon vocal valide"));
-        if (!channel2 || !args[1] || !channelType.includes(channel2.type)) return message.channel.send(msg("Veuillez mentionner un autre salon vocal valide"));
+        if (!channel || !channelType.includes(channel.type)) return message.channel.send(msg("Veuillez mentionner un salon vocal valide"));
+        if (!channel2 || !channelType.includes(channel2.type)) return message.channel.send(msg("Veuillez mentionner un autre salon vocal valide"));
         if (channel.members.filter(m => !m.user?.bot).size === 0) return message.channel.send(msg("Il n'y a aucun membre dans ce salon vocal"));
 
         const i = await run(channel, channel2);
@@ -40,7 +41,7 @@ module.exports = {
 
         await interaction.deferReply({ flags: 64 });
         const i = await run(channel, channel2);
-        interaction.editReply(edit(`${i} membre(s) deplace(s) dans ${channel2}`));
+        await interaction.editReply(edit(`${i} membre(s) deplace(s) dans ${channel2}`));
     },
     get data() {
         return new SlashCommandBuilder()

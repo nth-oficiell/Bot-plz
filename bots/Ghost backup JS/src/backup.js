@@ -76,6 +76,8 @@ function serializeOverwrites(channel) {
 }
 
 const validChannel = ch => !!(ch && typeof ch === 'object' && Number.isFinite(ch.type));
+// Seuls les salons sauvegardables sont supprimes/recrees (les fils et salons speciaux sont ignores).
+const backupableChannel = ch => validChannel(ch) && (ch.type === ChannelType.GuildCategory || ALLOWED_TYPES.has(ch.type));
 const validRole = r => !!(r && typeof r === 'object' && r.id);
 
 function captureGuild(guild) {
@@ -220,7 +222,18 @@ function validateBackup(raw) {
   return { roles, categories, channels };
 }
 
-function resolveOverwrites(list, guild, roleMap) {
+// Le bot n'a que l'intent Guilds : les membres ne sont pas en cache, on les verifie via l'API.
+async function hasMember(guild, id, memberCache) {
+  if (guild.members?.cache?.has?.(id)) return true;
+  if (memberCache.has(id)) return memberCache.get(id);
+  const pending = typeof guild.members?.fetch === 'function'
+    ? guild.members.fetch(id).then(m => !!m, () => false)
+    : Promise.resolve(false);
+  memberCache.set(id, pending);
+  return pending;
+}
+
+async function resolveOverwrites(list, guild, roleMap, memberCache = new Map()) {
   const map = new Map();
   let skipped = 0;
   for (const o of list || []) {
@@ -230,7 +243,7 @@ function resolveOverwrites(list, guild, roleMap) {
       id = guild.id;
       type = 0;
     } else if (Number(o.type) === 1) {
-      if (!guild.members?.cache?.has?.(o.memberId)) {
+      if (!(await hasMember(guild, o.memberId, memberCache))) {
         skipped++;
         continue;
       }
@@ -285,7 +298,7 @@ async function restoreGuild(guild, rawBackup) {
 
   // 1. Recupere l'etat actuel du serveur (salons et roles).
   // Discord peut renvoyer des entrees nulles ou d'un type inconnu de discord.js : on les ignore.
-  let channels = [...guild.channels.cache.values()].filter(validChannel);
+  let channels = [...guild.channels.cache.values()].filter(backupableChannel);
   let roles = [...guild.roles.cache.values()].filter(validRole);
   await Promise.all([
     (async () => {
@@ -298,9 +311,9 @@ async function restoreGuild(guild, rawBackup) {
       try {
         const fetched = await guild.channels.fetch?.();
         if (fetched && typeof fetched.values === 'function') {
-          const list = [...fetched.values()].filter(validChannel);
+          const list = [...fetched.values()].filter(backupableChannel);
           if (list.length || !fetched.size) channels = list;
-        } else if (guild.channels.cache?.size) channels = [...guild.channels.cache.values()].filter(validChannel);
+        } else if (guild.channels.cache?.size) channels = [...guild.channels.cache.values()].filter(backupableChannel);
       } catch {}
     })()
   ]);
@@ -413,8 +426,9 @@ async function restoreGuild(guild, rawBackup) {
   }
 
   // 6. Recree les categories en parallele avec leurs permissions.
-  const resolvedCategories = backup.categories.map(c => {
-    const ow = resolveOverwrites(c.permissionOverwrites, guild, roleMap);
+  const memberCache = new Map();
+  const resolvedCategories = await runPool(backup.categories, CREATE_POOL, async c => {
+    const ow = await resolveOverwrites(c.permissionOverwrites, guild, roleMap, memberCache);
     report.overwritesSkipped += ow.skipped;
     return { c, ow };
   });
@@ -462,10 +476,10 @@ async function restoreGuild(guild, rawBackup) {
     if (ga !== gb) return ga - gb;
     return a.position - b.position;
   });
-  const resolvedChannels = orderedChannels.map(c => {
+  const resolvedChannels = await runPool(orderedChannels, CREATE_POOL, async c => {
     const parent = c.parentName ? categoryByName.get(norm(c.parentName)) || null : null;
     if (c.parentName && !parent) addError(`Salon ${c.name} : catégorie ${c.parentName} introuvable.`);
-    const ow = resolveOverwrites(c.permissionOverwrites, guild, roleMap);
+    const ow = await resolveOverwrites(c.permissionOverwrites, guild, roleMap, memberCache);
     report.overwritesSkipped += ow.skipped;
     return { c, parent, ow };
   });
@@ -536,10 +550,10 @@ async function restoreGuild(guild, rawBackup) {
   for (const list of groups.values()) {
     list.sort((a, b) => a.c.position - b.c.position);
     groupOrders.push(list);
+    // Les salons ont deja leur parent (cree avec) : on n'envoie que la position.
+    // Envoyer parent_id pour plusieurs salons dans le meme appel PATCH est refuse par Discord (code 40009).
     list.forEach((entry, i) => {
-      const item = { channel: entry.ch, position: i };
-      if (entry.parent) item.parent = entry.parent.id;
-      positionEntries.push(item);
+      positionEntries.push({ channel: entry.ch, position: i });
     });
   }
   let positionsBatchOk = false;

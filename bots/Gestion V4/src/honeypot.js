@@ -144,11 +144,13 @@ async function onUnsanction(interaction, action, targetId) {
   }
 
   const [container] = interaction.message.components;
-  const done = new ActionRowBuilder().addComponents(
+  const raw = container.toJSON();
+  // Le bouton desactive reste dans le container (message Components V2).
+  raw.components.push(new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`hp_done:${targetId}`).setLabel(action === 'unban' ? 'Utilisateur débanni' : 'Exclusion retirée')
       .setStyle(ButtonStyle.Secondary).setDisabled(true),
-  );
-  return interaction.update({ components: [container.toJSON(), done.toJSON()], flags: V2, allowedMentions: NO_MENTIONS });
+  ).toJSON());
+  return interaction.update({ components: [raw], flags: V2, allowedMentions: NO_MENTIONS });
 }
 
 async function onInteraction(interaction) {

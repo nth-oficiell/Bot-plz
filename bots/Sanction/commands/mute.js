@@ -36,7 +36,14 @@ module.exports = {
     const member = await interaction.guild.members.fetch(target.id).catch(() => null);
     if (!member) return interaction.reply({ content: 'Membre introuvable.', ephemeral: true });
 
-    await member.roles.add(muteRoleId).catch(() => {});
+    if (!member.roles.cache.has(muteRoleId)) {
+      try {
+        await member.roles.add(muteRoleId);
+      } catch (e) {
+        const why = e.code === 50013 ? 'le bot n\'a pas la permission Gérer les rôles ou son rôle est trop bas.' : (e.message || 'erreur Discord.');
+        return interaction.reply({ content: `Impossible d'appliquer le mute : ${why}`, ephemeral: true });
+      }
+    }
 
     if (!db.mutes) db.mutes = {};
     db.mutes[target.id] = {
@@ -50,7 +57,7 @@ module.exports = {
 
     if (!db.sanctions) db.sanctions = {};
     if (!db.sanctions[target.id]) db.sanctions[target.id] = [];
-    db.sanctions[target.id].push({ type: 'Mute', reason: raison, moderator: interaction.user.id, date: db.mutes[target.id].date });
+    db.sanctions[target.id].push({ id: `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, type: 'Mute', reason: raison, moderator: interaction.user.id, date: db.mutes[target.id].date });
 
     saveDb(db);
 

@@ -1,5 +1,6 @@
 const { Events } = require('discord.js');
 const { getDb, saveDb } = require('../utils/db.js');
+const invites = require('../utils/invites.js');
 
 async function sweepMutes(client) {
   const db = getDb();
@@ -23,6 +24,7 @@ module.exports = {
   name: Events.ClientReady,
   once: true,
   execute(client) {
+    invites.start(client);
     sweepMutes(client).catch(() => {});
     const h = setInterval(() => {
       if (!client.isReady()) return clearInterval(h);

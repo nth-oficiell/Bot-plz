@@ -46,8 +46,9 @@ function parseDuration(client, input) {
     if (!parts.length) return null;
     let total = 0;
     for (const part of parts) {
-        const value = client.ms(part);
-        if (typeof value !== "number" || isNaN(value)) return null;
+        // Accepte aussi les jours en francais (1j, 7j) en plus du format de ms (1d, 12h, 30m).
+        const value = client.ms(part.replace(/^(\d+(?:[.,]\d+)?)j$/i, '$1d'));
+        if (typeof value !== "number" || isNaN(value) || value <= 0) return null;
         total += value;
     }
     return total > 0 ? total : null;
@@ -96,23 +97,38 @@ function buildPanel(guild, customId, disabled = false) {
 const PROMPTS = {
     channel: {
         question: "Dans quel salon voulez-vous envoyer le giveaway ?",
-        apply: (answer, s, { guild }) => {
-            const channel = answer.mentions.channels.first() || guild.channels.cache.get(answer.content.trim());
+        apply: async (answer, s, { guild }) => {
+            const content = answer.content.trim();
+            let channel = answer.mentions.channels.first() || guild.channels.cache.get(content);
+            if (!channel && /^\d+$/.test(content)) channel = await guild.channels.fetch(content).catch(() => null);
             if (!channel) return `Aucun salon trouvé pour \`${answer.content || "rien"}\`.`;
+            if (typeof channel.isTextBased === "function" && !channel.isTextBased()) return "Ce salon n'est pas un salon textuel.";
             s.channel = channel.id;
         }
     },
     prix: {
         question: "Quel sera le prix à gagner ?",
-        apply: (answer, s) => { s.prix = answer.content; }
+        apply: (answer, s) => {
+            const value = answer.content.trim();
+            if (!value) return "Le prix ne peut pas être vide.";
+            s.prix = value;
+        }
     },
     title: {
         question: "Quel sera le titre du message ?",
-        apply: (answer, s) => { s.title = answer.content; }
+        apply: (answer, s) => {
+            const value = answer.content.trim();
+            if (!value) return "Le titre ne peut pas être vide.";
+            s.title = value;
+        }
     },
     description: {
         question: "Quelle sera la description du message ?",
-        apply: (answer, s) => { s.description = answer.content; }
+        apply: (answer, s) => {
+            const value = answer.content.trim();
+            if (!value) return "La description ne peut pas être vide.";
+            s.description = value;
+        }
     },
     reaction: {
         question: "Quelle sera la réaction du giveaway ?",
@@ -130,23 +146,25 @@ const PROMPTS = {
         question: "Combien de temps va durer le giveaway ?",
         apply: (answer, s, { client }) => {
             const duration = parseDuration(client, answer.content);
-            if (!duration) return "Veuillez indiquer un temps valide (ex : `1h`, `3h 50m`, `7d`).";
+            if (!duration) return "Veuillez indiquer un temps valide (ex : `1h`, `3h 50m`, `7j`).";
             s.end = duration;
         }
     },
     winners: {
         question: "Combien y aura-t-il de gagnants ?",
         apply: (answer, s) => {
-            const n = parseInt(answer.content);
-            if (isNaN(n) || n < 1) return "Veuillez indiquer un nombre valide.";
+            const n = Number(answer.content.trim());
+            if (!Number.isInteger(n) || n < 1) return "Veuillez indiquer un nombre valide.";
             s.winners = n;
         }
     },
     impose: {
         question: "Qui sera le gagnant du giveaway ? (`delete` pour supprimer)",
-        apply: (answer, s, { guild }) => {
-            if (answer.content.trim() === "delete") { s.impose = false; return; }
-            const member = answer.mentions.members.first() || guild.members.cache.get(answer.content.trim());
+        apply: async (answer, s, { guild }) => {
+            const content = answer.content.trim();
+            if (content === "delete") { s.impose = false; return; }
+            let member = answer.mentions.members.first() || guild.members.cache.get(content);
+            if (!member && /^\d+$/.test(content)) member = await guild.members.fetch(content).catch(() => null);
             if (!member) return `Aucun membre trouvé pour \`${answer.content || "rien"}\`.`;
             s.impose = member.id;
         }
@@ -160,11 +178,12 @@ async function runPanel(client, ctx) {
 
     const flash = async (body) => {
         const m = await ctx.tell(note(body)).catch(() => null);
-        if (m) setTimeout(() => ctx.dismiss(m), 5000);
+        if (m) setTimeout(() => { Promise.resolve(ctx.dismiss(m)).catch(() => null); }, 5000);
     };
 
     const collector = msg.createMessageComponentCollector({ time: 1000 * 60 * 5 });
     collector.on("end", () => refresh(true));
+    let launching = false;
 
     collector.on("collect", async i => {
         if (i.user.id !== ctx.user.id) return i.reply(note("Vous ne pouvez pas utiliser ce menu.", { ephemeral: true })).catch(() => null);
@@ -175,22 +194,31 @@ async function runPanel(client, ctx) {
 
         const entry = PROMPTS[choice];
         if (entry) {
+            if (collector.ended) return null;
             await refresh(true);
-            const question = await ctx.tell(note(entry.question));
-            const collected = await ctx.channel.awaitMessages({
-                filter: m => m.author.id === ctx.user.id,
-                max: 1,
-                time: 60000
-            }).catch(() => null);
-            const answer = collected?.first();
-
-            await ctx.dismiss(question);
-            if (answer) {
-                const error = await entry.apply(answer, s, { client, guild: ctx.guild });
-                answer.delete().catch(() => null);
-                if (error) flash(error);
+            let question;
+            try {
+                question = await ctx.tell(note(entry.question));
+                const collected = await ctx.channel.awaitMessages({
+                    filter: m => m.author.id === ctx.user.id,
+                    max: 1,
+                    time: 60000
+                }).catch(() => null);
+                const answer = collected?.first();
+                if (answer) {
+                    const error = await entry.apply(answer, s, { client, guild: ctx.guild });
+                    answer.delete().catch(() => null);
+                    if (error) await flash(error);
+                }
+            } catch (err) {
+                console.log(`[GIVEAWAY] ${err}`);
+            } finally {
+                if (question) {
+                    try { await ctx.dismiss(question); } catch {}
+                }
             }
-            return refresh(false);
+            if (!collector.ended) return refresh(false);
+            return null;
         }
 
         if (choice === "onoff") {
@@ -199,14 +227,17 @@ async function runPanel(client, ctx) {
         }
 
         if (choice === "send") {
+            if (launching) return null;
             const channel = ctx.guild.channels.cache.get(s.channel);
             if (!channel) return flash("Veuillez d'abord configurer un salon.");
+            if (typeof channel.isTextBased === "function" && !channel.isTextBased()) return flash("Le salon choisi n'est pas un salon textuel.");
             if (!s.prix) return flash("Veuillez d'abord indiquer un prix à gagner.");
 
             const impose = s.impose ? ctx.guild.members.cache.get(s.impose) : null;
-            const winners = parseInt(s.winners ?? 1);
+            const winners = parseInt(s.winners ?? 1, 10);
             const reaction = s.reaction ?? DEFAULT_REACTION;
 
+            launching = true;
             try {
                 await client.giveawaysManager.start(channel, {
                     prize: s.prix,
@@ -230,11 +261,14 @@ async function runPanel(client, ctx) {
                     }
                 });
             } catch (err) {
+                launching = false;
                 console.log(`[GIVEAWAY] ${err}`);
                 return flash("Impossible de lancer le giveaway. Vérifiez les permissions du bot dans ce salon.");
             }
 
-            return flash(`Giveaway lancé dans le salon ${channel}.`);
+            await flash(`Giveaway lancé dans le salon ${channel}.`);
+            collector.stop();
+            return null;
         }
     });
 }

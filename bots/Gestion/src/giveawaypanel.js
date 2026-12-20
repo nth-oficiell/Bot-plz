@@ -119,9 +119,11 @@ const PROMPTS = {
   },
   reaction: {
     question: 'Quelle sera la réaction du giveaway ? (emoji du bouton Participer)',
-    apply: (a, s) => {
+    apply: (a, s, { guild }) => {
       const v = a.content.trim();
-      if (!giveaway.parseEmoji(v)) return "Emoji invalide. Utilise un emoji classique ou un emoji personnalisé du serveur.";
+      const parsed = giveaway.parseEmoji(v);
+      if (!parsed) return "Emoji invalide. Utilise un emoji classique ou un emoji personnalisé du serveur.";
+      if (parsed.id && !guild.emojis.cache.has(parsed.id)) return "Cet emoji personnalisé n'appartient pas à ce serveur.";
       s.emoji = v;
     }
   },

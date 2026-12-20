@@ -4,6 +4,7 @@ Bot Discord compatible avec le **Bot Manager**. Il sauvegarde les membres qui on
 
 ## Commandes
 
+- `/tuto [partie]` : guide complet (configuration, utilisation, depannage).
 - `/verify` : affiche un bouton pour autoriser le bot avec OAuth2 (l'utilisateur accepte une fois).
 - `/restore [membre]` : rajoute tous les membres sauvegardes (ou un seul membre) sur le serveur actuel (administrateur).
 - `/count` : nombre de membres sauvegardes et de jetons expires (administrateur).

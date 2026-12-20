@@ -15,7 +15,7 @@ module.exports = {
     if (err) {
       return i.reply(container({
         title: 'Configuration requise',
-        body: `${err}\n\n**A renseigner dans \`config.js\` :**\n- \`clientSecret\` : secret OAuth2 de l'application du bot\n- \`redirectUri\` : URL de redirection declaree dans le Developer Portal (OAuth2 > Redirects)\n- \`tlsCert\` et \`tlsKey\` : chemins des certificats si le bot sert lui-meme le HTTPS\n\n**Application du bot :** \`${appId || 'inconnue'}\``
+        body: `${err}\n\n**A renseigner dans \`config.js\` :**\n- \`clientSecret\` : secret OAuth2 de l'application du bot\n- \`redirectUri\` : URL de redirection declaree dans le Developer Portal (OAuth2 > Redirects)\n- \`tlsCert\` et \`tlsKey\` : chemins des certificats si le bot sert lui-meme le HTTPS\n\n**Application du bot :** \`${appId || 'inconnue'}\`\n\nUtilise \`/tuto\` pour la configuration complete.`
       }));
     }
     const up = await web.ensure(sub, client || i.client);
