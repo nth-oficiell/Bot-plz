@@ -13,6 +13,10 @@ const {
 const servers = (globalThis.__oauth2RestoreWeb ||= new Map());
 const closing = (globalThis.__oauth2RestoreWebClosing ||= new Map());
 const nonces = (globalThis.__oauth2RestoreNonces ||= new Map());
+// Serveur HTTP partage par tous les bots OAuth2 Restore du meme manager (un seul port public).
+// port -> { server, port, secure, routes: Map<chemin, handler>, owners: Map<token, chemin> }
+const shared = (globalThis.__oauth2RestoreShared ||= new Map());
+const sharedClosing = (globalThis.__oauth2RestoreSharedClosing ||= new Map());
 const NONCE_TTL = 15 * 60 * 1000;
 // Si publicUrl est vide et que le port demande est pris, le bot essaie les ports suivants.
 const FALLBACK_PORTS = 30;
@@ -177,11 +181,117 @@ function tryListen(server, port) {
   });
 }
 
+// Un seul serveur ecoute par port : chaque bot enregistre son propre chemin de callback.
+function dispatchShared(sh, req, res) {
+  const fail = e => {
+    console.error('[oauth2-restore]', e);
+    try { res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Erreur'); } catch {}
+  };
+  try {
+    const url = new URL(req.url || '/', 'http://localhost');
+    if (req.method === 'GET' && sh && sh.routes.has(url.pathname)) {
+      Promise.resolve(sh.routes.get(url.pathname)(req, res, url)).catch(fail);
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/') {
+      return sendPage(res, 200, 'Bot OAuth2 Restore', 'Le serveur fonctionne.');
+    }
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not found');
+  } catch (e) { fail(e); }
+}
+
+// Serialise l'ouverture et la fermeture des ports entre toutes les copies du bot.
+function withPortLock(fn) {
+  const prev = globalThis.__oauth2RestorePortOps || Promise.resolve();
+  const next = prev.then(fn, fn);
+  globalThis.__oauth2RestorePortOps = next.catch(() => {});
+  return next;
+}
+
+async function releaseEntry(entry) {
+  if (!entry || entry.released) return;
+  entry.released = true;
+  const sh = entry.shared;
+  const srv = entry.server;
+  entry.shared = null;
+  entry.server = null;
+  if (sh) {
+    const route = sh.owners.get(entry.token);
+    if (route !== undefined) {
+      if (sh.routes.get(route) === entry.handler) sh.routes.delete(route);
+      sh.owners.delete(entry.token);
+    }
+    if (sh.owners.size > 0) return;
+    if (shared.get(sh.port) === sh) shared.delete(sh.port);
+    const p = closeServer(sh.server);
+    sharedClosing.set(sh.port, p);
+    p.finally(() => { if (sharedClosing.get(sh.port) === p) sharedClosing.delete(sh.port); });
+    await p;
+    return;
+  }
+  if (srv) await closeServer(srv);
+}
+
+// Ouvre le port demande ou rejoint le serveur deja ouvert par un autre bot du manager.
+function acquirePort(entry, cfg, candidate, routePath, handler, secure) {
+  return withPortLock(async () => {
+    const pending = sharedClosing.get(candidate);
+    if (pending) { try { await pending; } catch {} }
+    if (entry.stopped || servers.get(entry.id) !== entry) return { stopped: true };
+    if (candidate > 0) {
+      const sh = shared.get(candidate);
+      if (sh) {
+        if (sh.secure !== secure) {
+          return { error: `Le port ${candidate} est deja utilise par un autre bot OAuth2 Restore avec un autre mode (HTTP/HTTPS). Utilise le meme mode pour tous les bots.` };
+        }
+        if (sh.routes.has(routePath)) {
+          return { error: `Le chemin ${routePath} du port ${candidate} est deja utilise par un autre bot OAuth2 Restore. Laisse publicUrl vide dans config.js puis relance /verify.` };
+        }
+        sh.routes.set(routePath, handler);
+        sh.owners.set(entry.token, routePath);
+        entry.shared = sh;
+        entry.handler = handler;
+        entry.port = candidate;
+        return { port: candidate, shared: true };
+      }
+    }
+    const holder = { sh: null };
+    let server;
+    try {
+      server = makeServer(cfg, (req, res) => dispatchShared(holder.sh, req, res));
+    } catch (e) {
+      return { error: e.code === 'TLS_READ' ? e.message : `Serveur web impossible a creer : ${e.message}` };
+    }
+    try {
+      const port = await tryListen(server, candidate);
+      const sh = {
+        server,
+        port,
+        secure,
+        routes: new Map([[routePath, handler]]),
+        owners: new Map([[entry.token, routePath]]),
+      };
+      holder.sh = sh;
+      shared.set(port, sh);
+      server.on('error', e => console.error('[oauth2-restore] serveur web :', e.message));
+      entry.server = server;
+      entry.shared = sh;
+      entry.handler = handler;
+      entry.port = port;
+      return { port };
+    } catch (e) {
+      await closeServer(server);
+      return { listenError: e };
+    }
+  });
+}
+
 function listenError(e, port, fixed) {
   const code = e?.code || '';
   if (code === 'EADDRINUSE') {
     return fixed
-      ? `Le port ${port} est deja utilise alors qu'il est impose (publicUrl ou port fourni par l'hebergeur). Libere le port ${port} ou change la configuration.`
+      ? `Le port ${port} est deja utilise par un autre programme ou un ancien processus. Les bots OAuth2 Restore de ce manager partagent le meme port automatiquement. Libere le port ${port} ou redemarre l'hebergeur.`
       : `Aucun port libre pour le serveur web : le port ${port} et les ${FALLBACK_PORTS} ports suivants sont deja utilises.`;
   }
   if (code === 'EACCES') {
@@ -194,6 +304,17 @@ function listenError(e, port, fixed) {
 
 async function boot(id, entry, sub, client) {
   try {
+    // Attend la fermeture d'un eventuel ancien serveur (redemarrage du bot).
+    if (entry.prev) {
+      if (entry.prev.promise) { try { await entry.prev.promise; } catch {} }
+      await releaseEntry(entry.prev);
+    }
+    const waitClose = closing.get(id);
+    if (waitClose) { try { await waitClose; } catch {} }
+    if (entry.stopped || servers.get(id) !== entry) {
+      entry.state = 'stopped';
+      return entry;
+    }
     const cfg = botconfig.get();
     const appId = client?.user?.id || sub?.appId || cfg.clientId;
     const err = ready(cfg, appId);
@@ -202,7 +323,7 @@ async function boot(id, entry, sub, client) {
       entry.error = err;
       return entry;
     }
-    const callbackPath = callbackPathOf(cfg);
+    const routePath = callbackPathOf(cfg);
     const candidates = candidatePorts(cfg);
     const fixed = candidates.length === 1;
     const wantPort = candidates[0];
@@ -213,34 +334,8 @@ async function boot(id, entry, sub, client) {
       console.warn(`[oauth2-restore] aucun port d'hebergeur detecte (SERVER_PORT) : le port ${wantPort} est souvent reserve par l'hebergeur.`);
     }
 
-    async function onRequest(req, res) {
-      try {
-        const url = new URL(req.url || '/', 'http://localhost');
-        if (req.method === 'GET' && url.pathname === callbackPath) {
-          return await handleCallback(cfg, appId, req, res, url, client);
-        }
-        if (req.method === 'GET' && url.pathname === '/') {
-          return sendPage(res, 200, 'Bot OAuth2 Restore', `Le serveur fonctionne. Le callback du bot est sur ${callbackPath}.`);
-        }
-        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-        return res.end('Not found');
-      } catch (e) {
-        console.error('[oauth2-restore]', e);
-        try { res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Erreur'); } catch {}
-      }
-    }
-
-    // Attend la fermeture d'un eventuel ancien serveur (redemarrage du bot).
-    if (entry.prev) {
-      if (entry.prev.promise) { try { await entry.prev.promise; } catch {} }
-      if (entry.prev.server) await closeServer(entry.prev.server);
-    }
-    const waitClose = closing.get(id);
-    if (waitClose) { try { await waitClose; } catch {} }
-    if (entry.stopped || servers.get(id) !== entry) {
-      entry.state = 'stopped';
-      return entry;
-    }
+    const handler = (req, res, url) => handleCallback(cfg, appId, req, res, url, client);
+    const secure = !!(cfg.tlsCert && cfg.tlsKey);
 
     let lastErr = null;
     let lastPort = wantPort;
@@ -249,50 +344,41 @@ async function boot(id, entry, sub, client) {
         entry.state = 'stopped';
         return entry;
       }
-      let server;
-      try {
-        server = makeServer(cfg, onRequest);
-      } catch (e) {
-        entry.state = 'error';
-        entry.error = e.code === 'TLS_READ' ? e.message : `Serveur web impossible a creer : ${e.message}`;
-        return entry;
-      }
       const attempts = candidate === wantPort && !fixed ? 2 : 1;
-      let port = 0;
-      let ok = false;
+      let acquired = null;
       for (let a = 0; a < attempts; a++) {
-        try {
-          port = await tryListen(server, candidate);
-          ok = true;
-          break;
-        } catch (e) {
-          lastErr = e;
-          lastPort = candidate;
-          if (e.code === 'EADDRINUSE' && a + 1 < attempts) {
-            await new Promise(r => setTimeout(r, PORT_RETRY_MS));
-            continue;
-          }
-          break;
+        const r = await acquirePort(entry, cfg, candidate, routePath, handler, secure);
+        if (r.stopped) {
+          entry.state = 'stopped';
+          return entry;
         }
+        if (r.error) {
+          entry.state = 'error';
+          entry.error = r.error;
+          return entry;
+        }
+        if (r.port) { acquired = r; break; }
+        lastErr = r.listenError;
+        lastPort = candidate;
+        if (r.listenError?.code === 'EADDRINUSE' && a + 1 < attempts) {
+          await new Promise(resolve => setTimeout(resolve, PORT_RETRY_MS));
+          continue;
+        }
+        break;
       }
-      if (!ok) {
-        await closeServer(server);
-        continue;
-      }
+      if (!acquired) continue;
+      const port = acquired.port;
       if (entry.stopped || servers.get(id) !== entry) {
         entry.state = 'stopped';
-        await closeServer(server);
+        await releaseEntry(entry);
         return entry;
       }
-      entry.server = server;
-      entry.port = port;
       entry.state = 'ready';
       entry.error = null;
-      server.on('error', e => console.error('[oauth2-restore] serveur web :', e.message));
       if (!fixed && port !== wantPort) {
         console.warn(`[oauth2-restore] port ${wantPort} indisponible (${lastErr?.code || 'erreur'}), serveur web demarre sur le port ${port}. Ouvre aussi ce port ou renseigne publicUrl.`);
       }
-      console.log(`[oauth2-restore] Callback web sur le port ${port}${callbackPath}`);
+      console.log(`[oauth2-restore] Callback web sur le port ${port}${routePath}${acquired.shared ? ' (port partage)' : ''}`);
       return entry;
     }
     entry.state = 'error';
@@ -312,7 +398,10 @@ function start(sub, client) {
     prev.stopped = true;
     servers.delete(id);
   }
-  const entry = { server: null, state: 'starting', port: 0, error: null, stopped: false, prev };
+  const entry = {
+    id, token: crypto.randomBytes(8).toString('hex'), server: null, shared: null, handler: null,
+    state: 'starting', port: 0, error: null, stopped: false, released: false, prev
+  };
   servers.set(id, entry);
   entry.promise = boot(id, entry, sub, client);
   return entry;
@@ -327,7 +416,7 @@ function stop(sub) {
   servers.delete(id);
   const p = (async () => {
     if (entry.promise) { try { await entry.promise; } catch {} }
-    await closeServer(entry.server);
+    await releaseEntry(entry);
   })();
   closing.set(id, p);
   p.finally(() => { if (closing.get(id) === p) closing.delete(id); });

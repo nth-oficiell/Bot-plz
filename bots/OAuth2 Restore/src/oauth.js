@@ -41,15 +41,22 @@ function effectiveRedirectUri(cfg) {
 function callbackPath(cfg) {
   const keys = ['publicUrl'];
   if (!isRelayPage(cfg.redirectUri)) keys.push('redirectUri');
+  let path = '';
   for (const key of keys) {
     try {
       const raw = String(cfg[key] || '').trim();
       if (!raw) continue;
       const u = new URL(raw);
-      if (u.pathname && u.pathname !== '/') return u.pathname;
+      if (u.pathname && u.pathname !== '/') { path = u.pathname; break; }
     } catch {}
   }
-  return '/callback';
+  if (!relayUrl(cfg)) return path || '/callback';
+  // En mode relais, le chemin n'est pas enregistre chez Discord : on ajoute l'ID du bot
+  // pour que plusieurs bots OAuth2 Restore partagent le meme port sans conflit.
+  const sub = String(cfg.subId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!sub) return path || '/callback';
+  const base = !path || path === '/callback' ? '/callback' : path.replace(/\/+$/, '');
+  return base.endsWith(`/${sub}`) ? base : `${base}/${sub}`;
 }
 
 function encodeState(obj) {
@@ -69,7 +76,9 @@ function normalizePublicUrl(raw, cfg) {
   let u;
   try { u = new URL(String(raw).trim()); } catch { return null; }
   if (!/^https?:$/.test(u.protocol)) return null;
-  if (!u.pathname || u.pathname === '/') u.pathname = callbackPath(cfg);
+  // En mode relais, le chemin du callback sert seulement au serveur du bot :
+  // on impose le chemin calcule (avec l'ID du bot) pour eviter les conflits de port.
+  if (relayUrl(cfg) || !u.pathname || u.pathname === '/') u.pathname = callbackPath(cfg);
   return u.toString();
 }
 

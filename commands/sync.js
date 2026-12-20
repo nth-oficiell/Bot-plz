@@ -7,9 +7,15 @@ const { data } = require('../utils/db');
 const { text, sep, v2, v2e } = require('../utils/ui');
 const runner = require('../utils/runner');
 
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 const shortSha = sha => String(sha || '').slice(0, 7);
 const ROOT = path.join(__dirname, '..');
+
+// Fichiers du manager : un changement ici demande un redemarrage du manager.
+function affectsManager(rel) {
+  const p = String(rel || '');
+  if (p === 'index.js' || p === 'restart.js' || p === 'config.js' || p === 'package.json') return true;
+  return ['commands', 'events', 'handlers', 'utils'].includes(p.split('/')[0]);
+}
 
 // Lance le fichier relais restart.js : il attend la fin de ce processus puis relance le manager.
 function startManagerRestart() {
@@ -30,7 +36,7 @@ function startManagerRestart() {
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('sync')
-    .setDescription('Synchroniser le code depuis GitHub et redémarrer les bots et le manager (owners)'),
+    .setDescription('Synchroniser le code depuis GitHub et redémarrer seulement les bots modifiés (owners)'),
   execute: async i => {
     if (!config.ownerIds.includes(i.user.id)) return i.reply(v2e([text('Cette commande est réservée aux owners.')]));
     await i.deferReply();
@@ -83,31 +89,67 @@ module.exports = {
       ]));
     }
     const subs = data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended);
-    let refreshed = 0;
-    let started = 0;
+    const changed = [];
+    const idleStarts = [];
+    let kept = 0;
     const errors = [];
+    // Compare chaque copie client avec le modele du bot : seuls les bots modifies sont relances.
     for (const s of subs) {
       try {
-        setProgress(`Bot n°${s.id} (${s.product}) : arrêt et copie des fichiers...`);
-        runner.stop(s.id);
-        runner.refreshSource(s);
-        refreshed++;
-        setProgress(`Bot n°${s.id} (${s.product}) : redémarrage...`);
-        const r = await runner.start(s);
-        if (r.ok) started++;
-        else errors.push(`n°${s.id} (${s.product}) : ${r.error}`);
+        const diff = runner.sourceDiff(s);
+        const files = diff.added.length + diff.removed.length + diff.changed.length;
+        if (diff.missing || files > 0) changed.push(s);
+        else if (runner.isRunning(s.id)) kept++;
+        else idleStarts.push(s);
       } catch (e) {
         errors.push(`n°${s.id} (${s.product}) : ${e.message}`);
       }
-      await sleep(700);
+    }
+    for (const s of changed) {
+      setProgress(`Bot n°${s.id} (${s.product}) : arrêt...`);
+      runner.stop(s.id);
+    }
+    let refreshed = 0;
+    for (const s of changed) {
+      try {
+        setProgress(`Bot n°${s.id} (${s.product}) : copie des fichiers...`);
+        runner.refreshSource(s);
+        refreshed++;
+      } catch (e) {
+        errors.push(`n°${s.id} (${s.product}) : ${e.message}`);
+      }
+    }
+    let restarted = 0;
+    let startedIdle = 0;
+    for (const s of [...changed, ...idleStarts]) {
+      const isChanged = changed.includes(s);
+      try {
+        setProgress(`Bot n°${s.id} (${s.product}) : démarrage...`);
+        const r = await runner.start(s);
+        if (r.ok) {
+          if (isChanged) restarted++;
+          else startedIdle++;
+        } else {
+          errors.push(`n°${s.id} (${s.product}) : ${r.error}`);
+        }
+      } catch (e) {
+        errors.push(`n°${s.id} (${s.product}) : ${e.message}`);
+      }
     }
     await stopProgress();
     const updated = res.updated.length;
     const removed = res.removed.length;
-    const restart = startManagerRestart();
-    const footer = restart.ok
-      ? 'Le manager redémarre automatiquement pour appliquer ses propres fichiers.'
-      : `Redémarrage automatique impossible (${restart.error}) : redémarre l'hébergeur.`;
+    const managerTouched = [...res.updated, ...res.removed].some(affectsManager);
+    let footer;
+    let restart = { ok: false };
+    if (managerTouched) {
+      restart = startManagerRestart();
+      footer = restart.ok
+        ? 'Le manager redémarre automatiquement pour appliquer ses propres fichiers.'
+        : `Redémarrage automatique impossible (${restart.error}) : redémarre l'hébergeur.`;
+    } else {
+      footer = 'Aucun fichier du manager modifié : le manager ne redémarre pas.';
+    }
     await i.editReply(v2([
       text('## Synchronisation GitHub'),
       sep(),
@@ -115,8 +157,10 @@ module.exports = {
         `**Commit :** \`${shortSha(res.commitSha)}\`\n` +
         `**Fichiers téléchargés :** ${updated}${updated ? ` (\`${res.updated.slice(0, 6).join('`, `')}\`${updated > 6 ? ', …' : ''})` : ''}\n` +
         `**Fichiers supprimés :** ${removed}\n` +
-        `**Bots actifs mis à jour :** ${refreshed}/${subs.length}\n` +
-        `**Bots redémarrés :** ${started}/${subs.length}` +
+        `**Bots mis à jour :** ${refreshed}/${subs.length}\n` +
+        `**Bots redémarrés :** ${restarted}${changed.length ? `/${changed.length}` : ''}\n` +
+        `**Bots laissés actifs (déjà à jour) :** ${kept}` +
+        (startedIdle ? `\n**Bots relancés (arrêtés, déjà à jour) :** ${startedIdle}` : '') +
         (errors.length ? `\n\n**Échecs :**\n${errors.slice(0, 15).map(e => `- ${e}`).join('\n')}` : '') +
         `\n\n-# ${footer}`
       )

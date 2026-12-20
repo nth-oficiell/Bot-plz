@@ -20,7 +20,7 @@ Toutes les reponses sont publiques, dans un container Components V2, sans emoji.
 Discord exige une URL de redirection OAuth2 en HTTPS (sauf `localhost`). Pour un hebergeur qui n'a que du HTTP, le bot utilise un **relais HTTPS** :
 
 1. Discord redirige le membre vers la page HTTPS du relais : `https://nth-oficiell.github.io/Bot-plz/oauth.html` (fichier `docs/oauth.html` du depot, publie par GitHub Pages).
-2. Cette page statique renvoie le `code` vers le callback **HTTP** du bot : `publicUrl` si renseigne, sinon `http://<IP publique>:<port>/callback` (IP detectee automatiquement).
+2. Cette page statique renvoie le `code` vers le callback **HTTP** du bot : `publicUrl` si renseigne, sinon `http://<IP publique>:<port>/callback/<numero>` (IP detectee automatiquement).
 3. Le bot echange le code avec Discord en utilisant l'URL du relais comme `redirect_uri`. Le `state` contient un nonce a usage unique (valable 15 minutes) qui protege le callback.
 
 Aucun certificat, tunnel ou reverse proxy n'est necessaire sur l'hebergeur du bot. Le port du bot (`20280` par defaut) doit etre ouvert et joignable depuis le navigateur des membres.
@@ -33,7 +33,7 @@ Le manager genere `Buyer/<numero>/config.js` avec les valeurs de `product.json` 
 - `redirectUri` : **laissez vide** pour utiliser le relais HTTPS par defaut. Ne mettez pas l'URL du relais ici : elle va seulement dans Developer Portal > OAuth2 > Redirects. (Si vous l'y mettez quand meme, le bot la traite comme le relais.) Sinon, URL de callback exacte en HTTPS (ex. `https://mondomaine.fr/callback`) pour un mode direct avec reverse proxy.
 - `relayUrl` : **laissez vide** pour le relais par defaut (`https://nth-oficiell.github.io/Bot-plz/oauth.html`). Vous pouvez mettre une autre page de relais HTTPS (par ex. hebergee chez vous).
 - `publicUrl` (optionnel) : URL HTTP publique du bot, par ex. `http://1.2.3.4:20280/callback`. Si vide, le bot detecte son IP publique et utilise `http://IP:<port>/callback`. A renseigner si le bot est derriere une redirection de port ou un tunnel. Si `publicUrl` est une URL `http://` avec un port (ex. `http://1.2.3.4:25565/callback`), le bot ecoute sur ce port.
-- `port` : port du serveur web du callback (20280 par defaut). Chaque bot OAuth2 Restore doit avoir son propre port. **Si l'hebergeur fournit un port public (variable `SERVER_PORT`, panneaux Pterodactyl/KataBump, ou `PORT`), le bot ecoute automatiquement sur ce port** : c'est le seul joignable depuis Internet. Sur ces hebergeurs partages (KataBump, etc.), n'utilisez pas le port 80 : il appartient a l'hebergeur. Si aucun port d'hebergeur n'est fourni et que le port demande est deja utilise, le bot essaie les ports suivants (20281, 20282...) puis un port libre choisi par le systeme. Le port utilise est affiche dans la console au demarrage et dans le lien `/verify`.
+- `port` : port du serveur web du callback (20280 par defaut). **Plusieurs bots OAuth2 Restore du meme manager partagent automatiquement le meme port** : un seul serveur ecoute et chaque bot a son propre chemin de callback (par ex. `/callback/<numero>`). Un autre programme (ou un ancien manager) ne doit pas utiliser ce port. **Si l'hebergeur fournit un port public (variable `SERVER_PORT`, panneaux Pterodactyl/KataBump, ou `PORT`), le bot ecoute automatiquement sur ce port** : c'est le seul joignable depuis Internet. Sur ces hebergeurs partages (KataBump, etc.), n'utilisez pas le port 80 : il appartient a l'hebergeur. Si aucun port d'hebergeur n'est fourni et que le port demande est deja utilise, le bot essaie les ports suivants (20281, 20282...) puis un port libre choisi par le systeme. Le port utilise est affiche dans la console au demarrage et dans le lien `/verify`.
 - `tlsCert` et `tlsKey` (optionnel) : chemins des certificats et cle pour servir le HTTPS directement depuis le bot (mode direct).
 - `verifyRoleId` (optionnel) : ID du role a donner automatiquement aux membres verifies via `/verify` et aux membres ajoutes par `/restore`. Laisser vide pour desactiver. Le bot doit avoir la permission **Gerer les roles** et son role doit etre au-dessus du role a donner.
 
@@ -88,7 +88,7 @@ Si `verifyRoleId` est renseigne dans `config.js` :
 - **Adresse publique** : le navigateur du membre doit pouvoir joindre `publicUrl` (ou `http://IP:port/callback`). Ouvrez le port sur l'hebergeur ou renseignez `publicUrl`.
 - **Lien expire** : un lien `/verify` expire apres 15 minutes ou apres usage. Il faut relancer `/verify`.
 - **Permission manquante** : le bot doit etre membre du serveur avec la permission **Creer une invitation** (ou Administrateur). Pour le role de verification (`verifyRoleId`), il lui faut aussi **Gerer les roles**.
-- **Port deja utilise** : un seul bot OAuth2 Restore peut ecouter sur un meme port. Chaque bot doit avoir son propre `port`, ou laissez `publicUrl` vide pour que le bot prenne le port libre suivant.
+- **Port deja utilise** : tous les bots OAuth2 Restore du meme manager partagent automatiquement le port (chacun avec son chemin `/callback/<numero>`). Si le port est quand meme refuse, un autre programme ou un ancien processus l'utilise : liberez le port ou redemarrez l'hebergeur.
 - **Membre non sauvegarde** : seuls les membres qui ont fait `/verify` jusqu'au bout (page « Merci ! ») peuvent etre rajoutes.
 
 ## Donnees

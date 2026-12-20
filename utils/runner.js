@@ -100,6 +100,24 @@ function snapshot(dir) {
   return out;
 }
 
+function diffSnapshots(from, to, generated) {
+  const skip = f => generated && f === 'config.js';
+  return {
+    added: Object.keys(from).filter(f => !(f in to) && !skip(f)),
+    removed: Object.keys(to).filter(f => !(f in from) && !skip(f)),
+    changed: Object.keys(from).filter(f => f in to && from[f] !== to[f] && !skip(f)),
+  };
+}
+
+// Compare le modele du bot (bots/<produit>) avec la copie du client sans rien modifier.
+function sourceDiff(sub) {
+  const src = path.join(botsDir, sub.product);
+  const dst = dirOf(sub);
+  if (!fs.existsSync(src)) throw new Error(`Dossier du bot introuvable : ${sub.product}`);
+  if (!fs.existsSync(dst)) return { missing: true, added: [], removed: [], changed: [] };
+  return { missing: false, ...diffSnapshots(snapshot(src), snapshot(dst), !templateHasConfig(sub)) };
+}
+
 function refreshSource(sub) {
   const src = path.join(botsDir, sub.product);
   const dst = dirOf(sub);
@@ -116,13 +134,7 @@ function refreshSource(sub) {
   fs.mkdirSync(buyerDir, { recursive: true });
   fs.cpSync(src, dst, { recursive: true, force: true, filter: p => !p.split(path.sep).includes('node_modules') });
   writeConfig(sub);
-  const after = snapshot(dst);
-  const generated = !templateHasConfig(sub);
-  const skip = f => generated && f === 'config.js';
-  const added = Object.keys(after).filter(f => !(f in before) && !skip(f));
-  const removed = Object.keys(before).filter(f => !(f in after) && !skip(f));
-  const changed = Object.keys(after).filter(f => f in before && before[f] !== after[f] && !skip(f));
-  return { added, removed, changed };
+  return diffSnapshots(snapshot(dst), before, !templateHasConfig(sub));
 }
 
 function loadFrom(dir) {
@@ -246,4 +258,4 @@ async function startAll() {
   }
 }
 
-module.exports = { start, stop, startAll, writeConfig, refreshSource, metaOf, applyStatus, sendSupportOnce, get: id => running.get(id), isRunning: id => running.has(id), dirOf };
+module.exports = { start, stop, startAll, writeConfig, refreshSource, sourceDiff, metaOf, applyStatus, sendSupportOnce, get: id => running.get(id), isRunning: id => running.has(id), dirOf };
