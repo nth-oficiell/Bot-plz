@@ -88,7 +88,7 @@ async function applyGuild(guild) {
   if (!s || (!s.statusEnabled && !s.tagEnabled)) return;
   // Le shard peut ne pas être prêt (reconnexion, démarrage) : on ne fetch que s'il est connecté
   try {
-    const ready = guild.client.isReady?.() && guild.shard && guild.client.ws.shards.has(guild.shardId) && guild.shard.status === 0;
+    const ready = alive(guild.client) && guild.shard && guild.client.ws.shards.has(guild.shardId) && guild.shard.status === 0;
     if (ready) await guild.members.fetch({ withPresences: true });
   } catch {}
   for (const member of guild.members.cache.values()) await checkMember(member).catch(() => {});
@@ -120,19 +120,32 @@ async function onUserUpdate(newUser, client) {
   }
 }
 
-let started = false;
+// Un seul démarrage par client : quand le manager relance le bot, le module reste en cache
+// mais le client change. On lie donc les timers au client et on les arrête quand il est détruit.
+const started = new WeakSet();
+const alive = (client) => !!client && !client.ws?.destroyed && !!client.isReady?.();
+
 function start(client) {
-  if (started) return;
-  started = true;
+  if (started.has(client)) return;
+  started.add(client);
+  const stopped = () => !!client.ws?.destroyed;
+
   const run = async () => {
     for (const gid of store.guildsWith(KEY)) {
       const guild = client.guilds.cache.get(gid);
-      if (guild) await applyGuild(guild).catch((e) => console.error(e));
+      if (guild && alive(client)) await applyGuild(guild).catch((e) => console.error(e));
     }
   };
-  const boot = () => { if (client.isReady?.()) run().catch((e) => console.error(e)); else setTimeout(boot, 5000); };
+  const boot = () => {
+    if (stopped()) return;
+    if (alive(client)) run().catch((e) => console.error(e));
+    else setTimeout(boot, 5000);
+  };
   setTimeout(boot, 5000);
-  setInterval(() => {
+
+  const timer = setInterval(() => {
+    if (stopped()) return clearInterval(timer);
+    if (!alive(client)) return;
     for (const gid of store.guildsWith(KEY)) {
       const guild = client.guilds.cache.get(gid);
       if (guild) for (const m of guild.members.cache.values()) checkMember(m).catch(() => {});
