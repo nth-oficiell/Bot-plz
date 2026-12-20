@@ -576,7 +576,7 @@ function renderBotConfig(client) {
   const s = gc.status;
   const name = client.user.username;
   const bio = client.application?.description || 'Aucune biographie configurée';
-  const round = (id, emoji) => new ButtonBuilder().setCustomId(id).setEmoji(emoji).setStyle(ButtonStyle.Secondary);
+  const round = (id, emoji, locked = false) => new ButtonBuilder().setCustomId(id).setEmoji(emoji).setStyle(ButtonStyle.Secondary).setDisabled(locked);
   const sectionBtn = (title, value, button) => new SectionBuilder()
     .addTextDisplayComponents(td(`**${title}**\n${value}`)).setButtonAccessory(button);
 
@@ -590,8 +590,8 @@ function renderBotConfig(client) {
     .addSectionComponents(head)
     .addSeparatorComponents(sep())
     .addSectionComponents(sectionBtn('Biographie', bio.slice(0, 300), round('ow_bc:bio', '✏️')))
-    .addSectionComponents(sectionBtn('Présence', PRESENCE_LABEL[s.presence], round('ow_bc:presence', PRESENCE_EMOJI[s.presence])))
-    .addSectionComponents(sectionBtn("Type d'activité", s.custom ? 'Statut personnalisé' : TYPE_LABEL[s.type], round('ow_bc:type', TYPE_EMOJI[s.type] || '🎮')))
+    .addSectionComponents(sectionBtn('Présence', PRESENCE_LABEL[s.presence], round('ow_bc:presence', PRESENCE_EMOJI[s.presence], true)))
+    .addSectionComponents(sectionBtn("Type d'activité", s.custom ? 'Statut personnalisé' : TYPE_LABEL[s.type], round('ow_bc:type', TYPE_EMOJI[s.type] || '🎮', true)))
     .addSectionComponents(sectionBtn('Rotation automatique', gc.rotation ? 'Activée' : 'Désactivée', round('ow_bc:rotation', gc.rotation ? '✅' : '❌')))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(`**Texte configuré**\n${s.text || 'Aucun texte'}`))
