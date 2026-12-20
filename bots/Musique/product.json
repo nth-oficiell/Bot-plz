@@ -1,6 +1,6 @@
 {
   "intents": ["Guilds", "GuildVoiceStates", "GuildMessages", "MessageContent", "GuildMembers"],
   "partials": [],
-  "defaults": { "prefix": "+", "cookiesFile": "" },
+  "defaults": { "prefix": "+", "lavalinkHost": "", "lavalinkPort": 2333, "lavalinkPassword": "", "lavalinkSecure": false },
   "defaultStatus": { "type": "Listening", "text": "la musique", "presence": "online" }
 }

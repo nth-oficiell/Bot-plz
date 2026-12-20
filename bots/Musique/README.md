@@ -1,20 +1,15 @@
 # Bot Musique (NexStudio)
 
-Bot Discord de musique **perso** (produit privé du Bot Manager, pas un bot public). La musique vient de **YouTube** (recherche et lecture audio avec `yt-dlp` + `@discordjs/voice`) et, si YouTube bloque le serveur, de **SoundCloud** en secours. Aucune API Spotify n'est nécessaire.
-
-## Pourquoi pas l'API Spotify ?
-
-L'API Spotify ne permet pas de diffuser (streamer) l'audio : elle donne seulement les métadonnées (titre, artiste, pochette). Pour jouer de la musique dans un salon vocal Discord, le bot utilise donc YouTube via `yt-dlp` (binaire installé avec la dépendance npm `youtube-dl-exec`).
+Bot Discord de musique **perso** (produit privé du Bot Manager, pas un bot public). La musique passe par **Lavalink** (serveur audio externe compatible Lavalink v4) : le bot Discord envoie seulement les commandes au serveur Lavalink, qui cherche et diffuse l'audio (YouTube, SoundCloud, etc.). Plus besoin de `yt-dlp`, `FFmpeg` ni `@discordjs/voice` sur l'hébergeur.
 
 ## Ce que le bot sait faire
 
 - Recherche par titre/artiste (`+play daft punk instant crush`) ou lecture d'un lien (`+play https://www.youtube.com/watch?v=...`).
-- **Secours SoundCloud** : si YouTube refuse la lecture sur l'hébergeur (`Sign in to confirm you're not a bot`), le bot cherche automatiquement le titre sur SoundCloud et le joue. Pas besoin de cookies pour ce mode.
-- Si YouTube fonctionne (ou avec `cookies.txt`), YouTube reste la source principale (meilleure qualité audio).
+- Si la recherche YouTube ne donne rien, le bot essaie automatiquement **SoundCloud**.
 - File d'attente par serveur, boucle (désactivée, musique ou file), mélange, volume, retrait et vidage de la file.
 - Déconnexion automatique après 2 minutes sans musique.
-- YouTube : pas de FFmpeg, le bot demande à `yt-dlp` un flux audio **Opus/WebM** et le passe directement à `@discordjs/voice`.
-- SoundCloud : l'audio (AAC) est décodé en PCM par **FFmpeg** (`ffmpeg-static`, installé par `npm install`, ou `ffmpeg` du système / `FFMPEG_PATH`), puis réencodé en Opus par `@discordjs/voice` (`opusscript`).
+- Serveurs Lavalink **publics** par défaut (aucune configuration). Tu peux utiliser ton propre serveur Lavalink avec `lavalinkHost` (voir Configuration).
+- Les playlists ne sont pas prises en charge : seul le premier résultat ou la vidéo du lien est joué.
 
 ## Commandes (préfixe `+` par défaut)
 
@@ -42,29 +37,48 @@ La seule commande slash est `/mybot` (abonnement et bouton **Inviter**).
 Le manager copie `bots/Musique` dans `Buyer/<numero>/` et génère `config.js` à partir de `product.json` :
 
 - `prefix` : préfixe des commandes (`+` par défaut).
-- `cookiesFile` : chemin optionnel d'un fichier `cookies.txt` (format Netscape) pour YouTube. Si vide, le bot cherche `Buyer/<numero>/cookies.txt`.
+- `lavalinkHost` : adresse du serveur Lavalink (vide = serveurs publics par défaut).
+- `lavalinkPort` : port du serveur Lavalink (2333 par défaut).
+- `lavalinkPassword` : mot de passe (`authorization`) du serveur Lavalink.
+- `lavalinkSecure` : `true` si le serveur utilise `https` / `wss` (false par défaut). Avec `lavalinkSecure: true`, le port doit être `443` (utilise un proxy HTTPS comme Nginx ou Caddy devant ton serveur Lavalink). Sinon laisse `lavalinkSecure: false` avec le port de ton serveur (`2333` par défaut).
+
+Exemple pour ton propre serveur Lavalink dans `Buyer/<numero>/config.js` :
+
+```js
+module.exports = {
+  prefix: '+',
+  lavalinkHost: 'lavalink.mon-domaine.com',
+  lavalinkPort: 443,
+  lavalinkPassword: 'mon-mot-de-passe',
+  lavalinkSecure: true, // port 443 obligatoire si true
+  // ...
+};
+```
+
+Serveurs Lavalink publics utilisés si `lavalinkHost` est vide :
+
+- `lavalinkv4.serenetia.com:443` (secure)
+- `lava-v4.millohost.my.id:443` (secure)
+
+Ces serveurs publics peuvent être lents ou hors ligne par moments. Pour un usage sérieux, installe ton propre serveur Lavalink (Java 17+, dépôt `lavalink-devs/Lavalink`, version 4) et renseigne les 4 champs ci-dessus.
 
 ### Intents à activer (Developer Portal du bot)
 
 - **Message Content Intent** (obligatoire pour les commandes à préfixe).
 - **Server Members Intent** (demandé par le produit ; utile pour les permissions/membres).
+- **Guild Voice States** est fourni par la bibliothèque et déjà déclaré dans `product.json`.
 - Le bot doit avoir la permission **Voir les salons, Se connecter et Parler** dans les salons vocaux où il doit jouer.
 
 ## Prérequis et limites
 
-- **Node.js 22 ou plus récent** recommandé (testé avec Node 24) et `npm install` à la racine du manager : il installe `@discordjs/voice`, `youtube-dl-exec` (avec le binaire `yt-dlp`), `ffmpeg-static` (binaire FFmpeg), `opusscript` et `libsodium-wrappers`. Aucune compilation native n'est nécessaire.
-- **Vérification YouTube** : YouTube répond souvent `Sign in to confirm you're not a bot` sur les adresses IP de serveurs (VPS, hébergeurs). Le bot bascule alors seul sur SoundCloud (titre recherche sur SoundCloud, sans cookies). Pour garder YouTube, exporte les cookies d'un navigateur connecté dans `cookies.txt` (format Netscape) dans le dossier du bot, ou renseigne `cookiesFile` dans `config.js`. Les cookies expirent avec le temps : il faut les renouveler.
-- **SoundCloud** : seuls les titres complets sont lus (les extraits de 30 s et les titres proteges par DRM sont ignores). La qualite est celle de SoundCloud (AAC 160 kbps).
-- Les vidéos privées, supprimées ou réservées aux membres ne peuvent pas être lues.
-- Seuls les formats audio **Opus/WebM** sont lus (pas de FFmpeg). Une vidéo sans ce format affiche un message d'erreur clair.
-- Les playlists ne sont pas prises en charge : seul le premier résultat ou la vidéo du lien est joué.
+- **Node.js 22 ou plus récent** recommandé (testé avec Node 24) et `npm install` à la racine du manager : il installe `lavalink-client` (et `ws`). Aucune compilation native n'est nécessaire.
+- Un serveur Lavalink v4 accessible (les serveurs publics par défaut, ou le tien) avec les sources `youtube` et `soundcloud`.
+- Les vidéos privées, supprimées, réservées aux membres ou avec vérification d'âge ne peuvent pas être lues.
 - Un seul serveur vocal à la fois par serveur (une file par serveur).
 
 ## Dépannage
 
-- **`yt-dlp est introuvable`** : lance `npm install` à la racine du manager (le binaire est dans `node_modules/youtube-dl-exec/bin/yt-dlp`) ou définis `YTDLP_PATH`.
-- **`Sign in to confirm you're not a bot`** : le bot passe normalement sur SoundCloud tout seul. Si SoundCloud ne trouve rien, ajoute `cookies.txt` pour YouTube (voir plus haut).
-- **`FFmpeg est introuvable`** : lance `npm install` à la racine du manager (paquet `ffmpeg-static`), ou installe `ffmpeg` et définis `FFMPEG_PATH`.
-- **`Aucun format audio compatible` sur SoundCloud** : les résultats trouvés sont des extraits de 30 s ou protégés par DRM. Essaie avec un titre ou un artiste plus précis.
-- **Le bot ne rejoint pas le vocal** : vérifie les permissions **Se connecter** et **Parler** du bot dans le salon.
-- **Aucun son** : vérifie `+volume`, que le bot n'est pas en pause, et que le flux n'a pas été coupé (relance `+play`).
+- **`Aucun serveur Lavalink connecte pour le moment`** : attends quelques secondes et relance `+play`. Si le message reste, les serveurs publics sont peut-être hors ligne : configure ton propre serveur avec `lavalinkHost` / `lavalinkPort` / `lavalinkPassword` / `lavalinkSecure` dans `Buyer/<numero>/config.js`, puis redémarre le bot.
+- **`La source demande une connexion (YouTube bloque le serveur Lavalink)`** : YouTube bloque l'adresse IP du serveur Lavalink public. Le bot essaie SoundCloud automatiquement ; sinon utilise ton propre serveur Lavalink avec des cookies YouTube (`youtube` + `plugins` dans la config Lavalink).
+- **`Le bot ne rejoint pas le vocal`** : vérifie les permissions **Se connecter** et **Parler** du bot dans le salon.
+- **`Aucun son`** : vérifie `+volume`, que le bot n'est pas en pause, et que le serveur Lavalink est connecte (regarde les logs du manager : `[musique] Lavalink connecte : ...`).

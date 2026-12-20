@@ -5,7 +5,13 @@ module.exports = {
   name: Events.ClientReady,
   once: true,
   async execute(client) {
-    // Libere les connexions vocales et les processus yt-dlp quand le manager arrete le bot.
+    // Connecte Lavalink (nodes de config.js ou serveurs publics) des que le bot est pret.
+    try {
+      music.attach(client);
+    } catch (e) {
+      console.error('[musique] Lavalink :', e.message);
+    }
+    // Libere les players et les connexions Lavalink quand le manager arrete le bot.
     if (client.__musiqueDestroyHooked) return;
     client.__musiqueDestroyHooked = true;
     const original = client.destroy.bind(client);

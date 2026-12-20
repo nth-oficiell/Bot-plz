@@ -22,7 +22,10 @@ function get() {
   const c = cache || {};
   return {
     prefix: typeof c.prefix === 'string' && c.prefix.length ? c.prefix : '+',
-    cookiesFile: c.cookiesFile || '',
+    lavalinkHost: typeof c.lavalinkHost === 'string' ? c.lavalinkHost.trim() : '',
+    lavalinkPort: Number(c.lavalinkPort) || 2333,
+    lavalinkPassword: typeof c.lavalinkPassword === 'string' ? c.lavalinkPassword : '',
+    lavalinkSecure: c.lavalinkSecure === true || c.lavalinkSecure === 'true',
     ownerId: c.ownerId || '',
     subId: c.subId || '',
     product: c.product || 'Musique',

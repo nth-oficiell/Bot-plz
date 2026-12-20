@@ -9,11 +9,11 @@ const senders = require('./senders');
 const { ACCENT, td, sep, ContainerBuilder } = require('./ui');
 
 // Vitesse entre deux MP : 0 = automatique (vitesse autorisee par Discord, le bot attend si Discord demande une pause).
-// Le panel permet aussi de choisir un delai fixe : 2, 3, 5, 10, 20, 30 ou 60 secondes.
+// Le panel permet aussi de choisir un delai fixe : 0,1 s (100 ms), 0,5 s, 1 s, 2, 3, 5, 10, 20, 30 ou 60 secondes.
 const SEND_DELAY_MS = 0;
-const MIN_DELAY_SECONDS = 2;
+const MIN_DELAY_MS = 100;
 const MAX_DELAY_SECONDS = 300;
-const DELAYS = [0, 2, 3, 5, 10, 20, 30, 60];
+const DELAYS = [0, 0.1, 0.5, 1, 2, 3, 5, 10, 20, 30, 60];
 
 // pid -> etat du panel
 const panels = new Map();
@@ -39,13 +39,26 @@ function isAutoDelay(panel) {
 }
 
 function delaySeconds(panel) {
-  return Math.max(1, Math.round(Number(panel.delayMs) / 1000));
+  return isAutoDelay(panel) ? 0 : Number((Number(panel.delayMs) / 1000).toFixed(3));
+}
+
+function fmtSec(sec) {
+  return String(Math.round(sec * 10) / 10).replace('.', ',');
 }
 
 function delayLabel(panel) {
   if (isAutoDelay(panel)) return 'Automatique (limite Discord)';
   const s = delaySeconds(panel);
-  return s === 60 ? '60 secondes (1 minute)' : `${s} seconde${s > 1 ? 's' : ''}`;
+  if (s < 1) return `${fmtSec(s)} seconde (${Math.round(s * 1000)} ms)`;
+  if (s === 60) return '60 secondes (1 minute)';
+  return `${Math.round(s)} seconde${s > 1 ? 's' : ''}`;
+}
+
+function delayOptionLabel(sec) {
+  if (sec === 0) return 'Automatique (limite Discord)';
+  if (sec < 1) return `Toutes les ${fmtSec(sec)} seconde (${Math.round(sec * 1000)} ms)`;
+  if (sec === 60) return 'Toutes les 60 secondes (1 min)';
+  return `Toutes les ${sec} seconde${sec > 1 ? 's' : ''}`;
 }
 
 function statusText(panel) {
@@ -90,12 +103,13 @@ function renderPayload(panel) {
   const allSenders = senders.list();
   const connecting = allSenders.some(s => s.state === 'connecting');
   const serverLine = selected
-    ? `${selected.name} (${memberCount(selected)} membres)`
+    ? selected.name
     : (panel.serverId ? "aucun (le serveur choisi n'est plus disponible)" : 'aucun (choisis dans la liste)');
   const lines = [
-    "Envoie un message prive aux membres d'un serveur (hors bots), sauf ceux qui ont refuse avec `.dm off`. Les MP sont envoyes par les bots emetteurs ajoutes avec leurs tokens (le bot Dmall n'envoie pas de MP).",
+    "Envoie un message prive a tous les membres d'un serveur (hors bots), sauf ceux qui ont refuse avec `.dm off`. Les MP sont envoyes par les bots emetteurs ajoutes avec leurs tokens (le bot Dmall n'envoie pas de MP).",
     '',
     `**Serveur :** ${serverLine}`,
+    selected ? `**Membres du serveur :** ${memberCount(selected)} membres au total` : null,
     '',
     '**Texte du message :**',
     preview,
@@ -104,6 +118,7 @@ function renderPayload(panel) {
     `**Bots emetteurs :** ${sendersText(panel)}`,
     `**Exclus (.dm off) :** ${optout.count()}`,
     `**Statut :** ${statusText(panel)}`,
+    panel.warning ? `-# ${panel.warning}` : null,
     !guilds.length && connecting ? '-# Connexion des bots emetteurs...' : null,
     !allSenders.length && !connecting
       ? (isOwner(panel.userId)
@@ -150,7 +165,7 @@ function renderPayload(panel) {
   const curSec = isAutoDelay(panel) ? 0 : delaySeconds(panel);
   const delayOptions = DELAYS.map((sec) => {
     const opt = new StringSelectMenuOptionBuilder()
-      .setLabel(sec === 0 ? 'Automatique (limite Discord)' : (sec === 60 ? 'Toutes les 60 secondes (1 min)' : `Toutes les ${sec} secondes`))
+      .setLabel(delayOptionLabel(sec))
       .setValue(sec === 0 ? 'auto' : String(sec));
     if (sec === curSec) opt.setDefault(true);
     return opt;
@@ -256,6 +271,7 @@ async function openPanel(message, client) {
     stopped: false,
     finished: false,
     lastError: null,
+    warning: null,
     stats: { total: 0, sent: 0, failed: 0, closed: 0, skipped: 0 },
     lastEdit: 0,
     delayMs: SEND_DELAY_MS,
@@ -298,20 +314,22 @@ function sleepPanel(panel, ms) {
 }
 
 // Envoie un MP. En mode automatique, discord.js attend tout seul quand Discord demande une pause (limite de debit).
-// Si une erreur 429 remonte quand meme, on attend le delai demande par Discord puis on reessaie une fois.
+// Si une erreur 429 remonte quand meme, on attend le delai demande par Discord puis on reessaie (4 essais max).
 async function sendDm(user, panel) {
   const payload = { content: panel.text, allowedMentions: { parse: [] } };
-  try {
-    await user.send(payload);
-  } catch (e) {
-    const status = Number(e?.status ?? e?.code);
-    const rawRetry = Number(e?.retryAfter ?? e?.rawError?.retry_after ?? 0);
-    const rateLimited = status === 429 || e?.name === 'RateLimitError' || rawRetry > 0;
-    if (!rateLimited) throw e;
-    const waitMs = Math.min(60000, Math.max(1000, Math.ceil(rawRetry > 1000 ? rawRetry : rawRetry * 1000)));
-    await sleepPanel(panel, waitMs);
-    if (panel.stopped) return;
-    await user.send(payload);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await user.send(payload);
+      return;
+    } catch (e) {
+      const status = Number(e?.status ?? e?.code);
+      const rawRetry = Number(e?.retryAfter ?? e?.rawError?.retry_after ?? 0);
+      const rateLimited = status === 429 || e?.name === 'RateLimitError' || rawRetry > 0;
+      if (!rateLimited || attempt >= 4 || panel.stopped) throw e;
+      const waitMs = Math.min(60000, Math.max(1000, Math.ceil(rawRetry > 1000 ? rawRetry : rawRetry * 1000)));
+      await sleepPanel(panel, waitMs);
+      if (panel.stopped) return;
+    }
   }
 }
 
@@ -320,14 +338,16 @@ async function launch(panel) {
   panel.stopped = false;
   panel.finished = false;
   panel.lastError = null;
+  panel.warning = null;
   panel.stats = { total: 0, sent: 0, failed: 0, closed: 0, skipped: 0 };
   await editPanel(panel);
   try {
     await senders.ensureLoaded().catch(() => {});
     const entry = (panel.guilds || []).find(g => g.id === panel.serverId) || senders.guildEntry(panel.serverId);
     if (!entry || !entry.senders.length) throw new Error('serveur introuvable (le bot a peut-etre ete retire)');
-    // Recupere les membres avec chaque bot emetteur present sur le serveur.
+    // Recupere tous les membres avec chaque bot emetteur present sur le serveur.
     const datasets = [];
+    let fetchFailed = 0;
     for (const sn of entry.senders) {
       const g = sn.client.guilds?.cache?.get(panel.serverId);
       if (!g) continue;
@@ -336,10 +356,12 @@ async function launch(panel) {
         members = await g.members.fetch();
       } catch {
         members = g.members.cache;
+        fetchFailed++;
       }
       datasets.push({ sender: sn, members });
     }
     if (!datasets.length) throw new Error('serveur introuvable (le bot a peut-etre ete retire)');
+    if (fetchFailed) panel.warning = "Liste des membres incomplete : active l'intent Server Members sur les bots emetteurs pour envoyer a tout le monde.";
     const users = new Map();
     for (const ds of datasets) {
       for (const m of ds.members.values()) {
@@ -434,11 +456,12 @@ async function onInteraction(interaction) {
   if (interaction.isStringSelectMenu() && id.startsWith('dm_delay:')) {
     if (panel.sending) return interaction.reply(ephemeral('Un envoi est deja en cours.')).catch(() => {});
     const raw = String(interaction.values?.[0] || 'auto');
-    if (raw === 'auto' || raw === '0') {
+    const sec = Number(raw);
+    if (raw === 'auto' || raw === '0' || !Number.isFinite(sec) || sec <= 0) {
       panel.delayMs = 0;
     } else {
-      const sec = Math.max(MIN_DELAY_SECONDS, Math.min(MAX_DELAY_SECONDS, Math.round(Number(raw) || 2)));
-      panel.delayMs = sec * 1000;
+      const ms = Math.round(sec * 1000);
+      panel.delayMs = Math.max(MIN_DELAY_MS, Math.min(MAX_DELAY_SECONDS * 1000, ms));
     }
     return interaction.update(renderPayload(panel)).catch(() => {});
   }
@@ -508,6 +531,6 @@ async function onInteraction(interaction) {
 }
 
 module.exports = {
-  SEND_DELAY_MS, DELAYS, panels, canUse, isOwner, renderPayload, openPanel, launch, editPanel, onInteraction, memberCount,
-  refreshGuilds, isAutoDelay, delayLabel, sendDm,
+  SEND_DELAY_MS, MIN_DELAY_MS, DELAYS, panels, canUse, isOwner, renderPayload, openPanel, launch, editPanel, onInteraction, memberCount,
+  refreshGuilds, isAutoDelay, delayLabel, delayOptionLabel, sendDm,
 };

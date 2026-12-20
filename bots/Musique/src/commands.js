@@ -1,6 +1,6 @@
 const { PermissionFlagsBits } = require('discord.js');
 const botconfig = require('./botconfig');
-const ytdlp = require('./ytdlp');
+const lavalink = require('./lavalink');
 const music = require('./music');
 const { panel, note } = require('./v2');
 
@@ -53,7 +53,7 @@ function controlState(message) {
 function helpText() {
   const p = prefix();
   return [
-    `**${p}play <titre ou lien>** : joue une musique (YouTube) ou l'ajoute à la file`,
+    `**${p}play <titre ou lien>** : joue une musique (YouTube / SoundCloud via Lavalink) ou l'ajoute à la file`,
     `**${p}pause** : met la lecture en pause`,
     `**${p}resume** : reprend la lecture`,
     `**${p}skip** : passe à la musique suivante`,
@@ -98,16 +98,14 @@ async function play(message, client, args) {
   message.channel.sendTyping?.().catch(() => {});
   let track;
   try {
-    track = await ytdlp.search(query);
+    track = await lavalink.search(query, message.author);
   } catch (e) {
     return reply(message, 'Recherche impossible', e.message);
   }
-  // Garde la recherche d'origine pour pouvoir basculer sur SoundCloud si YouTube bloque le serveur.
-  track.query = query;
 
   let res;
   try {
-    res = music.enqueue({ guild: message.guild, voiceChannel: vc, textChannel: message.channel, track });
+    res = await music.enqueue({ guild: message.guild, voiceChannel: vc, textChannel: message.channel, track });
   } catch (e) {
     return reply(message, 'Lecture impossible', e.message);
   }
@@ -128,7 +126,7 @@ async function run(message, client, cmd, args) {
     case 'pause': {
       const { error } = controlState(message);
       if (error) return reply(message, null, error);
-      const res = music.pause(message.guildId);
+      const res = await music.pause(message.guildId);
       if (res.ok) return reply(message, null, '**Lecture mise en pause.**');
       if (res.reason === 'already') return reply(message, null, 'La musique est déjà en pause.');
       if (res.reason === 'notready') return reply(message, null, "La musique n'est pas encore prête, réessaie dans un instant.");
@@ -138,7 +136,7 @@ async function run(message, client, cmd, args) {
     case 'resume': {
       const { error } = controlState(message);
       if (error) return reply(message, null, error);
-      const res = music.resume(message.guildId);
+      const res = await music.resume(message.guildId);
       if (res.ok) return reply(message, null, '**Lecture reprise.**');
       if (res.reason === 'already') return reply(message, null, 'La musique joue déjà.');
       if (res.reason === 'notready') return reply(message, null, "La musique n'est pas encore prête, réessaie dans un instant.");
@@ -148,7 +146,7 @@ async function run(message, client, cmd, args) {
     case 'skip': {
       const { error } = controlState(message);
       if (error) return reply(message, null, error);
-      const res = music.skip(message.guildId);
+      const res = await music.skip(message.guildId);
       if (!res.ok) return reply(message, null, "Aucune musique n'est en cours.");
       return reply(message, null, '**Musique passée.**');
     }
@@ -156,7 +154,7 @@ async function run(message, client, cmd, args) {
     case 'stop': {
       const { error } = controlState(message);
       if (error) return reply(message, null, error);
-      music.stop(message.guildId);
+      await music.stop(message.guildId);
       return reply(message, null, '**Lecture arrêtée.** Je quitte le salon vocal.');
     }
 
@@ -201,14 +199,14 @@ async function run(message, client, cmd, args) {
       if (!mode) return reply(message, null, `Utilisation : \`${p}loop off|track|queue\``);
       const { error } = controlState(message);
       if (error) return reply(message, null, error);
-      music.setLoop(message.guildId, mode);
+      await music.setLoop(message.guildId, mode);
       return reply(message, 'Boucle', `Mode : **${LOOP_LABELS[mode]}**`);
     }
 
     case 'shuffle': {
       const { error } = controlState(message);
       if (error) return reply(message, null, error);
-      const res = music.shuffle(message.guildId);
+      const res = await music.shuffle(message.guildId);
       if (!res.ok) return reply(message, null, "Aucune musique n'est en cours.");
       if (res.count < 2) return reply(message, null, 'La file contient moins de 2 musiques à mélanger.');
       return reply(message, 'File mélangée', `**${res.count}** musiques mélangées.`);
@@ -222,7 +220,7 @@ async function run(message, client, cmd, args) {
       }
       const { error } = controlState(message);
       if (error) return reply(message, null, error);
-      const res = music.setVolume(message.guildId, Number(raw));
+      const res = await music.setVolume(message.guildId, Number(raw));
       if (!res.ok) return reply(message, null, "Aucune musique n'est en cours.");
       return reply(message, 'Volume', `Volume réglé à **${res.volume}%**.`);
     }
@@ -232,7 +230,7 @@ async function run(message, client, cmd, args) {
       if (!/^\d{1,3}$/.test(raw)) return reply(message, null, `Utilisation : \`${p}remove <position>\``);
       const { error } = controlState(message);
       if (error) return reply(message, null, error);
-      const res = music.removeAt(message.guildId, Number(raw));
+      const res = await music.removeAt(message.guildId, Number(raw));
       if (!res.ok) {
         if (res.reason === 'range') {
           return reply(message, null, res.size
@@ -247,7 +245,7 @@ async function run(message, client, cmd, args) {
     case 'clear': {
       const { error } = controlState(message);
       if (error) return reply(message, null, error);
-      const res = music.clearQueue(message.guildId);
+      const res = await music.clearQueue(message.guildId);
       if (!res.ok) return reply(message, null, "Aucune musique n'est en cours.");
       if (!res.count) return reply(message, null, 'La file est déjà vide.');
       return reply(message, 'File vidée', `**${res.count}** musique${res.count > 1 ? 's' : ''} retirée${res.count > 1 ? 's' : ''} de la file.`);
