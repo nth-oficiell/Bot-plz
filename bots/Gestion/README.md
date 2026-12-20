@@ -13,11 +13,16 @@ Au démarrage, le manager n'enregistre que `/mybot` en slash : les anciennes com
 - Le rôle du bot doit être placé au-dessus des rôles à attribuer.
 - discord.js du manager : au moins 14.28.1.
 
-## Commandes (131 en préfixe + `/mybot` en slash)
+## Commandes (132 en préfixe + `/mybot` en slash)
 
-### Informations (18)
-`+help`, `+onepage`, `+ping`, `+botinfo`, `+uptime`, `+serverinfo`, `+membercount`, `+userinfo`, `+avatar`, `+banner`, `+roleinfo`, `+channelinfo`, `+roles`, `+emojis`, `+boosters`, `+inviteinfo`, `+support`, `+botinvite`.
+### Informations (19)
+`+help`, `+onepage`, `+search`, `+ping`, `+botinfo`, `+uptime`, `+serverinfo`, `+membercount`, `+userinfo`, `+avatar`, `+banner`, `+roleinfo`, `+channelinfo`, `+roles`, `+emojis`, `+boosters`, `+inviteinfo`, `+support`, `+botinvite`.
 Commande slash : `/mybot` (nom du bot, numéro, abonnement et temps restant, bouton **Inviter**).
+
+### Alias et recherche de commande
+- Chaque commande peut avoir des alias (ex. `+b` = `+ban`, `+purge` = `+clear`, `+avert` = `+warn`, `+gw` = `+giveaway`, `+fermer` = `+close`). Un alias est remplacé par le nom d'origine avant tous les contrôles : permissions (`+setperm`, `+block`...), cooldown, logs et blocages s'appliquent donc exactement comme pour la commande d'origine.
+- `+search <commande>` affiche l'utilisation, la description, la catégorie, les alias et la permission requise (si définie) d'une commande. Il accepte un nom, un alias ou un mot-clé (`+search purge`, `+search b`, `+search avertir`). Sans correspondance exacte, il propose des commandes proches.
+- Les alias se définissent dans `src/aliases.js` (objet `ALIASES`, commande -> liste d'alias). Un alias qui porte le même nom qu'une vraie commande, ou déjà pris par une autre, est ignoré automatiquement.
 
 ### Utilitaires (6)
 `+joinsettings` (message de bienvenue normal ou embed, MP, suppression automatique), `+soutien` (rôles de statut et de tag du serveur), `+honeypot` (salon piège avec sanction automatique), `+container` (constructeur de containers : sections, boutons lien, séparateurs, textes, images, couleur, spoiler, copie), `+ghostping` (mention temporaire des nouveaux membres), `+variables` (variables utilisables dans les messages de bienvenue).
