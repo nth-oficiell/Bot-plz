@@ -246,6 +246,35 @@ defs.unchange = {
   }
 };
 
+// setcmd <commande/all> <niveau>
+defs.setcmd = {
+  ...base,
+  name: 'setcmd',
+  description: "Définir le niveau de permission d'une commande (ou de toutes)",
+  options: b => b
+    .addStringOption(o => o.setName('commande').setDescription('Nom de la commande ou all').setRequired(true))
+    .addStringOption(o => o.setName('niveau').setDescription('Niveau (public, 1 à 9 ou perm1 à perm9)').setRequired(true)),
+  execute: i => {
+    if (!canManage(i)) return deny(i);
+    const st = perms.state(i.guildId);
+    const cmd = cleanCmd(i.options.getString('commande'));
+    const level = perms.parseLevel(i.options.getString('niveau'));
+    if (!cmd || level === null) return fail(i, `Utilisation : \`${prefix()}setcmd <commande/all> <niveau>\` (niveau : public, 1 à 9 ou perm1 à perm9)`);
+
+    if (cmd === 'all') {
+      const targets = perms.commandNames().filter(c => !perms.EXEMPT.has(c));
+      for (const c of targets) st.levels[c] = level;
+      perms.save();
+      return say(i, `**${targets.length}** commande(s) sont maintenant accessibles à partir de la **${levelName(level)}**`);
+    }
+
+    if (!perms.isKnownCommand(cmd)) return fail(i, `Commande inconnue : \`${cmd}\``);
+    st.levels[cmd] = level;
+    perms.save();
+    return say(i, `La commande \`${prefix()}${cmd}\` est maintenant accessible à partir de la **${levelName(level)}**`);
+  }
+};
+
 // resetperm <permission/public/all/role/command/specific/@user/@role>
 defs.resetperm = {
   ...base,
