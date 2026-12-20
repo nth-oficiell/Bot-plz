@@ -124,10 +124,19 @@ function publicUrlPort(cfg) {
   } catch { return 0; }
 }
 
+// Port public fourni par l'hebergeur (Pterodactyl/KataBump : SERVER_PORT, autres : PORT).
+function platformPort(cfg) {
+  const p = Math.floor(Number(cfg.platformPort));
+  return p > 0 && p <= 65535 ? p : 0;
+}
+
 function candidatePorts(cfg) {
-  const fixed = !!String(cfg.publicUrl || '').trim();
-  const base = publicUrlPort(cfg) || requestedPort(cfg);
-  if (fixed) return [base];
+  const hasPublicUrl = !!String(cfg.publicUrl || '').trim();
+  const platform = platformPort(cfg);
+  if (hasPublicUrl) return [publicUrlPort(cfg) || platform || requestedPort(cfg)];
+  // Sur un hebergeur qui fournit un seul port public, c'est le seul port joignable.
+  if (platform) return [platform];
+  const base = requestedPort(cfg);
   const list = [];
   for (let i = 0; i < FALLBACK_PORTS; i++) {
     const p = base + i;
@@ -172,11 +181,13 @@ function listenError(e, port, fixed) {
   const code = e?.code || '';
   if (code === 'EADDRINUSE') {
     return fixed
-      ? `Le port ${port} est deja utilise et publicUrl impose ce port. Libere le port ${port} ou change publicUrl et port dans config.js.`
+      ? `Le port ${port} est deja utilise alors qu'il est impose (publicUrl ou port fourni par l'hebergeur). Libere le port ${port} ou change la configuration.`
       : `Aucun port libre pour le serveur web : le port ${port} et les ${FALLBACK_PORTS} ports suivants sont deja utilises.`;
   }
   if (code === 'EACCES') {
-    return `Le systeme refuse d'ouvrir le port ${port} (acces interdit). Change port dans config.js.`;
+    return fixed
+      ? `Le systeme refuse d'ouvrir le port ${port} (acces interdit) alors qu'il est impose (publicUrl ou port fourni par l'hebergeur).`
+      : `Le systeme refuse d'ouvrir le port ${port} (acces interdit). Change port dans config.js.`;
   }
   return `Le serveur web n'a pas pu demarrer${port ? ` sur le port ${port}` : ''} : ${e?.message || code || 'erreur inconnue'}.`;
 }
@@ -192,8 +203,15 @@ async function boot(id, entry, sub, client) {
       return entry;
     }
     const callbackPath = callbackPathOf(cfg);
-    const fixed = !!String(cfg.publicUrl || '').trim();
-    const wantPort = publicUrlPort(cfg) || requestedPort(cfg);
+    const candidates = candidatePorts(cfg);
+    const fixed = candidates.length === 1;
+    const wantPort = candidates[0];
+    const platform = platformPort(cfg);
+    if (platform && !String(cfg.publicUrl || '').trim()) {
+      console.log(`[oauth2-restore] port fourni par l'hebergeur : ${platform}`);
+    } else if (!fixed && wantPort < 1024) {
+      console.warn(`[oauth2-restore] aucun port d'hebergeur detecte (SERVER_PORT) : le port ${wantPort} est souvent reserve par l'hebergeur.`);
+    }
 
     async function onRequest(req, res) {
       try {
@@ -226,7 +244,7 @@ async function boot(id, entry, sub, client) {
 
     let lastErr = null;
     let lastPort = wantPort;
-    for (const candidate of candidatePorts(cfg)) {
+    for (const candidate of candidates) {
       if (entry.stopped || servers.get(id) !== entry) {
         entry.state = 'stopped';
         return entry;

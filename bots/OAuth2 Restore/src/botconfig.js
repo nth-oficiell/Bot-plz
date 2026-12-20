@@ -21,6 +21,8 @@ function get() {
     } catch {}
   }
   const c = cache || {};
+  // Port public fourni par l'hebergeur (Pterodactyl/KataBump : SERVER_PORT, autres : PORT).
+  const envPort = Number(process.env.SERVER_PORT || process.env.PORT || 0) || 0;
   return {
     token: c.token || process.env.BOT_TOKEN || '',
     ownerId: c.ownerId || '',
@@ -30,7 +32,8 @@ function get() {
     redirectUri: c.redirectUri || process.env.REDIRECT_URI || '',
     relayUrl: c.relayUrl || process.env.RELAY_URL || '',
     publicUrl: c.publicUrl || process.env.PUBLIC_URL || '',
-    port: Number(c.port || process.env.PORT || 20280),
+    port: Number(c.port || envPort || 20280),
+    platformPort: envPort > 0 && envPort <= 65535 ? Math.floor(envPort) : 0,
     tlsCert: c.tlsCert || process.env.TLS_CERT || '',
     tlsKey: c.tlsKey || process.env.TLS_KEY || '',
   };
