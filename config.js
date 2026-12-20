@@ -42,14 +42,11 @@ module.exports = {
   // Prix par produit et par duree (en euros)
   prices: {
     'Gestion': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
-    'Gestion V4': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
     'Shield': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
     'Giveaway': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
     'Blacklist': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
     'Voice Master': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
     'Sanction': { 1: 1.5, 2: 3, 3: 4.5, 6: 9, 12: 18 },
-    'OAuth2 Restore': { 1: 4, 2: 7, 3: 10, 6: 16, 12: 28 },
-    'Ghost backup JS': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
     'Musique': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
     'Everyone': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
   },
