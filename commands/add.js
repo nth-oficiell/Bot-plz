@@ -17,7 +17,7 @@ module.exports = {
 
   autocomplete: i => {
     const q = i.options.getFocused().toLowerCase();
-    return i.respond(S.products().filter(p => p.toLowerCase().includes(q)).slice(0, 25).map(p => ({ name: p, value: p })));
+    return i.respond(S.allProducts().filter(p => p.toLowerCase().includes(q)).slice(0, 25).map(p => ({ name: p, value: p })));
   },
 
   execute: async i => {
@@ -26,7 +26,7 @@ module.exports = {
     const months = i.options.getInteger('temps');
     const user = i.options.getUser('user');
     if (user.bot) return i.reply(v2e([text('Impossible d\'ajouter un bot à un compte bot.')]));
-    if (!S.products().includes(type)) return i.reply(v2e([text('Type de bot introuvable.')]));
+    if (!S.allProducts().includes(type)) return i.reply(v2e([text('Type de bot introuvable.')]));
 
     const [{ sub }] = S.grantOrder({ id: S.orderId(), userId: user.id, items: [{ product: type, months, qty: 1 }] });
 
