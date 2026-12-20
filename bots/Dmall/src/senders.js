@@ -3,15 +3,14 @@ const path = require('path');
 const { Client, GatewayIntentBits, Events } = require('discord.js');
 const botconfig = require('./botconfig');
 
-// Tokens des autres bots emetteurs, ajoutes depuis le panel par le proprietaire du bot.
-// Le bot Dmall lui-meme reste toujours emetteur (bot principal).
+// Tokens des bots emetteurs, ajoutes depuis le panel par le proprietaire du bot.
+// Seuls ces bots envoient les MP : le bot Dmall sert seulement a afficher le panel.
 const FILE = path.join(botconfig.dataDir(), 'senders.json');
 const LOGIN_TIMEOUT_MS = 20000;
 const TOKEN_RE = /^[A-Za-z0-9_.-]{30,}$/;
 
 // token -> { client, state: 'connecting' | 'online' | 'error', name, error, ready }
 const extra = new Map();
-let primary = null;
 let saved = [];
 let loading = null;
 
@@ -97,11 +96,6 @@ function drop(token) {
   try { e.client?.destroy(); } catch {}
 }
 
-// Client principal (le bot Dmall). Appele a l'ouverture d'un panel.
-function setPrimary(client) {
-  if (client) primary = client;
-}
-
 // Charge les tokens enregistres une seule fois par processus.
 function ensureLoaded() {
   if (!loading) {
@@ -127,32 +121,14 @@ function rawTokens() {
   return [...saved];
 }
 
-function primaryInfo() {
-  if (!primary) return null;
-  const online = !!primary.user;
-  return {
-    primary: true,
-    client: primary,
-    state: online ? 'online' : 'connecting',
-    name: online ? (primary.user.username || 'bot principal') : 'bot principal',
-    error: '',
-  };
-}
-
 function list() {
-  const out = [];
-  const p = primaryInfo();
-  if (p) out.push(p);
-  for (const e of extra.values()) {
-    out.push({ primary: false, client: e.client, state: e.state, name: e.name, error: e.error });
-  }
-  return out;
+  return [...extra.values()].map(e => ({ client: e.client, state: e.state, name: e.name, error: e.error }));
 }
 
 function onlineSenders() {
   return list()
     .filter(s => s.state === 'online' && s.client)
-    .map(s => ({ client: s.client, name: s.name, primary: s.primary }));
+    .map(s => ({ client: s.client, name: s.name }));
 }
 
 function count(g) {
@@ -185,7 +161,6 @@ function guildEntry(id) {
 
 module.exports = {
   FILE,
-  setPrimary,
   ensureLoaded,
   setTokens,
   rawTokens,

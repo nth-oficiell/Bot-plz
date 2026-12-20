@@ -421,11 +421,17 @@ async function main() {
 }
 
 if (require.main === module) {
-  main().catch(e => {
-    console.error(e);
-    errorlog.record(null, e, 'demarrage');
-    process.exit(1);
-  });
+  if (process.env.MANAGER_CHILD === '1') {
+    // Worker : le manager lui-meme (bots, commandes, connexion Discord).
+    main().catch(e => {
+      console.error(e);
+      errorlog.record(null, e, 'demarrage');
+      process.exit(1);
+    });
+  } else {
+    // Processus principal vu par l'hebergeur : il relance le worker lors d'un /sync.
+    require('./utils/supervisor').runSupervisor(__filename);
+  }
 }
 
 module.exports = { syncFromGithub, mergeConfigBuffer, isProtected, acquireManagerLock, releaseManagerLock, pidAlive };

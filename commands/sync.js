@@ -1,36 +1,17 @@
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
-const { spawn } = require('child_process');
-const fs = require('fs');
-const path = require('path');
 const config = require('../config');
 const { data } = require('../utils/db');
 const { text, sep, v2, v2e } = require('../utils/ui');
 const runner = require('../utils/runner');
+const { RESTART_CODE } = require('../utils/supervisor');
 
 const shortSha = sha => String(sha || '').slice(0, 7);
-const ROOT = path.join(__dirname, '..');
 
 // Fichiers du manager : un changement ici demande un redemarrage du manager.
 function affectsManager(rel) {
   const p = String(rel || '');
-  if (p === 'index.js' || p === 'restart.js' || p === 'config.js' || p === 'package.json') return true;
+  if (p === 'index.js' || p === 'config.js' || p === 'package.json') return true;
   return ['commands', 'events', 'handlers', 'utils'].includes(p.split('/')[0]);
-}
-
-// Lance le fichier relais restart.js : il attend la fin de ce processus puis relance le manager.
-function startManagerRestart() {
-  const relay = path.join(ROOT, 'restart.js');
-  if (!fs.existsSync(relay)) return { ok: false, error: 'fichier restart.js introuvable' };
-  try {
-    const child = spawn(process.execPath, [relay, String(process.pid)], {
-      cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true, env: process.env
-    });
-    child.on('error', () => {});
-    child.unref();
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: e.message };
-  }
 }
 
 module.exports = {
@@ -141,12 +122,16 @@ module.exports = {
     const removed = res.removed.length;
     const managerTouched = [...res.updated, ...res.removed].some(affectsManager);
     let footer;
-    let restart = { ok: false };
+    // Le worker sort avec RESTART_CODE : le superviseur (meme processus principal) le relance.
+    const canRestart = process.env.MANAGER_CHILD === '1';
+    let restart = false;
     if (managerTouched) {
-      restart = startManagerRestart();
-      footer = restart.ok
-        ? 'Le manager redémarre automatiquement pour appliquer ses propres fichiers.'
-        : `Redémarrage automatique impossible (${restart.error}) : redémarre l'hébergeur.`;
+      if (canRestart) {
+        restart = true;
+        footer = 'Le manager redémarre automatiquement pour appliquer ses propres fichiers.';
+      } else {
+        footer = "Redémarrage automatique impossible : redémarre le serveur depuis l'hébergeur.";
+      }
     } else {
       footer = 'Aucun fichier du manager modifié : le manager ne redémarre pas.';
     }
@@ -165,6 +150,6 @@ module.exports = {
         `\n\n-# ${footer}`
       )
     ]));
-    if (restart.ok) setTimeout(() => process.exit(0), 700);
+    if (restart) setTimeout(() => process.exit(RESTART_CODE), 700);
   }
 };

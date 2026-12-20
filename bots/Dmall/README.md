@@ -1,11 +1,11 @@
 # Bot Dmall (NexStudio)
 
-Bot Discord **public** qui envoie un message prive aux membres d'un serveur (hors bots), sauf ceux qui ont refuse avec `.dm off`. Plusieurs bots emetteurs peuvent se partager l'envoi. Interface en containers Discord (Components V2) gris et discrets, dans le style du bot Gestion.
+Bot Discord **public** qui envoie un message prive aux membres d'un serveur (hors bots), sauf ceux qui ont refuse avec `.dm off`. Les MP sont envoyes par des **bots emetteurs** ajoutes avec leurs tokens : le bot Dmall lui-meme n'envoie aucun MP, il affiche seulement le panel. Interface en containers Discord (Components V2) gris et discrets, dans le style du bot Gestion.
 
 ## Commandes (préfixe `.` par défaut)
 
 - `.dmall` ou mentionner le bot seul (`@Bot`) : ouvre le panel d'envoi (permission **Gérer le serveur** ou propriétaire du bot).
-- `.dm off` : refuse les messages prives de ce bot (fonctionne aussi en message prive avec le bot).
+- `.dm off` : refuse les messages prives (fonctionne aussi en message prive avec le bot).
 - `.dm on` : accepte de nouveau les messages prives.
 - `.dm` : affiche ton statut.
 - `/mybot` : informations du bot et temps restant de l'abonnement (seule commande slash, identique aux autres bots).
@@ -13,8 +13,10 @@ Bot Discord **public** qui envoie un message prive aux membres d'un serveur (hor
 ## Le panel `.dmall`
 
 - **Modifier le texte** : bouton qui ouvre un formulaire pour ecrire le message prive (2000 caracteres maximum).
-- **Bots emetteurs** (proprietaire du bot seulement) : ajoute les tokens des autres bots qui envoient les MP avec Dmall (un token par ligne, vide = aucun). Les tokens sont enregistres dans `data/senders.json`. Le bot Dmall reste toujours emetteur.
-- **Duree entre les DM** : menu deroulant pour choisir le delai entre chaque message : 2, 3, 5, 10, 20, 30 ou 60 secondes.
+- **Bots emetteurs** (proprietaire du bot seulement) : ajoute les tokens des bots qui envoient les MP (un token par ligne, vide = aucun). Les tokens sont enregistres dans `data/senders.json`. Sans bot emetteur, aucun envoi n'est possible.
+- **Vitesse entre les DM** : menu deroulant.
+  - **Automatique (limite Discord)** par defaut : les MP partent a la vitesse autorisee par Discord ; le bot attend automatiquement quand Discord demande une pause (limite de debit / erreur 429).
+  - Ou un delai fixe : 2, 3, 5, 10, 20, 30 ou 60 secondes.
 - **Choisir le serveur** : menu deroulant avec les serveurs des bots emetteurs ou tu peux gerer les messages (les 25 plus gros), avec le nombre de membres et le nombre de bots emetteurs presents.
 - **Lancer l'envoi** : repartit le texte en message prive entre les bots emetteurs presents sur le serveur choisi (chacun son tour), pour tous les membres du serveur, sauf les bots et les membres qui ont fait `.dm off`.
 - **Arrêter** : arrete l'envoi en cours.
@@ -26,14 +28,14 @@ Si un bot emetteur est bloque ou retire pendant l'envoi, ses messages comptent c
 
 - **Ouvrir le panel** : permission **Gérer le serveur** (ou Administrateur) ou propriétaire du bot (`ownerId`).
 - **Gerer les bots emetteurs** : proprietaire du bot (`ownerId`) uniquement.
-- **Bot** : permission **Envoyer des messages** dans le salon du panel.
+- **Bot Dmall** : permission **Envoyer des messages** dans le salon du panel.
 - **Developer Portal du bot Dmall** : activer **Message Content Intent** et **Server Members Intent**.
-- **Autres bots emetteurs** : ils doivent etre sur le serveur a cibler et avoir l'intent **Server Members Intent** active. Utilise de preference tes propres bots.
+- **Bots emetteurs** : ils doivent etre sur le serveur a cibler et avoir l'intent **Server Members Intent** active. Utilise de preference tes propres bots.
 
 ## Données
 
 - `data/dmoptout.json` : liste des membres qui ont refuse les MP (`.dm off`). Conserve lors des mises a jour du bot.
-- `data/senders.json` : tokens des autres bots emetteurs. Conserve lors des mises a jour du bot. Ne partage jamais ce fichier.
+- `data/senders.json` : tokens des bots emetteurs. Conserve lors des mises a jour du bot. Ne partage jamais ce fichier.
 
 ## Limites
 
