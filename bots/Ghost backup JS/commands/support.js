@@ -8,7 +8,7 @@ module.exports = {
 
   async execute(i) {
     return i.reply(ui.payload({
-      title: 'Support',
+      title: `${ui.TITLE} Support`,
       body: 'Serveur support : https://discord.gg/qc66WNmGfx'
     }));
   }
