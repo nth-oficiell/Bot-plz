@@ -423,15 +423,6 @@ function fillHelp() {
 
 const NEX_COLOR = 0x6366f1;
 
-function addBanner(container) {
-  if (config.helpGif) {
-    container.addMediaGalleryComponents(
-      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(config.helpGif)),
-    );
-  }
-  return container;
-}
-
 function homeContainer(userId, ctx, accent, sep) {
   const prefix = ownerMod.guildPrefix(ctx.guild?.id) || config.prefix;
   const cats = Object.values(HELP_CATEGORIES).filter((c) => !c.home);
@@ -445,9 +436,8 @@ function homeContainer(userId, ctx, accent, sep) {
   if (avatar) head.setThumbnailAccessory(new ThumbnailBuilder().setURL(avatar));
   else head.setButtonAccessory(new ButtonBuilder().setCustomId('help_noop').setLabel(prefix).setStyle(ButtonStyle.Secondary).setDisabled(true));
 
-  const c = new ContainerBuilder().setAccentColor(accent);
-  addBanner(c);
-  c.addSectionComponents(head)
+  const c = new ContainerBuilder().setAccentColor(accent)
+    .addSectionComponents(head)
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(`**${cats.length}** thèmes  ·  **${total}** commandes  ·  préfixe \`${prefix}\``))
     .addSeparatorComponents(sep())
@@ -472,9 +462,18 @@ function renderHelp(userId, key = 'home', ctx = {}) {
 
   const sep = () => new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true);
   const accent = ownerMod.accentFor(ctx.guild?.id) ?? NEX_COLOR;
+  const banner = new ContainerBuilder().setAccentColor(accent);
+  if (config.helpGif) {
+    banner.addMediaGalleryComponents(
+      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(config.helpGif)),
+    );
+  } else {
+    banner.addTextDisplayComponents(new TextDisplayBuilder().setContent('## NexStudio'));
+  }
+
   const container = cat.home
     ? homeContainer(userId, ctx, accent, sep)
-    : addBanner(new ContainerBuilder().setAccentColor(accent))
+    : new ContainerBuilder().setAccentColor(accent)
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${cat.label}`))
       .addSeparatorComponents(sep())
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(list.slice(0, 3900)))
@@ -498,7 +497,7 @@ function renderHelp(userId, key = 'home', ctx = {}) {
   }
 
   return {
-    components: [container, ...rows],
+    components: [banner, container, ...rows],
     flags: MessageFlags.IsComponentsV2,
     allowedMentions: { parse: [] },
   };
