@@ -287,12 +287,49 @@ function acquirePort(entry, cfg, candidate, routePath, handler, secure) {
   });
 }
 
+// Sur Linux (KataBump, VPS...), retrouve le processus qui ecoute sur un port via /proc.
+function findPortHolder(port) {
+  try {
+    const hexPort = port.toString(16).toUpperCase().padStart(4, '0');
+    const inodes = new Set();
+    for (const file of ['/proc/net/tcp', '/proc/net/tcp6']) {
+      let text = '';
+      try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
+      for (const line of text.split('\n').slice(1)) {
+        const cols = line.trim().split(/\s+/);
+        if (cols.length < 10 || cols[3] !== '0A') continue;
+        if (!cols[1].endsWith(`:${hexPort}`)) continue;
+        inodes.add(cols[9]);
+      }
+    }
+    if (!inodes.size) return null;
+    for (const pid of fs.readdirSync('/proc')) {
+      if (!/^\d+$/.test(pid)) continue;
+      let fds;
+      try { fds = fs.readdirSync(`/proc/${pid}/fd`); } catch { continue; }
+      for (const fd of fds) {
+        let link;
+        try { link = fs.readlinkSync(`/proc/${pid}/fd/${fd}`); } catch { continue; }
+        const m = /^socket:\[(\d+)\]$/.exec(link);
+        if (!m || !inodes.has(m[1])) continue;
+        let cmd = '';
+        try { cmd = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').trim(); } catch {}
+        return { pid: Number(pid), cmd };
+      }
+    }
+  } catch {}
+  return null;
+}
+
 function listenError(e, port, fixed) {
   const code = e?.code || '';
   if (code === 'EADDRINUSE') {
-    return fixed
-      ? `Le port ${port} est deja utilise par un autre programme ou un ancien processus. Les bots OAuth2 Restore de ce manager partagent le meme port automatiquement. Libere le port ${port} ou redemarre l'hebergeur.`
-      : `Aucun port libre pour le serveur web : le port ${port} et les ${FALLBACK_PORTS} ports suivants sont deja utilises.`;
+    if (!fixed) return `Aucun port libre pour le serveur web : le port ${port} et les ${FALLBACK_PORTS} ports suivants sont deja utilises.`;
+    const holder = findPortHolder(port);
+    const who = holder
+      ? ` Le processus ${holder.pid}${holder.cmd ? ` (\`${holder.cmd.slice(0, 120)}\`)` : ''} l'utilise.`
+      : '';
+    return `Le port ${port} est deja utilise par un autre programme ou un ancien processus.${who} Les bots OAuth2 Restore de ce manager partagent le meme port automatiquement. Libere le port ${port} ou redemarre l'hebergeur.`;
   }
   if (code === 'EACCES') {
     return fixed
@@ -344,7 +381,8 @@ async function boot(id, entry, sub, client) {
         entry.state = 'stopped';
         return entry;
       }
-      const attempts = candidate === wantPort && !fixed ? 2 : 1;
+      // Port impose : quelques essais pour laisser un ancien processus liberer le port.
+      const attempts = candidate === wantPort ? (fixed ? 4 : 2) : 1;
       let acquired = null;
       for (let a = 0; a < attempts; a++) {
         const r = await acquirePort(entry, cfg, candidate, routePath, handler, secure);
@@ -361,7 +399,7 @@ async function boot(id, entry, sub, client) {
         lastErr = r.listenError;
         lastPort = candidate;
         if (r.listenError?.code === 'EADDRINUSE' && a + 1 < attempts) {
-          await new Promise(resolve => setTimeout(resolve, PORT_RETRY_MS));
+          await new Promise(resolve => setTimeout(resolve, fixed ? 300 : PORT_RETRY_MS));
           continue;
         }
         break;

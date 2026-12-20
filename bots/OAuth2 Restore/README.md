@@ -88,7 +88,7 @@ Si `verifyRoleId` est renseigne dans `config.js` :
 - **Adresse publique** : le navigateur du membre doit pouvoir joindre `publicUrl` (ou `http://IP:port/callback`). Ouvrez le port sur l'hebergeur ou renseignez `publicUrl`.
 - **Lien expire** : un lien `/verify` expire apres 15 minutes ou apres usage. Il faut relancer `/verify`.
 - **Permission manquante** : le bot doit etre membre du serveur avec la permission **Creer une invitation** (ou Administrateur). Pour le role de verification (`verifyRoleId`), il lui faut aussi **Gerer les roles**.
-- **Port deja utilise** : tous les bots OAuth2 Restore du meme manager partagent automatiquement le port (chacun avec son chemin `/callback/<numero>`). Si le port est quand meme refuse, un autre programme ou un ancien processus l'utilise : liberez le port ou redemarrez l'hebergeur.
+- **Port deja utilise** : tous les bots OAuth2 Restore du meme manager partagent automatiquement le port (chacun avec son chemin `/callback/<numero>`). Si le port est quand meme refuse, le message indique le processus qui l'utilise (PID et commande sur Linux) : arretez ce processus ou redemarrez l'hebergeur. Le bot reessaie aussi quelques secondes si un ancien processus est en train de se fermer.
 - **Membre non sauvegarde** : seuls les membres qui ont fait `/verify` jusqu'au bout (page « Merci ! ») peuvent etre rajoutes.
 
 ## Donnees
