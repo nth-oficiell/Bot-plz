@@ -200,7 +200,7 @@ function renderOption(guild, uid, sess) {
     .addSectionComponents(editSection(`**Emoji**\n${o.emoji || 'Aucun'}`, id('oemoji')))
     .addSectionComponents(editSection(`**Texte**\n${o.text}`, id('otext')))
     .addSectionComponents(editSection(`**Description** *(Sélecteur seulement)*\n${o.description || 'Aucune description'}`, id('odesc')))
-    .addTextDisplayComponents(td(`**Couleur (actuel: ${(T.COLORS[o.color] || T.COLORS.grey).label})**`))
+    .addTextDisplayComponents(td(`**Couleur (actuel: ${T.COLORS[o.color].label})**`))
     .addActionRowComponents(new ActionRowBuilder().addComponents(colorMenu))
     .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('**Salon de logs**'))
       .setButtonAccessory(btn(id('ologdel'), 'Supprimer le salon de logs', ButtonStyle.Secondary, '📡').setDisabled(!o.logChannel)))
@@ -285,7 +285,9 @@ async function onInteraction(interaction) {
   const [head, uid] = interaction.customId.split(':');
   const action = head.slice(4); // retire "tkb_"
   if (interaction.user.id !== uid) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
-  if (!T.ADMIN(interaction.member)) return interaction.reply(ephemeral('Permission insuffisante.'));
+  if (!interaction.member.permissions.has(PermissionFlagsBits.Administrator) && !T.ADMIN(interaction.member)) {
+    return interaction.reply(ephemeral('Permission insuffisante.'));
+  }
   const guild = interaction.guild;
   const d = T.get(guild.id);
   const p = d.panel;
@@ -394,8 +396,6 @@ async function onInteraction(interaction) {
       case 'm_oemoji': {
         const e = txt('emoji');
         if (e && !T.validEmoji(e)) return err('Emoji invalide. Utilise un emoji classique ou personnalisé du serveur (<:nom:id>).');
-        const custom = /^<a?:\w{2,32}:(\d{17,20})>$/.exec(e || '');
-        if (custom && !guild.emojis.cache.has(custom[1])) return err("Cet emoji personnalisé n'appartient pas à ce serveur.");
         sess.draft.emoji = e || null;
         return refresh();
       }

@@ -311,7 +311,7 @@ const HELP_CATEGORIES = {
   },
 };
 
-// Remplit automatiquement les catégories avec toutes les commandes préfixe du bot
+// Remplit automatiquement les catégories avec toutes les commandes du bot (même liste qu'en slash)
 let helpFilled = false;
 function fillHelp() {
   if (helpFilled) return;
@@ -319,6 +319,7 @@ function fillHelp() {
   const slashCatalog = require('./slash');
   const extra = {
     protection: { label: 'Protection du serveur', description: 'Antiraid : protections, punition, whitelist et verrouillage du serveur', commands: [] },
+    vocal: { label: 'Gestion des vocals', description: 'Mute, déplacements, déconnexions et réglages des salons vocaux', commands: [] },
     permission: { label: 'Permission', description: 'Niveaux de permission, accès aux commandes et salons bloqués', commands: [] },
     logs: { label: 'Logs', description: 'Salons de logs et configuration des journaux', commands: [] },
     tickets: {
@@ -341,7 +342,7 @@ function fillHelp() {
   };
   Object.assign(HELP_CATEGORIES, extra);
   const target = {
-    info: 'informations', protection: 'protection', moderation: 'moderation', logs: 'logs', permission: 'permission', giveaway: 'giveaway', fun: 'fun',
+    info: 'informations', protection: 'protection', moderation: 'moderation', logs: 'logs', permission: 'permission', vocal: 'vocal', giveaway: 'giveaway', fun: 'fun',
   };
   for (const c of slashCatalog.all(true)) {
     if (prefixCmds.HANDLED_ELSEWHERE.has(c.name)) continue;
@@ -471,6 +472,7 @@ async function onInteraction(interaction) {
     if (interaction.customId?.startsWith('tk_')) return await ticketrun.onInteraction(interaction);
     if (interaction.customId?.startsWith('hp_')) return await honeypot.onInteraction(interaction);
     if (interaction.customId?.startsWith('pr_')) return await prison.onInteraction(interaction);
+    if (interaction.customId?.startsWith('tv_')) return await require('./tempvoice').onInteraction(interaction);
     if (interaction.customId?.startsWith('pm_')) return await permissions.onInteraction(interaction);
     if (interaction.customId?.startsWith('ar_')) return await require('./antiraid').onInteraction(interaction);
     if (interaction.customId?.startsWith('sou_')) return await soutien.onInteraction(interaction);

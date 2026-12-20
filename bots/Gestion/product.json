@@ -6,6 +6,7 @@
     "GuildMembers",
     "GuildPresences",
     "GuildModeration",
+    "GuildVoiceStates",
     "GuildWebhooks"
   ],
   "partials": [

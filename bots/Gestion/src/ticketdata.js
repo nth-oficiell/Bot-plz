@@ -35,10 +35,10 @@ function get(guildId) {
 const peek = (guildId) => store.peek(guildId, KEY);
 const save = () => store.save();
 
-const ADMIN = (m) => !!m?.permissions?.has(PermissionFlagsBits.Administrator) || !!m?.permissions?.has(PermissionFlagsBits.ManageChannels);
+const ADMIN = (m) => m.permissions.has(PermissionFlagsBits.Administrator) || m.permissions.has(PermissionFlagsBits.ManageChannels);
 function isStaff(member, option) {
   if (ADMIN(member)) return true;
-  return !!option && (option.accessRoles || []).some((r) => member?.roles?.cache?.has(r));
+  return !!option && (option.accessRoles || []).some((r) => member.roles.cache.has(r));
 }
 
 const isCustomEmoji = (e) => /^<a?:\w{2,32}:\d{17,20}>$/.test(e);

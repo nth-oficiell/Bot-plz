@@ -1,7 +1,6 @@
 const {
   ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags,
   ModalBuilder, TextInputBuilder, TextInputStyle, LabelBuilder, RadioGroupBuilder, RadioGroupOptionBuilder,
-  StringSelectMenuBuilder,
 } = require('discord.js');
 
 const td = (content) => new TextDisplayBuilder().setContent(content);
@@ -27,7 +26,6 @@ function modal(customId, title, rows) {
   for (const [lbl, comp] of rows) {
     const l = new LabelBuilder().setLabel(lbl.slice(0, 45));
     if (comp instanceof RadioGroupBuilder) l.setRadioGroupComponent(comp);
-    else if (comp instanceof StringSelectMenuBuilder) l.setStringSelectMenuComponent(comp);
     else l.setTextInputComponent(comp);
     m.addLabelComponents(l);
   }

@@ -1,5 +1,5 @@
 const { ChannelType } = require('discord.js');
-const { P, botconfig, respond, hasModAccess, parseDuration, fmtDuration } = require('../slash-core');
+const { P, respond, hasModAccess, parseDuration, fmtDuration } = require('../slash-core');
 const giveaway = require('../giveaway');
 
 const MIN_MS = 10 * 1000;
@@ -132,7 +132,7 @@ defs.reroll = {
   execute: async i => {
     if (!allowed(i)) return deny(i);
     const gw = resolve(i);
-    if (!gw.ended) return fail(i, `Ce giveaway n'est pas encore terminé. Utilise \`${botconfig.get().prefix || '+'}end\` d'abord.`);
+    if (!gw.ended) return fail(i, "Ce giveaway n'est pas encore terminé. Utilise `/end` d'abord.");
     const winners = await giveaway.reroll(i.client, gw, i.options.getInteger('gagnants'));
     return say(i, 'Nouveau tirage', winners.length ? `${winners.length} nouveau(x) gagnant(s) tiré(s) pour **${gw.prize}**.` : 'Aucun autre participant valide.');
   }
