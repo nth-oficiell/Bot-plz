@@ -40,13 +40,19 @@ const getS = id => {
   return sessions.get(id);
 };
 
+// Bots retires de la vente (/buybot et /add bot) : ils restent disponibles pour le renouvellement.
+const HIDDEN_PRODUCTS = ['Ghost backup JS', 'Gestion V4', 'OAuth2 Restore'];
+const isHiddenProduct = name => HIDDEN_PRODUCTS.includes(name);
+
 const products = () => {
   refreshConfig();
   const now = Date.now();
   if (now - productsCache.at > 10000) {
     productsCache.at = now;
     productsCache.list = fs.existsSync(botsDir)
-      ? fs.readdirSync(botsDir, { withFileTypes: true }).filter(d => d.isDirectory() && config.prices[d.name]).map(d => d.name).slice(0, 25)
+      ? fs.readdirSync(botsDir, { withFileTypes: true })
+        .filter(d => d.isDirectory() && config.prices[d.name] && !isHiddenProduct(d.name))
+        .map(d => d.name).slice(0, 25)
       : [];
   }
   return productsCache.list.slice();
@@ -325,7 +331,7 @@ function grantOrder(order) {
 }
 
 module.exports = {
-  getS, products, price, durLabel, fmt, subtotal, total, count, methodLabel, orderId,
+  getS, products, isHiddenProduct, price, durLabel, fmt, subtotal, total, count, methodLabel, orderId,
   coupons, normalizeCode, couponState, couponDiscount, couponLabel, couponModal, maintenanceInfo,
   buildCart, addModal, removeModal, buildRecap, buildValidation, buildRenewPick, buildRenewDur, proofView, grantOrder
 };

@@ -44,6 +44,7 @@ module.exports = {
   cart_add_modal: async i => {
     if (maintenanceReply(i)) return;
     const product = i.fields.getStringSelectValues('product')[0];
+    if (S.isHiddenProduct(product)) return i.reply(v2e([text("Ce bot n'est plus disponible à l'achat.")]));
     const months = Number(i.fields.getStringSelectValues('months')[0]);
     const qty = Number(i.fields.getStringSelectValues('qty')[0]);
     const s = S.getS(i.user.id);
