@@ -423,20 +423,31 @@ function fillHelp() {
 
 const NEX_COLOR = 0x6366f1;
 
-function homeContent(userId, ctx) {
+function homeContainer(userId, ctx, accent, sep) {
   const prefix = ownerMod.guildPrefix(ctx.guild?.id) || config.prefix;
-  const total = Object.values(HELP_CATEGORIES).reduce((n, c) => n + c.commands.length, 0);
-  const cats = Object.values(HELP_CATEGORIES).filter((c) => !c.home).length;
-  const links = [`[Serveur support](${ownerMod.SUPPORT})`];
-  if (ctx.client?.user) links.push(`[Inviter le bot](${ownerMod.inviteUrl(ctx.client)})`);
-  return [
-    `## 🏠 Accueil NexStudio`,
-    `Salut <@${userId}>, ravi de te voir ! Voici le point de départ pour découvrir toutes les commandes de **NexStudio**.`,
-    `### • Informations\n> • Préfixe : \`${prefix}\`\n> • Catégories : \`${cats}\`\n> • Commandes : \`${total}\``,
-    `### • Pour bien démarrer\n> • \`${prefix}helpall\` : commandes accessibles selon ton niveau\n> • \`${prefix}onepage\` : toutes les commandes sur une seule page\n> • \`${prefix}perm\` : gérer les permissions`,
-    `### • Bon à savoir\n> • Un paramètre entre \`<...>\` est obligatoire\n> • Un paramètre entre \`[...]\` est facultatif`,
-    `### • Liens\n> ${links.join(' • ')}`,
-  ].join('\n\n');
+  const cats = Object.values(HELP_CATEGORIES).filter((c) => !c.home);
+  const total = cats.reduce((n, c) => n + c.commands.length, 0);
+  const td = (t) => new TextDisplayBuilder().setContent(t);
+
+  const head = new SectionBuilder().addTextDisplayComponents(
+    td(`# NexStudio\nBienvenue <@${userId}> ! Retrouve ici toutes les fonctions du bot, rangées par thème.`),
+  );
+  const avatar = ctx.client?.user?.displayAvatarURL?.({ size: 256 });
+  if (avatar) head.setThumbnailAccessory(new ThumbnailBuilder().setURL(avatar));
+  else head.setButtonAccessory(new ButtonBuilder().setCustomId('help_noop').setLabel(prefix).setStyle(ButtonStyle.Secondary).setDisabled(true));
+
+  const c = new ContainerBuilder().setAccentColor(accent)
+    .addSectionComponents(head)
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td(`**${cats.length}** thèmes  ·  **${total}** commandes  ·  préfixe \`${prefix}\``))
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td(cats.map((k) => `▸ **${k.label}**\n-# ${k.description}`).join('\n')))
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td(`-# Astuce : \`${prefix}helpall\` liste ce que tu peux utiliser · \`<x>\` obligatoire · \`[x]\` facultatif`));
+
+  const links = [new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Support').setURL(ownerMod.SUPPORT)];
+  if (ctx.client?.user?.id) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Inviter le bot').setURL(ownerMod.inviteUrl(ctx.client)));
+  return c.addActionRowComponents(new ActionRowBuilder().addComponents(links));
 }
 
 function renderHelp(userId, key = 'home', ctx = {}) {
@@ -444,7 +455,7 @@ function renderHelp(userId, key = 'home', ctx = {}) {
   const gc = globalcfg.get();
   if (key === 'home' && gc.homePage === false) key = Object.keys(HELP_CATEGORIES).find((k) => !HELP_CATEGORIES[k].home) || 'home';
   const cat = HELP_CATEGORIES[key] || HELP_CATEGORIES.home;
-  const list = cat.home ? homeContent(userId, ctx) : cat.commands.length
+  const list = cat.home ? '' : cat.commands.length
     ? cat.commands.map((c) => `• \`${c.name}\`\n└ ${c.desc}`).join('\n')
     : 'Aucune commande pour le moment.';
   const prefix = ownerMod.guildPrefix(ctx.guild?.id) || config.prefix;
@@ -460,14 +471,14 @@ function renderHelp(userId, key = 'home', ctx = {}) {
     banner.addTextDisplayComponents(new TextDisplayBuilder().setContent('## NexStudio'));
   }
 
-  const container = new ContainerBuilder().setAccentColor(accent);
-  if (!cat.home) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${cat.label}`)).addSeparatorComponents(sep());
-  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(list.slice(0, 3900)))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(cat.home
-      ? 'Utilise le menu ci-dessous pour parcourir les catégories !'
-      : `-# Préfixe actuel : ${prefix}`))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent('-# © NexStudio'));
+  const container = cat.home
+    ? homeContainer(userId, ctx, accent, sep)
+    : new ContainerBuilder().setAccentColor(accent)
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${cat.label}`))
+      .addSeparatorComponents(sep())
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(list.slice(0, 3900)))
+      .addSeparatorComponents(sep())
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# Préfixe actuel : ${prefix}  ·  © NexStudio`));
 
   const entries = Object.entries(HELP_CATEGORIES).filter(([, c]) => !(c.home && gc.homePage === false));
   const rows = [];
