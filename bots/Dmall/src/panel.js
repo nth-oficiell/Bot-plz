@@ -5,11 +5,14 @@ const {
 } = require('discord.js');
 const botconfig = require('./botconfig');
 const optout = require('./optout');
+const senders = require('./senders');
 const { ACCENT, td, sep, ContainerBuilder } = require('./ui');
 
-// Un seul bot envoie, avec un delai normal entre chaque MP (pas de rotation de tokens).
+// Delai par defaut entre deux MP. Le panel permet de choisir 2, 3, 5, 10, 20, 30 ou 60 secondes.
 const SEND_DELAY_MS = 2000;
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+const MIN_DELAY_SECONDS = 2;
+const MAX_DELAY_SECONDS = 300;
+const DELAYS = [2, 3, 5, 10, 20, 30, 60];
 
 // pid -> etat du panel
 const panels = new Map();
@@ -21,8 +24,22 @@ function canUse(message) {
   return message.member.permissions?.has?.(PermissionFlagsBits.ManageGuild) === true;
 }
 
+function isOwner(userId) {
+  const cfg = botconfig.get();
+  return !cfg.ownerId || userId === cfg.ownerId;
+}
+
 function memberCount(g) {
-  return Number.isFinite(g.memberCount) ? g.memberCount : (g.members?.cache?.size || 0);
+  return Number.isFinite(g?.memberCount) ? g.memberCount : (g?.members?.cache?.size || 0);
+}
+
+function delaySeconds(panel) {
+  return Math.max(1, Math.round((Number(panel.delayMs) || SEND_DELAY_MS) / 1000));
+}
+
+function delayLabel(panel) {
+  const s = delaySeconds(panel);
+  return s === 60 ? '60 secondes (1 minute)' : `${s} seconde${s > 1 ? 's' : ''}`;
 }
 
 function statusText(panel) {
@@ -39,25 +56,48 @@ function statusText(panel) {
   return 'Pret.';
 }
 
+function sendersText(panel) {
+  const list = senders.list();
+  const online = list.filter(s => s.state === 'online');
+  const errors = list.filter(s => s.state === 'error');
+  const connecting = list.filter(s => s.state === 'connecting');
+  if (!online.length && connecting.length) return 'connexion en cours...';
+  if (!online.length) return errors.length ? `${errors.length} hors ligne` : 'aucun';
+  const parts = [`${online.length} en ligne`];
+  const entry = panel.serverId ? (panel.guilds || []).find(g => g.id === panel.serverId) : null;
+  if (entry) parts.push(`${entry.senders.length} bot${entry.senders.length > 1 ? 's' : ''} sur le serveur choisi`);
+  if (errors.length) parts.push(`${errors.length} hors ligne`);
+  const names = online.filter(s => !s.primary).map(s => s.name);
+  let txt = parts.join(' · ');
+  if (names.length) txt += ` (${names.slice(0, 8).join(', ')}${names.length > 8 ? '…' : ''})`;
+  return txt;
+}
+
 function renderPayload(panel) {
-  const client = panel.client;
-  const guilds = [...client.guilds.cache.values()].sort((a, b) => memberCount(b) - memberCount(a));
+  const guilds = panel.guilds || [];
   const selected = panel.serverId ? guilds.find(g => g.id === panel.serverId) : null;
   const text = String(panel.text || '');
   const preview = text
     ? text.slice(0, 900) + (text.length > 900 ? '…' : '')
     : '*Aucun texte defini. Clique sur « Modifier le texte ».*';
+  const connecting = senders.list().some(s => s.state === 'connecting');
+  const serverLine = selected
+    ? `${selected.name} (${memberCount(selected)} membres)`
+    : (panel.serverId ? "aucun (le serveur choisi n'est plus disponible)" : 'aucun (choisis dans la liste)');
   const lines = [
-    "Envoie un message prive a tous les membres d'un serveur (hors bots), sauf ceux qui ont refuse avec `.dm off`. Un seul bot envoie, avec un delai de 2 secondes entre chaque message.",
+    "Envoie un message prive aux membres d'un serveur (hors bots), sauf ceux qui ont refuse avec `.dm off`. Les messages sont repartis entre les bots emetteurs presents sur le serveur, avec la duree choisie entre chaque message.",
     '',
-    `**Serveur :** ${selected ? `${selected.name} (${memberCount(selected)} membres)` : 'aucun (choisis dans la liste)'}`,
-    panel.serverId && !selected ? '-# Le serveur choisi n\'est plus disponible.' : null,
+    `**Serveur :** ${serverLine}`,
     '',
     '**Texte du message :**',
     preview,
     '',
+    `**Delai entre les DM :** ${delayLabel(panel)}`,
+    `**Bots emetteurs :** ${sendersText(panel)}`,
     `**Exclus (.dm off) :** ${optout.count()}`,
     `**Statut :** ${statusText(panel)}`,
+    !guilds.length && connecting ? '-# Connexion des bots emetteurs...' : null,
+    !guilds.length && !connecting ? '-# Aucun serveur disponible pour toi.' : null,
     guilds.length > 25 ? `-# ${guilds.length} serveurs : les 25 plus gros sont dans la liste.` : null,
   ].filter(l => l !== null);
 
@@ -66,30 +106,55 @@ function renderPayload(panel) {
     .addTextDisplayComponents(td('## Dmall'))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(lines.join('\n')))
-    .addSeparatorComponents(sep())
-    .addActionRowComponents(new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`dm_text:${panel.pid}`)
-        .setStyle(ButtonStyle.Secondary)
-        .setLabel('Modifier le texte')
-        .setDisabled(panel.sending),
-      new ButtonBuilder()
-        .setCustomId(`dm_start:${panel.pid}`)
-        .setStyle(ButtonStyle.Success)
-        .setLabel("Lancer l'envoi")
-        .setDisabled(panel.sending),
-      new ButtonBuilder()
-        .setCustomId(`dm_stop:${panel.pid}`)
-        .setStyle(ButtonStyle.Danger)
-        .setLabel('Arrêter')
-        .setDisabled(!panel.sending),
-    ));
+    .addSeparatorComponents(sep());
+
+  const buttons = [
+    new ButtonBuilder()
+      .setCustomId(`dm_text:${panel.pid}`)
+      .setStyle(ButtonStyle.Secondary)
+      .setLabel('Modifier le texte')
+      .setDisabled(panel.sending),
+  ];
+  if (isOwner(panel.userId)) {
+    buttons.push(new ButtonBuilder()
+      .setCustomId(`dm_senders:${panel.pid}`)
+      .setStyle(ButtonStyle.Secondary)
+      .setLabel('Bots emetteurs')
+      .setDisabled(panel.sending));
+  }
+  buttons.push(new ButtonBuilder()
+    .setCustomId(`dm_start:${panel.pid}`)
+    .setStyle(ButtonStyle.Success)
+    .setLabel("Lancer l'envoi")
+    .setDisabled(panel.sending));
+  buttons.push(new ButtonBuilder()
+    .setCustomId(`dm_stop:${panel.pid}`)
+    .setStyle(ButtonStyle.Danger)
+    .setLabel('Arrêter')
+    .setDisabled(!panel.sending));
+  c.addActionRowComponents(new ActionRowBuilder().addComponents(...buttons));
+
+  const curSec = delaySeconds(panel);
+  const delayOptions = DELAYS.map((sec) => {
+    const opt = new StringSelectMenuOptionBuilder()
+      .setLabel(sec === 60 ? 'Toutes les 60 secondes (1 min)' : `Toutes les ${sec} secondes`)
+      .setValue(String(sec));
+    if (sec === curSec) opt.setDefault(true);
+    return opt;
+  });
+  c.addActionRowComponents(new ActionRowBuilder().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId(`dm_delay:${panel.pid}`)
+      .setPlaceholder('Duree entre chaque message prive')
+      .setDisabled(panel.sending)
+      .addOptions(delayOptions),
+  ));
 
   const options = guilds.slice(0, 25).map((g) => {
     const opt = new StringSelectMenuOptionBuilder()
       .setLabel((g.name || 'Serveur').slice(0, 100))
       .setValue(g.id)
-      .setDescription(`${memberCount(g)} membres`);
+      .setDescription(`${memberCount(g)} membres · ${g.senders.length} bot${g.senders.length > 1 ? 's' : ''}`);
     if (g.id === panel.serverId) opt.setDefault(true);
     return opt;
   });
@@ -98,6 +163,7 @@ function renderPayload(panel) {
       new StringSelectMenuBuilder()
         .setCustomId(`dm_server:${panel.pid}`)
         .setPlaceholder('Choisir le serveur qui recevra les MP')
+        .setDisabled(panel.sending)
         .addOptions(options),
     ));
   } else {
@@ -122,6 +188,33 @@ async function editPanel(panel) {
   } catch {}
 }
 
+// Le panel montre uniquement les serveurs ou l'ouvreur peut gerer les messages (ou tous pour le proprietaire du bot).
+async function openerCanManage(entry, userId) {
+  if (isOwner(userId)) return true;
+  if (entry.ownerId && entry.ownerId === userId) return true;
+  for (const s of entry.senders) {
+    const g = s.client.guilds?.cache?.get(entry.id);
+    if (!g) continue;
+    let m = g.members?.cache?.get?.(userId);
+    if (!m) {
+      try { m = await g.members.fetch(userId); } catch { m = null; }
+    }
+    if (m && !(m instanceof Map) && m.permissions?.has?.(PermissionFlagsBits.ManageGuild) === true) return true;
+  }
+  return false;
+}
+
+async function refreshGuilds(panel) {
+  const entries = senders.guildEntries();
+  const allowed = await Promise.all(entries.map(async (e) => {
+    if (e.id === panel.originGuildId) return e;
+    return (await openerCanManage(e, panel.userId)) ? e : null;
+  }));
+  panel.guilds = allowed.filter(Boolean).sort((a, b) => b.memberCount - a.memberCount);
+  if (panel.serverId && !panel.guilds.some(g => g.id === panel.serverId)) panel.serverId = '';
+  return panel.guilds;
+}
+
 async function openPanel(message, client) {
   if (!canUse(message)) {
     return message.channel.send({
@@ -135,12 +228,15 @@ async function openPanel(message, client) {
       allowedMentions: { parse: [] },
     }).catch(() => {});
   }
+  senders.setPrimary(client);
   const pid = crypto.randomBytes(6).toString('hex');
   const panel = {
     pid,
     client,
     userId: message.author.id,
     channelId: message.channel.id,
+    originGuildId: message.guild?.id || '',
+    guilds: [],
     message: null,
     text: '',
     serverId: '',
@@ -151,6 +247,7 @@ async function openPanel(message, client) {
     stats: { total: 0, sent: 0, failed: 0, closed: 0, skipped: 0 },
     lastEdit: 0,
     delayMs: SEND_DELAY_MS,
+    wake: null,
   };
   panels.set(pid, panel);
   if (panels.size > 200) {
@@ -162,8 +259,30 @@ async function openPanel(message, client) {
   } catch (e) {
     panels.delete(pid);
     console.error('[dmall] envoi du panel impossible :', e.message);
+    return;
   }
+  // Charge les bots emetteurs puis la liste des serveurs sans bloquer l'affichage du panel.
+  (async () => {
+    try { await senders.ensureLoaded(); } catch {}
+    if (panels.get(pid) !== panel) return;
+    await refreshGuilds(panel).catch(() => {});
+    await editPanel(panel);
+  })();
   return panel;
+}
+
+function sleepPanel(panel, ms) {
+  return new Promise((resolve) => {
+    let timer = null;
+    const done = () => {
+      if (timer) clearTimeout(timer);
+      if (panel.wake === done) panel.wake = null;
+      resolve();
+    };
+    timer = setTimeout(done, ms);
+    if (timer.unref) timer.unref();
+    panel.wake = done;
+  });
 }
 
 async function launch(panel) {
@@ -174,23 +293,49 @@ async function launch(panel) {
   panel.stats = { total: 0, sent: 0, failed: 0, closed: 0, skipped: 0 };
   await editPanel(panel);
   try {
-    const guild = panel.client.guilds.cache.get(panel.serverId);
-    if (!guild) throw new Error('serveur introuvable (le bot a peut-etre ete retire)');
-    let members;
-    try {
-      members = await guild.members.fetch();
-    } catch {
-      members = guild.members.cache;
-    }
-    const all = [...members.values()];
-    const targets = all.filter(m => m.user && !m.user.bot && !optout.isOptedOut(m.user.id));
-    panel.stats.total = targets.length;
-    panel.stats.skipped = all.length - targets.length;
-    await editPanel(panel);
-    for (const m of targets) {
-      if (panel.stopped) break;
+    await senders.ensureLoaded().catch(() => {});
+    const entry = (panel.guilds || []).find(g => g.id === panel.serverId) || senders.guildEntry(panel.serverId);
+    if (!entry || !entry.senders.length) throw new Error('serveur introuvable (le bot a peut-etre ete retire)');
+    // Recupere les membres avec chaque bot emetteur present sur le serveur.
+    const datasets = [];
+    for (const sn of entry.senders) {
+      const g = sn.client.guilds?.cache?.get(panel.serverId);
+      if (!g) continue;
+      let members;
       try {
-        await m.user.send({ content: panel.text, allowedMentions: { parse: [] } });
+        members = await g.members.fetch();
+      } catch {
+        members = g.members.cache;
+      }
+      datasets.push({ sender: sn, members });
+    }
+    if (!datasets.length) throw new Error('serveur introuvable (le bot a peut-etre ete retire)');
+    const users = new Map();
+    for (const ds of datasets) {
+      for (const m of ds.members.values()) {
+        if (!m?.user) continue;
+        let rec = users.get(m.user.id);
+        if (!rec) { rec = { id: m.user.id, bot: !!m.user.bot, options: [] }; users.set(m.user.id, rec); }
+        if (!m.user.bot) rec.options.push(m.user);
+      }
+    }
+    const targets = [...users.values()].filter(u => !u.bot && u.options.length && !optout.isOptedOut(u.id));
+    panel.stats.total = targets.length;
+    panel.stats.skipped = users.size - targets.length;
+    await editPanel(panel);
+    // Repartit les MP entre les bots emetteurs presents sur le serveur (chacun son tour).
+    let turn = 0;
+    for (const t of targets) {
+      if (panel.stopped) break;
+      if (optout.isOptedOut(t.id)) {
+        panel.stats.skipped++;
+        panel.stats.total = Math.max(0, panel.stats.total - 1);
+        continue;
+      }
+      const pick = t.options[turn % t.options.length];
+      turn++;
+      try {
+        await pick.send({ content: panel.text, allowedMentions: { parse: [] } });
         panel.stats.sent++;
       } catch (e) {
         panel.stats.failed++;
@@ -198,13 +343,14 @@ async function launch(panel) {
       }
       if (Date.now() - panel.lastEdit >= 5000) await editPanel(panel);
       if (panel.stopped) break;
-      await sleep(panel.delayMs);
+      if (panel.delayMs > 0) await sleepPanel(panel, panel.delayMs);
     }
   } catch (e) {
     panel.lastError = e?.message || 'envoi impossible';
   } finally {
     panel.sending = false;
     panel.finished = true;
+    panel.wake = null;
     await editPanel(panel);
   }
 }
@@ -236,9 +382,36 @@ async function onInteraction(interaction) {
     return editPanel(panel);
   }
 
+  if (interaction.isModalSubmit() && id.startsWith('dm_senders:')) {
+    if (!isOwner(panel.userId)) {
+      return interaction.reply(ephemeral('Seul le proprietaire du bot peut gerer les bots emetteurs.')).catch(() => {});
+    }
+    const raw = interaction.fields.getTextInputValue('tokens') || '';
+    try {
+      await interaction.deferUpdate();
+    } catch {
+      await interaction.reply(ephemeral('Bots emetteurs enregistres.')).catch(() => {});
+    }
+    await senders.setTokens(raw);
+    await refreshGuilds(panel);
+    return editPanel(panel);
+  }
+
+  if (interaction.isStringSelectMenu() && id.startsWith('dm_delay:')) {
+    if (panel.sending) return interaction.reply(ephemeral('Un envoi est deja en cours.')).catch(() => {});
+    const sec = Math.max(MIN_DELAY_SECONDS, Math.min(MAX_DELAY_SECONDS, Math.round(Number(interaction.values?.[0]) || 2)));
+    panel.delayMs = sec * 1000;
+    return interaction.update(renderPayload(panel)).catch(() => {});
+  }
+
   if (interaction.isStringSelectMenu() && id.startsWith('dm_server:')) {
     const value = interaction.values?.[0];
-    if (value && value !== 'none') panel.serverId = value;
+    if (value && value !== 'none') {
+      if (!(panel.guilds || []).some(g => g.id === value)) {
+        return interaction.reply(ephemeral('Ce serveur n\'est plus disponible.')).catch(() => {});
+      }
+      panel.serverId = value;
+    }
     return interaction.update(renderPayload(panel)).catch(() => {});
   }
 
@@ -258,6 +431,26 @@ async function onInteraction(interaction) {
         .addLabelComponents(new LabelBuilder().setLabel('Texte envoye en message prive').setTextInputComponent(input));
       return interaction.showModal(modal);
     }
+    if (id.startsWith('dm_senders:')) {
+      if (panel.sending) return interaction.reply(ephemeral('Un envoi est deja en cours.')).catch(() => {});
+      if (!isOwner(panel.userId)) {
+        return interaction.reply(ephemeral('Seul le proprietaire du bot peut gerer les bots emetteurs.')).catch(() => {});
+      }
+      const input = new TextInputBuilder()
+        .setCustomId('tokens')
+        .setStyle(TextInputStyle.Paragraph)
+        .setLabel('Tokens des bots (un par ligne)')
+        .setRequired(false)
+        .setMaxLength(4000)
+        .setPlaceholder('Colle ici les tokens des autres bots');
+      const current = senders.rawTokens().join('\n');
+      if (current && current.length <= 4000) input.setValue(current);
+      const modal = new ModalBuilder()
+        .setCustomId(`dm_senders:${panel.pid}`)
+        .setTitle('Bots emetteurs')
+        .addLabelComponents(new LabelBuilder().setLabel('Tokens des autres bots (1 par ligne)').setTextInputComponent(input));
+      return interaction.showModal(modal);
+    }
     if (id.startsWith('dm_start:')) {
       if (panel.sending) return interaction.reply(ephemeral('Un envoi est deja en cours.')).catch(() => {});
       if (!panel.text) return interaction.reply(ephemeral("Modifie d'abord le texte du message.")).catch(() => {});
@@ -269,9 +462,13 @@ async function onInteraction(interaction) {
     if (id.startsWith('dm_stop:')) {
       if (!panel.sending) return interaction.reply(ephemeral("Aucun envoi n'est en cours.")).catch(() => {});
       panel.stopped = true;
+      if (panel.wake) panel.wake();
       return interaction.reply(ephemeral("Arret de l'envoi demande.")).catch(() => {});
     }
   }
 }
 
-module.exports = { SEND_DELAY_MS, panels, canUse, renderPayload, openPanel, launch, editPanel, onInteraction, memberCount };
+module.exports = {
+  SEND_DELAY_MS, DELAYS, panels, canUse, isOwner, renderPayload, openPanel, launch, editPanel, onInteraction, memberCount,
+  refreshGuilds,
+};

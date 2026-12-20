@@ -24,6 +24,7 @@ function get() {
     prefix: typeof c.prefix === 'string' && c.prefix.length ? c.prefix : '.',
     ownerId: c.ownerId || '',
     subId: c.subId || '',
+    token: typeof c.token === 'string' ? c.token : '',
     product: c.product || 'Dmall',
   };
 }

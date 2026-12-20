@@ -1,6 +1,6 @@
 # Bot Dmall (NexStudio)
 
-Bot Discord **public** qui envoie un message prive aux membres d'un serveur (hors bots), sauf ceux qui ont refuse avec `.dm off`. Interface en containers Discord (Components V2) gris et discrets, dans le style du bot Gestion.
+Bot Discord **public** qui envoie un message prive aux membres d'un serveur (hors bots), sauf ceux qui ont refuse avec `.dm off`. Plusieurs bots emetteurs peuvent se partager l'envoi. Interface en containers Discord (Components V2) gris et discrets, dans le style du bot Gestion.
 
 ## Commandes (préfixe `.` par défaut)
 
@@ -13,26 +13,31 @@ Bot Discord **public** qui envoie un message prive aux membres d'un serveur (hor
 ## Le panel `.dmall`
 
 - **Modifier le texte** : bouton qui ouvre un formulaire pour ecrire le message prive (2000 caracteres maximum).
-- **Choisir le serveur** : menu deroulant avec la liste des serveurs du bot et leur nombre de membres (les 25 plus gros serveurs).
-- **Lancer l'envoi** : envoie le texte en message prive a tous les membres du serveur choisi, sauf les bots et les membres qui ont fait `.dm off`.
+- **Bots emetteurs** (proprietaire du bot seulement) : ajoute les tokens des autres bots qui envoient les MP avec Dmall (un token par ligne, vide = aucun). Les tokens sont enregistres dans `data/senders.json`. Le bot Dmall reste toujours emetteur.
+- **Duree entre les DM** : menu deroulant pour choisir le delai entre chaque message : 2, 3, 5, 10, 20, 30 ou 60 secondes.
+- **Choisir le serveur** : menu deroulant avec les serveurs des bots emetteurs ou tu peux gerer les messages (les 25 plus gros), avec le nombre de membres et le nombre de bots emetteurs presents.
+- **Lancer l'envoi** : repartit le texte en message prive entre les bots emetteurs presents sur le serveur choisi (chacun son tour), pour tous les membres du serveur, sauf les bots et les membres qui ont fait `.dm off`.
 - **Arrêter** : arrete l'envoi en cours.
 - Le panel affiche en direct l'avancement : envoyes, echoues (dont MP fermes), exclus.
 
-L'envoi se fait avec le seul token du bot, a raison d'un message prive toutes les 2 secondes environ (pas de mode rapide, pas de changement de token, pas de rotation apres un ban). Seule la personne qui a ouvert le panel peut utiliser ses boutons.
+Si un bot emetteur est bloque ou retire pendant l'envoi, ses messages comptent comme echoues : aucun autre bot ne prend le relais automatiquement. Seule la personne qui a ouvert le panel peut utiliser ses boutons.
 
 ## Permissions et intents
 
 - **Ouvrir le panel** : permission **Gérer le serveur** (ou Administrateur) ou propriétaire du bot (`ownerId`).
+- **Gerer les bots emetteurs** : proprietaire du bot (`ownerId`) uniquement.
 - **Bot** : permission **Envoyer des messages** dans le salon du panel.
-- **Developer Portal du bot** : activer **Message Content Intent** et **Server Members Intent**.
+- **Developer Portal du bot Dmall** : activer **Message Content Intent** et **Server Members Intent**.
+- **Autres bots emetteurs** : ils doivent etre sur le serveur a cibler et avoir l'intent **Server Members Intent** active. Utilise de preference tes propres bots.
 
 ## Données
 
 - `data/dmoptout.json` : liste des membres qui ont refuse les MP (`.dm off`). Conserve lors des mises a jour du bot.
+- `data/senders.json` : tokens des autres bots emetteurs. Conserve lors des mises a jour du bot. Ne partage jamais ce fichier.
 
 ## Limites
 
 - Un membre qui a ses MP fermes (option Discord) apparait dans les echecs (« MP fermes »).
 - Les bots ne recoivent pas de message prive.
 - Les membres qui font `.dm off` sont exclus immediatement, meme pendant un envoi en cours.
-- Le panel est garde en memoire : apres un redemarrage du bot, il faut relancer `.dmall` pour en ouvrir un nouveau (les exclusions `.dm off` restent enregistrees).
+- Le panel est garde en memoire : apres un redemarrage du bot, il faut relancer `.dmall` pour en ouvrir un nouveau (les exclusions `.dm off` et les bots emetteurs restent enregistres).

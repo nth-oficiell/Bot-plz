@@ -152,7 +152,7 @@ function createState(guild, voiceChannel, textChannel) {
       clearStartTimer(s);
     }
     if (newState.status === AudioPlayerStatus.Idle && oldState.status !== AudioPlayerStatus.Idle) {
-      handleIdle(guild.id, oldState.resource, s);
+      handleIdle(guild.id, oldState, s);
     }
   });
 
@@ -224,29 +224,59 @@ function completeTrack(guildId, { skipped = false, failed = false } = {}) {
   finishQueue(guildId, finished);
 }
 
-function handleIdle(guildId, resource, s = states.get(guildId)) {
+function handleIdle(guildId, oldState, s = states.get(guildId)) {
+  const resource = oldState?.resource;
   if (!s || s.destroyed) return;
   if (!resource || s.resource !== resource) return;
-  if (!resource.__started) {
-    const detail = s.errText?.() || '';
-    failTrack(guildId, resource, ytdlp.explainError(detail || 'Flux audio indisponible.'), s);
+  if (s.skipRequested) {
+    s.skipRequested = false;
+    completeTrack(guildId, { skipped: true });
     return;
   }
-  const skipped = s.skipRequested;
-  s.skipRequested = false;
-  completeTrack(guildId, { skipped });
+  // playbackDuration compte les paquets Opus reellement lus par le lecteur audio.
+  if (!((Number(oldState.playbackDuration) || 0) > 0)) {
+    handleNoAudio(guildId, resource, s);
+    return;
+  }
+  completeTrack(guildId, { skipped: false });
+}
+
+// Le flux s'est termine avant de produire le moindre son (YouTube bloque, erreur yt-dlp/ffmpeg).
+// On attend la fin du processus pour lire son erreur (sinon le texte est vide) avant de signaler l'echec.
+function handleNoAudio(guildId, resource, s, exitCode) {
+  if (!s || s.destroyed || s.resource !== resource) return;
+  let done = false;
+  let code = exitCode;
+  const finish = () => {
+    if (done || s.destroyed || s.resource !== resource) return;
+    done = true;
+    clearTimeout(timer);
+    const raw = s.errText?.() || '';
+    const detail = raw.trim() || (code !== undefined && code !== null
+      ? `Le processus audio s'est arrete (code ${code}) sans envoyer de son.`
+      : 'Flux audio indisponible (aucune donnee recue).');
+    failTrack(guildId, resource, ytdlp.explainError(detail), s);
+  };
+  const proc = s.proc;
+  const timer = setTimeout(finish, 1500);
+  if (timer.unref) timer.unref();
+  const soon = () => { const t = setTimeout(finish, 30); if (t.unref) t.unref(); };
+  if (!proc || proc.exitCode != null || proc.signalCode != null) { soon(); return; }
+  proc.once('close', (c) => { if (code === undefined || code === null) code = c; soon(); });
 }
 
 // YouTube bloque certains serveurs (VPS) : on bascule alors sur SoundCloud.
 const YOUTUBE_BLOCK_RE = /Sign in to confirm|not a bot|confirmer que vous n.?tes pas un robot/i;
+const NO_AUDIO_RE = /Flux audio indisponible|aucune donnee recue|s'est arrete \(code \d+\)/i;
 
 function shouldFallback(track, detail) {
+  const text = String(detail || '');
   return !!track
     && track.provider !== 'soundcloud'
     && !!track.query
     && !/^https?:\/\//i.test(track.query)
     && !track.__fallbackTried
-    && YOUTUBE_BLOCK_RE.test(String(detail || ''));
+    && (YOUTUBE_BLOCK_RE.test(text) || NO_AUDIO_RE.test(text));
 }
 
 function retryOnSoundCloud(guildId, track, s) {
@@ -385,17 +415,12 @@ function playTrack(guildId, track) {
   if (s.startTimer.unref) s.startTimer.unref();
 
   handle.proc.on('error', (e) => console.error('[musique] yt-dlp :', e.message));
-  // Filet de securite : si le flux se termine pendant le buffering, aucune transition n'est emise.
+  // Filet de securite : si le flux se termine pendant le chargement, aucune transition n'est emise.
   handle.proc.on('close', (code) => {
     const t = setTimeout(() => {
       if (s.destroyed || s.resource !== resource) return;
       if (s.player.state.status !== AudioPlayerStatus.Idle) return;
-      if (!resource.__started) {
-        const detail = s.errText?.() || '';
-        failTrack(guildId, resource, ytdlp.explainError(detail || `yt-dlp a échoué (code ${code}).`), s);
-      } else {
-        handleIdle(guildId, resource, s);
-      }
+      handleNoAudio(guildId, resource, s, code);
     }, 250);
     if (t.unref) t.unref();
   });

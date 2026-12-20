@@ -282,6 +282,9 @@ function openYoutubeStream(url) {
   proc.on('error', (e) => {
     if (stderr.length < 4000) stderr += `\n${e?.message || e}`;
   });
+  proc.on('close', (code) => {
+    if (code && !stderr.trim()) stderr = `yt-dlp s'est arrete (code ${code}).`;
+  });
   return {
     stream: proc.stdout,
     proc,
@@ -330,10 +333,12 @@ function openRawStream(url) {
   yt.stdout?.on('error', () => {});
   ff.stdin?.on('error', () => {});
   yt.stdout?.pipe(ff.stdin);
-  yt.on('close', () => {
+  yt.on('close', (code) => {
+    if (code && !stderr.trim()) add(`yt-dlp s'est arrete (code ${code}).`);
     try { ff.stdin?.end(); } catch {}
   });
-  ff.on('close', () => {
+  ff.on('close', (code) => {
+    if (code && !stderr.trim()) add(`ffmpeg s'est arrete (code ${code}).`);
     try { yt.kill('SIGKILL'); } catch {}
   });
   const originalKill = ff.kill.bind(ff);
