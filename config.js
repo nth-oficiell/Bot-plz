@@ -51,6 +51,7 @@ module.exports = {
     'OAuth2 Restore': { 1: 4, 2: 7, 3: 10, 6: 16, 12: 28 },
     'Ghost backup JS': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
     'Musique': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
+    'Everyone': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
   },
 
   emojis: {

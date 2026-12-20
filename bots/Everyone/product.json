@@ -1,0 +1,6 @@
+{
+  "intents": ["Guilds", "GuildMembers", "GuildMessages", "MessageContent"],
+  "partials": [],
+  "defaults": { "prefix": "." },
+  "defaultStatus": { "type": "Watching", "text": ".everyone", "presence": "online" }
+}
