@@ -1,21 +1,34 @@
-const { SlashCommandBuilder, MessageFlags } = require('discord.js');
+const { SlashCommandBuilder } = require('discord.js');
 const botconfig = require('../src/botconfig');
 const { ready, authUrl } = require('../src/oauth');
+const web = require('../src/web');
+const { container, row, linkButton } = require('../src/ui');
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('verify')
-    .setDescription('Autoriser le bot a te reajouter si le serveur est recree'),
-  execute: async i => {
+    .setDescription('Autoriser le bot a te rajouter si le serveur est recree'),
+  execute: async (i, client, sub) => {
     const cfg = botconfig.get();
-    const err = ready(cfg);
-    if (err) return i.reply({ content: '❌ ' + err, flags: MessageFlags.Ephemeral });
-    return i.reply({
-      content:
-        `Clique ici pour autoriser : ${authUrl(cfg)}\n` +
-        "Tu autorises uniquement ton identite et le fait d'etre reajoute a un serveur. " +
-        'Tu peux annuler a tout moment avec `/forget`.',
-      flags: MessageFlags.Ephemeral,
-    });
-  },
+    const appId = client?.user?.id || i.client?.user?.id || '';
+    const err = ready(cfg, appId);
+    if (err) {
+      return i.reply(container({
+        title: 'Configuration requise',
+        body: `${err}\n\n**A renseigner dans \`config.js\` :**\n- \`clientSecret\` : secret OAuth2 de l'application du bot\n- \`redirectUri\` : URL de redirection declaree dans le Developer Portal (OAuth2 > Redirects)\n- \`tlsCert\` et \`tlsKey\` : chemins des certificats si le bot sert lui-meme le HTTPS\n\n**Application du bot :** \`${appId || 'inconnue'}\``
+      }));
+    }
+    const up = await web.ensure(sub, client || i.client);
+    if (!up) {
+      return i.reply(container({
+        title: 'Serveur de verification indisponible',
+        body: `Le serveur web du bot n'a pas pu demarrer sur le port \`${cfg.port}\`. Verifie que le port est libre et que l'URL de redirection pointe bien vers ce bot.`
+      }));
+    }
+    return i.reply(container({
+      title: 'Verification',
+      body: "Clique sur le bouton ci-dessous et connecte-toi avec ton compte Discord.\nTu autorises uniquement ton identite et le fait de pouvoir etre rajoute a un serveur.\n\nTu peux retirer ton autorisation a tout moment avec `/forget`.",
+      rows: [row(linkButton('Autoriser sur Discord', authUrl(cfg, appId)))]
+    }));
+  }
 };

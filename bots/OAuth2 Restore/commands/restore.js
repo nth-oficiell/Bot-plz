@@ -1,34 +1,81 @@
-const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const botconfig = require('../src/botconfig');
 const store = require('../src/store');
-const { ready, getValidToken, addMember } = require('../src/oauth');
+const { ready, getValidToken, addMember, explainError } = require('../src/oauth');
+const { container } = require('../src/ui');
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('restore')
-    .setDescription('Reajouter les membres sauvegardes a CE serveur')
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
-  execute: async i => {
+    .setDescription('Rajouter les membres sauvegardes sur ce serveur')
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .addUserOption(o => o.setName('membre').setDescription('Membre a rajouter (tous les membres par defaut)').setRequired(false)),
+
+  execute: async (i, client, sub) => {
     const cfg = botconfig.get();
-    const err = ready(cfg);
-    if (err) return i.reply({ content: '❌ ' + err, flags: MessageFlags.Ephemeral });
-    await i.reply({ content: '⏳ Restauration en cours...', flags: MessageFlags.Ephemeral });
-    let ok = 0, already = 0, failed = 0;
-    for (const row of store.all()) {
-      const token = await getValidToken(cfg, row);
-      if (!token) { failed++; continue; }
-      try {
-        const status = await addMember(cfg, i.guildId, row.user_id, token);
-        if (status === 201) ok++;
-        else if (status === 204) already++;
-        else failed++;
-      } catch {
+    const appId = client?.user?.id || i.client?.user?.id || '';
+    const err = ready(cfg, appId);
+    if (err) return i.reply(container({ title: 'Configuration requise', body: err }));
+
+    const perms = i.appPermissions ?? i.guild?.members?.me?.permissions;
+    if (perms && !perms.has(PermissionFlagsBits.CreateInstantInvite)) {
+      return i.reply(container({
+        title: 'Permission manquante',
+        body: "Le bot doit avoir la permission **Creer une invitation** sur ce serveur pour pouvoir rajouter des membres. Reinvite-le avec la permission Administrateur ou Creer une invitation."
+      }));
+    }
+
+    const target = i.options.getUser('membre');
+    const rows = target ? [store.get(target.id)].filter(Boolean) : store.all();
+    if (target && !rows.length) {
+      return i.reply(container({ title: 'Membre introuvable', body: "Ce membre n'est pas dans la liste des membres sauvegardes." }));
+    }
+    if (!rows.length) {
+      return i.reply(container({
+        title: 'Aucun membre sauvegarde',
+        body: "Personne n'a encore utilise `/verify`. Le bot ne peut rajouter que les membres qui ont autorise l'application."
+      }));
+    }
+
+    await i.deferReply();
+    try {
+      await i.editReply(container({ title: 'Restauration en cours', body: `Traitement de **${rows.length}** membre${rows.length > 1 ? 's' : ''}...` }));
+    } catch {}
+
+    let added = 0, already = 0, failed = 0, processed = 0;
+    const reasons = new Map();
+    for (const row of rows) {
+      processed++;
+      const tok = await getValidToken(cfg, row, appId);
+      if (!tok.ok) {
         failed++;
+        const key = explainError(0, tok.error);
+        reasons.set(key, (reasons.get(key) || 0) + 1);
+        continue;
+      }
+      const res = await addMember(cfg, i.guildId, row.user_id, tok.token);
+      if (res.status === 201) added++;
+      else if (res.status === 204) already++;
+      else {
+        failed++;
+        const key = explainError(res.code, res.error);
+        reasons.set(key, (reasons.get(key) || 0) + 1);
+      }
+      if (rows.length > 30 && processed % 25 === 0) {
+        try {
+          await i.editReply(container({ title: 'Restauration en cours', body: `**${processed}/${rows.length}** membres traites...` }));
+        } catch {}
       }
     }
-    return i.followUp({
-      content: `✅ Ajoutes : ${ok}\n↩️ Deja presents : ${already}\n❌ Echecs : ${failed}`,
-      flags: MessageFlags.Ephemeral,
-    });
-  },
+
+    const lines = [
+      `**Ajoutes :** ${added}`,
+      `**Deja presents :** ${already}`,
+      `**Echecs :** ${failed}`,
+    ];
+    if (reasons.size) {
+      lines.push('', '**Raisons des echecs :**', ...[...reasons.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, n]) => `- ${n} : ${k}`));
+    }
+    return i.editReply(container({ title: 'Restauration terminee', body: lines.join('\n') }));
+  }
 };

@@ -2,10 +2,12 @@
   "intents": ["Guilds"],
   "partials": [],
   "defaults": {
-    "clientId": "1572698159438897214",
-    "clientSecret": "QXOh66h4ifDtHqhsg4FxOxWMbE7CpIhp",
-    "redirectUri": "https://51.75.118.151:20280/callback",
-    "port": 20280
+    "clientId": "",
+    "clientSecret": "",
+    "redirectUri": "",
+    "port": 20280,
+    "tlsCert": "",
+    "tlsKey": ""
   },
   "defaultStatus": { "type": "Watching", "text": "/verify", "presence": "online" }
 }

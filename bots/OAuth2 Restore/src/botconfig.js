@@ -29,6 +29,8 @@ function get() {
     clientSecret: c.clientSecret || process.env.CLIENT_SECRET || '',
     redirectUri: c.redirectUri || process.env.REDIRECT_URI || '',
     port: Number(c.port || process.env.PORT || 8080),
+    tlsCert: c.tlsCert || process.env.TLS_CERT || '',
+    tlsKey: c.tlsKey || process.env.TLS_KEY || '',
   };
 }
 

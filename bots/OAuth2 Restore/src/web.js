@@ -1,65 +1,72 @@
+const fs = require('fs');
 const http = require('http');
+const https = require('https');
 const botconfig = require('./botconfig');
 const store = require('./store');
 const { ready, tokenRequest, API } = require('./oauth');
 
 const servers = (globalThis.__oauth2RestoreWeb ||= new Map());
 
-function page(title, msg) {
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${title}</title>` +
-    `<meta name="viewport" content="width=device-width,initial-scale=1"></head>` +
-    `<body style="font-family:sans-serif;text-align:center;padding:40px"><h1>${title}</h1><p>${msg}</p></body></html>`;
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-async function handleCallback(cfg, req, res, url) {
-  const code = url.searchParams.get('code');
-  if (!code) {
-    res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
-    return res.end(page('Erreur', 'Code manquant.'));
+function page(title, msg) {
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${esc(title)}</title>` +
+    `<meta name="viewport" content="width=device-width,initial-scale=1"></head>` +
+    `<body style="font-family:sans-serif;text-align:center;padding:40px"><h1>${esc(title)}</h1><p>${esc(msg)}</p></body></html>`;
+}
+
+function sendPage(res, status, title, msg) {
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' });
+  res.end(page(title, msg));
+}
+
+async function handleCallback(cfg, appId, req, res, url) {
+  if (url.searchParams.get('error')) {
+    return sendPage(res, 400, 'Autorisation refusee', "Tu n'as pas autorise le bot. Tu peux relancer /verify quand tu veux.");
   }
+  const code = url.searchParams.get('code');
+  if (!code) return sendPage(res, 400, 'Erreur', 'Code manquant.');
   const { status, json: tok } = await tokenRequest(cfg, {
     grant_type: 'authorization_code',
     code,
     redirect_uri: cfg.redirectUri,
-  });
+  }, appId);
   if (status !== 200 || !tok.access_token) {
-    res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
-    return res.end(page('Erreur', 'Autorisation refusee ou invalide.'));
+    console.warn('[oauth2-restore] echange OAuth2 refuse :', tok.error || status);
+    return sendPage(res, 400, 'Erreur', "Autorisation refusee ou invalide. Verifiez clientSecret et redirectUri dans config.js et dans le Developer Portal.");
   }
   const userRes = await fetch(`${API}/users/@me`, {
     headers: { Authorization: `Bearer ${tok.access_token}` },
   });
-  const user = await userRes.json();
-  if (!user.id) {
-    res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
-    return res.end(page('Erreur', 'Impossible de lire le profil Discord.'));
-  }
+  const user = await userRes.json().catch(() => ({}));
+  if (!user.id) return sendPage(res, 400, 'Erreur', 'Impossible de lire le profil Discord.');
   store.saveMember(user.id, user.username, tok);
-  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-  return res.end(page('Merci !', 'Tu pourras etre reajoute automatiquement si le serveur est recree. Tu peux fermer cette page.'));
+  return sendPage(res, 200, 'Merci !', `Le compte ${user.username} est sauvegarde. Tu pourras etre rajoute automatiquement au serveur. Tu peux fermer cette page.`);
 }
 
-function start(sub) {
+function start(sub, client) {
   const id = sub?.id ?? 'default';
-  const old = servers.get(id);
-  if (old) {
-    try { old.close(); } catch {}
-    servers.delete(id);
-  }
+  stop(sub);
   const cfg = botconfig.get();
-  if (ready(cfg)) {
-    console.warn('[oauth2-restore] ' + ready(cfg));
+  const appId = client?.user?.id || sub?.appId || cfg.clientId;
+  const err = ready(cfg, appId);
+  if (err) {
+    console.warn('[oauth2-restore] ' + err);
     return null;
   }
-  const server = http.createServer(async (req, res) => {
+  let callbackPath = '/callback';
+  try { callbackPath = new URL(cfg.redirectUri).pathname || '/callback'; } catch {}
+
+  async function onRequest(req, res) {
     try {
       const url = new URL(req.url, `http://localhost:${cfg.port}`);
-      if (req.method === 'GET' && url.pathname === '/callback') {
-        return await handleCallback(cfg, req, res, url);
+      if (req.method === 'GET' && url.pathname === callbackPath) {
+        return await handleCallback(cfg, appId, req, res, url);
       }
       if (req.method === 'GET' && url.pathname === '/') {
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-        return res.end(page('Bot OAuth2 Restore', "Le serveur fonctionne. Ajoute /callback a l'URL dans le Developer Portal."));
+        return sendPage(res, 200, 'Bot OAuth2 Restore', `Le serveur fonctionne. L'URL de redirection doit pointer vers ${callbackPath}.`);
       }
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       return res.end('Not found');
@@ -67,20 +74,67 @@ function start(sub) {
       console.error('[oauth2-restore]', e);
       try { res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Erreur'); } catch {}
     }
+  }
+
+  let handler;
+  if (cfg.tlsCert && cfg.tlsKey) {
+    try {
+      handler = https.createServer({ cert: fs.readFileSync(cfg.tlsCert), key: fs.readFileSync(cfg.tlsKey) }, onRequest);
+    } catch (e) {
+      console.error('[oauth2-restore] certificats HTTPS illisibles :', e.message);
+      return null;
+    }
+  } else {
+    handler = http.createServer(onRequest);
+  }
+
+  const entry = { server: handler, state: 'starting' };
+  handler.on('error', e => {
+    entry.state = 'error';
+    console.error('[oauth2-restore] serveur web :', e.code === 'EADDRINUSE'
+      ? `le port ${cfg.port} est deja utilise (un autre bot OAuth2 Restore tourne peut-etre dessus)`
+      : e.message);
   });
-  server.on('error', e => console.error('[oauth2-restore] serveur web :', e.message));
-  server.listen(cfg.port, () => console.log(`[oauth2-restore] Callback web sur le port ${cfg.port}`));
-  servers.set(id, server);
-  return server;
+  handler.listen(cfg.port, () => {
+    entry.state = 'ready';
+    console.log(`[oauth2-restore] Callback web sur le port ${cfg.port}${callbackPath}`);
+  });
+  servers.set(id, entry);
+  return handler;
 }
 
 function stop(sub) {
   const id = sub?.id ?? 'default';
-  const s = servers.get(id);
-  if (s) {
-    try { s.close(); } catch {}
+  const entry = servers.get(id);
+  if (entry) {
+    try { entry.server.close(); } catch {}
     servers.delete(id);
   }
 }
 
-module.exports = { start, stop };
+function isActive(id) {
+  return servers.get(id ?? 'default')?.state === 'ready';
+}
+
+// Demarre le serveur web si besoin (ex. configuration corrigee apres le demarrage du bot).
+async function ensure(sub, client) {
+  const id = sub?.id ?? 'default';
+  let entry = servers.get(id);
+  if (entry?.state === 'ready') return true;
+  if (!entry || entry.state === 'error') {
+    start(sub, client);
+    entry = servers.get(id);
+  }
+  if (!entry) return false;
+  if (entry.state === 'starting') {
+    await new Promise(resolve => {
+      const t = setTimeout(resolve, 1500);
+      const done = () => { clearTimeout(t); resolve(); };
+      entry.server.once('listening', done);
+      entry.server.once('error', done);
+    });
+  }
+  return entry.state === 'ready';
+}
+
+module.exports = { start, stop, ensure, isActive };
