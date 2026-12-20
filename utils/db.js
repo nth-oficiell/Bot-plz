@@ -16,20 +16,26 @@ let data = {
   maintenance: { enabled: false, message: '' },
   coupons: {}
 };
-if (fs.existsSync(file)) data = { ...data, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
+const hadFile = fs.existsSync(file);
+if (hadFile) data = { ...data, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
 
 // Ecritures regroupees : plusieurs save() rapproches ne font qu'une seule ecriture disque.
 let dirty = false;
 let timer = null;
+// Dernier contenu ecrit : un save() sans changement reel n'ecrit rien sur le disque.
+let lastWritten = hadFile ? JSON.stringify(data) : null;
 
 function writeNow() {
   if (!dirty) return;
   dirty = false;
   if (timer) { clearTimeout(timer); timer = null; }
+  const json = JSON.stringify(data);
+  if (json === lastWritten) return;
   try {
     const tmp = `${file}.tmp-${process.pid}`;
-    fs.writeFileSync(tmp, JSON.stringify(data));
+    fs.writeFileSync(tmp, json);
     fs.renameSync(tmp, file);
+    lastWritten = json;
   } catch (e) {
     console.error('[db] sauvegarde impossible :', e.message);
   }

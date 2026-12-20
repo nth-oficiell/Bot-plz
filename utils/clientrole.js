@@ -29,8 +29,10 @@ async function sync(client) {
         await m.roles.add(roleId, 'Possède un bot');
         console.log(`[clientrole] rôle ajouté à ${m.user.username} (${uid})`);
       }
-      data.roleGiven[uid] = true;
-      save();
+      if (data.roleGiven[uid] !== true) {
+        data.roleGiven[uid] = true;
+        save();
+      }
     } catch (e) {
       if (e.code === 10007) warnOnce('nm' + uid, `${uid} n'est pas dans le serveur ${guild.name}.`);
       else console.error(`[clientrole] ajout impossible pour ${uid} :`, e.message, '(vérifiez la permission Gérer les rôles et que le rôle du manager est au-dessus du rôle client)');

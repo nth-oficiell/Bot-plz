@@ -11,7 +11,7 @@ const { isStaff: staffCheck } = require('../utils/perms');
 const isStaff = i => staffCheck(i.member, i.user);
 
 const dm = async (client, id, payload) => {
-  try { const u = await client.users.fetch(id); await u.send(payload); return true; } catch { return false; }
+  try { const u = client.users.cache.get(id) ?? await client.users.fetch(id); await u.send(payload); return true; } catch { return false; }
 };
 const findOrder = id => data.orders.find(o => o.id === id);
 const maintenance = () => S.maintenanceInfo();
@@ -151,8 +151,10 @@ module.exports = {
     const o = findOrder(id);
     if (!o || o.userId !== i.user.id) return i.reply(v2e([text('Commande introuvable.')]));
     if (!['awaiting_payment', 'awaiting_proof'].includes(o.status)) return i.reply(v2e([text('Cette commande a déjà été traitée.')]));
-    o.status = 'awaiting_proof';
-    save();
+    if (o.status !== 'awaiting_proof') {
+      o.status = 'awaiting_proof';
+      save();
+    }
     const ok = await dm(i.client, i.user.id, v2([
       text('## Preuve de paiement'),
       sep(),
@@ -203,7 +205,7 @@ module.exports = {
     order.proofName = `proof_${order.id}${ext}`;
     order.status = 'proof_sent';
     save();
-    const ch = await client.channels.fetch(config.channels.paiement);
+    const ch = client.channels.cache.get(config.channels.paiement) ?? await client.channels.fetch(config.channels.paiement);
     await ch.send({
       ...v2(S.proofView(order, 'pending')),
       files: [new AttachmentBuilder(att.url, { name: order.proofName })]

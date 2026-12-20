@@ -66,7 +66,10 @@ function writeConfig(sub) {
     intents: meta.intents || prev.intents || ['Guilds'],
     partials: meta.partials || prev.partials || []
   };
-  fs.writeFileSync(f, `// Fichier genere automatiquement par le bot manager.\nmodule.exports = ${JSON.stringify(cfg, null, 2)};\n`);
+  const content = `// Fichier genere automatiquement par le bot manager.\nmodule.exports = ${JSON.stringify(cfg, null, 2)};\n`;
+  // N'ecrit le fichier que s'il a reellement change.
+  try { if (fs.readFileSync(f, 'utf8') === content) return; } catch {}
+  fs.writeFileSync(f, content);
 }
 
 function install(sub) {
@@ -185,9 +188,13 @@ async function start(sub) {
     await client.login(sub.token);
     await ready;
 
-    sub.name = client.user.username;
-    sub.appId = client.user.id;
-    save();
+    const name = client.user.username;
+    const appId = client.user.id;
+    if (sub.name !== name || sub.appId !== appId) {
+      sub.name = name;
+      sub.appId = appId;
+      save();
+    }
     applyStatus(client, sub);
     // N'enregistre les commandes que si elles ont change : un PUT global est lent et limite par Discord.
     try {

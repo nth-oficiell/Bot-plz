@@ -54,16 +54,21 @@ module.exports = {
   bot_status_modal: (i, id) => {
     const s = own(i, id);
     if (!s) return notFound(i);
-    s.status = {
+    const next = {
       text: i.fields.getTextInputValue('text').trim(),
       type: i.fields.getStringSelectValues('type')[0],
       presence: i.fields.getStringSelectValues('presence')[0]
     };
-    save();
-    runner.writeConfig(s);
-    const c = runner.get(s.id);
-    if (c) runner.applyStatus(c, s);
-    return i.update(v2(manage(i, s, 'Statut mis à jour.')));
+    const cur = s.status || {};
+    const changed = cur.text !== next.text || cur.type !== next.type || cur.presence !== next.presence;
+    if (changed) {
+      s.status = next;
+      save();
+      runner.writeConfig(s);
+      const c = runner.get(s.id);
+      if (c) runner.applyStatus(c, s);
+    }
+    return i.update(v2(manage(i, s, changed ? 'Statut mis à jour.' : 'Statut inchangé.')));
   },
 
   bot_token: (i, id) => {
@@ -88,8 +93,8 @@ module.exports = {
     s.token = token;
     const r = await runner.start(s);
     if (!r.ok) {
+      // Le token est remis a l'ancienne valeur : la base n'a pas change.
       s.token = old;
-      save();
       runner.writeConfig(s);
       if (old) runner.start(s);
       return i.editReply(v2([text(`## Échec\n${r.error}`)]));
@@ -110,8 +115,7 @@ module.exports = {
     if (s.suspended) note = `${E.error} Bot suspendu par l'équipe.${s.suspendedReason ? ` (${s.suspendedReason})` : ''}`;
     else if (!s.token) note = `${E.error} Aucun token enregistré. Utilisez le bouton de mise à jour ou /changetoken.`;
     else {
-      s.disabled = false;
-      save();
+      if (s.disabled !== false) { s.disabled = false; save(); }
       const r = await runner.start(s);
       note = r.ok ? `${E.success} Bot démarré.` : `${E.error} ${r.error}`;
     }
@@ -126,8 +130,7 @@ module.exports = {
     if (s.suspended) note = `${E.error} Bot suspendu par l'équipe.${s.suspendedReason ? ` (${s.suspendedReason})` : ''}`;
     else if (!s.token) note = `${E.error} Aucun token enregistré.`;
     else {
-      s.disabled = false;
-      save();
+      if (s.disabled !== false) { s.disabled = false; save(); }
       const r = await runner.start(s);
       note = r.ok ? `${E.success} Bot redémarré.` : `${E.error} ${r.error}`;
     }
@@ -137,8 +140,7 @@ module.exports = {
   bot_stop: async (i, id) => {
     const s = own(i, id);
     if (!s) return notFound(i);
-    s.disabled = true;
-    save();
+    if (s.disabled !== true) { s.disabled = true; save(); }
     runner.stop(s.id);
     return i.update(v2(manage(i, s, `${E.success} Bot arrêté.`)));
   },
@@ -234,7 +236,7 @@ module.exports = {
     const note = i.fields.getStringSelectValues('note')[0];
     const msg = i.fields.getTextInputValue('text').trim();
     try {
-      const ch = await i.client.channels.fetch(config.channels.avis);
+      const ch = i.client.channels.cache.get(config.channels.avis) ?? await i.client.channels.fetch(config.channels.avis);
       await ch.send(v2([
         text('## Nouvel avis'),
         sep(),

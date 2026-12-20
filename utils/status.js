@@ -1,6 +1,8 @@
+const fs = require('fs');
+const path = require('path');
 const { Routes, PermissionFlagsBits: P, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
 const config = require('../config');
-const { data, save } = require('./db');
+const { data } = require('./db');
 const { text, sep, row, box } = require('./ui');
 const runner = require('./runner');
 
@@ -31,14 +33,18 @@ async function runChecks(client, guild) {
     add('Bots clients', down.length / expected.length > 0.25 ? 'major' : 'minor', `${expected.length - down.length}/${expected.length} en ligne, hors ligne : ${ids}`);
   }
 
-  try { save(); add('Base de données', 'ok', 'lecture et écriture ok'); }
-  catch (e) { add('Base de données', 'major', `écriture impossible (${e.message})`); }
+  // Verifie la base sans ecrire sur le disque : serialisation + dossier accessible en ecriture.
+  try {
+    JSON.stringify(data);
+    fs.accessSync(path.join(__dirname, '..', 'data'), fs.constants.W_OK);
+    add('Base de données', 'ok', 'lecture et écriture ok');
+  } catch (e) { add('Base de données', 'major', `écriture impossible (${e.message})`); }
 
   const chId = config.channels?.paiement;
   if (!chId || /^ID_/.test(chId)) add('Paiements', 'major', 'salon des preuves de paiement non configuré');
   else {
     try {
-      const ch = await client.channels.fetch(chId);
+      const ch = client.channels.cache.get(chId) ?? await client.channels.fetch(chId);
       const perms = ch.permissionsFor(ch.guild.members.me);
       const miss = [P.ViewChannel, P.SendMessages, P.AttachFiles].filter(p => !perms?.has(p));
       add('Paiements', miss.length ? 'major' : 'ok', miss.length ? 'permissions manquantes dans le salon des preuves (voir, envoyer, joindre des fichiers)' : 'salon des preuves accessible');
@@ -50,7 +56,7 @@ async function runChecks(client, guild) {
     if (!catId) add('Tickets', 'minor', "catégorie non définie (`/setcategorie`)");
     else {
       try {
-        const cat = await guild.channels.fetch(catId).catch(() => null);
+        const cat = guild.channels.cache.get(catId) ?? await guild.channels.fetch(catId).catch(() => null);
         if (!cat) add('Tickets', 'minor', 'catégorie des tickets introuvable');
         else if (!cat.permissionsFor(guild.members.me)?.has(P.ManageChannels)) add('Tickets', 'minor', 'permission Gérer les salons manquante dans la catégorie');
         else add('Tickets', 'ok', 'catégorie accessible');

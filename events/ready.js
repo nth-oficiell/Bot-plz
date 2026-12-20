@@ -40,12 +40,29 @@ module.exports = {
     console.log(`Manager connecté : ${client.user.tag}`);
     const body = [...client.commands.values()].map(x => x.data.toJSON());
     try {
+      let cmds = null;
       if (config.guildId) {
         const g = client.guilds.cache.get(config.guildId);
         if (!g) console.error(`[commandes] Serveur ${config.guildId} introuvable : le bot n'y est pas.`);
-        else await g.commands.set(body);
-      } else await client.application.commands.set(body);
-      console.log(`[commandes] ${body.length} commandes enregistrées : ${body.map(x => x.name).join(', ')}`);
+        else cmds = g.commands;
+      } else cmds = client.application.commands;
+      if (cmds) {
+        // N'enregistre les commandes que si elles ont change (evite un PUT inutile a chaque demarrage).
+        // ApplicationCommand#equals compare proprement (toJSON peut contenir des BigInt).
+        let same = false;
+        try {
+          const existing = await cmds.fetch();
+          same = existing.size === body.length && body.every(p => {
+            const cur = existing.find(e => e.name === p.name && e.type === (p.type ?? 1));
+            return cur && cur.equals(p, true);
+          });
+        } catch {}
+        if (same) console.log(`[commandes] ${body.length} commandes à jour`);
+        else {
+          await cmds.set(body);
+          console.log(`[commandes] ${body.length} commandes enregistrées : ${body.map(x => x.name).join(', ')}`);
+        }
+      }
     } catch (e) {
       console.error('[commandes] Échec de l\'enregistrement :', e.rawError ? JSON.stringify(e.rawError) : e.message);
     }

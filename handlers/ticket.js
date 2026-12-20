@@ -19,15 +19,16 @@ module.exports = {
   ticket_category: async i => {
     if (!staff(i)) return staffOnly(i);
     const cat = i.channels.first();
-    data.settings[i.guildId] = { ...(data.settings[i.guildId] || {}), ticketCategory: cat.id };
-    save();
+    if (data.settings[i.guildId]?.ticketCategory !== cat.id) {
+      data.settings[i.guildId] = { ...(data.settings[i.guildId] || {}), ticketCategory: cat.id };
+      save();
+    }
     const ok = cat.permissionsFor(i.guild.members.me)?.has('ManageChannels');
     return i.update(v2([text(`Les tickets s'ouvriront dans la catégorie <#${cat.id}>.${ok ? '' : "\n\nAttention : il me manque la permission **Gérer les salons** dans cette catégorie, je ne pourrai pas créer de tickets."}`)]));
   },
 
   ticket_help: async i => {
     await i.reply(T.helpAnswer(i.values[0]));
-    i.message.edit(T.supportPanel()).catch(() => {});
   },
 
   ticket_open: (i, type) => (T.TYPES[type] ? i.showModal(T.ticketModal(type)) : null),
@@ -74,7 +75,7 @@ module.exports = {
     save();
     await i.update(v2([text('Le ticket sera fermé dans 5 secondes.')]));
     T.logClosed(i.client, t, i.user);
-    i.client.users.fetch(t.userId).then(u => u.send(v2([text(`Votre ticket n°${t.id} (${T.TYPES[t.type].label}) a été fermé.`)]))).catch(() => {});
+    (i.client.users.cache.get(t.userId) ?? i.client.users.fetch(t.userId)).then(u => u.send(v2([text(`Votre ticket n°${t.id} (${T.TYPES[t.type].label}) a été fermé.`)]))).catch(() => {});
     setTimeout(() => ch.delete(`Ticket ${t.id} fermé par ${i.user.username}`).catch(() => {}), 5000);
   }
 };

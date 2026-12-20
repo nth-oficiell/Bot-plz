@@ -19,8 +19,10 @@ module.exports = {
     const action = i.options.getString('action');
     if (action === 'on') {
       const message = (i.options.getString('message') || '').trim() || DEFAULT_MESSAGE;
-      data.maintenance = { enabled: true, message, by: i.user.id, since: Date.now() };
-      save();
+      if (!data.maintenance.enabled || data.maintenance.message !== message) {
+        data.maintenance = { enabled: true, message, by: i.user.id, since: Date.now() };
+        save();
+      }
       return i.reply(v2e([
         text('## Maintenance activée'),
         sep(),
@@ -28,8 +30,10 @@ module.exports = {
       ]));
     }
     if (action === 'off') {
-      data.maintenance = { enabled: false, message: '' };
-      save();
+      if (data.maintenance.enabled || data.maintenance.message) {
+        data.maintenance = { enabled: false, message: '' };
+        save();
+      }
       return i.reply(v2e([text('## Maintenance désactivée'), sep(), text('Les achats et renouvellements sont de nouveau disponibles.')]));
     }
     const m = data.maintenance;

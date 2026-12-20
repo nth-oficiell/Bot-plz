@@ -105,14 +105,15 @@ function ticketView(t) {
 async function createTicket(i, type, fields) {
   const guild = i.guild;
   const catId = data.settings?.[guild.id]?.ticketCategory;
-  const category = catId ? await guild.channels.fetch(catId).catch(() => null) : null;
+  const category = catId ? (guild.channels.cache.get(catId) ?? await guild.channels.fetch(catId).catch(() => null)) : null;
   if (!category) return { error: "Le système de tickets n'est pas encore configuré. Un membre du staff doit utiliser `/setcategorie`." };
 
-  const open = Object.entries(data.tickets).filter(([id, t]) => t.userId === i.user.id && t.guildId === guild.id && guild.channels.cache.has(id));
+  const open = Object.entries(data.tickets).filter(([id, t]) => t.guildId === guild.id && t.userId === i.user.id && guild.channels.cache.has(id));
   if (open.length >= maxOpen()) return { error: `Vous avez déjà un ticket ouvert : <#${open[0][0]}>.` };
 
-  data.ticketCounter = (data.ticketCounter || 0) + 1;
-  const id = String(data.ticketCounter).padStart(4, '0');
+  // Le numero n'est valide qu'une fois le salon cree : pas de trou ni d'ecriture en cas d'echec.
+  const nextCounter = (data.ticketCounter || 0) + 1;
+  const id = String(nextCounter).padStart(4, '0');
   const view = [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles, P.EmbedLinks];
   const overwrites = [
     { id: guild.id, deny: [P.ViewChannel] },
@@ -131,10 +132,10 @@ async function createTicket(i, type, fields) {
       topic: `Ticket ${id} - ${TYPES[type].label} - ${i.user.username} (${i.user.id})`
     });
   } catch (e) {
-    save();
     return { error: e.code === 50013 ? "Je n'ai pas la permission de créer un salon dans cette catégorie (permission **Gérer les salons** manquante)." : `Impossible de créer le ticket (${e.message}).` };
   }
 
+  data.ticketCounter = nextCounter;
   const t = { id, guildId: guild.id, userId: i.user.id, type, createdAt: Date.now(), fields, claimedBy: null };
   data.tickets[channel.id] = t;
   save();
@@ -149,7 +150,7 @@ async function logClosed(client, t, by) {
   const logId = config.channels?.ticketLogs;
   if (!logId) return;
   try {
-    const ch = await client.channels.fetch(logId);
+    const ch = client.channels.cache.get(logId) ?? await client.channels.fetch(logId);
     await ch.send({
       ...withAccent([
         text(`## Ticket ${t.id} fermé`),
