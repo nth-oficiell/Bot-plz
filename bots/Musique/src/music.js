@@ -130,11 +130,9 @@ function createState(guild, voiceChannel, textChannel) {
     skipRequested: false,
     destroyed: false,
   };
+  // Sans abonnement, le bot rejoint le vocal mais aucun son n'est envoye.
+  connection.subscribe(player);
   states.set(guild.id, s);
-
-  // Sans abonnement, le lecteur n'envoie aucun son dans le salon vocal (et se met en pause).
-  const subscription = connection.subscribe(player);
-  if (!subscription) console.warn('[musique] impossible de lier le lecteur audio a la connexion vocale.');
 
   connection.on('error', (e) => console.error('[musique] connexion :', e.message));
   connection.on(VoiceConnectionStatus.Disconnected, () => {
@@ -228,18 +226,14 @@ function completeTrack(guildId, { skipped = false, failed = false } = {}) {
 function handleIdle(guildId, resource, s = states.get(guildId)) {
   if (!s || s.destroyed) return;
   if (!resource || s.resource !== resource) return;
-  const skipped = s.skipRequested;
-  s.skipRequested = false;
-  if (skipped) {
-    completeTrack(guildId, { skipped: true });
-    return;
-  }
   if (!resource.__started) {
     const detail = s.errText?.() || '';
     failTrack(guildId, resource, ytdlp.explainError(detail || 'Flux audio indisponible.'), s);
     return;
   }
-  completeTrack(guildId, { skipped: false });
+  const skipped = s.skipRequested;
+  s.skipRequested = false;
+  completeTrack(guildId, { skipped });
 }
 
 function failTrack(guildId, resource, message, s = states.get(guildId)) {
