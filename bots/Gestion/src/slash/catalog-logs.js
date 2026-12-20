@@ -35,7 +35,6 @@ setter('modlog', 'modlog', 'logs modération');
 setter('messagelog', 'messagelog', 'logs messages');
 setter('raidlog', 'raidlog', 'logs raid');
 setter('boostlog', 'boostlog', 'logs boost');
-setter('ticketlog', 'ticketlog', 'logs tickets');
 setter('embedlog', 'embedlog', 'logs embeds');
 setter('setalerte', 'alerteperm', "salon d'alerte");
 setter('setsuggest', 'suggestions', 'salon suggestions');
@@ -60,7 +59,6 @@ defs.presetlogs = {
       ['logs-raid', 'raidlog'],
       ['logs-mod', 'modlog'],
       ['logs-boost', 'boostlog'],
-      ['logs-ticket', 'ticketlog'],
       ['logs-embed', 'embedlog'],
     ];
     for (const [name, type] of channels) {
