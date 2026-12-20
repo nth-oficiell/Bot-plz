@@ -31,37 +31,49 @@ defs.helpall = {
   execute: i => i.reply(perms.renderHelpAll(i.guild, i.user.id, '0', 0, prefix()))
 };
 
-// block <add/remove/clear/list> [salon]
+// block <commande/all> [salon]  (relancer la même commande débloque)
 defs.block = {
   ...base,
   name: 'block',
-  description: 'Bloquer les commandes du bot dans un ou plusieurs salons',
+  description: 'Bloquer une commande (ou toutes) dans un salon ; relancer pour débloquer',
   options: b => b
-    .addStringOption(o => o.setName('action').setDescription('add, remove, clear ou list').setRequired(true).addChoices(...choices('add', 'remove', 'clear', 'list')))
+    .addStringOption(o => o.setName('commande').setDescription('Nom de la commande, all, ou list pour voir les blocages').setRequired(true))
     .addChannelOption(o => o.setName('salon').setDescription('Salon concerné (par défaut : le salon actuel)').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildVoice, ChannelType.GuildForum)),
   execute: i => {
     if (!canManage(i)) return deny(i);
     const st = perms.state(i.guildId);
-    const action = i.options.getString('action');
+    const cmd = cleanCmd(i.options.getString('commande'));
     const channel = i.options.getChannel('salon') || i.channel;
-    if (action === 'list') {
-      return respond(i, { title: 'Salons bloqués', body: st.blocked.length ? st.blocked.map(id => `- <#${id}>`).join('\n') : '*Aucun salon bloqué.*', ephemeral: false });
+
+    if (cmd === 'list') {
+      const lines = [];
+      if (st.blocked.length) lines.push(`**Toutes les commandes :** ${st.blocked.map(id => `<#${id}>`).join(' ')}`);
+      for (const [c, ids] of Object.entries(st.blockedCmds)) if (ids.length) lines.push(`**${prefix()}${c} :** ${ids.map(id => `<#${id}>`).join(' ')}`);
+      return respond(i, { title: 'Commandes bloquées', body: lines.length ? lines.join('\n') : '*Aucun blocage.*', ephemeral: false });
     }
-    if (action === 'clear') {
-      st.blocked = [];
-      perms.save();
-      return say(i, 'Les commandes ne sont plus bloquées dans aucun salon');
-    }
-    if (action === 'add') {
-      if (st.blocked.includes(channel.id)) return fail(i, 'Ce salon est déjà bloqué.');
+
+    if (cmd === 'all') {
+      if (st.blocked.includes(channel.id)) {
+        st.blocked = st.blocked.filter(id => id !== channel.id);
+        perms.save();
+        return say(i, `Les commandes du bot sont à nouveau autorisées dans <#${channel.id}>`);
+      }
       st.blocked.push(channel.id);
       perms.save();
-      return say(i, `Les commandes du bot sont maintenant bloquées dans <#${channel.id}>`);
+      return say(i, `Toutes les commandes du bot sont maintenant bloquées dans <#${channel.id}>`);
     }
-    if (!st.blocked.includes(channel.id)) return fail(i, "Ce salon n'est pas bloqué.");
-    st.blocked = st.blocked.filter(id => id !== channel.id);
+
+    if (!perms.isKnownCommand(cmd)) return fail(i, `Commande inconnue : \`${cmd}\``);
+    const list = st.blockedCmds[cmd] || [];
+    if (list.includes(channel.id)) {
+      st.blockedCmds[cmd] = list.filter(id => id !== channel.id);
+      if (!st.blockedCmds[cmd].length) delete st.blockedCmds[cmd];
+      perms.save();
+      return say(i, `La commande \`${prefix()}${cmd}\` est à nouveau autorisée dans <#${channel.id}>`);
+    }
+    st.blockedCmds[cmd] = [...list, channel.id];
     perms.save();
-    return say(i, `Les commandes du bot sont à nouveau autorisées dans <#${channel.id}>`);
+    return say(i, `La commande \`${prefix()}${cmd}\` est maintenant bloquée dans <#${channel.id}>`);
   }
 };
 
