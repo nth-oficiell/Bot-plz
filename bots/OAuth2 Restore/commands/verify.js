@@ -20,9 +20,11 @@ module.exports = {
     }
     const server = await web.ensure(sub, client || i.client);
     if (!server.ok) {
+      const mode = cfg.tlsCert && cfg.tlsKey ? 'HTTPS (tlsCert / tlsKey)' : 'HTTP (sans certificat)';
+      const portInfo = cfg.platformPort ? `${cfg.port} (port fourni par l'hebergeur : ${cfg.platformPort})` : `${cfg.port}`;
       return i.reply(container({
         title: 'Serveur de verification indisponible',
-        body: `${server.error}\n\nVerifie que le port est libre (un seul bot OAuth2 Restore par port) et que \`publicUrl\`, s'il est renseigne, pointe vers le port du bot. Puis relance \`/verify\`. Utilise \`/tuto\` pour la configuration complete.`
+        body: `**Cause :** ${server.error}\n\n**Configuration lue :**\n- \`port\` : ${portInfo}\n- \`redirectUri\` : ${cfg.redirectUri || 'vide (relais par defaut)'}\n- \`publicUrl\` : ${cfg.publicUrl || 'vide (IP publique detectee)'}\n- mode : ${mode}\n\nVerifie que le port est libre (un seul bot OAuth2 Restore par port) et que \`publicUrl\`, s'il est renseigne, pointe vers le port du bot. Puis relance \`/verify\`. Utilise \`/tuto\` pour la configuration complete.`
       }));
     }
     const link = await web.issueAuthUrl(cfg, appId, server.port);
