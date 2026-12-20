@@ -86,8 +86,12 @@ async function checkMember(member) {
 async function applyGuild(guild) {
   const s = store.peek(guild.id, KEY);
   if (!s || (!s.statusEnabled && !s.tagEnabled)) return;
-  await guild.members.fetch({ withPresences: true }).catch(() => {});
-  for (const member of guild.members.cache.values()) await checkMember(member);
+  // Le shard peut ne pas être prêt (reconnexion, démarrage) : on ne fetch que s'il est connecté
+  try {
+    const ready = guild.client.isReady?.() && guild.shard && guild.client.ws.shards.has(guild.shardId) && guild.shard.status === 0;
+    if (ready) await guild.members.fetch({ withPresences: true });
+  } catch {}
+  for (const member of guild.members.cache.values()) await checkMember(member).catch(() => {});
 }
 
 const lastUserFetch = new Map();
@@ -126,7 +130,8 @@ function start(client) {
       if (guild) await applyGuild(guild).catch((e) => console.error(e));
     }
   };
-  setTimeout(run, 5000);
+  const boot = () => { if (client.isReady?.()) run().catch((e) => console.error(e)); else setTimeout(boot, 5000); };
+  setTimeout(boot, 5000);
   setInterval(() => {
     for (const gid of store.guildsWith(KEY)) {
       const guild = client.guilds.cache.get(gid);
