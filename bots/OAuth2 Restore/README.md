@@ -5,7 +5,7 @@ Bot Discord compatible avec le **Bot Manager**. Il sauvegarde les membres qui on
 ## Commandes
 
 - `/tuto [partie]` : guide complet (configuration, utilisation, depannage).
-- `/verify` : affiche un bouton pour autoriser le bot avec OAuth2 (l'utilisateur accepte une fois).
+- `/verify` : affiche un bouton pour autoriser le bot avec OAuth2. Le lien est unique et le meme pour tout le monde : chaque membre peut l'utiliser sans relancer `/verify`.
 - `/restore [membre]` : rajoute tous les membres sauvegardes (ou un seul membre) sur le serveur actuel (administrateur).
 - `/count` : nombre de membres sauvegardes et de jetons expires (administrateur).
 - `/forget` : supprime les donnees d'un utilisateur.
@@ -21,7 +21,7 @@ Discord exige une URL de redirection OAuth2 en HTTPS (sauf `localhost`). Pour un
 
 1. Discord redirige le membre vers la page HTTPS du relais : `https://nth-oficiell.github.io/Bot-plz/oauth.html` (fichier `docs/oauth.html` du depot, publie par GitHub Pages).
 2. Cette page statique renvoie le `code` vers le callback **HTTP** du bot : `publicUrl` si renseigne, sinon `http://<IP publique>:<port>/callback/<numero>` (IP detectee automatiquement).
-3. Le bot echange le code avec Discord en utilisant l'URL du relais comme `redirect_uri`. Le `state` contient un nonce a usage unique (valable 15 minutes) qui protege le callback.
+3. Le bot echange le code avec Discord en utilisant l'URL du relais comme `redirect_uri`. Le `state` contient un jeton stable propre au bot : le meme lien `/verify` fonctionne pour tous les membres, autant de fois que necessaire, sans expiration.
 
 Aucun certificat, tunnel ou reverse proxy n'est necessaire sur l'hebergeur du bot. Le port du bot (`20280` par defaut) doit etre ouvert et joignable depuis le navigateur des membres.
 
@@ -77,8 +77,7 @@ Si `verifyRoleId` est renseigne dans `config.js` :
 
 - **« Serveur de verification indisponible »** : le message indique la cause (port deja utilise, port refuse, certificats illisibles). Si `publicUrl` est renseigne avec un port, ou si l'hebergeur fournit `SERVER_PORT`, le bot doit utiliser ce port : liberez-le ou changez la configuration. Sinon, le bot essaie automatiquement les ports suivants (`20281`, `20282`...). Ouvrez le port utilise sur l'hebergeur. Le serveur web est ferme automatiquement quand le bot s'arrete ou redemarre.
 - **Le lien renvoie vers `http://IP/callback` et le navigateur affiche « site inconnu » ou « inaccessible »** : le port 80 est souvent reserve par l'hebergeur (KataBump, etc.). Retirez `port: 80` de `config.js`. Si l'hebergeur fournit un port public (`SERVER_PORT`), le bot l'utilise automatiquement. Sinon, mettez dans `publicUrl` le port ouvert par l'hebergeur (ex. `http://51.75.118.151:12345/callback`) : le bot ecoutera sur ce port. Relancez `/verify` apres correction.
-- **La page du relais affiche « Lien invalide »** : le lien a ete genere sans `state`, souvent parce que `redirectUri` est renseigne dans `config.js`. Laissez `redirectUri` et `relayUrl` vides : l'URL du relais va seulement dans Developer Portal > OAuth2 > Redirects. Apres correction, relancez `/verify` (les anciens boutons restent invalides). Si `redirectUri` contient l'URL du relais, le bot l'utilise maintenant comme relais.
-- **La page du relais affiche « Lien expire »** : le lien `/verify` a plus de 15 minutes ou a deja servi. Relancez `/verify`.
+- **La page du relais affiche « Lien invalide »** : le `state` est absent ou ne correspond plus au bot (`clientSecret` change ou `redirectUri` renseigne dans `config.js`). Laissez `redirectUri` et `relayUrl` vides : l'URL du relais va seulement dans Developer Portal > OAuth2 > Redirects. Apres correction, relancez `/verify` : le lien obtenu est ensuite le meme pour tout le monde.
 
 ## Pourquoi `/restore` echoue
 
@@ -86,7 +85,7 @@ Si `verifyRoleId` est renseigne dans `config.js` :
 - **Secret invalide** : `clientSecret` doit etre celui de l'application du bot.
 - **URL de redirection** : en mode relais, l'URL du relais doit etre identique caractere pour caractere au Developer Portal. En mode direct, `redirectUri` doit etre identique et pointer vers le serveur web du bot. Le bot doit etre redemarre ou la configuration relue (5 s) avant `/verify`.
 - **Adresse publique** : le navigateur du membre doit pouvoir joindre `publicUrl` (ou `http://IP:port/callback`). Ouvrez le port sur l'hebergeur ou renseignez `publicUrl`.
-- **Lien expire** : un lien `/verify` expire apres 15 minutes ou apres usage. Il faut relancer `/verify`.
+- **Lien invalide** : le lien ne correspond plus au bot (`clientSecret` change ou configuration modifiee). Relancez `/verify`.
 - **Permission manquante** : le bot doit etre membre du serveur avec la permission **Creer une invitation** (ou Administrateur). Pour le role de verification (`verifyRoleId`), il lui faut aussi **Gerer les roles**.
 - **Port deja utilise** : tous les bots OAuth2 Restore du meme manager partagent automatiquement le port (chacun avec son chemin `/callback/<numero>`). Si le port est quand meme refuse, le message indique le processus qui l'utilise (PID et commande sur Linux) : arretez ce processus ou redemarrez l'hebergeur. Le bot reessaie aussi quelques secondes si un ancien processus est en train de se fermer.
 - **Membre non sauvegarde** : seuls les membres qui ont fait `/verify` jusqu'au bout (page « Merci ! ») peuvent etre rajoutes.

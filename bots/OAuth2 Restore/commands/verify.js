@@ -36,7 +36,7 @@ module.exports = {
     }
     return i.reply(container({
       title: 'Verification',
-      body: "Clique sur le bouton ci-dessous et connecte-toi avec ton compte Discord.\nTu autorises uniquement ton identite et le fait de pouvoir etre rajoute a un serveur.\n\nTu peux retirer ton autorisation a tout moment avec `/forget`.",
+      body: "Ce lien est unique et le meme pour tout le monde : tu peux le partager, chaque membre peut l'utiliser sans relancer /verify.\nClique sur le bouton ci-dessous et connecte-toi avec ton compte Discord.\nTu autorises uniquement ton identite et le fait de pouvoir etre rajoute a un serveur.\n\nTu peux retirer ton autorisation a tout moment avec `/forget`.",
       rows: [row(linkButton('Autoriser sur Discord', link.url))]
     }));
   }

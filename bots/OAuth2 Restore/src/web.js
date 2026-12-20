@@ -17,7 +17,6 @@ const nonces = (globalThis.__oauth2RestoreNonces ||= new Map());
 // port -> { server, port, secure, routes: Map<chemin, handler>, owners: Map<token, chemin> }
 const shared = (globalThis.__oauth2RestoreShared ||= new Map());
 const sharedClosing = (globalThis.__oauth2RestoreSharedClosing ||= new Map());
-const NONCE_TTL = 15 * 60 * 1000;
 // Si publicUrl est vide et que le port demande est pris, le bot essaie les ports suivants.
 const FALLBACK_PORTS = 30;
 const PORT_RETRY_MS = 250;
@@ -44,15 +43,30 @@ function sendPage(res, status, title, msg) {
   res.end(page(title, msg));
 }
 
-// En mode relais : prepare le lien OAuth2 avec un state signe (callback HTTP du bot + nonce a usage unique).
+// Jeton stable du bot : le meme lien /verify fonctionne pour tous les membres, sans expiration.
+// Il change seulement si le clientSecret ou l'application du bot change.
+function relayNonce(cfg, appId) {
+  return crypto.createHmac('sha256', String(cfg.clientSecret || ''))
+    .update(`oauth2-restore:${appId || ''}`)
+    .digest('base64url');
+}
+
+function validRelayNonce(cfg, appId, nonce) {
+  if (!nonce) return false;
+  const a = Buffer.from(String(nonce));
+  const b = Buffer.from(relayNonce(cfg, appId));
+  if (a.length === b.length && crypto.timingSafeEqual(a, b)) return true;
+  // Anciens liens a usage unique encore en memoire (avant mise a jour).
+  const old = nonces.get(String(nonce));
+  return !!(old && old.expires >= Date.now());
+}
+
+// En mode relais : prepare le lien OAuth2 avec un state signe (callback HTTP du bot + jeton stable).
 async function issueAuthUrl(cfg, appId, actualPort) {
   if (!relayUrl(cfg)) return { url: authUrl(cfg, appId) };
   const cb = await publicCallback(cfg, actualPort);
   if (cb.error) return { error: cb.error };
-  const now = Date.now();
-  for (const [k, v] of nonces) if (v.expires < now) nonces.delete(k);
-  const nonce = crypto.randomBytes(18).toString('hex');
-  nonces.set(nonce, { expires: now + NONCE_TTL, callback: cb.url });
+  const nonce = relayNonce(cfg, appId);
   return {
     url: authUrl(cfg, appId, encodeState({ u: cb.url, n: nonce })),
     callback: cb.url
@@ -66,11 +80,9 @@ async function handleCallback(cfg, appId, req, res, url, client) {
   if (relayUrl(cfg)) {
     const state = decodeState(url.searchParams.get('state'));
     const nonce = state && typeof state.n === 'string' ? state.n : '';
-    const entry = nonce ? nonces.get(nonce) : null;
-    if (!entry || entry.expires < Date.now()) {
-      return sendPage(res, 400, 'Lien expire', 'Ce lien a expire ou a deja ete utilise. Relance la commande /verify sur Discord.');
+    if (!validRelayNonce(cfg, appId, nonce)) {
+      return sendPage(res, 400, 'Lien invalide', 'Ce lien est invalide. Relance la commande /verify sur Discord.');
     }
-    nonces.delete(nonce);
   }
   const code = url.searchParams.get('code');
   if (!code) return sendPage(res, 400, 'Erreur', 'Code manquant.');
