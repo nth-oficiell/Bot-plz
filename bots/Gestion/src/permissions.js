@@ -25,6 +25,7 @@ function state(guildId) {
   s.public = s.public || { enabled: true, channels: {} };
   s.public.channels = s.public.channels || {};
   s.blocked = s.blocked || [];
+  s.blockedCmds = s.blockedCmds || {};
   s.noperm = s.noperm || { mode: 'default', message: '', delay: 0 };
   return s;
 }
@@ -97,6 +98,7 @@ function check(ctx, cmd) {
   const isAdmin = !!member?.permissions?.has('Administrator');
 
   if (st.blocked.length && st.blocked.includes(channel?.id) && !isAdmin) return { ok: false, reason: 'block' };
+  if (st.blockedCmds[cmd]?.includes(channel?.id) && !isAdmin) return { ok: false, reason: 'block' };
 
   const specific = st.specific[cmd] || [];
   if (specific.length && (specific.includes(user.id) || specific.some((id) => member?.roles?.cache?.has(id)))) {
