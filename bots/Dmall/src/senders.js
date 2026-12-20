@@ -3,38 +3,56 @@ const path = require('path');
 const { Client, GatewayIntentBits, Events } = require('discord.js');
 const botconfig = require('./botconfig');
 
-// Tokens des bots emetteurs, ajoutes depuis le panel par le proprietaire du bot.
-// Seuls ces bots envoient les MP : le bot Dmall sert seulement a afficher le panel.
+// Tokens des bots emetteurs, propres a chaque membre (cle = id Discord du membre).
+// Chaque membre ajoute ses propres tokens depuis son panel ; seuls ses bots envoient les MP.
+// Le bot Dmall lui-meme n'envoie aucun MP : il affiche seulement le panel.
 const FILE = path.join(botconfig.dataDir(), 'senders.json');
 const LOGIN_TIMEOUT_MS = 20000;
 const TOKEN_RE = /^[A-Za-z0-9_.-]{30,}$/;
 
-// token -> { client, state: 'connecting' | 'online' | 'error', name, error, ready }
+// token -> { client, state: 'connecting' | 'online' | 'error', name, error, token, ready }
 const extra = new Map();
-let saved = [];
+// userId -> [tokens]
+let byUser = new Map();
 let loading = null;
 
-function readFileTokens() {
+function cleanList(list) {
+  const own = botconfig.get().token || '';
+  return [...new Set((Array.isArray(list) ? list : []).map(String).map(s => s.trim()).filter(s => TOKEN_RE.test(s) && s !== own))];
+}
+
+function readFile() {
   try {
     const raw = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-    const list = Array.isArray(raw) ? raw : (raw?.tokens || []);
-    return list.map(String).map(s => s.trim()).filter(s => TOKEN_RE.test(s));
+    const map = new Map();
+    if (raw && typeof raw === 'object' && raw.users && typeof raw.users === 'object') {
+      for (const [uid, list] of Object.entries(raw.users)) {
+        const clean = cleanList(list);
+        if (clean.length) map.set(String(uid), clean);
+      }
+      return map;
+    }
+    // Ancien format { tokens: [...] } : attribue au proprietaire du bot.
+    const legacy = cleanList(Array.isArray(raw) ? raw : (raw?.tokens || []));
+    const owner = botconfig.get().ownerId || '';
+    if (legacy.length && owner) map.set(String(owner), legacy);
+    return map;
   } catch {
-    return [];
+    return new Map();
   }
 }
 
 function parseTokens(raw) {
-  const own = botconfig.get().token || '';
-  const list = String(raw || '').split(/[\s,;]+/).map(s => s.trim()).filter(s => TOKEN_RE.test(s));
-  return [...new Set(list)].filter(t => t !== own);
+  return cleanList(String(raw || '').split(/[\s,;]+/).map(s => s.trim()).filter(s => TOKEN_RE.test(s)));
 }
 
-function saveTokens(tokens) {
+function save() {
   try {
     fs.mkdirSync(path.dirname(FILE), { recursive: true });
     const tmp = `${FILE}.tmp-${process.pid}`;
-    fs.writeFileSync(tmp, JSON.stringify({ tokens }));
+    const users = {};
+    for (const [uid, tokens] of byUser) if (tokens.length) users[uid] = tokens;
+    fs.writeFileSync(tmp, JSON.stringify({ users }));
     fs.renameSync(tmp, FILE);
   } catch (e) {
     console.error('[dmall] sauvegarde des bots emetteurs impossible :', e.message);
@@ -89,44 +107,61 @@ function connect(token) {
   return entry.ready;
 }
 
+function tokenUsed(token) {
+  for (const list of byUser.values()) if (list.includes(token)) return true;
+  return false;
+}
+
 function drop(token) {
+  if (tokenUsed(token)) return;
   const e = extra.get(token);
   if (!e) return;
   extra.delete(token);
   try { e.client?.destroy(); } catch {}
 }
 
-// Charge les tokens enregistres une seule fois par processus.
+// Charge les tokens enregistres (tous les membres) une seule fois par processus.
 function ensureLoaded() {
   if (!loading) {
-    const own = botconfig.get().token || '';
-    saved = readFileTokens().filter(t => t !== own);
-    loading = Promise.all(saved.map(t => connect(t)));
+    byUser = readFile();
+    const all = new Set();
+    for (const list of byUser.values()) list.forEach(t => all.add(t));
+    loading = Promise.all([...all].map(t => connect(t)));
   }
   return loading;
 }
 
-// Remplace la liste des bots emetteurs (enregistre + connecte / deconnecte).
-async function setTokens(raw) {
+// Remplace les tokens d'un membre (enregistre + connecte / deconnecte ses bots).
+async function setTokens(userId, raw) {
   await ensureLoaded();
+  const uid = String(userId);
+  const prevTokens = byUser.get(uid) || [];
   const next = parseTokens(raw);
-  for (const token of [...extra.keys()]) if (!next.includes(token)) drop(token);
-  saved = next;
-  saveTokens(next);
+  if (next.length) byUser.set(uid, next);
+  else byUser.delete(uid);
+  save();
+  for (const token of prevTokens) if (!next.includes(token)) drop(token);
   await Promise.all(next.map(t => connect(t)));
   return next;
 }
 
-function rawTokens() {
-  return [...saved];
+function rawTokens(userId) {
+  return [...(byUser.get(String(userId)) || [])];
 }
 
-function list() {
-  return [...extra.values()].map(e => ({ client: e.client, state: e.state, name: e.name, error: e.error }));
+function entryInfo(entry) {
+  return entry
+    ? { client: entry.client, state: entry.state, name: entry.name, error: entry.error }
+    : { client: null, state: 'connecting', name: 'bot', error: '' };
 }
 
-function onlineSenders() {
-  return list()
+// Bots emetteurs d'un membre.
+function list(userId) {
+  return rawTokens(userId).map(t => entryInfo(extra.get(t)));
+}
+
+function onlineSenders(userId) {
+  return list(userId)
     .filter(s => s.state === 'online' && s.client)
     .map(s => ({ client: s.client, name: s.name }));
 }
@@ -135,10 +170,10 @@ function count(g) {
   return Number.isFinite(g?.memberCount) ? g.memberCount : (g?.members?.cache?.size || 0);
 }
 
-// Tous les serveurs de tous les bots emetteurs en ligne, regroupes par serveur.
-function guildEntries() {
+// Tous les serveurs des bots emetteurs d'un membre, regroupes par serveur.
+function guildEntries(userId) {
   const map = new Map();
-  for (const s of onlineSenders()) {
+  for (const s of onlineSenders(userId)) {
     const cache = s.client.guilds?.cache;
     if (!cache) continue;
     for (const g of cache.values()) {
@@ -155,8 +190,8 @@ function guildEntries() {
   return [...map.values()];
 }
 
-function guildEntry(id) {
-  return guildEntries().find(e => e.id === id) || null;
+function guildEntry(userId, id) {
+  return guildEntries(userId).find(e => e.id === id) || null;
 }
 
 module.exports = {

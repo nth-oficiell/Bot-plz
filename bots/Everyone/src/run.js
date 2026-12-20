@@ -1,6 +1,9 @@
 const { PermissionFlagsBits } = require('discord.js');
 
 const MAX_LEN = 2000;
+// Les messages de mentions envoyes par le bot sont supprimes automatiquement apres ce delai
+// (le temps que la notification de mention arrive).
+const PING_DELETE_MS = 2000;
 
 // Repartit les mentions dans le moins de messages possible (2000 caracteres maximum par message).
 function buildChunks(ids, maxLen = MAX_LEN) {
@@ -17,6 +20,12 @@ function buildChunks(ids, maxLen = MAX_LEN) {
   }
   if (cur) chunks.push(cur);
   return chunks;
+}
+
+function scheduleDelete(msg) {
+  if (!msg?.delete) return;
+  const t = setTimeout(() => { msg.delete().catch(() => {}); }, PING_DELETE_MS);
+  if (t.unref) t.unref();
 }
 
 async function run(message) {
@@ -45,10 +54,15 @@ async function run(message) {
     .filter(Boolean);
   if (!ids.length) return { ok: false, reason: 'empty' };
   const chunks = buildChunks(ids);
+  const sent = [];
   for (const content of chunks) {
-    await message.channel.send({ content, allowedMentions: { parse: ['users'] } }).catch(() => {});
+    const m = await message.channel.send({ content, allowedMentions: { parse: ['users'] } }).catch(() => null);
+    if (m) {
+      sent.push(m);
+      scheduleDelete(m);
+    }
   }
-  return { ok: true, messages: chunks.length, members: ids.length };
+  return { ok: true, messages: chunks.length, members: ids.length, sent };
 }
 
-module.exports = { MAX_LEN, buildChunks, run };
+module.exports = { MAX_LEN, PING_DELETE_MS, buildChunks, run, scheduleDelete };

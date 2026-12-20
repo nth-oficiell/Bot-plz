@@ -1,17 +1,17 @@
 # Bot Everyone (NexStudio)
 
-Bot Discord **public** avec une seule commande : `.everyone`. Le bot supprime le message puis mentionne tous les membres du serveur (hors bots) en texte simple, sans embed.
+Bot Discord **public** avec une seule commande : `.everyone`. Le bot supprime le message puis mentionne tous les membres du serveur (hors bots) en texte simple, sans embed. Les messages de mentions envoyes par le bot sont aussi supprimes automatiquement apres 2 secondes.
 
 ## Commande (préfixe `.` par défaut)
 
-- `.everyone` : supprime le message de commande, puis envoie les mentions de tous les membres (hors bots). Les mentions sont réparties dans le moins de messages possible : chaque message contient jusqu'à 2000 caractères de mentions (`<@id>`), donc environ 90 membres par message. Aucun embed, aucun bouton.
+- `.everyone` : supprime le message de commande, puis envoie les mentions de tous les membres (hors bots). Les mentions sont réparties dans le moins de messages possible : chaque message contient jusqu'à 2000 caractères de mentions (`<@id>`), donc environ 90 membres par message. Chaque message de mentions est supprime automatiquement 2 secondes apres son envoi (le temps que la notification arrive). Aucun embed, aucun bouton.
 
 La commande ne réagit qu'au message exact `.everyone` (le préfixe se règle dans `Buyer/<numero>/config.js` avec `prefix`). Les autres messages sont ignorés.
 
 ## Permissions
 
 - **Utilisateur** : la commande est réservée aux membres qui ont la permission **Mentionner @everyone** (ou Administrateur), comme la règle Discord pour `@everyone`. Sinon le message est supprimé et un court message « Permission requise : Mentionner @everyone. » est envoyé puis supprimé après 4 secondes.
-- **Bot** : permission **Gérer les messages** pour supprimer le message de commande, et **Voir les salons**, **Envoyer des messages**, **Mentionner @everyone** dans le salon. Le rôle du bot doit être au-dessus des rôles à mentionner si le salon a des restrictions.
+- **Bot** : permission **Gérer les messages** pour supprimer le message de commande et les messages de mentions, et **Voir les salons**, **Envoyer des messages**, **Mentionner @everyone** dans le salon. Le rôle du bot doit être au-dessus des rôles à mentionner si le salon a des restrictions.
 
 ## Intents à activer (Developer Portal du bot)
 

@@ -11,24 +11,30 @@ function isBotMention(content, client) {
   return t === `<@${id}>` || t === `<@!${id}>`;
 }
 
+function dmReply(status, body, hint) {
+  return container('Messages privés', `**Statut** · \`${status}\`\n${body}\n-# ${hint}`);
+}
+
 async function dmSetting(message, arg) {
   const p = botconfig.get().prefix;
   const action = String(arg || '').toLowerCase();
   const id = message.author.id;
   if (action === 'off') {
     const changed = optout.setOptedOut(id, true);
-    return message.channel.send(container('Messages prives', changed
-      ? `Tu ne recevras plus les messages prives de ce bot.\nUtilise \`${p}dm on\` pour les reactiver.`
-      : `Tu es deja exclu des messages prives de ce bot.\nUtilise \`${p}dm on\` pour les reactiver.`)).catch(() => {});
+    return message.channel.send(dmReply('Exclu',
+      changed ? 'Tu ne recevras plus les messages privés.' : 'Tu es déjà exclu des messages privés.',
+      `\`${p}dm on\` pour les réactiver.`)).catch(() => {});
   }
   if (action === 'on') {
     const changed = optout.setOptedOut(id, false);
-    return message.channel.send(container('Messages prives', changed
-      ? 'Tu recevras de nouveau les messages prives de ce bot.'
-      : `Tu n'es pas exclu des messages prives de ce bot.\nUtilise \`${p}dm off\` pour les refuser.`)).catch(() => {});
+    return message.channel.send(dmReply('Accepté',
+      changed ? 'Tu recevras de nouveau les messages privés.' : "Tu n'es pas exclu des messages privés.",
+      `\`${p}dm off\` pour les refuser.`)).catch(() => {});
   }
-  const status = optout.isOptedOut(id) ? 'exclu (tu ne recois pas les MP)' : 'accepte (tu recois les MP)';
-  return message.channel.send(container('Messages prives', `**Statut :** ${status}\n\nUtilisation : \`${p}dm off\` pour refuser les MP, \`${p}dm on\` pour les accepter.`)).catch(() => {});
+  const out = optout.isOptedOut(id);
+  return message.channel.send(dmReply(out ? 'Exclu' : 'Accepté',
+    out ? 'Tu ne reçois pas les messages privés.' : 'Tu reçois les messages privés.',
+    `\`${p}dm off\` pour refuser · \`${p}dm on\` pour accepter.`)).catch(() => {});
 }
 
 module.exports = {
@@ -57,5 +63,5 @@ module.exports = {
     } catch (e) {
       console.error('[dmall]', e);
     }
-  }
+  },
 };
