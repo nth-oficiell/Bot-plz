@@ -21,7 +21,14 @@ const MANAGER_PID_FILE = path.join(ROOT, 'data', 'manager.pid');
 
 function pidAlive(pid) {
   if (!pid) return false;
-  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+  try { process.kill(pid, 0); } catch (e) { if (e.code !== 'EPERM') return false; }
+  // Apres un redemarrage du conteneur, un ancien PID peut etre reutilise par un autre processus :
+  // on verifie que ce processus est bien un manager (node ... index.js) quand /proc est lisible.
+  try {
+    const cmd = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').trim();
+    if (cmd) return /node/i.test(cmd) && /index\.js/.test(cmd);
+  } catch {}
+  return true;
 }
 
 // Verrou d'instance : un seul manager tourne a la fois (relais de /sync ou relance de l'hebergeur).
