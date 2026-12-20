@@ -5,6 +5,8 @@
     "clientId": "",
     "clientSecret": "",
     "redirectUri": "",
+    "relayUrl": "",
+    "publicUrl": "",
     "port": 20280,
     "tlsCert": "",
     "tlsKey": "",

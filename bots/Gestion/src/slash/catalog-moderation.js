@@ -1,6 +1,6 @@
 const { ChannelType, PermissionFlagsBits } = require('discord.js');
 const {
-  P, store, fail, respond, hasModAccess, isBotOwner, requireTarget, parseDuration
+  P, store, fail, respond, hasModAccess, isBotOwner, isBotBuyer, requireTarget, parseDuration
 } = require('../slash-core');
 const logs = require('../logs');
 
@@ -13,7 +13,7 @@ const NO_MENTIONS = { parse: [] };
 
 // Le modérateur ne peut pas agir sur un membre de rang supérieur ou égal
 function checkHierarchy(i, member) {
-  if (isBotOwner(i.user) || i.user.id === i.guild.ownerId) return;
+  if (isBotOwner(i.user) || isBotBuyer(i.user) || i.user.id === i.guild.ownerId) return;
   if (member.roles.highest.position >= i.member.roles.highest.position) {
     throw new Error('Ce membre a un rôle supérieur ou égal au tien.');
   }
@@ -309,13 +309,13 @@ defs.massiverole = {
     .addSubcommand(sc => sc.setName('remove').setDescription('Retirer un rôle à tous les membres')
       .addRoleOption(o => o.setName('role').setDescription('Rôle à retirer').setRequired(true))),
   execute: async (i, client, sub) => {
-    if (!(isBotOwner(i.user) || require('../permctx').isBypass() || i.member?.permissions?.has(P.Administrator))) return deny(i);
+    if (!(isBotOwner(i.user) || isBotBuyer(i.user) || require('../permctx').isBypass() || i.member?.permissions?.has(P.Administrator))) return deny(i);
     const action = sub || i.options.getSubcommand();
     const role = i.options.getRole('role');
     if (!role) return fail(i, 'Veuillez fournir un rôle valide.');
     if (role.managed || role.id === i.guild.id) return fail(i, 'Ce rôle ne peut pas être attribué.');
     if (!role.editable) return fail(i, `Mon rôle n'est pas assez haut pour gérer le rôle **${role.name}**.`);
-    if (!isBotOwner(i.user) && i.user.id !== i.guild.ownerId && i.member.roles.highest.position <= role.position) {
+    if (!isBotOwner(i.user) && !isBotBuyer(i.user) && i.user.id !== i.guild.ownerId && i.member.roles.highest.position <= role.position) {
       return fail(i, `Ton rôle doit être supérieur à **${role.name}**.`);
     }
     await say(i, action === 'add'

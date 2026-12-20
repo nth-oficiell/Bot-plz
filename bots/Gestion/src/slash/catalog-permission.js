@@ -1,11 +1,11 @@
 const { ChannelType } = require('discord.js');
-const { P, fail, respond, isBotOwner, botconfig } = require('../slash-core');
+const { P, fail, respond, isBotOwner, isBotBuyer, botconfig } = require('../slash-core');
 const perms = require('../permissions');
 
 const prefix = () => botconfig.get().prefix || '+';
 const say = (i, body) => respond(i, { body, ephemeral: false });
 const deny = i => fail(i, "Tu n'as pas la permission d'utiliser cette commande.");
-const canManage = i => isBotOwner(i.user) || require('../permctx').isBypass() || i.user.id === i.guild.ownerId
+const canManage = i => isBotOwner(i.user) || isBotBuyer(i.user) || require('../permctx').isBypass() || i.user.id === i.guild.ownerId
   || !!i.member?.permissions?.has(P.Administrator) || perms.memberLevel(i.guild, i.member, i.user.id) >= 9;
 const levelName = n => (n === 0 ? 'Public' : `Perm${n}`);
 const cleanCmd = raw => String(raw || '').trim().toLowerCase().replace(/^[^a-z0-9]+/, '');

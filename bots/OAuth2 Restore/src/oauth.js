@@ -1,11 +1,103 @@
 const API = 'https://discord.com/api/v10';
 const SCOPES = 'identify guilds.join';
+// Relais HTTPS par defaut : page statique docs/oauth.html du depot (GitHub Pages).
+// Discord redirige vers cette page HTTPS, qui renvoie ensuite le code vers le callback HTTP du bot.
+const DEFAULT_RELAY_URL = 'https://nth-oficiell.github.io/Bot-plz/oauth.html';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+let ipCache = { ip: '', at: 0 };
+const IP_TTL = 10 * 60 * 1000;
 
 // L'application OAuth2 doit etre exactement celle du bot (son token).
 function clientId(cfg, appId) {
   return appId || cfg.clientId || '';
+}
+
+// Mode relais : relayUrl explicite, ou relais par defaut si redirectUri est vide.
+// Si redirectUri est renseigne (ancienne configuration HTTPS), le mode direct est conserve.
+function relayUrl(cfg) {
+  const explicit = String(cfg.relayUrl || '').trim();
+  if (explicit) return explicit;
+  if (String(cfg.redirectUri || '').trim()) return '';
+  return DEFAULT_RELAY_URL;
+}
+
+function effectiveRedirectUri(cfg) {
+  return relayUrl(cfg) || String(cfg.redirectUri || '').trim();
+}
+
+function callbackPath(cfg) {
+  for (const key of ['publicUrl', 'redirectUri']) {
+    try {
+      const raw = String(cfg[key] || '').trim();
+      if (!raw) continue;
+      const u = new URL(raw);
+      if (u.pathname && u.pathname !== '/') return u.pathname;
+    } catch {}
+  }
+  return '/callback';
+}
+
+function encodeState(obj) {
+  return Buffer.from(JSON.stringify(obj), 'utf8').toString('base64url');
+}
+
+function decodeState(state) {
+  try {
+    const obj = JSON.parse(Buffer.from(String(state || ''), 'base64url').toString('utf8'));
+    return obj && typeof obj === 'object' ? obj : null;
+  } catch {
+    return null;
+  }
+}
+
+function normalizePublicUrl(raw, cfg) {
+  let u;
+  try { u = new URL(String(raw).trim()); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  if (!u.pathname || u.pathname === '/') u.pathname = callbackPath(cfg);
+  return u.toString();
+}
+
+async function detectPublicIp() {
+  if (ipCache.ip && Date.now() - ipCache.at < IP_TTL) return ipCache.ip;
+  const endpoints = ['https://api.ipify.org', 'https://ipv4.icanhazip.com', 'https://ifconfig.me/ip'];
+  for (const url of endpoints) {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 4000);
+      const res = await fetch(url, { signal: ctrl.signal });
+      clearTimeout(timer);
+      if (!res.ok) continue;
+      const ip = (await res.text()).trim();
+      const v4 = /^(\d{1,3}\.){3}\d{1,3}$/.test(ip) && ip.split('.').every(n => Number(n) <= 255);
+      const v6 = ip.includes(':') && /^[0-9a-f:]+$/i.test(ip) && ip.length <= 45;
+      if (v4 || v6) {
+        ipCache = { ip, at: Date.now() };
+        return ip;
+      }
+    } catch {}
+  }
+  return null;
+}
+
+// URL HTTP(S) que le navigateur du membre doit joindre apres le relais.
+// publicUrl est prioritaire ; sinon adresse IP publique detectee + port du bot.
+async function publicCallback(cfg) {
+  const raw = String(cfg.publicUrl || '').trim();
+  if (raw) {
+    const url = normalizePublicUrl(raw, cfg);
+    return url
+      ? { url }
+      : { error: 'publicUrl invalide : utilise une URL http:// ou https:// complete, par exemple http://1.2.3.4:20280/callback.' };
+  }
+  const ip = await detectPublicIp();
+  if (!ip) {
+    return { error: `Adresse publique du bot introuvable : renseigne publicUrl dans config.js (ex. http://1.2.3.4:${cfg.port || 20280}/callback) et ouvre le port ${cfg.port || 20280}.` };
+  }
+  const host = ip.includes(':') ? `[${ip}]` : ip;
+  const scheme = cfg.tlsCert && cfg.tlsKey ? 'https' : 'http';
+  return { url: `${scheme}://${host}:${cfg.port}${callbackPath(cfg)}` };
 }
 
 // Discord refuse d'ajouter un membre si le jeton OAuth2 vient d'une autre application (erreur 50025).
@@ -16,22 +108,31 @@ function ready(cfg, appId) {
   }
   if (!id) return "Application du bot introuvable : impossible de construire le lien OAuth2.";
   if (!cfg.clientSecret) return "clientSecret manquant : ajoutez le secret OAuth2 de l'application du bot dans config.js.";
-  if (!cfg.redirectUri) return "redirectUri manquant : ajoutez l'URL de redirection dans config.js et dans le Developer Portal (OAuth2 > Redirects).";
+  const relay = relayUrl(cfg);
+  const target = relay || String(cfg.redirectUri || '').trim();
+  if (!target) return "URL de redirection manquante : laissez redirectUri vide pour utiliser le relais HTTPS par defaut, ou renseignez redirectUri dans config.js.";
   let u;
-  try { u = new URL(cfg.redirectUri); } catch { return 'redirectUri invalide : URL impossible a lire.'; }
+  try { u = new URL(target); } catch { return relay ? 'relayUrl invalide : URL impossible a lire.' : 'redirectUri invalide : URL impossible a lire.'; }
   const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
-  if (u.protocol === 'http:' && !local) return "redirectUri en http:// refuse par Discord : utilisez une URL https:// (reverse proxy ou tlsCert et tlsKey).";
-  if (!/^https?:$/.test(u.protocol)) return 'redirectUri invalide : utilisez une URL https://.';
+  if (relay && u.protocol !== 'https:' && !local) {
+    return "relayUrl en http:// refuse par Discord : utilisez une URL https:// (par defaut https://nth-oficiell.github.io/Bot-plz/oauth.html).";
+  }
+  if (!relay && u.protocol === 'http:' && !local) {
+    return "redirectUri en http:// refuse par Discord : laissez redirectUri vide pour utiliser le relais HTTPS par defaut, ou utilisez https:// (reverse proxy ou tlsCert et tlsKey).";
+  }
+  if (!/^https?:$/.test(u.protocol)) return 'URL de redirection invalide : utilisez une URL https://.';
   return null;
 }
 
-function authUrl(cfg, appId) {
-  return 'https://discord.com/oauth2/authorize?' + new URLSearchParams({
+function authUrl(cfg, appId, state) {
+  const params = new URLSearchParams({
     client_id: clientId(cfg, appId),
     response_type: 'code',
-    redirect_uri: cfg.redirectUri,
+    redirect_uri: effectiveRedirectUri(cfg),
     scope: SCOPES,
   });
+  if (state) params.set('state', state);
+  return 'https://discord.com/oauth2/authorize?' + params;
 }
 
 async function tokenRequest(cfg, data, appId) {
@@ -100,4 +201,8 @@ function explainError(code, error) {
   return text || `erreur Discord (${c})`;
 }
 
-module.exports = { API, SCOPES, clientId, ready, authUrl, tokenRequest, getValidToken, addMember, explainError };
+module.exports = {
+  API, SCOPES, DEFAULT_RELAY_URL, clientId, relayUrl, effectiveRedirectUri, callbackPath,
+  encodeState, decodeState, publicCallback, detectPublicIp,
+  ready, authUrl, tokenRequest, getValidToken, addMember, explainError
+};

@@ -1,5 +1,6 @@
 const store = require('./store');
-const botconfig = require('./botconfig');
+const owners = require('./owners');
+const buyers = require('./buyers');
 
 const KEY = 'voice';
 
@@ -13,7 +14,7 @@ function state(guildId) {
 }
 const save = () => store.save();
 
-const isOwnerLike = (guild, userId) => userId === guild.ownerId || String(botconfig.get().ownerId || '') === userId;
+const isOwnerLike = (guild, userId) => userId === guild.ownerId || owners.isOwner(userId) || buyers.isBuyer(userId);
 
 function isBlacklisted(member) {
   const s = store.peek(member.guild.id, KEY);

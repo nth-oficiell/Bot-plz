@@ -21,27 +21,29 @@ defs.help = {
     .addStringOption(o => o.setName('categorie').setDescription('Catégorie de commandes').addChoices(...CATEGORIES)),
   autocomplete: i => {
     const q = i.options.getFocused().toLowerCase();
-    const all = require('./index').all();
+    const prefix = botconfig.get().prefix || '+';
+    const all = require('./index').all(true);
     return i.respond(all.filter(c => c.name.includes(q)).slice(0, 25).map(c => ({
-      name: `/${c.name} - ${c.description}`.slice(0, 100),
+      name: `${prefix}${c.name} - ${c.description}`.slice(0, 100),
       value: c.name
     })));
   },
   execute: i => {
     const slash = require('./index');
-    const all = slash.all();
-    const requested = (i.options.getString('commande') || '').replace(/^\//, '').toLowerCase();
+    const prefix = botconfig.get().prefix || '+';
+    const all = slash.all(true);
+    const requested = (i.options.getString('commande') || '').replace(/^[+/]/, '').toLowerCase();
     if (requested) {
       const c = all.find(x => x.name === requested);
       if (!c) return fail(i, 'Commande introuvable.');
-      return note(i, `/${c.name}`, `${c.description}\n\n**Catégorie :** ${slash.LABELS[c.category] || c.category}`);
+      return note(i, `${prefix}${c.name}`, `${c.description}\n\n**Catégorie :** ${slash.LABELS[c.category] || c.category}`);
     }
     const category = i.options.getString('categorie');
     if (category) {
       const list = all.filter(c => c.category === category);
       return respond(i, {
         title: `Commandes - ${slash.LABELS[category] || category} (${list.length})`,
-        body: list.map(c => `\`/${c.name}\` : ${c.description}`).join('\n'),
+        body: list.map(c => `\`${prefix}${c.name}\` : ${c.description}`).join('\n'),
         color: COLORS.blue,
         ephemeral: true
       });
@@ -51,7 +53,7 @@ defs.help = {
       .join('\n');
     return respond(i, {
       title: 'Aide',
-      body: `Utilise \`/help commande:<nom>\` pour les détails ou \`/help categorie:<...>\` pour lister une catégorie.\n\n${groups}\n\n**Total : ${all.length} commandes**`,
+      body: `Toutes les commandes s'utilisent avec le préfixe \`${prefix}\` (ex. \`${prefix}help onepage\`), sauf \`/mybot\`.\n\n${groups}\n\n**Total : ${all.length} commandes préfixe + \`/mybot\`**`,
       color: COLORS.blue,
       ephemeral: true,
       footer: 'NexStudio • Gestion'
@@ -66,27 +68,42 @@ defs.onepage = {
   execute: i => {
     const slash = require('./index');
     const all = slash.all(true);
+    const prefix = botconfig.get().prefix || '+';
     const tickets = ['ticket', 'claim', 'unclaim', 'close', 'reopen', 'rename', 'transcript', 'stars', 'ticketadd', 'ticketremove'];
-    const normal = all.filter(c => !slash.defs[c.name]?.prefixOnly);
-    const prefixOnly = all.filter(c => slash.defs[c.name]?.prefixOnly);
-    const groups = Object.entries(slash.LABELS).map(([key, label]) => {
-      const list = normal.filter(c => c.category === key);
+    const prison = ['prison', 'jail', 'unjail'];
+    const owner = ['owner', 'owner add', 'owner remove', 'owner clear'];
+    const buyer = ['buyer', 'buyeradd', 'buyerremove', 'buyerinfo', 'buyerclear'];
+    const labels = { ...slash.LABELS, giveaway: 'Giveaway' };
+    const groups = Object.entries(labels).map(([key, label]) => {
+      const list = all.filter(c => c.category === key);
       if (!list.length) return null;
-      return `**${label} (${list.length})**\n${list.map(c => `\`/${c.name}\``).join(', ')}`;
+      return `**${label} (${list.length})**\n${list.map(c => `\`${prefix}${c.name}\``).join(', ')}`;
     }).filter(Boolean);
-    const known = new Set(Object.keys(slash.LABELS));
-    const extra = normal.filter(c => !known.has(c.category));
-    if (extra.length) groups.push(`**Autres (${extra.length})**\n${extra.map(c => `\`/${c.name}\``).join(', ')}`);
-    if (prefixOnly.length) groups.push(`**Préfixe uniquement (${prefixOnly.length})**\n${prefixOnly.map(c => `\`+${c.name}\``).join(', ')}`);
+    const known = new Set(Object.keys(labels));
+    const extra = all.filter(c => !known.has(c.category));
+    if (extra.length) groups.push(`**Autres (${extra.length})**\n${extra.map(c => `\`${prefix}${c.name}\``).join(', ')}`);
+    const total = all.length + tickets.length + prison.length + owner.length + buyer.length + 1;
     const body = [
-      `**Commandes :** ${all.length + tickets.length} (${normal.length} slash · ${prefixOnly.length + tickets.length} préfixe uniquement)`,
+      `**Commandes :** ${total} (${total - 1} en préfixe \`${prefix}\` · 1 slash : \`/mybot\`)`,
       '',
       groups.join('\n\n'),
       '',
       `**Gestion des tickets (préfixe) (${tickets.length})**`,
-      tickets.map(t => `\`+${t}\``).join(', '),
+      tickets.map(t => `\`${prefix}${t}\``).join(', '),
       '',
-      `-# Préfixe actuel : \`${botconfig.get().prefix || '+'}\``
+      `**Prison (préfixe) (${prison.length})**`,
+      prison.map(t => `\`${prefix}${t}\``).join(', '),
+      '',
+      `**Owner (préfixe) (${owner.length})**`,
+      owner.map(t => `\`${prefix}${t}\``).join(', '),
+      '',
+      `**Buyer (préfixe) (${buyer.length})**`,
+      buyer.map(t => `\`${prefix}${t}\``).join(', '),
+      '',
+      `**Slash (1)**`,
+      `\`/mybot\` : informations du bot et de l'abonnement`,
+      '',
+      `-# Préfixe actuel : \`${prefix}\``
     ].join('\n');
     return respond(i, { title: 'Toutes les commandes', body, color: COLORS.blue, footer: 'NexStudio • Gestion', ephemeral: false });
   }
@@ -105,11 +122,14 @@ defs.botinfo = {
   category: 'info',
   execute: i => {
     const cfg = botconfig.get();
+    const slash = require('./index');
+    const prefixCount = slash.all(true).length + 10 + 3 + 4 + 5;
     return note(i, 'Informations du bot', [
       `**Nom :** ${i.client.user.tag}`,
       `**ID :** \`${i.client.user.id}\``,
       `**Serveurs :** ${i.client.guilds.cache.size}`,
-      `**Commandes :** ${i.client.commands?.size ?? '—'}`,
+      `**Commandes préfixe :** ${prefixCount}`,
+      `**Commandes slash :** \`/mybot\``,
       `**Préfixe :** \`${cfg.prefix || '+'}\``,
       `**Uptime :** ${fmtDuration(i.client.uptime)}`,
       `**Latence :** \`${i.client.ws.ping} ms\``,
@@ -327,6 +347,19 @@ defs.inviteinfo = {
       `**Expire :** ${inv.expiresTimestamp ? `<t:${Math.floor(inv.expiresTimestamp / 1000)}:R>` : 'jamais'}`
     ].join('\n'));
   }
+};
+
+defs.support = {
+  name: 'support',
+  description: 'Afficher le serveur support du bot',
+  category: 'info',
+  execute: i => respond(i, {
+    title: 'Support',
+    body: 'Serveur support : https://discord.gg/qc66WNmGfx',
+    color: COLORS.blue,
+    ephemeral: false,
+    footer: 'NexStudio • Gestion'
+  })
 };
 
 defs.botinvite = {

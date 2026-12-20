@@ -1,6 +1,6 @@
 const { SlashCommandBuilder } = require('discord.js');
 const botconfig = require('../src/botconfig');
-const { ready, authUrl } = require('../src/oauth');
+const { ready } = require('../src/oauth');
 const web = require('../src/web');
 const { container, row, linkButton } = require('../src/ui');
 
@@ -15,7 +15,7 @@ module.exports = {
     if (err) {
       return i.reply(container({
         title: 'Configuration requise',
-        body: `${err}\n\n**A renseigner dans \`config.js\` :**\n- \`clientSecret\` : secret OAuth2 de l'application du bot\n- \`redirectUri\` : URL de redirection declaree dans le Developer Portal (OAuth2 > Redirects)\n- \`tlsCert\` et \`tlsKey\` : chemins des certificats si le bot sert lui-meme le HTTPS\n\n**Application du bot :** \`${appId || 'inconnue'}\`\n\nUtilise \`/tuto\` pour la configuration complete.`
+        body: `${err}\n\n**A renseigner dans \`config.js\` :**\n- \`clientSecret\` : secret OAuth2 de l'application du bot\n- \`publicUrl\` (optionnel) : URL HTTP publique du bot, ex. \`http://1.2.3.4:20280/callback\` (vide = adresse IP publique detectee automatiquement)\n\n**Sans HTTPS sur ton hebergeur :** laisse \`redirectUri\` et \`relayUrl\` vides. Le bot utilise le relais HTTPS par defaut \`https://nth-oficiell.github.io/Bot-plz/oauth.html\` : ajoute cette URL dans Developer Portal > OAuth2 > Redirects.\n\n**Application du bot :** \`${appId || 'inconnue'}\`\n\nUtilise \`/tuto\` pour la configuration complete.`
       }));
     }
     const up = await web.ensure(sub, client || i.client);
@@ -25,10 +25,17 @@ module.exports = {
         body: `Le serveur web du bot n'a pas pu demarrer sur le port \`${cfg.port}\`. Verifie que le port est libre et que l'URL de redirection pointe bien vers ce bot.`
       }));
     }
+    const link = await web.issueAuthUrl(cfg, appId);
+    if (link.error) {
+      return i.reply(container({
+        title: 'Adresse publique introuvable',
+        body: `${link.error}\n\nLe relais HTTPS a besoin de l'adresse HTTP du bot pour renvoyer le membre vers lui. Renseigne \`publicUrl\` dans \`config.js\` (ex. \`http://1.2.3.4:${cfg.port}/callback\`), puis relance \`/verify\`.`
+      }));
+    }
     return i.reply(container({
       title: 'Verification',
       body: "Clique sur le bouton ci-dessous et connecte-toi avec ton compte Discord.\nTu autorises uniquement ton identite et le fait de pouvoir etre rajoute a un serveur.\n\nTu peux retirer ton autorisation a tout moment avec `/forget`.",
-      rows: [row(linkButton('Autoriser sur Discord', authUrl(cfg, appId)))]
+      rows: [row(linkButton('Autoriser sur Discord', link.url))]
     }));
   }
 };

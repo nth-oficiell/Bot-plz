@@ -1,0 +1,6 @@
+{
+  "intents": ["Guilds", "GuildVoiceStates", "GuildMessages", "MessageContent", "GuildMembers"],
+  "partials": [],
+  "defaults": { "prefix": "+", "cookiesFile": "" },
+  "defaultStatus": { "type": "Listening", "text": "la musique", "presence": "online" }
+}

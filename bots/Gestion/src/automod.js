@@ -1,6 +1,7 @@
 const { PermissionFlagsBits: P } = require('discord.js');
 const store = require('./store');
-const botconfig = require('./botconfig');
+const owners = require('./owners');
+const buyers = require('./buyers');
 const logs = require('./logs');
 
 const KEY = 'automod';
@@ -11,7 +12,7 @@ const settings = guildId => store.get(guildId, KEY, DEFAULTS);
 
 function isExempt(message) {
   if (message.author.id === message.guild.ownerId) return true;
-  if (String(botconfig.get().ownerId || '') === message.author.id) return true;
+  if (owners.isOwner(message.author.id) || buyers.isBuyer(message.author.id)) return true;
   if (store.peek(message.guild.id, 'raid')?.whitelist?.includes(message.author.id)) return true;
   const member = message.member;
   if (!member) return false;

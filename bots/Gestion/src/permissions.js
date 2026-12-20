@@ -3,6 +3,8 @@ const {
 } = require('discord.js');
 const store = require('./store');
 const botconfig = require('./botconfig');
+const owners = require('./owners');
+const buyers = require('./buyers');
 const permctx = require('./permctx');
 const { td, sep, V2, ContainerBuilder } = require('./ui');
 
@@ -64,7 +66,7 @@ const mention = (t) => (t.type === 'role' ? `<@&${t.id}>` : `<@${t.id}>`);
 const mentionId = (guild, id) => (guild.roles.cache.has(id) ? `<@&${id}>` : `<@${id}>`);
 
 function isOwnerLike(guild, userId) {
-  return userId === guild.ownerId || String(botconfig.get().ownerId || '') === userId;
+  return userId === guild.ownerId || owners.isOwner(userId) || buyers.isBuyer(userId);
 }
 
 function memberLevel(guild, member, userId) {

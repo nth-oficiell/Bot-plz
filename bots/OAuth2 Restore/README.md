@@ -9,24 +9,61 @@ Bot Discord compatible avec le **Bot Manager**. Il sauvegarde les membres qui on
 - `/restore [membre]` : rajoute tous les membres sauvegardes (ou un seul membre) sur le serveur actuel (administrateur).
 - `/count` : nombre de membres sauvegardes et de jetons expires (administrateur).
 - `/forget` : supprime les donnees d'un utilisateur.
+- `/mybot` : informations du bot et temps restant de l'abonnement.
 - `/support` : serveur support.
 - `/help` : liste des commandes.
 
 Toutes les reponses sont publiques, dans un container Components V2, sans emoji.
+
+## Fonctionnement sans HTTPS (relais par defaut)
+
+Discord exige une URL de redirection OAuth2 en HTTPS (sauf `localhost`). Pour un hebergeur qui n'a que du HTTP, le bot utilise un **relais HTTPS** :
+
+1. Discord redirige le membre vers la page HTTPS du relais : `https://nth-oficiell.github.io/Bot-plz/oauth.html` (fichier `docs/oauth.html` du depot, publie par GitHub Pages).
+2. Cette page statique renvoie le `code` vers le callback **HTTP** du bot : `publicUrl` si renseigne, sinon `http://<IP publique>:<port>/callback` (IP detectee automatiquement).
+3. Le bot echange le code avec Discord en utilisant l'URL du relais comme `redirect_uri`. Le `state` contient un nonce a usage unique (valable 15 minutes) qui protege le callback.
+
+Aucun certificat, tunnel ou reverse proxy n'est necessaire sur l'hebergeur du bot. Le port du bot (`20280` par defaut) doit etre ouvert et joignable depuis le navigateur des membres.
 
 ## Configuration
 
 Le manager genere `Buyer/<numero>/config.js` avec les valeurs de `product.json` (`defaults`). Renseignez dans ce fichier :
 
 - `clientSecret` : le secret OAuth2 de **l'application du bot** (Developer Portal > OAuth2).
-- `redirectUri` : l'URL de callback exacte, par exemple `https://mondomaine.fr/callback` (a ajouter aussi dans le Developer Portal, onglet OAuth2 > Redirects). Discord refuse `http://` sauf pour `localhost`.
-- `port` : port du serveur web du callback (20280 par defaut). C'est le port interne : avec un reverse proxy HTTPS, il peut rester different du port public.
-- `tlsCert` et `tlsKey` (optionnel) : chemins des certificats et cle pour servir le HTTPS directement depuis le bot.
+- `redirectUri` : **laissez vide** pour utiliser le relais HTTPS par defaut. Sinon, URL de callback exacte en HTTPS (ex. `https://mondomaine.fr/callback`) pour un mode direct avec reverse proxy.
+- `relayUrl` : **laissez vide** pour le relais par defaut (`https://nth-oficiell.github.io/Bot-plz/oauth.html`). Vous pouvez mettre une autre page de relais HTTPS (par ex. hebergee chez vous).
+- `publicUrl` (optionnel) : URL HTTP publique du bot, par ex. `http://1.2.3.4:20280/callback`. Si vide, le bot detecte son IP publique et utilise `http://IP:20280/callback`. A renseigner si le bot est derriere une redirection de port ou un tunnel.
+- `port` : port du serveur web du callback (20280 par defaut). Chaque bot OAuth2 Restore doit avoir son propre port.
+- `tlsCert` et `tlsKey` (optionnel) : chemins des certificats et cle pour servir le HTTPS directement depuis le bot (mode direct).
 - `verifyRoleId` (optionnel) : ID du role a donner automatiquement aux membres verifies via `/verify` et aux membres ajoutes par `/restore`. Laisser vide pour desactiver. Le bot doit avoir la permission **Gerer les roles** et son role doit etre au-dessus du role a donner.
 
 `clientId` est optionnel : par defaut le bot utilise son propre ID d'application. Ne mettez pas l'ID d'une autre application, sinon Discord refuse d'ajouter les membres.
 
-Les variables d'environnement `CLIENT_SECRET`, `REDIRECT_URI`, `PORT`, `TLS_CERT` et `TLS_KEY` sont aussi acceptees.
+### A faire une fois dans le Developer Portal
+
+Dans **OAuth2 > Redirects**, ajoutez l'URL du relais :
+
+```
+https://nth-oficiell.github.io/Bot-plz/oauth.html
+```
+
+Cote depot GitHub, activez GitHub Pages une seule fois (Settings > Pages > Deploy from a branch > `main` > dossier `/docs`). La page `https://nth-oficiell.github.io/Bot-plz/oauth.html` devient alors disponible.
+
+### Exemple de config.js (sans HTTPS)
+
+```js
+clientSecret: "SECRET_DE_TON_APPLICATION",
+redirectUri: "",
+relayUrl: "",
+publicUrl: "",
+port: 20280
+```
+
+Les variables d'environnement `CLIENT_SECRET`, `REDIRECT_URI`, `RELAY_URL`, `PUBLIC_URL`, `PORT`, `TLS_CERT` et `TLS_KEY` sont aussi acceptees.
+
+### Mode direct HTTPS (optionnel)
+
+Pour vous passer du relais : renseignez `redirectUri` (ex. `https://mondomaine.fr/callback`), ajoutez la meme URL dans Redirects, et placez un reverse proxy HTTPS devant le port du bot (ou renseignez `tlsCert` et `tlsKey`). Renseigner `redirectUri` desactive le relais par defaut.
 
 ## Role de verification
 
@@ -40,7 +77,9 @@ Si `verifyRoleId` est renseigne dans `config.js` :
 
 - **Application differente** : le jeton OAuth2 doit etre delivre par la meme application que le token du bot. Sinon Discord repond `50025 Invalid OAuth2 access token`. `/verify` utilise maintenant automatiquement l'ID du bot.
 - **Secret invalide** : `clientSecret` doit etre celui de l'application du bot.
-- **URL de redirection** : `redirectUri` doit etre identique caractere pour caractere au Developer Portal, en HTTPS, et pointer vers le serveur web du bot (reverse proxy ou `tlsCert`/`tlsKey`). Le bot doit etre redemarre ou la configuration relue (5 s) avant `/verify`.
+- **URL de redirection** : en mode relais, l'URL du relais doit etre identique caractere pour caractere au Developer Portal. En mode direct, `redirectUri` doit etre identique et pointer vers le serveur web du bot. Le bot doit etre redemarre ou la configuration relue (5 s) avant `/verify`.
+- **Adresse publique** : le navigateur du membre doit pouvoir joindre `publicUrl` (ou `http://IP:port/callback`). Ouvrez le port sur l'hebergeur ou renseignez `publicUrl`.
+- **Lien expire** : un lien `/verify` expire apres 15 minutes ou apres usage. Il faut relancer `/verify`.
 - **Permission manquante** : le bot doit etre membre du serveur avec la permission **Creer une invitation** (ou Administrateur). Pour le role de verification (`verifyRoleId`), il lui faut aussi **Gerer les roles**.
 - **Port deja utilise** : un seul bot OAuth2 Restore peut ecouter sur un meme port. Chaque bot doit avoir son propre `port`.
 - **Membre non sauvegarde** : seuls les membres qui ont fait `/verify` jusqu'au bout (page « Merci ! ») peuvent etre rajoutes.

@@ -1,5 +1,6 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { container } = require('../src/ui');
+const { DEFAULT_RELAY_URL } = require('../src/oauth');
 
 const PARTS = {
   config: {
@@ -7,23 +8,32 @@ const PARTS = {
     body: [
       '**1. Application Discord**',
       "Ouvre le Developer Portal (discord.com/developers/applications) et choisis l'application du bot, celle qui possede le token du bot.",
-      "- Menu OAuth2 > Redirects : ajoute l'URL de redirection exacte, par exemple `https://mondomaine.fr/callback`.",
+      "- Menu OAuth2 > Redirects : ajoute l'URL de redirection du relais : `" + DEFAULT_RELAY_URL + "`.",
       '- Menu OAuth2 : copie le Client Secret.',
       '',
-      '**2. Fichier config.js**',
+      '**2. Fichier config.js (sans HTTPS, recommande)**',
       'Le manager genere `Buyer/<numero>/config.js`. Modifie ces valeurs :',
-      '- `clientSecret` : le Client Secret de l\'application du bot.',
-      '- `redirectUri` : la meme URL que dans Redirects, en HTTPS (sauf `http://localhost`).',
-      '- `port` : port du serveur web du bot (`20280` par defaut). Chaque bot OAuth2 Restore doit avoir son propre port.',
-      '- `tlsCert` et `tlsKey` (optionnel) : chemins du certificat et de la cle pour que le bot serve le HTTPS lui-meme. Sinon, place un reverse proxy HTTPS devant le port du bot.',
+      "- `clientSecret` : le Client Secret de l'application du bot.",
+      '- `redirectUri` : laisse vide (le relais HTTPS par defaut est utilise).',
+      '- `relayUrl` : laisse vide (relais par defaut `' + DEFAULT_RELAY_URL + '`).',
+      '- `publicUrl` (optionnel) : URL HTTP publique du bot, par exemple `http://1.2.3.4:20280/callback`. Si vide, le bot detecte son adresse IP publique et utilise `http://IP:20280/callback`.',
+      '- `port` : port du serveur web du bot (`20280` par defaut). Chaque bot OAuth2 Restore doit avoir son propre port. Le port doit etre ouvert et joignable depuis le navigateur des membres.',
       '- `verifyRoleId` (optionnel) : ID du role a donner automatiquement aux membres verifies (`/verify`) et rajoutes par `/restore`. Laisse vide pour desactiver. Le bot doit avoir la permission **Gerer les roles** et son role doit etre au-dessus du role a donner.',
       '- Laisse `clientId` vide : le bot utilise automatiquement son propre ID.',
+      '',
+      '**Comment ca marche sans HTTPS :**',
+      '1. Discord redirige le membre vers le relais HTTPS `' + DEFAULT_RELAY_URL + '` (page statique du depot, active avec GitHub Pages).',
+      "2. Le relais renvoie le code vers le callback HTTP du bot (`publicUrl` ou `http://IP:20280/callback`).",
+      "3. Le bot echange le code avec Discord en utilisant l'URL du relais. Aucun certificat, tunnel ni reverse proxy n'est necessaire sur l'hebergeur du bot.",
       '',
       '**3. Redemarrage**',
       'Redemarre le bot apres modification. La configuration est relue automatiquement toutes les 5 secondes.',
       '',
       '**Exemple de config.js**',
-      '```js\nclientSecret: "SECRET_DE_TON_APPLICATION",\nredirectUri: "https://mondomaine.fr/callback",\nport: 20280\n```'
+      '```js\nclientSecret: "SECRET_DE_TON_APPLICATION",\nredirectUri: "",\nrelayUrl: "",\npublicUrl: "",\nport: 20280\n```',
+      '',
+      '**Option : HTTPS direct (sans relais)**',
+      "Renseigne `redirectUri` (ex. `https://mondomaine.fr/callback`) et ajoute la meme URL dans Redirects. Le bot servi par un reverse proxy HTTPS ou avec `tlsCert` et `tlsKey` recoit alors le callback directement. Renseigner `redirectUri` desactive le relais par defaut."
     ].join('\n')
   },
   utilisation: {
@@ -40,7 +50,7 @@ const PARTS = {
       '2. Lance `/restore` : le bot rajoute tous les membres sauvegardes. `/restore membre:@Utilisateur` en ajoute un seul.',
       '3. Le resultat affiche les ajoutes, les deja presents, les echecs et leurs raisons. Si `verifyRoleId` est renseigne, le role de verification est aussi attribue aux membres ajoutes (le bot a besoin de la permission Gerer les roles).',
       '4. `/count` affiche le nombre de membres sauvegardes et de jetons expires (ils sont rafraichis automatiquement par `/restore`).',
-      '5. `/support` ouvre le serveur support.',
+      '5. `/support` ouvre le serveur support. `/mybot` affiche les informations du bot et de l\'abonnement.',
       '',
       '**Bon a savoir**',
       "- Un membre ne peut etre ajoute que s'il a fait `/verify` jusqu'au bout.",
@@ -52,13 +62,22 @@ const PARTS = {
     title: 'Tuto - Depannage',
     body: [
       "**`/verify` affiche « Configuration requise »**",
-      'Renseigne `clientSecret` et `redirectUri` dans config.js, puis relance la commande.',
+      'Renseigne `clientSecret` dans config.js, puis relance la commande.',
+      '',
+      "**`/verify` affiche « Adresse publique introuvable »**",
+      'Le bot n\'a pas pu detecter son IP publique. Renseigne `publicUrl` dans config.js (ex. `http://1.2.3.4:20280/callback`), verifie que le port est ouvert et joignable depuis Internet, puis relance `/verify`.',
       '',
       "**`/verify` affiche « Serveur de verification indisponible »**",
       'Le port est deja utilise ou les certificats sont illisibles. Change `port` dans config.js (un port par bot) ou verifie `tlsCert` et `tlsKey`.',
       '',
       "**Discord affiche « Invalid OAuth2 redirect_uri »**",
-      '`redirectUri` doit etre identique caractere pour caractere a l\'URL dans Developer Portal > OAuth2 > Redirects, en HTTPS (sauf localhost).',
+      "En mode relais, ajoute exactement `" + DEFAULT_RELAY_URL + "` dans Developer Portal > OAuth2 > Redirects. En mode direct, `redirectUri` doit etre identique caractere pour caractere a l'URL dans Redirects.",
+      '',
+      "**La page du relais affiche « Lien invalide » ou « Lien expire »**",
+      'Le lien `/verify` a plus de 15 minutes, a deja servi, ou `relayUrl` ne correspond pas au relais du depot. Relance `/verify`.',
+      '',
+      "**Le navigateur n'arrive pas a joindre le bot apres le relais**",
+      "Le callback HTTP du bot doit etre accessible depuis Internet : ouvre le port `port` sur l'hebergeur et renseigne `publicUrl` si besoin. Si le serveur est derriere une box, fais une redirection de port ou utilise un tunnel et mets son URL dans `publicUrl`.",
       '',
       "**`/restore` affiche « jeton OAuth2 invalide ou application differente »**",
       "Le jeton vient d'une autre application que le bot. Laisse `clientId` vide, verifie que `clientSecret` est celui de l'application du bot, redemarre puis refais `/verify`.",

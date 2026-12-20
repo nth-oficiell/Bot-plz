@@ -3,7 +3,8 @@ const {
   StringSelectMenuBuilder, StringSelectMenuOptionBuilder, PermissionFlagsBits,
 } = require('discord.js');
 const store = require('./store');
-const botconfig = require('./botconfig');
+const owners = require('./owners');
+const buyers = require('./buyers');
 const { td, sep, V2, ephemeral, ContainerBuilder } = require('./ui');
 
 const KEY = 'honeypot';
@@ -92,7 +93,7 @@ async function onMessage(message) {
   if (!s || !s.enabled || s.trapChannelId !== message.channelId) return;
 
   const guild = message.guild;
-  if (message.author.id === guild.ownerId || message.author.id === botconfig.get().ownerId) return;
+  if (message.author.id === guild.ownerId || owners.isOwner(message.author.id) || buyers.isBuyer(message.author.id)) return;
   const member = message.member || await guild.members.fetch(message.author.id).catch(() => null);
 
   let text = message.content?.trim() || '';
@@ -128,7 +129,7 @@ async function onMessage(message) {
 
 async function onUnsanction(interaction, action, targetId) {
   const perm = action === 'unban' ? PermissionFlagsBits.BanMembers : PermissionFlagsBits.ModerateMembers;
-  const allowed = interaction.member?.permissions?.has(perm) || interaction.user.id === botconfig.get().ownerId;
+  const allowed = interaction.member?.permissions?.has(perm) || owners.isOwner(interaction.user.id) || buyers.isBuyer(interaction.user.id);
   if (!allowed) return interaction.reply(ephemeral('Tu n\'as pas la permission d\'utiliser ce bouton.'));
 
   const reason = `Honeypot : annulé par ${interaction.user.tag}`;

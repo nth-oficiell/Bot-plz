@@ -4,6 +4,8 @@ const {
 } = require('discord.js');
 const store = require('./store');
 const botconfig = require('./botconfig');
+const owners = require('./owners');
+const buyers = require('./buyers');
 const permissions = require('./permissions');
 const { td, sep, V2, ContainerBuilder, modal, short } = require('./ui');
 
@@ -43,7 +45,7 @@ function state(guildId) {
   return s;
 }
 const save = () => store.save();
-const isOwnerLike = (guild, userId) => userId === guild.ownerId || String(botconfig.get().ownerId || '') === userId;
+const isOwnerLike = (guild, userId) => userId === guild.ownerId || owners.isOwner(userId) || buyers.isBuyer(userId);
 
 const fmtName = (template, member) => {
   const name = String(template || '(user.name)')

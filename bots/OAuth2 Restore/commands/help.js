@@ -13,6 +13,7 @@ module.exports = {
       '- `/restore [membre]` : rajouter les membres sauvegardes sur ce serveur (administrateur)',
       '- `/count` : voir le nombre de membres sauvegardes (administrateur)',
       '- `/forget` : supprimer tes donnees',
+      '- `/mybot` : informations du bot et temps restant de l\'abonnement',
       '- `/support` : rejoindre le serveur support',
       '',
       '**Comment ca marche :** chaque membre fait `/verify` une fois. Si le serveur est recree, un administrateur ajoute le bot puis lance `/restore`.'

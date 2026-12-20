@@ -1,6 +1,6 @@
 const { ChannelType } = require('discord.js');
 const {
-  P, COLORS, botconfig, store, ok, fail, note, hasPerm, isBotOwner
+  P, COLORS, botconfig, store, ok, fail, note, hasPerm, isBotOwner, isBotBuyer
 } = require('../slash-core');
 const container = require('../container');
 const soutien = require('../soutien');
@@ -10,7 +10,7 @@ const ghostping = require('../ghostping');
 const leave = require('../leave');
 
 const allowed = (i, perm = P.ManageGuild) => hasPerm(i.member, i.user, [perm]);
-const panelAllowed = i => isBotOwner(i.user) || require('../permctx').isBypass() || !!i.member?.permissions?.has(P.Administrator);
+const panelAllowed = i => isBotOwner(i.user) || isBotBuyer(i.user) || require('../permctx').isBypass() || !!i.member?.permissions?.has(P.Administrator);
 const deny = i => fail(i, "Tu n'as pas la permission d'utiliser cette commande.");
 
 const defs = {};

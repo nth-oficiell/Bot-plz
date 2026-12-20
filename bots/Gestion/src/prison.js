@@ -4,6 +4,8 @@ const {
 } = require('discord.js');
 const store = require('./store');
 const botconfig = require('./botconfig');
+const owners = require('./owners');
+const buyers = require('./buyers');
 const { td, sep, V2, ephemeral, ContainerBuilder } = require('./ui');
 
 const KEY = 'prison';
@@ -14,7 +16,7 @@ const DM_GIF = 'https://cdn.discordapp.com/attachments/1578892083337371791/15839
 
 const settings = (guildId) => store.get(guildId, KEY, DEFAULTS);
 const isAdmin = (member, userId) =>
-  String(botconfig.get().ownerId || '') === userId || require('./permctx').isBypass() || !!member?.permissions?.has(PermissionFlagsBits.Administrator);
+  owners.isOwner(userId) || buyers.isBuyer(userId) || require('./permctx').isBypass() || !!member?.permissions?.has(PermissionFlagsBits.Administrator);
 const canModerate = (member, userId) =>
   isAdmin(member, userId) || !!member?.permissions?.has(PermissionFlagsBits.ModerateMembers);
 

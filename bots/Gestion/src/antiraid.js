@@ -3,6 +3,8 @@ const {
 } = require('discord.js');
 const store = require('./store');
 const botconfig = require('./botconfig');
+const owners = require('./owners');
+const buyers = require('./buyers');
 const logs = require('./logs');
 const { td, sep, V2, ephemeral, ContainerBuilder } = require('./ui');
 
@@ -50,7 +52,7 @@ function setAntilink(guildId, mode) {
 function isTrusted(guild, userId) {
   if (!userId) return false;
   if (userId === guild.client.user.id || userId === guild.ownerId) return true;
-  if (String(botconfig.get().ownerId || '') === userId) return true;
+  if (owners.isOwner(userId) || buyers.isBuyer(userId)) return true;
   return !!store.peek(guild.id, KEY)?.whitelist?.includes(userId);
 }
 

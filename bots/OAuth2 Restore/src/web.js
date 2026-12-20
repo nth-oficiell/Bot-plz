@@ -1,12 +1,18 @@
+const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
 const https = require('https');
 const botconfig = require('./botconfig');
 const store = require('./store');
 const { giveVerifyRoleAll } = require('./roles');
-const { ready, tokenRequest, API } = require('./oauth');
+const {
+  ready, authUrl, tokenRequest, API, relayUrl, effectiveRedirectUri, publicCallback,
+  encodeState, decodeState, callbackPath: callbackPathOf
+} = require('./oauth');
 
 const servers = (globalThis.__oauth2RestoreWeb ||= new Map());
+const nonces = (globalThis.__oauth2RestoreNonces ||= new Map());
+const NONCE_TTL = 15 * 60 * 1000;
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -23,20 +29,44 @@ function sendPage(res, status, title, msg) {
   res.end(page(title, msg));
 }
 
+// En mode relais : prepare le lien OAuth2 avec un state signe (callback HTTP du bot + nonce a usage unique).
+async function issueAuthUrl(cfg, appId) {
+  if (!relayUrl(cfg)) return { url: authUrl(cfg, appId) };
+  const cb = await publicCallback(cfg);
+  if (cb.error) return { error: cb.error };
+  const now = Date.now();
+  for (const [k, v] of nonces) if (v.expires < now) nonces.delete(k);
+  const nonce = crypto.randomBytes(18).toString('hex');
+  nonces.set(nonce, { expires: now + NONCE_TTL, callback: cb.url });
+  return {
+    url: authUrl(cfg, appId, encodeState({ u: cb.url, n: nonce })),
+    callback: cb.url
+  };
+}
+
 async function handleCallback(cfg, appId, req, res, url, client) {
   if (url.searchParams.get('error')) {
     return sendPage(res, 400, 'Autorisation refusee', "Tu n'as pas autorise le bot. Tu peux relancer /verify quand tu veux.");
+  }
+  if (relayUrl(cfg)) {
+    const state = decodeState(url.searchParams.get('state'));
+    const nonce = state && typeof state.n === 'string' ? state.n : '';
+    const entry = nonce ? nonces.get(nonce) : null;
+    if (!entry || entry.expires < Date.now()) {
+      return sendPage(res, 400, 'Lien expire', 'Ce lien a expire ou a deja ete utilise. Relance la commande /verify sur Discord.');
+    }
+    nonces.delete(nonce);
   }
   const code = url.searchParams.get('code');
   if (!code) return sendPage(res, 400, 'Erreur', 'Code manquant.');
   const { status, json: tok } = await tokenRequest(cfg, {
     grant_type: 'authorization_code',
     code,
-    redirect_uri: cfg.redirectUri,
+    redirect_uri: effectiveRedirectUri(cfg),
   }, appId);
   if (status !== 200 || !tok.access_token) {
     console.warn('[oauth2-restore] echange OAuth2 refuse :', tok.error || status);
-    return sendPage(res, 400, 'Erreur', "Autorisation refusee ou invalide. Verifiez clientSecret et redirectUri dans config.js et dans le Developer Portal.");
+    return sendPage(res, 400, 'Erreur', "Autorisation refusee ou invalide. Verifiez clientSecret et l'URL de redirection dans config.js et dans le Developer Portal.");
   }
   const userRes = await fetch(`${API}/users/@me`, {
     headers: { Authorization: `Bearer ${tok.access_token}` },
@@ -68,8 +98,7 @@ function start(sub, client) {
     console.warn('[oauth2-restore] ' + err);
     return null;
   }
-  let callbackPath = '/callback';
-  try { callbackPath = new URL(cfg.redirectUri).pathname || '/callback'; } catch {}
+  const callbackPath = callbackPathOf(cfg);
 
   async function onRequest(req, res) {
     try {
@@ -78,7 +107,7 @@ function start(sub, client) {
         return await handleCallback(cfg, appId, req, res, url, client);
       }
       if (req.method === 'GET' && url.pathname === '/') {
-        return sendPage(res, 200, 'Bot OAuth2 Restore', `Le serveur fonctionne. L'URL de redirection doit pointer vers ${callbackPath}.`);
+        return sendPage(res, 200, 'Bot OAuth2 Restore', `Le serveur fonctionne. Le callback du bot est sur ${callbackPath}.`);
       }
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       return res.end('Not found');
@@ -151,4 +180,4 @@ async function ensure(sub, client) {
   return entry.state === 'ready';
 }
 
-module.exports = { start, stop, ensure, isActive };
+module.exports = { start, stop, ensure, isActive, issueAuthUrl };
