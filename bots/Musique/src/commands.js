@@ -102,6 +102,8 @@ async function play(message, client, args) {
   } catch (e) {
     return reply(message, 'Recherche impossible', e.message);
   }
+  // Garde la recherche d'origine pour pouvoir basculer sur SoundCloud si YouTube bloque le serveur.
+  track.query = query;
 
   let res;
   try {
