@@ -456,10 +456,10 @@ function renderHelp(userId, key = 'home', ctx = {}) {
   const gc = globalcfg.get();
   if (key === 'home' && gc.homePage === false) key = Object.keys(HELP_CATEGORIES).find((k) => !HELP_CATEGORIES[k].home) || 'home';
   const cat = HELP_CATEGORIES[key] || HELP_CATEGORIES.home;
-  const list = cat.home ? '' : cat.commands.length
-    ? cat.commands.map((c) => `· \`${c.name}\`\n-# └ **${c.desc}**`).join('\n')
-    : 'Aucune commande pour le moment.';
   const prefix = ownerMod.guildPrefix(ctx.guild?.id) || config.prefix;
+  const list = cat.home ? '' : cat.commands.length
+    ? cat.commands.map((c) => `· **\`${String(c.name).startsWith('+') ? prefix + String(c.name).slice(1) : c.name}\`**\n-# └ **${c.desc}**`).join('\n')
+    : 'Aucune commande pour le moment.';
 
   const sep = () => new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true);
   const accent = ownerMod.accentFor(ctx.guild?.id) ?? NEX_COLOR;
