@@ -43,7 +43,12 @@ function replaceVars(str, member, channel) {
     'guild.createddate': stamp(g.createdTimestamp, 'f'),
   };
   if (ch) Object.assign(map, { 'channel.mention': `<#${ch.id}>`, 'channel.name': ch.name, 'channel.id': ch.id });
-  return str.replace(/\(([a-z]+\.[a-z0-9]+(?:-\d{17,20})?)\)/gi, (m, k) => map[k.toLowerCase()] ?? compteur.format(m, g));
+  return str.replace(/\(([a-z]+\.[a-z0-9]+(?:-\d{17,20})?)\)/gi, (m, k) => {
+    const v = map[k.toLowerCase()];
+    if (v !== undefined) return v;
+    // Une variable inconnue ne doit jamais bloquer l'envoi du message
+    try { return compteur.format(m, g); } catch { return m; }
+  });
 }
 
 const renderVariables = () => variables.render();
@@ -412,6 +417,8 @@ async function handle(interaction) {
       case 'jst_back': sess.view = 'main'; return refresh();
       case 'jst_save':
         store.set(interaction.guild.id, KEY, structuredClone(d));
+        if (!d.enabled && d.channelId && d.msg?.type) return interaction.reply(ephemeral('Paramètres sauvegardés, mais le serveur est désactivé : clique sur « Serveur désactivé » pour activer le message de bienvenue.'));
+        if (!d.dmEnabled && d.dm?.type) return interaction.reply(ephemeral('Paramètres sauvegardés, mais l\'envoi en MP est désactivé : clique sur « MP désactivé » pour l\'activer.'));
         return interaction.reply(ephemeral('Paramètres d\'arrivée sauvegardés avec succès.'));
       case 'jst_tsrv':
         if (!d.enabled && (!d.channelId || !d.msg?.type)) return interaction.reply(ephemeral('Configure d\'abord un salon et un message de bienvenue.'));
@@ -484,28 +491,35 @@ function payloadFor(m, member) {
 
 async function deliver(send, m, member) {
   const payload = payloadFor(m, member);
-  if (!payload) return;
-  const sent = await send(payload).catch((e) => { if (e?.code !== 50007) console.error(e); return null; });
+  if (!payload) return false;
+  const sent = await send(payload).catch((e) => { if (e?.code !== 50007) console.error('[joinsettings] envoi impossible :', e); return null; });
   if (sent && m.del) setTimeout(() => sent.delete().catch(() => {}), m.del * 1000);
+  return !!sent;
 }
 
+// (user.banner) demande un appel API : on ne le fait que si le message l'utilise
+const needsBanner = (m) => /\(user\.banner\)/i.test(JSON.stringify(m || {}));
+
 async function onJoin(member) {
-  await member.user.fetch(true).catch(() => {}); // nécessaire pour (user.banner)
   const tag = `[joinsettings] ${member.user.username} a rejoint ${member.guild.name} :`;
   const cfg = store.peek(member.guild.id, KEY);
   if (!cfg) return console.log(`${tag} aucun paramètre enregistré (lancez +joinsettings).`);
   if (!cfg.enabled) console.log(`${tag} serveur désactivé (cliquez sur « Serveur désactivé » dans +joinsettings).`);
   else if (!cfg.channelId) console.log(`${tag} aucun salon choisi.`);
   else {
-    const ch = member.guild.channels.cache.get(cfg.channelId);
+    const ch = member.guild.channels.cache.get(cfg.channelId) || await member.guild.channels.fetch(cfg.channelId).catch(() => null);
     if (!ch?.isTextBased()) console.log(`${tag} salon introuvable (${cfg.channelId}).`);
     else if (!payloadFor(cfg.msg, member)) console.log(`${tag} aucun message de bienvenue configuré.`);
     else {
-      await deliver((p) => ch.send(p), cfg.msg, member);
-      console.log(`${tag} message de bienvenue envoyé dans #${ch.name}.`);
+      if (needsBanner(cfg.msg)) await member.user.fetch(true).catch(() => {});
+      const ok = await deliver((p) => ch.send(p), cfg.msg, member);
+      console.log(ok ? `${tag} message de bienvenue envoyé dans #${ch.name}.` : `${tag} échec de l'envoi dans #${ch.name} (voir l'erreur ci-dessus).`);
     }
   }
-  if (cfg.dmEnabled && !member.user.bot) await deliver((p) => member.send(p), cfg.dm, member);
+  if (cfg.dmEnabled && !member.user.bot && payloadFor(cfg.dm, member)) {
+    if (needsBanner(cfg.dm)) await member.user.fetch(true).catch(() => {});
+    await deliver((p) => member.send(p), cfg.dm, member);
+  }
 }
 
 async function openInteraction(interaction) {
