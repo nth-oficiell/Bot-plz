@@ -35,7 +35,12 @@ async function sync(client) {
       }
     } catch (e) {
       if (e.code === 10007) warnOnce('nm' + uid, `${uid} n'est pas dans le serveur ${guild.name}.`);
-      else console.error(`[clientrole] ajout impossible pour ${uid} :`, e.message, '(vérifiez la permission Gérer les rôles et que le rôle du manager est au-dessus du rôle client)');
+      else if (e.code === 50013 || e.code === 403) console.error(`[clientrole] ajout impossible pour ${uid} :`, e.message, '(vérifiez la permission Gérer les rôles et que le rôle du manager est au-dessus du rôle client)');
+      else {
+        // Erreur reseau / temporaire : on reessaiera au prochain passage au lieu d'attendre 10 minutes.
+        console.error(`[clientrole] ajout impossible pour ${uid} :`, e.message);
+        lastCheck.delete(uid);
+      }
     }
   }
 
@@ -48,7 +53,9 @@ async function sync(client) {
         console.log(`[clientrole] rôle retiré à ${m.user.username} (${uid})`);
       }
     } catch (e) {
-      if (e.code !== 10007) { console.error(`[clientrole] retrait impossible pour ${uid} :`, e.message); continue; }
+      if (e.code === 10007) { /* membre parti : on retire quand meme de la liste */ }
+      else if (e.code === 50013 || e.code === 403) { console.error(`[clientrole] retrait impossible pour ${uid} :`, e.message, '(vérifiez la permission Gérer les rôles et que le rôle du manager est au-dessus du rôle client)'); continue; }
+      else { console.error(`[clientrole] retrait impossible pour ${uid} :`, e.message); continue; }
     }
     delete data.roleGiven[uid];
     lastCheck.delete(uid);

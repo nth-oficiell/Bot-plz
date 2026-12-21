@@ -8,6 +8,8 @@ const config = require('../config');
 
 const root = path.join(__dirname, '..');
 const botsDir = path.join(root, config.botsFolder);
+// Delai max pour demarrer un bot (REST + WebSocket + ClientReady).
+const LOGIN_TIMEOUT_MS = 30000;
 const buyerDir = path.join(root, config.buyerFolder || 'Buyer');
 const running = new Map();
 const SUPPORT_MESSAGE = 'Serveur support : https://discord.gg/aHF89FbYR3';
@@ -194,9 +196,13 @@ async function start(sub) {
           if (c?.autocomplete) await c.autocomplete(i, client, sub);
         }
       } catch (e) {
-        console.error(`[bot ${sub.id}]`, e);
+        if (e?.code === 10062) console.error(`[bot ${sub.id}] interaction expirée (10062)`);
+        else console.error(`[bot ${sub.id}]`, e);
         errorlog.record(sub, e, i.isChatInputCommand?.() ? `commande /${i.commandName}` : 'interaction');
-        if (i.isRepliable() && !i.replied && !i.deferred) i.reply({ content: 'Une erreur est survenue.' }).catch(() => {});
+        // Ne pas retenter de repondre si l'interaction a deja expire (10062).
+        if (e?.code !== 10062 && i.isRepliable() && !i.replied && !i.deferred) {
+          i.reply({ content: 'Une erreur est survenue.' }).catch(() => {});
+        }
       }
     });
     for (const e of events) {
@@ -208,13 +214,25 @@ async function start(sub) {
       });
     }
 
+    // Le delai couvre client.login() ET ClientReady : sans ca, une connexion WebSocket bloquee
+    // peut laisser client.login() en boucle de reconnexion sans jamais rendre la main.
+    let loginTimer = null;
     const ready = new Promise((res, rej) => {
-      const t = setTimeout(() => rej(new Error('Delai de connexion depasse.')), 30000);
-      client.once(Events.ClientReady, () => { clearTimeout(t); res(); });
+      loginTimer = setTimeout(() => rej(new Error('Delai de connexion depasse.')), LOGIN_TIMEOUT_MS);
+      if (loginTimer.unref) loginTimer.unref();
+      client.once(Events.ClientReady, () => { clearTimeout(loginTimer); res(); });
     });
     ready.catch(() => {});
-    await client.login(sub.token);
-    await ready;
+    const loginTask = (async () => {
+      await client.login(sub.token);
+      if (!client.isReady?.()) await ready;
+    })();
+    loginTask.catch(() => {});
+    try {
+      await Promise.race([loginTask, ready]);
+    } finally {
+      if (loginTimer) clearTimeout(loginTimer);
+    }
 
     const name = client.user.username;
     const appId = client.user.id;
@@ -239,7 +257,11 @@ async function start(sub) {
     running.set(sub.id, client);
     return { ok: true, name: sub.name };
   } catch (e) {
-    try { client?.destroy(); } catch {}
+    // Ne pas attendre destroy() : si la WebSocket est bloquee, le demarrage resterait fige.
+    try {
+      const p = client?.destroy?.();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {}
     const msg = /disallowed intents/i.test(e.message)
       ? 'Intents privilégiés non activés : activez Server Members Intent et Message Content Intent sur le Developer Portal du bot.'
       : /token/i.test(e.message) ? 'Token invalide.' : e.message;

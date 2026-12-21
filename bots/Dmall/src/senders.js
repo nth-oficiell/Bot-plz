@@ -8,12 +8,18 @@ const botconfig = require('./botconfig');
 // Le bot Dmall lui-meme n'envoie aucun MP : il affiche seulement le panel.
 // offByUser : tokens que le membre a decoches dans le menu (bots desactives pour l'envoi).
 const FILE = path.join(botconfig.dataDir(), 'senders.json');
-const LOGIN_TIMEOUT_MS = 20000;
+// Delai max pour qu'un bot emetteur se connecte (REST + WebSocket + ClientReady).
+const LOGIN_TIMEOUT_MS = Math.max(100, Number(process.env.DMALL_CONNECT_TIMEOUT_MS) || 15000);
+// Delai max laisse a un bot deja en ligne pour se reconnecter avant de le detruire.
+const RECONNECT_TIMEOUT_MS = Math.max(100, Number(process.env.DMALL_RECONNECT_TIMEOUT_MS) || 15000);
 // Connexions des bots emetteurs limitees en parallele : importer beaucoup de tokens ne bloque plus Dmall.
 const CONNECT_CONCURRENCY = 3;
+// Si Discord est injoignable (timeouts reseau a la suite), on marque les bots en attente hors ligne
+// au lieu de les laisser tourner en boucle de reconnexion pendant des minutes.
+const NETWORK_FAILURE_LIMIT = 3;
 const TOKEN_RE = /^[A-Za-z0-9_.-]{30,}$/;
 
-// token -> { client, state: 'connecting' | 'online' | 'error', name, error, token, ready }
+// token -> { client, state: 'connecting' | 'online' | 'error', name, error, token, cancel, reconnectTimer }
 const extra = new Map();
 // userId -> [tokens]
 let byUser = new Map();
@@ -25,6 +31,7 @@ const queue = [];
 const queued = new Set();
 const connecting = new Map(); // token -> entree en cours de connexion
 let activeConnects = 0;
+let consecutiveNetworkFailures = 0;
 const changeListeners = new Set();
 
 function ownerOfToken(token) {
@@ -107,11 +114,52 @@ function save() {
   }
 }
 
+function isNetworkError(e) {
+  const msg = String(e?.message || e || '');
+  const code = [e?.code, e?.rawError?.code, e?.cause?.code].filter(Boolean).join(' ');
+  return /delai de connexion|connexion interrompue|timed? ?out|timeout|ECONN|ENOTFOUND|EAI_AGAIN|UND_ERR|ETIMEDOUT|readyState|websocket|socket hang up|network error/i.test(msg)
+    || /ECONN|ENOTFOUND|EAI_AGAIN|UND_ERR|ETIMEDOUT/i.test(code);
+}
+
 function loginError(e) {
   const msg = String(e?.message || '');
   if (/token/i.test(msg)) return 'token invalide';
   if (/delai/i.test(msg)) return 'delai de connexion depasse';
+  if (isNetworkError(e)) return 'connexion impossible (réseau Discord)';
   return msg.slice(0, 120) || 'connexion impossible';
+}
+
+// Ne jamais attendre destroy() : si la WebSocket est bloquee, ca figerait la file de connexion.
+function destroyClient(client) {
+  try {
+    const p = client?.destroy?.();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch {}
+}
+
+function clearEntryTimers(entry) {
+  if (entry?.reconnectTimer) {
+    clearTimeout(entry.reconnectTimer);
+    entry.reconnectTimer = null;
+  }
+}
+
+// Discord injoignable : libere la file et marque les bots en attente hors ligne (re-import pour retenter).
+function tripQueue() {
+  consecutiveNetworkFailures = 0;
+  let failed = 0;
+  while (queue.length) {
+    const token = queue.shift();
+    queued.delete(token);
+    const e = extra.get(token);
+    if (!e || e.state === 'online') continue;
+    e.state = 'error';
+    e.error = 'connexion impossible (réseau Discord)';
+    e.client = null;
+    failed++;
+    notifyChange(token);
+  }
+  if (failed) console.error(`[dmall] réseau Discord indisponible : ${failed} bot(s) émetteur(s) en attente marqué(s) hors ligne.`);
 }
 
 function tokenUsed(token) {
@@ -133,7 +181,7 @@ function scheduleConnect(token) {
   if (prev && prev.state === 'online') return false;
   const active = connecting.get(t);
   if (queued.has(t) || (active && extra.get(t) === active)) return false;
-  const entry = { client: null, state: 'connecting', name: prev?.name || 'bot', error: '', token: t, cancelled: false, cancel: null };
+  const entry = { client: null, state: 'connecting', name: prev?.name || 'bot', error: '', token: t, cancelled: false, cancel: null, onlineOnce: false, reconnectTimer: null };
   extra.set(t, entry);
   queued.add(t);
   queue.push(t);
@@ -166,7 +214,6 @@ function pumpQueue() {
 
 async function connectNow(token, entry) {
   let client;
-  let timer = null;
   try {
     client = new Client({
       intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],
@@ -181,34 +228,89 @@ async function connectNow(token, entry) {
   }
   entry.client = client;
   client.on?.('error', (e) => console.error('[dmall] bot emetteur :', e?.message || e));
+  // Un bot deja en ligne qui perd la connexion : on lui laisse RECONNECT_TIMEOUT_MS pour revenir.
+  // S'il ne revient pas, on detruit le client pour arreter la boucle interne de @discordjs/ws.
+  const markOnline = () => {
+    if (!entry.onlineOnce || entry.state !== 'connecting' || extra.get(token) !== entry) return;
+    clearEntryTimers(entry);
+    entry.state = 'online';
+    entry.error = '';
+    consecutiveNetworkFailures = 0;
+    notifyChange(token);
+  };
+  client.on?.(Events.ShardResume, markOnline);
+  client.on?.(Events.ShardReady, markOnline);
+  client.on?.(Events.ShardReconnecting, () => {
+    if (entry.state === 'connecting' && !entry.onlineOnce) {
+      // Reconnexion en boucle pendant la connexion initiale : on arrete tout de suite.
+      entry.cancel?.(new Error('connexion interrompue'));
+      return;
+    }
+    if (!entry.onlineOnce || entry.state !== 'online' || entry.reconnectTimer) return;
+    entry.state = 'connecting';
+    notifyChange(token);
+    entry.reconnectTimer = setTimeout(() => {
+      entry.reconnectTimer = null;
+      if (entry.state === 'online') return;
+      entry.onlineOnce = false;
+      entry.state = 'error';
+      entry.error = 'connexion perdue (réseau Discord)';
+      entry.client = null;
+      entry.cancel = null;
+      if (extra.get(token) === entry) notifyChange(token);
+      destroyClient(client);
+    }, RECONNECT_TIMEOUT_MS);
+    if (entry.reconnectTimer.unref) entry.reconnectTimer.unref();
+  });
   let cancelReject;
   const cancelled = new Promise((_, reject) => { cancelReject = reject; });
   cancelled.catch(() => {});
   entry.cancel = (reason) => cancelReject(reason || new Error('connexion annulée'));
-  const ready = new Promise((resolve, reject) => {
-    timer = setTimeout(() => reject(new Error('delai de connexion depasse')), LOGIN_TIMEOUT_MS);
-    if (timer.unref) timer.unref();
+  const ready = new Promise((resolve) => {
     client.once(Events.ClientReady, () => resolve());
   });
-  ready.catch(() => {});
-  try {
+  // Le delai couvre tout : requete REST, poignee de main WebSocket ET ClientReady.
+  // Sans ca, client.login() peut rester bloque indefiniment dans les reconnexions de @discordjs/ws.
+  let timer = null;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('delai de connexion depasse')), LOGIN_TIMEOUT_MS);
+    if (timer.unref) timer.unref();
+  });
+  timeout.catch(() => {});
+  const loginTask = (async () => {
     await client.login(token);
-    await Promise.race([ready, cancelled]);
+    if (!client.isReady?.()) await ready;
+  })();
+  loginTask.catch(() => {});
+  try {
+    await Promise.race([loginTask, cancelled, timeout]);
     if (timer) clearTimeout(timer);
     if (entry.cancelled || !tokenUsed(token) || extra.get(token) !== entry) throw new Error('connexion annulée');
     entry.name = client.user?.username || 'bot';
     entry.state = 'online';
     entry.error = '';
     entry.cancel = null;
+    entry.onlineOnce = true;
+    consecutiveNetworkFailures = 0;
     notifyChange(token);
   } catch (e) {
     if (timer) clearTimeout(timer);
+    clearEntryTimers(entry);
+    entry.onlineOnce = false;
     entry.cancel = null;
     entry.client = null;
     entry.state = 'error';
     entry.error = entry.cancelled ? 'connexion annulée' : loginError(e);
-    try { client.destroy(); } catch {}
-    if (!entry.cancelled && extra.get(token) === entry && tokenUsed(token)) notifyChange(token);
+    destroyClient(client);
+    if (!entry.cancelled && extra.get(token) === entry && tokenUsed(token)) {
+      if (isNetworkError(e)) {
+        consecutiveNetworkFailures++;
+        if (consecutiveNetworkFailures >= NETWORK_FAILURE_LIMIT) tripQueue();
+      } else {
+        consecutiveNetworkFailures = 0;
+      }
+      notifyChange(token);
+    }
   }
 }
 
@@ -225,9 +327,10 @@ function drop(token) {
   const e = extra.get(token);
   if (!e) return;
   e.cancelled = true;
+  clearEntryTimers(e);
   if (extra.get(token) === e) extra.delete(token);
   try { e.cancel?.(new Error('connexion annulée')); } catch {}
-  try { e.client?.destroy(); } catch {}
+  destroyClient(e.client);
 }
 
 // Charge les tokens enregistres (tous les membres) une seule fois par processus.
@@ -351,6 +454,9 @@ function guildEntry(userId, id) {
 module.exports = {
   FILE,
   CONNECT_CONCURRENCY,
+  LOGIN_TIMEOUT_MS,
+  RECONNECT_TIMEOUT_MS,
+  NETWORK_FAILURE_LIMIT,
   ensureLoaded,
   setTokens,
   ownerOfToken,
