@@ -42,8 +42,8 @@ defs.help = {
     if (category) {
       const list = all.filter(c => c.category === category);
       return respond(i, {
-        title: `Commandes - ${slash.LABELS[category] || category} (${list.length})`,
-        body: list.map(c => `\`${prefix}${c.name}\` : ${c.description}`).join('\n'),
+        title: slash.LABELS[category] || category,
+        body: `\`\`\`\nListe des commandes\n\n${list.map(c => `${prefix}${c.name}\n${c.description}`).join('\n')}\n\`\`\``,
         color: COLORS.blue,
         ephemeral: true
       });
