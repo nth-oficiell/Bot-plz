@@ -597,7 +597,7 @@ async function runCommand(message, cmd, parts) {
     if (!isAllowed(message.member, message.author.id)) return;
     return joinsettings.open(message);
   }
-  if (cmd !== 'container') return;
+  if (cmd !== 'container') return require('./suggest').unknown(message, cmd, ownerMod.guildPrefix(message.guild.id));
   if (!isAllowed(message.member, message.author.id)) return;
 
   const state = newState(message.author.id);

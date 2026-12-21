@@ -1,5 +1,5 @@
 const { MessageFlags } = require('discord.js');
-const { build } = require('./slash-core');
+const { build, payload, COLORS } = require('./slash-core');
 
 // Chargés à la demande : slash/ dépend de container.js (évite la dépendance circulaire)
 const slashMod = () => require('./slash');
@@ -157,6 +157,11 @@ function makeInteraction(message, name, values, subcommand) {
   return i;
 }
 
+function sendUsage(message, text, lines) {
+  const body = `${text}\n\`\`\`\n${lines.join('\n')}\n\`\`\`\n-# \`<x>\` obligatoire · \`[x]\` facultatif`;
+  return message.channel.send({ ...payload({ title: 'Utilisation incorrecte', body, color: COLORS.red }), allowedMentions: { parse: [] } }).catch(() => {});
+}
+
 async function run(message, name, args, prefix) {
   const { def, options } = compile(name);
   let opts = options;
@@ -165,8 +170,8 @@ async function run(message, name, args, prefix) {
   if (options.length && options.every((o) => o.type === T.SUB)) {
     const sub = options.find((o) => o.name === args[0]?.toLowerCase());
     if (!sub) {
-      const list = options.map((o) => o.name).join(' | ');
-      return message.channel.send({ content: `Utilisation : \`${prefix}${name} <${list}>\``, allowedMentions: { parse: [] } }).catch(() => {});
+      const lines = options.map((o) => `${prefix}${name} ${o.name} ${usage('', '', o.options || [])}`.trim());
+      return sendUsage(message, 'Sous-commande invalide ou manquante. Possibilités :', lines);
     }
     subcommand = sub.name;
     opts = sub.options || [];
@@ -175,8 +180,11 @@ async function run(message, name, args, prefix) {
   const parsed = await parseArgs(message, opts, tokens, def.greedy);
   if (parsed.missing) {
     const head = subcommand ? `${prefix}${name} ${subcommand}` : `${prefix}${name}`;
-    const line = usage('', '', opts);
-    return message.channel.send({ content: `Argument manquant : **${parsed.missing}**\nUtilisation : \`${head} ${line}\``, allowedMentions: { parse: [] } }).catch(() => {});
+    const lines = [`${head} ${usage('', '', opts)}`.trim()];
+    for (const o of opts) {
+      if (o.choices?.length) lines.push('', `${o.name} : ${o.choices.map((c) => c.value).join(' | ')}`);
+    }
+    return sendUsage(message, `Argument manquant : **${parsed.missing}**`, lines);
   }
   const i = makeInteraction(message, name, parsed.values, subcommand);
   const command = slashMod().make(name);
