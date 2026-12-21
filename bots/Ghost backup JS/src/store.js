@@ -9,13 +9,38 @@ const COOLDOWN_MS = 25 * 60 * 1000;
 
 let cache = null;
 
+// Ancien format (v1) : sauvegardes rangées par serveur. Nouveau format (v2) : rangées par utilisateur,
+// pour pouvoir créer une sauvegarde sur un serveur et la restaurer sur un autre.
+function migrate(old) {
+  const out = { _v: 2 };
+  const all = [];
+  for (const g of Object.values(old)) {
+    if (!g || !Array.isArray(g.backups)) continue;
+    for (const b of g.backups) if (b && b.createdBy) all.push(b);
+  }
+  all.sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
+  for (const b of all) {
+    const u = String(b.createdBy);
+    if (!out[u]) out[u] = { nextId: 1, backups: [] };
+    out[u].backups.push({ ...b, id: String(out[u].nextId++) });
+  }
+  return out;
+}
+
 function load() {
   if (cache) return cache;
+  let d = null;
   try {
-    const d = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-    cache = d && typeof d === 'object' && !Array.isArray(d) ? d : {};
-  } catch {
-    cache = {};
+    d = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+  } catch {}
+  if (!d || typeof d !== 'object' || Array.isArray(d)) {
+    cache = { _v: 2 };
+  } else if (d._v === 2) {
+    cache = d;
+  } else {
+    try { fs.copyFileSync(FILE, `${FILE}.v1.bak`); } catch {}
+    cache = migrate(d);
+    try { save(cache); } catch {}
   }
   return cache;
 }
@@ -33,8 +58,8 @@ function cleanName(name, fallback = 'Sauvegarde') {
   return s || fallback;
 }
 
-function guildEntry(d, guildId, create = false) {
-  const id = String(guildId);
+function guildEntry(d, ownerId, create = false) {
+  const id = String(ownerId);
   if (!d[id] && create) d[id] = { nextId: 1, backups: [] };
   const g = d[id];
   if (!g || typeof g !== 'object') return null;
@@ -64,21 +89,21 @@ function summarize(rec) {
   };
 }
 
-function list(guildId) {
-  const g = guildEntry(load(), guildId);
+function list(ownerId) {
+  const g = guildEntry(load(), ownerId);
   if (!g) return [];
   return g.backups.map(summarize).sort((a, b) => (b.createdAt - a.createdAt) || (Number(b.id) - Number(a.id)));
 }
 
-function get(guildId, id) {
-  const g = guildEntry(load(), guildId);
+function get(ownerId, id) {
+  const g = guildEntry(load(), ownerId);
   if (!g) return null;
   return g.backups.find(b => String(b.id) === String(id)) || null;
 }
 
-function create(guildId, { name, createdBy, data, guildName, cooldown = false }) {
+function create(ownerId, { name, createdBy, data, guildName, cooldown = false }) {
   const d = load();
-  const g = guildEntry(d, guildId, true);
+  const g = guildEntry(d, ownerId, true);
   if (g.backups.length >= MAX_BACKUPS) {
     throw new Error(`Limite de ${MAX_BACKUPS} sauvegardes atteinte. Supprime une sauvegarde avant d'en créer une nouvelle.`);
   }
@@ -97,15 +122,15 @@ function create(guildId, { name, createdBy, data, guildName, cooldown = false })
 }
 
 // Temps restant (ms) avant de pouvoir recréer une sauvegarde depuis le panneau
-function cooldownLeft(guildId) {
-  const g = guildEntry(load(), guildId);
+function cooldownLeft(ownerId) {
+  const g = guildEntry(load(), ownerId);
   const last = Number(g?.lastCreatedAt) || 0;
   return Math.max(0, last + COOLDOWN_MS - Date.now());
 }
 
-function remove(guildId, id) {
+function remove(ownerId, id) {
   const d = load();
-  const g = guildEntry(d, guildId);
+  const g = guildEntry(d, ownerId);
   if (!g) return null;
   const idx = g.backups.findIndex(b => String(b.id) === String(id));
   if (idx === -1) return null;
