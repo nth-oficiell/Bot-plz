@@ -20,7 +20,7 @@ Interface : **containers Components V2** avec titre `##`, séparateurs, **sélec
 - `+prefix reset` : revenir au préfixe par défaut de `config.js` pour ce serveur.
 - Mentionner le bot fonctionne aussi comme préfixe : `@Bot help`.
 - Toutes les configurations sont **par serveur** (`data/guilds.json`), il n'y a plus de préfixe global.
-- **Tout est par serveur** (`data/guilds.json`), y compris les permissions (`+setperm`, `+change`, `+setcmd`, `+block`, `+public`, `+noperm`, `+configperm`), les alias de commandes et les modules. Aucun réglage global ni contournement owner/buyer : seules les permissions Discord, les rôles de modération (`+modroleadd`) et les niveaux configurés sur chaque serveur comptent. Le propriétaire du serveur et les Administrateurs peuvent gérer les permissions de leur serveur.
+- **Tout est par serveur** (`data/guilds.json`) : permissions (`+setperm`, `+change`, `+setcmd`, `+block`, `+public`, `+noperm`, `+configperm`), logs, protection antiraid, vocaux temporaires, prison, compteurs, giveaways, préfixe et modules. Aucun contournement owner/buyer global : seules les permissions Discord, les rôles de modération (`+modroleadd`) et les niveaux configurés sur chaque serveur comptent. Le propriétaire du serveur et les Administrateurs peuvent gérer les permissions de leur serveur.
 - `prefix` : permission Gérer le serveur ou Administrateur.
 
 ## Les 194 commandes préfixe
