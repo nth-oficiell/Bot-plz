@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const {
   ActionRowBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder,
   SectionBuilder, ThumbnailBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder,
-  ModalBuilder, LabelBuilder, TextInputBuilder, TextInputStyle, MessageFlags,
+  ModalBuilder, LabelBuilder, TextInputBuilder, TextInputStyle, FileUploadBuilder, MessageFlags,
 } = require('discord.js');
 const botconfig = require('./botconfig');
 const optout = require('./optout');
@@ -10,18 +10,23 @@ const senders = require('./senders');
 const memberStats = require('./stats');
 const { ACCENT, td, sep, ContainerBuilder, container } = require('./ui');
 
-// Vitesse entre deux MP : 0 = automatique (vitesse autorisee par Discord, le bot attend si Discord demande une pause).
-// En mode automatique, plusieurs MP partent en meme temps (AUTO_CONCURRENCY) pour aller plus vite.
+// Vitesse entre deux MP : 0 = automatique (environ 50 MP/s, le bot attend si Discord demande une pause).
+// En mode automatique, jusqu'a AUTO_CONCURRENCY MP partent en parallele, rythmes a AUTO_RATE_PER_SECOND MP/s.
 // Le panel permet aussi de choisir un delai fixe : 0,1 s (100 ms), 0,5 s, 1 s, 2, 3, 5, 10, 20, 30 ou 60 secondes.
 const SEND_DELAY_MS = 0;
 const MIN_DELAY_MS = 100;
 const MAX_DELAY_SECONDS = 300;
 const DELAYS = [0, 0.1, 0.5, 1, 2, 3, 5, 10, 20, 30, 60];
-const AUTO_CONCURRENCY = 6;
+const AUTO_RATE_PER_SECOND = 50;
+const AUTO_CONCURRENCY = 60;
+const AUTO_INTERVAL_MS = 1000 / AUTO_RATE_PER_SECOND;
 const EDIT_THROTTLE_MS = 700;
 const PREVIEW_LINES = 2;
 const PREVIEW_LINE_CHARS = 300;
 const LIVE_TICK_MS = 5000;
+const MAX_TOKEN_FILES = 5;
+const MAX_TOKEN_FILE_BYTES = 512 * 1024;
+const MAX_IMPORT_TOKENS = 200;
 
 // pid -> etat du panel
 const panels = new Map();
@@ -145,7 +150,7 @@ function addBlock(c, url, content) {
 }
 
 function delayLabel(panel) {
-  if (isAutoDelay(panel)) return 'Automatique (limite Discord)';
+  if (isAutoDelay(panel)) return 'Automatique (rapide · 50 MP/s)';
   const s = delaySeconds(panel);
   if (s < 1) return `${fmtSec(s)} seconde (${Math.round(s * 1000)} ms)`;
   if (s === 60) return '60 secondes (1 minute)';
@@ -153,7 +158,7 @@ function delayLabel(panel) {
 }
 
 function delayOptionLabel(sec) {
-  if (sec === 0) return 'Automatique (limite Discord)';
+  if (sec === 0) return 'Automatique (rapide · 50 MP/s)';
   if (sec < 1) return `Toutes les ${fmtSec(sec)} seconde (${Math.round(sec * 1000)} ms)`;
   if (sec === 60) return 'Toutes les 60 secondes (1 min)';
   return `Toutes les ${sec} seconde${sec > 1 ? 's' : ''}`;
@@ -392,7 +397,7 @@ function renderPayload(panel) {
     `**Bots émetteurs** · ${senderSummary(panel)}`,
   ];
   if (!allSenders.length) {
-    botLines.push(connecting ? '-# Connexion de tes bots émetteurs...' : '-# Ajoute les tokens de tes propres bots avec le menu ci-dessous.');
+    botLines.push(connecting ? '-# Connexion de tes bots émetteurs...' : '-# Ajoute les tokens de tes bots (coller ou fichier .txt) avec le menu ci-dessous.');
   }
   if (allSenders.length > 24) botLines.push('-# Seuls les 24 premiers bots sont dans le menu ci-dessous.');
 
@@ -482,7 +487,7 @@ function renderPayload(panel) {
       botOptions.push(new StringSelectMenuOptionBuilder()
         .setLabel('Gérer mes bots (tokens)')
         .setValue('manage')
-        .setDescription('Ajouter ou retirer les tokens de mes bots'));
+        .setDescription('Ajouter, importer ou retirer mes tokens'));
       c.addActionRowComponents(new ActionRowBuilder().addComponents(
         new StringSelectMenuBuilder()
           .setCustomId(`dm_bots:${panel.pid}`)
@@ -502,7 +507,7 @@ function renderPayload(panel) {
             new StringSelectMenuOptionBuilder()
               .setLabel('Ajouter mes bots émetteurs')
               .setValue('senders')
-              .setDescription('Coller les tokens de tes propres bots'),
+              .setDescription('Coller ou importer un fichier .txt de tokens'),
           ),
       ));
     }
@@ -564,7 +569,7 @@ function renderPayload(panel) {
   // Etape 4 : vitesse d'envoi (un seul selecteur)
   if (currentStep === 4) {
     c.addSeparatorComponents(sep());
-    c.addTextDisplayComponents(td(`-# 04 · VITESSE · ${states[3]}\n**Vitesse** · ${delayLabel(panel)}\n-# Automatique = le plus rapide (limite Discord). Sinon un MP à la fois avec ce délai.`));
+    c.addTextDisplayComponents(td(`-# 04 · VITESSE · ${states[3]}\n**Vitesse** · ${delayLabel(panel)}\n-# Automatique = environ 50 MP/s (le bot attend si Discord limite). Sinon un MP à la fois avec ce délai.`));
     const curSec = isAutoDelay(panel) ? 0 : delaySeconds(panel);
     const delayOptions = DELAYS.map((sec) => {
       const opt = new StringSelectMenuOptionBuilder()
@@ -818,10 +823,19 @@ async function launch(panel) {
     panel.tick = setInterval(() => { if (panel.sending) scheduleEdit(panel); }, LIVE_TICK_MS);
     if (panel.tick.unref) panel.tick.unref();
     await editPanel(panel);
-    // En mode automatique : plusieurs MP en parallele (AUTO_CONCURRENCY) pour aller plus vite.
+    // En mode automatique : jusqu'a AUTO_CONCURRENCY MP en parallele, rythmes a AUTO_RATE_PER_SECOND MP/s.
     // En mode delai fixe : un seul envoi a la fois, avec le delai choisi entre chaque MP.
     const workerCount = panel.delayMs > 0 ? 1 : Math.min(AUTO_CONCURRENCY, Math.max(1, targets.length));
     let next = 0;
+    let nextSlot = 0;
+    const paceAuto = async () => {
+      if (panel.delayMs > 0) return;
+      const now = Date.now();
+      const slot = Math.max(now, nextSlot);
+      nextSlot = slot + AUTO_INTERVAL_MS;
+      const wait = slot - now;
+      if (wait > 0) await sleepPanel(panel, wait);
+    };
     const runWorker = async () => {
       while (!panel.stopped) {
         const i = next++;
@@ -833,6 +847,8 @@ async function launch(panel) {
           scheduleEdit(panel, 400);
           continue;
         }
+        await paceAuto();
+        if (panel.stopped) return;
         // Repartit les MP entre les bots emetteurs presents sur le serveur (chacun son tour).
         const pick = t.options[i % t.options.length];
         try {
@@ -889,19 +905,83 @@ function textModal(panel) {
     .addLabelComponents(new LabelBuilder().setLabel('Texte envoyé en message privé').setTextInputComponent(input));
 }
 
+function uploadedFiles(fields, id) {
+  try {
+    const files = fields?.getUploadedFiles?.(id);
+    if (!files) return [];
+    if (Array.isArray(files)) return files;
+    if (typeof files.values === 'function') return [...files.values()];
+    if (typeof files.first === 'function') { const f = files.first(); return f ? [f] : []; }
+    return [];
+  } catch { return []; }
+}
+
+function parseFileTokens(text) {
+  const direct = senders.parseTokens(text);
+  if (direct.length) return direct;
+  const cleaned = String(text || '').replace(/["'`\[\]{}]/g, ' ').replace(/\\[nrt]/g, ' ');
+  return senders.parseTokens(cleaned);
+}
+
+// Lit les fichiers .txt envoyes dans le formulaire des tokens (1 a 5 fichiers, 512 Ko max chacun).
+async function readTokenFiles(fields) {
+  const files = uploadedFiles(fields, 'token_file');
+  if (!files.length) return { tokens: [], count: 0, files: 0 };
+  if (files.length > MAX_TOKEN_FILES) return { error: `Maximum ${MAX_TOKEN_FILES} fichiers par import.` };
+  const found = [];
+  for (const file of files) {
+    const name = String(file?.name || 'fichier').replace(/\s+/g, ' ').slice(0, 60);
+    const type = String(file?.contentType || '');
+    if (!/\.(txt|text)$/i.test(name) && !type.startsWith('text/')) {
+      return { error: `Fichier refusé (${name}) : utilise un fichier .txt.` };
+    }
+    const size = Number(file?.size);
+    if (Number.isFinite(size) && size > MAX_TOKEN_FILE_BYTES) {
+      return { error: `Fichier trop volumineux (${name}) : 512 Ko maximum.` };
+    }
+    if (!file?.url) return { error: `Lecture impossible du fichier ${name}.` };
+    let res;
+    try {
+      const opts = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(15000) } : {};
+      res = await fetch(file.url, opts);
+    } catch {
+      return { error: `Lecture impossible du fichier ${name}.` };
+    }
+    if (!res?.ok) return { error: `Lecture impossible du fichier ${name}.` };
+    let text;
+    try { text = await res.text(); } catch { return { error: `Lecture impossible du fichier ${name}.` }; }
+    if (text.length > MAX_TOKEN_FILE_BYTES) return { error: `Fichier trop volumineux (${name}) : 512 Ko maximum.` };
+    const tokens = parseFileTokens(text);
+    if (!tokens.length) return { error: `Aucun token valide dans le fichier ${name}.` };
+    found.push(...tokens);
+  }
+  const unique = senders.parseTokens(found.join('\n'));
+  if (!unique.length) return { error: 'Aucun token valide dans les fichiers importés.' };
+  if (unique.length > MAX_IMPORT_TOKENS) return { error: `Maximum ${MAX_IMPORT_TOKENS} tokens par import.` };
+  return { tokens: unique, count: unique.length, files: files.length };
+}
+
 function sendersModal(panel) {
   const input = new TextInputBuilder()
     .setCustomId('tokens')
     .setStyle(TextInputStyle.Paragraph)
     .setRequired(false)
     .setMaxLength(4000)
-    .setPlaceholder('Colle ici les tokens de tes propres bots');
+    .setPlaceholder('Colle ici tes tokens (1 par ligne) ou importe un fichier .txt');
   const current = senders.rawTokens(panel.userId).join('\n');
   if (current && current.length <= 4000) input.setValue(current);
+  const upload = new FileUploadBuilder()
+    .setCustomId('token_file')
+    .setRequired(false)
+    .setMinValues(0)
+    .setMaxValues(MAX_TOKEN_FILES);
   return new ModalBuilder()
     .setCustomId(`dm_senders:${panel.pid}`)
     .setTitle('Tes bots émetteurs')
-    .addLabelComponents(new LabelBuilder().setLabel('Tes tokens de bots (1 par ligne)').setTextInputComponent(input));
+    .addLabelComponents(
+      new LabelBuilder().setLabel('Tes tokens de bots (1 par ligne)').setTextInputComponent(input),
+      new LabelBuilder().setLabel('Importer un fichier de tokens (.txt)').setFileUploadComponent(upload),
+    );
 }
 
 async function onInteraction(interaction) {
@@ -929,12 +1009,18 @@ async function onInteraction(interaction) {
   }
 
   if (interaction.isModalSubmit() && id.startsWith('dm_senders:')) {
-    const raw = interaction.fields.getTextInputValue('tokens') || '';
+    const pasted = interaction.fields.getTextInputValue('tokens') || '';
     try {
       await interaction.deferUpdate();
     } catch {
       await interaction.reply(ephemeral('Tes bots émetteurs sont enregistrés.')).catch(() => {});
     }
+    const imported = await readTokenFiles(interaction.fields);
+    if (imported.error) {
+      await interaction.followUp(ephemeral(imported.error)).catch(() => {});
+      return;
+    }
+    const raw = [pasted, imported.tokens.join('\n')].filter(s => String(s).trim()).join('\n');
     const res = await senders.setTokens(panel.userId, raw);
     panel.viewStep = null;
     // Les tokens sont propres a chaque membre : seuls ses propres panels se mettent a jour.
@@ -944,10 +1030,16 @@ async function onInteraction(interaction) {
       await refreshGuilds(other).catch(() => {});
       await editPanel(other);
     }
+    const notes = [];
+    if (imported.count) {
+      const accepted = imported.tokens.filter(t => (res?.tokens || []).includes(t)).length;
+      notes.push(`Fichier importé : ${accepted} token${accepted > 1 ? 's' : ''} accepté${accepted > 1 ? 's' : ''} sur ${imported.count}.`);
+    }
     if (res?.rejected?.length) {
       const masked = res.rejected.slice(0, 5).map(t => `\`${String(t).slice(0, 6)}…\``).join(', ');
-      await interaction.followUp(ephemeral(`Déjà utilisés par un autre membre, donc refusés : ${masked}`)).catch(() => {});
+      notes.push(`Déjà utilisés par un autre membre, donc refusés : ${masked}`);
     }
+    if (notes.length) await interaction.followUp(ephemeral(notes.join('\n'))).catch(() => {});
     return;
   }
 
@@ -1035,7 +1127,8 @@ async function onInteraction(interaction) {
 }
 
 module.exports = {
-  SEND_DELAY_MS, MIN_DELAY_MS, DELAYS, AUTO_CONCURRENCY, panels, canUse, isOwner, renderPayload, openPanel, launch, editPanel, onInteraction, memberCount,
+  SEND_DELAY_MS, MIN_DELAY_MS, DELAYS, AUTO_RATE_PER_SECOND, AUTO_CONCURRENCY, MAX_TOKEN_FILES, MAX_TOKEN_FILE_BYTES, MAX_IMPORT_TOKENS,
+  readTokenFiles, panels, canUse, isOwner, renderPayload, openPanel, launch, editPanel, onInteraction, memberCount,
   refreshGuilds, isAutoDelay, delayLabel, delayOptionLabel, sendDm, progressLines, senderSummary, senderNames, scheduleEdit, sleepPanel, wakeAll,
   fmtDuration, fmtRate, fmtWhen, liveInfo, botOptionDesc, headerBanner, headerThumb, senderThumb, stateDot, nextStep, stepStates, stepHint, stepDesc, STEPS_TOTAL,
 };
