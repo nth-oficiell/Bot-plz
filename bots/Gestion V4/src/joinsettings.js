@@ -58,7 +58,7 @@ function renderVariables(guildId) {
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(list))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(`-# Utilisables dans les messages de bienvenue (${prefixOf(guildId)}joinsettings) · © NexStudio`));
+    .addTextDisplayComponents(td(`-# Utilisables dans les messages de bienvenue (${prefixOf(guildId)}joinsettings) · © Glow Bots`));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
@@ -166,7 +166,7 @@ function render(sess, guild) {
     ));
   }
   c.addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# Vérifiez bien de valider vos modifications en cliquant sur les boutons ci-dessous · © NexStudio'));
+    .addTextDisplayComponents(td('-# Vérifiez bien de valider vos modifications en cliquant sur les boutons ci-dessous · © Glow Bots'));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 

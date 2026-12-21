@@ -1,4 +1,4 @@
-# Bot Manager revendeur (NexStudio)
+# Bot Manager revendeur (Glow Bots)
 
 Bot Discord **public** (commandes slash) vendu par le manager principal à des revendeurs. Chaque acheteur a son propre manager : il peut y donner à ses membres les bots que le propriétaire du manager principal lui a autorisés, et héberger ces bots avec le token fourni par chaque membre.
 
@@ -19,7 +19,7 @@ Le bot `Manager` lui-même n'est jamais autorisé (pas de vente en cascade). Tan
 - `/retirer id:<n°>` : propriétaire du manager uniquement. Arrête le bot, supprime ses fichiers et retire l'accès au membre.
 - `/mesbots [membre:<@membre>]` : affiche ses propres bots (le propriétaire du manager peut voir ceux d'un autre membre). Donne le numéro, l'état et l'expiration.
 - `/changetoken` : choisit un de ses bots puis ouvre un formulaire pour coller le token du bot Discord. Le manager vérifie le token, l'enregistre et démarre le bot.
-- `/mybot` : informations du bot et temps restant de l'abonnement (seule commande identique à tous les bots du manager ; dans les copies données, son pied de page NexStudio est remplacé par le nom du produit).
+- `/mybot` : informations du bot et temps restant de l'abonnement (seule commande identique à tous les bots du manager ; dans les copies données, son pied de page Glow Bots est remplacé par le nom du produit).
 
 ## Fonctionnement des bots donnés
 
@@ -27,7 +27,7 @@ Le bot `Manager` lui-même n'est jamais autorisé (pas de vente en cascade). Tan
 - Chaque bot client tourne avec le token fourni par le membre et les commandes prévues par son produit (par exemple `/mybot`, commandes slash ou préfixe du produit).
 - Les bots clients sont démarrés automatiquement quand le bot Manager démarre ; ils sont arrêtés quand le bot Manager s'arrête, quand l'abonnement expire ou quand le produit n'est plus autorisé.
 - **Mise à jour automatique des modèles** : quand un modèle de bot change dans `bots/` du manager principal (par exemple après `/sync`), chaque bot Manager vérifie les modèles toutes les 10 secondes. Les copies des bots donnés concernés sont mises à jour (fichiers remplacés, `data/` et `config.js` conservés) et les bots de ce modèle qui tournent sont redémarrés automatiquement, sans redémarrage manuel du bot Manager. Les copies se mettent aussi à jour au démarrage du bot Manager.
-- **Sans publicité NexStudio** : les copies des bots donnés et les réponses du bot Manager ne contiennent pas la marque ni le lien du serveur support NexStudio. Les pieds de page `© NexStudio` deviennent le nom du produit, le lien de support NexStudio est remplacé, et le message de support automatique du manager principal est désactivé pour le produit Manager.
+- **Sans publicité Glow Bots** : les copies des bots donnés et les réponses du bot Manager ne contiennent pas la marque ni le lien du serveur support Glow Bots. Les pieds de page `© Glow Bots` deviennent le nom du produit, le lien de support Glow Bots est remplacé, et le message de support automatique du manager principal est désactivé pour le produit Manager.
 - Les fichiers du bot Manager et de ses bots clients sont dans `Buyer/<n°>/` du manager principal. Les données du manager revendeur (`data/db.json`, `data/buyers/`) sont conservées lors des mises à jour du produit.
 - Un token déjà utilisé par un autre bot du manager (ou par le bot Manager lui-même) est refusé.
 

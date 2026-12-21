@@ -96,8 +96,8 @@ function install(sub) {
   return dst;
 }
 
-// Retire la marque et les liens de support NexStudio des copies donnees par un manager payant.
-// Les pieds de page NexStudio sont remplaces par le nom du produit ; la structure reste intacte.
+// Retire la marque et les liens de support Glow Bots des copies donnees par un manager payant.
+// Les pieds de page Glow Bots sont remplaces par le nom du produit ; la structure reste intacte.
 function stripAds(dir, product) {
   const brand = String(product || 'Bot');
   for (const rel of templateFiles(dir)) {
@@ -106,9 +106,9 @@ function stripAds(dir, product) {
     let src;
     try { src = fs.readFileSync(file, 'utf8'); } catch { continue; }
     const next = src
-      .replace(/NexStudio • Gestion/g, () => brand)
-      .replace(/© NexStudio/g, () => brand)
-      .replace(/NexStudio/g, () => brand)
+      .replace(/Glow Bots • Gestion/g, () => brand)
+      .replace(/© Glow Bots/g, () => brand)
+      .replace(/Glow Bots/g, () => brand)
       .replace(/https:\/\/discord\.gg\/qc66WNmGfx/g, 'https://discord.com');
     if (next !== src) fs.writeFileSync(file, next);
   }

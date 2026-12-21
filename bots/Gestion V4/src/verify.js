@@ -28,7 +28,7 @@ function renderPanel(guild) {
       : 'La vérification n\'est pas encore activée.',
     color: COLORS.gray,
     rows: [row],
-    footer: '© NexStudio'
+    footer: '© Glow Bots'
   });
 }
 

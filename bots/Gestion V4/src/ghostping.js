@@ -23,7 +23,7 @@ function renderList(guild) {
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(list.length ? list.map((id) => `- <#${id}>`).join('\n') : 'Aucun salon répertorié'))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(`-# Total : ${list.length} · © NexStudio`));
+    .addTextDisplayComponents(td(`-# Total : ${list.length} · © Glow Bots`));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 

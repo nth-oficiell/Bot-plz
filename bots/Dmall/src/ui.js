@@ -17,7 +17,7 @@ function container(title, body) {
   if (title) c.addTextDisplayComponents(td(`## ${title}`));
   if (title && body) c.addSeparatorComponents(sep());
   if (body) c.addTextDisplayComponents(td(body));
-  c.addSeparatorComponents(sep()).addTextDisplayComponents(td('-# © NexStudio'));
+  c.addSeparatorComponents(sep()).addTextDisplayComponents(td('-# © Glow Bots'));
   return { components: [c], flags: V2, allowedMentions: { parse: [] } };
 }
 

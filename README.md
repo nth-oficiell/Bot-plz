@@ -1,4 +1,4 @@
-# Bot Manager (NexStudio)
+# Bot Manager (Glow Bots)
 
 Installation
 1. Remplir config.js (token, ownerIds, staffRoleId, salons, liens de paiement, prix).

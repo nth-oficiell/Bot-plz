@@ -53,7 +53,7 @@ module.exports = {
         new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
       )
       .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent('-# © NexStudio')
+        new TextDisplayBuilder().setContent('-# © Glow Bots')
       );
 
     await interaction.reply({ components: [container], flags: 1 << 15 });

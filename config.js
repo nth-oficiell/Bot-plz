@@ -1,4 +1,4 @@
-// Configuration du Bot Manager (NexStudio)
+// Configuration du Bot Manager (Glow Bots)
 // Ce fichier est ignore par Git sur une installation locale : gardez vos propres valeurs.
 // Les prix des produits sont dans "prices" : le nom doit etre exactement le meme que le dossier dans bots/.
 
@@ -10,7 +10,7 @@ module.exports = {
   clientRoleId: '',
   staffRoleId: '',
 
-  brand: 'NexStudio',
+  brand: 'Glow Bots',
   botsFolder: 'bots',
   buyerFolder: 'Buyer',
 

@@ -137,7 +137,7 @@ function denyText(guild, user, cmd) {
 }
 
 function denyPayload(text) {
-  return payload({ title: 'Permission refusée', body: text, footer: '© NexStudio' });
+  return payload({ title: 'Permission refusée', body: text, footer: '© Glow Bots' });
 }
 
 async function deny(message, cmd, verdict) {
@@ -158,7 +158,7 @@ const container = (parts, rows = []) => {
   });
   for (const r of rows) c.addActionRowComponents(r);
   c.addSeparatorComponents(sep());
-  c.addTextDisplayComponents(td('-# © NexStudio'));
+  c.addTextDisplayComponents(td('-# © Glow Bots'));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 };
 

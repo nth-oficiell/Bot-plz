@@ -1,4 +1,4 @@
-# Bot Gestion (NexStudio)
+# Bot Gestion (Glow Bots)
 
 Bot Discord **100 % préfixe** : toutes les commandes s'utilisent avec le préfixe (`+` par défaut, modifiable avec `prefix` dans `Buyer/<numero>/config.js`). La seule commande slash est `/mybot` (informations du bot et temps restant de l'abonnement).
 

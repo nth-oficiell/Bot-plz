@@ -1,4 +1,4 @@
-# Bot Everyone (NexStudio)
+# Bot Everyone (Glow Bots)
 
 Bot Discord **public** avec une seule commande : `.everyone`. Le bot supprime le message puis mentionne tous les membres du serveur (hors bots) en texte simple, sans embed. Les messages de mentions envoyes par le bot sont aussi supprimes automatiquement apres 2 secondes.
 

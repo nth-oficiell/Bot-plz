@@ -4,7 +4,7 @@ const {
 } = require('discord.js');
 
 const GRAY = 0x6366F1;
-const FOOTER = 'NexStudio';
+const FOOTER = 'Glow Bots';
 
 const text = content => new TextDisplayBuilder().setContent(content);
 const sep = () => new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);

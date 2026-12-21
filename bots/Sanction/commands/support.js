@@ -14,7 +14,7 @@ module.exports = {
       .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
       .addTextDisplayComponents(new TextDisplayBuilder().setContent('Serveur support : https://discord.gg/qc66WNmGfx'))
       .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent('-# © NexStudio'));
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent('-# © Glow Bots'));
 
     await interaction.reply({ components: [container], flags: 1 << 15 });
   }

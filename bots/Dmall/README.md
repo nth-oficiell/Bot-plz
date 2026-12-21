@@ -1,4 +1,4 @@
-# Bot Dmall (NexStudio)
+# Bot Dmall (Glow Bots)
 
 Bot Discord **public** qui envoie un message prive a **tous les membres** d'un serveur (hors bots), sauf ceux qui ont refuse avec `.dm off`. Chaque membre ajoute **ses propres tokens** de bots emetteurs dans son panel : seuls ses bots envoient les MP. Le bot Dmall lui-meme n'envoie aucun MP, il affiche seulement le panel. Interface en containers Discord (Components V2) gris et discrets, dans le style du bot Gestion.
 

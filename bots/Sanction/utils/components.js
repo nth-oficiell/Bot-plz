@@ -57,7 +57,7 @@ function buildHelpEmbed(page, userPerm, commands, totalCommands) {
   container.addSeparatorComponents(
     new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
   );
-  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('-# © NexStudio'));
+  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('-# © Glow Bots'));
 
   const pages = ['config', 'admin', 'gestion', 'staff', 'moderation'];
   const row1 = new ActionRowBuilder();

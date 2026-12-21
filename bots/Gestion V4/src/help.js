@@ -18,7 +18,7 @@ const CATS = {
   fun: { label: 'Fun', desc: 'Jeux et commandes amusantes' }
 };
 const ORDER = ['general', 'config', 'features', 'moderation', 'protection', 'logs', 'permission', 'vocal', 'giveaway', 'messages', 'utility', 'fun'];
-const FOOTER = '© NexStudio';
+const FOOTER = '© Glow Bots';
 
 const getPrefixModule = () => require('./prefix');
 const all = () => getPrefixModule().list();

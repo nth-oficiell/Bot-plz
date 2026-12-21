@@ -20,7 +20,7 @@ module.exports = {
     sep(c);
     text(c, lines.join('\n').slice(0, 3400));
     sep(c);
-    text(c, '-# © NexStudio');
+    text(c, '-# © Glow Bots');
     return ctx.reply(payload(c));
   },
 };

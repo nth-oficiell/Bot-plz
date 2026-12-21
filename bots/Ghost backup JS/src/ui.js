@@ -2,7 +2,7 @@ const {
   ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags
 } = require('discord.js');
 
-const FOOTER = '© NexStudio';
+const FOOTER = '© Glow Bots';
 const LOADING = '<a:857273loading:1584335868833955941>';
 const CHECK = '<:94550discordblurplecheckmark:1584335867307229287>';
 const TITLE = '<:864765silverscrollicon:1584337726096941079>';

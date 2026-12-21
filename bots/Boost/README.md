@@ -1,4 +1,4 @@
-# Bot Boost (NexStudio)
+# Bot Boost (Glow Bots)
 
 Bot Discord **public** (commandes slash) qui fait rejoindre des comptes membres (tokens) dans un serveur, puis applique des boosts de serveur avec leurs emplacements de boost Nitro.
 

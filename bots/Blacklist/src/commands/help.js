@@ -6,7 +6,7 @@ function build(client, prefix) {
         + client.commands.filter(c => !c.hide).map(c => `**\`${prefix}${c.name}${c.arguments ? ` ${c.arguments}` : ''}\`**\n${c.description}`).join('\n\n')
         + `\n\n-# ${client.user.displayName} • Préfixe actuel : ${prefix}`;
     const c = container('Blacklist', body);
-    c.addSeparatorComponents(separator()).addTextDisplayComponents(text('-# © NexStudio'));
+    c.addSeparatorComponents(separator()).addTextDisplayComponents(text('-# © Glow Bots'));
     return payload(c);
 }
 

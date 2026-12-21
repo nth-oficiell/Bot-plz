@@ -7,7 +7,7 @@ function build(client, prefix) {
     const body = (`**Toutes les commandes (${all.length})**\nPréfixe : \`${prefix}\`\n\n${lines.join('\n')}`).slice(0, 3600);
     const c = container('One page', body);
     c.addSeparatorComponents(separator()).addTextDisplayComponents(text(`-# ${client.user?.displayName || 'Bot'} • Préfixe actuel : ${prefix}`));
-    c.addSeparatorComponents(separator()).addTextDisplayComponents(text('-# © NexStudio'));
+    c.addSeparatorComponents(separator()).addTextDisplayComponents(text('-# © Glow Bots'));
     return payload(c);
 }
 

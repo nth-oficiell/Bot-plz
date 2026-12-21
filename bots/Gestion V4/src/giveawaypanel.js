@@ -30,7 +30,7 @@ const draft = (guildId) => {
 };
 
 // Aucune couleur d'accent
-const note = (text, ephemeral = false) => payload({ title: 'Giveaway', body: text, ephemeral, footer: '© NexStudio' });
+const note = (text, ephemeral = false) => payload({ title: 'Giveaway', body: text, ephemeral, footer: '© Glow Bots' });
 
 function parseTotalDuration(input) {
   const parts = String(input || '').trim().split(/\s+/).filter(Boolean);
@@ -76,7 +76,7 @@ function buildPanel(guild, customId, disabled = false) {
     .addSeparatorComponents(sep())
     .addActionRowComponents(row)
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# © NexStudio'));
+    .addTextDisplayComponents(td('-# © Glow Bots'));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 

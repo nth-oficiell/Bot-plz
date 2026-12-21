@@ -1,8 +1,8 @@
-# Bot Gestion V4 (NexStudio)
+# Bot Gestion V4 (Glow Bots)
 
 Bot Discord **public 100 % préfixe** (aucune commande slash) avec **194 commandes** de gestion, de modération, de protection et de configuration. Préfixe par défaut : `+`, modifiable **par serveur** avec `+prefix` (permission Gérer le serveur ou Administrateur).
 
-Interface : **containers Components V2** avec titre `##`, séparateurs, **sélecteurs**, texte court, boutons colorés et pied de page `-# © NexStudio`, dans le style pro du bot Gestion. **Tout est gris** (`#99AAB5`) : messages généraux, logs, aide, panneau de configuration, panneaux `joinsettings`, `soutien`, `honeypot`, `container`, `tickets`, `protection`, `permissions`, `vocaux temporaires`, `prison`, `compteurs`, `giveaway` et embeds. Tous les sélecteurs et boutons sont placés **dans** le container gris. Aucun émoji.
+Interface : **containers Components V2** avec titre `##`, séparateurs, **sélecteurs**, texte court, boutons colorés et pied de page `-# © Glow Bots`, dans le style pro du bot Gestion. **Tout est gris** (`#99AAB5`) : messages généraux, logs, aide, panneau de configuration, panneaux `joinsettings`, `soutien`, `honeypot`, `container`, `tickets`, `protection`, `permissions`, `vocaux temporaires`, `prison`, `compteurs`, `giveaway` et embeds. Tous les sélecteurs et boutons sont placés **dans** le container gris. Aucun émoji.
 
 ## Démarrage
 
@@ -10,7 +10,7 @@ Interface : **containers Components V2** avec titre `##`, séparateurs, **sélec
 - Le fichier `config.js` est généré automatiquement par le manager dans `Buyer/<numéro>/config.js` (`prefix`, `token`, `intents`, `partials`). `ownerId` n'est pas utilisé pour les permissions.
 - Les réglages des serveurs sont enregistrés dans `data/guilds.json` (créé automatiquement, à conserver lors d'une mise à jour).
 - Le rôle du bot doit être placé au-dessus des rôles à attribuer.
-- Toutes les réponses utilisent des **containers Discord (Components V2)** gris (`#99AAB5`) avec pied `© NexStudio`.
+- Toutes les réponses utilisent des **containers Discord (Components V2)** gris (`#99AAB5`) avec pied `© Glow Bots`.
 
 ## Préfixe et permissions Discord
 
@@ -63,9 +63,9 @@ Interface : **containers Components V2** avec titre `##`, séparateurs, **sélec
 
 ## Panneaux style autres bots
 
-- `+help` : container gris compact style Gestion : titre, liste des 12 catégories, sélecteur **Choisir une catégorie** (Accueil + catégories avec description courte) et pied `-# © NexStudio`. Chaque catégorie s'affiche en liste compacte `• \`+commande usage\`` + `└ description courte` (45 caractères max), avec le même sélecteur pour changer de catégorie. `+help <commande>` ouvre une fiche courte avec le sélecteur.
+- `+help` : container gris compact style Gestion : titre, liste des 12 catégories, sélecteur **Choisir une catégorie** (Accueil + catégories avec description courte) et pied `-# © Glow Bots`. Chaque catégorie s'affiche en liste compacte `• \`+commande usage\`` + `└ description courte` (45 caractères max), avec le même sélecteur pour changer de catégorie. `+help <commande>` ouvre une fiche courte avec le sélecteur.
 - `+onepage` : affiche **toutes les commandes du bot sur une seule page** (container gris, une ligne par catégorie avec toutes les commandes).
-- `+config` ouvre un **panneau gris compact** : titre Configuration, résumé en 5 lignes (préfixe, modules actifs, états principaux), **deux sélecteurs** (Catégorie : Accueil, Salons, Automatisation, Communauté ; puis modules du groupe) et pied `-# © NexStudio`.
+- `+config` ouvre un **panneau gris compact** : titre Configuration, résumé en 5 lignes (préfixe, modules actifs, états principaux), **deux sélecteurs** (Catégorie : Accueil, Salons, Automatisation, Communauté ; puis modules du groupe) et pied `-# © Glow Bots`.
 - Chaque module s'ouvre sur une vue courte : titre, état en quelques lignes (sans paragraphe de description), sélecteurs Catégorie + Module et un bouton coloré (Ouvrir, Activer en vert, Désactiver en rouge) ou un sélecteur d'options (Automod, Logs). La navigation passe par les sélecteurs, sans bouton Retour.
 - 21 vues : Bienvenue, Départ, Soutien, Honeypot, Container, Ghostping, Automod, Seuils, Exemptions, Mots interdits, Logs, Répondeur, Sticky, Tickets, Vérification, Réactions, Suggestions, Invitations, Autorole, Modrole, Mute.
 - Les commandes de configuration ouvrent directement leur panneau : `+config`, `+setlogs` (sans salon), `+automod`, `+automodseuils`, `+automodexempt`, `+badwords`, `+autorole`, `+modrole`, `+setmuterole` (sans rôle), `+setleave` (sans salon), `+ghostping`, `+soutien`, `+honeypot`, `+container`, `+joinsettings`, `+ticketconfig`, `+verify`, `+invitesconfig`, `+suggestionconfig` (sans argument).
@@ -76,7 +76,7 @@ Interface : **containers Components V2** avec titre `##`, séparateurs, **sélec
 - `+ghostping` : commande Gestion `+ghostping [add|remove|list|clear] [#salon]` en gris (les alias redondants `+ghostpingadd`, `+ghostpingremove`, `+ghostpingclear` ont été retirés).
 - `+ticketconfig` (ou `+ticket` / `+tickets`) ouvre le **panneau de configuration complet des tickets de Gestion** (copié et passé en gris, sans émojis) : `## Paramètres des tickets`, salon du panel, mode du message (automatique, message existant, container personnalisé), type (boutons ou sélecteur), mode claim, rôles requis/interdits, options, page de réglages (`Autoclaim`, `Fermer au départ`, `Bouton Claim`, `Bouton Close`, `Transcript MP`, `Notation`, `Autoriser les liens`, `Autoriser le spam`, `Suppression automatique des tickets fermés`, placeholder, catégorie par défaut) et éditeur de container. Il s'ouvre aussi depuis Configuration > Tickets > Configurer.
 - `+ticketpanel` envoie le panneau gris avec les options configurées (sélecteur ou boutons) ; `+ticketlist` liste les tickets ouverts. Les boutons du ticket et les alias préfixe `+claim`, `+unclaim`, `+close`, `+reopen`, `+rename`, `+transcript`, `+stars`, `+ticketadd` et `+ticketremove` fonctionnent dans un ticket. `+verifypanel` a un bouton vert Se vérifier ; les suggestions ont Pour (vert) et Contre (rouge).
-- Panneaux et commandes ajoutés depuis Gestion, en containers gris `#99AAB5` sans émoji avec pied `-# © NexStudio` : `+secur` / `+punition` (protection antiraid), `+modlog` / `+presetlogs` (logs par type), `+perm` / `+helpall` / `+block` / `+public` / `+setperm` / `+change` (permissions et alias), `+tempvoice` / `+pv` (vocaux temporaires et `+antijoinvoc`, `+blvoc`, `+voiceroles`, `+bring`, `+cleanup`, `+wakeup`...), `+giveaway` (panneau et boutons), `+prison` / `+jail` / `+unjail`, `+compteur`, `+search`, `+uptime`, `+membercount`, `+boosters` et les commandes `Fun`.
+- Panneaux et commandes ajoutés depuis Gestion, en containers gris `#99AAB5` sans émoji avec pied `-# © Glow Bots` : `+secur` / `+punition` (protection antiraid), `+modlog` / `+presetlogs` (logs par type), `+perm` / `+helpall` / `+block` / `+public` / `+setperm` / `+change` (permissions et alias), `+tempvoice` / `+pv` (vocaux temporaires et `+antijoinvoc`, `+blvoc`, `+voiceroles`, `+bring`, `+cleanup`, `+wakeup`...), `+giveaway` (panneau et boutons), `+prison` / `+jail` / `+unjail`, `+compteur`, `+search`, `+uptime`, `+membercount`, `+boosters` et les commandes `Fun`.
 - Alias de commandes : les alias de Gestion fonctionnent (`+b` → `+ban`, `+aide` → `+help`, `+cf` → `+coinflip`, `+fermer` → `+close`, `+reclamer` → `+claim`, `+up` → `+uptime`, etc.) et respectent les permissions, blocages et niveaux de la commande d'origine.
 - Aucun émoji dans les textes, boutons ou menus. Les statuts sont écrits en toutes lettres (`Activé`, `Désactivé`).
 - Le bot ne réagit qu'au préfixe actif : `+prefix .` change le préfixe uniquement sur le serveur concerné, et `+prefix reset` rétablit le préfixe par défaut.

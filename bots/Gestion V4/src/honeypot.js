@@ -65,7 +65,7 @@ function render(guild, userId) {
 
   const list = problems(guild, s);
   if (list.length) c.addSeparatorComponents(sep()).addTextDisplayComponents(td(`**Problème détecté**\n${list.map((p) => `- ${p}`).join('\n')}`));
-  c.addSeparatorComponents(sep()).addTextDisplayComponents(td('-# © NexStudio'));
+  c.addSeparatorComponents(sep()).addTextDisplayComponents(td('-# © Glow Bots'));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
@@ -84,7 +84,7 @@ function logPayload(userId, sanction, text, extra) {
         .setLabel(unban ? 'Débannir l\'utilisateur' : 'Retirer l\'exclusion').setStyle(ButtonStyle.Danger),
     ));
   }
-  c.addSeparatorComponents(sep()).addTextDisplayComponents(td('-# © NexStudio'));
+  c.addSeparatorComponents(sep()).addTextDisplayComponents(td('-# © Glow Bots'));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 

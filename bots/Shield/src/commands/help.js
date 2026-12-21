@@ -45,7 +45,7 @@ module.exports = {
     sep(c);
     text(c, `-# Chaque commande en / existe aussi avec le préfixe ${PREFIX} · Vos accès dépendent de votre rang et des groupes de /permission.`);
     sep(c);
-    text(c, '-# © NexStudio');
+    text(c, '-# © Glow Bots');
     return ctx.reply(payload(c));
   },
 };

@@ -1,4 +1,4 @@
-# Containers Discord (Components V2) — guide des projets NexStudio
+# Containers Discord (Components V2) — guide des projets Glow Bots
 
 Guide pratique tiré des helpers et des usages existants du dépôt, pour construire les prochains bots et panneaux avec **Discord Components V2** (discord.js 14).
 
@@ -72,9 +72,9 @@ function payload({ title, body, rows = [], footer, ephemeral = false, edit = fal
 
 Variantes existantes :
 - **Boost / Manager** : accent Gestion `0x6366F1`, `title/body/rows/ephemeral/edit` (Boost n'a pas `rows` ; Manager n'a plus de pied de page).
-- **Ghost backup JS** : accent Gestion `0x6366F1`, pied `footer = '© NexStudio'` par défaut, émojis custom `LOADING`, `CHECK`, `TITLE`, `TRASH`, `WARN`, `ERROR`, `GEAR` dans `src/ui.js`. `edit: true` pour les mises à jour de progression.
-- **OAuth2 Restore** : accent Gestion `0x6366F1`, `container({ title, body, rows, footer })`, réponses **publiques**, sans emoji, `footer = 'NexStudio'`.
-- **Gestion V4** : `core.js` `payload({ title, body, color = GRAY, footer, image, rows, ephemeral })` ; toutes les couleurs (`blue`, `green`, `red`, etc.) sont aliasées sur `GRAY = 0x6366F1` (style Gestion, aucun émoji) ; `footer` par défaut `BRAND = '© NexStudio'` (mettre `footer: null` pour retirer) ; `image` ajoute une `MediaGalleryBuilder`.
+- **Ghost backup JS** : accent Gestion `0x6366F1`, pied `footer = '© Glow Bots'` par défaut, émojis custom `LOADING`, `CHECK`, `TITLE`, `TRASH`, `WARN`, `ERROR`, `GEAR` dans `src/ui.js`. `edit: true` pour les mises à jour de progression.
+- **OAuth2 Restore** : accent Gestion `0x6366F1`, `container({ title, body, rows, footer })`, réponses **publiques**, sans emoji, `footer = 'Glow Bots'`.
+- **Gestion V4** : `core.js` `payload({ title, body, color = GRAY, footer, image, rows, ephemeral })` ; toutes les couleurs (`blue`, `green`, `red`, etc.) sont aliasées sur `GRAY = 0x6366F1` (style Gestion, aucun émoji) ; `footer` par défaut `BRAND = '© Glow Bots'` (mettre `footer: null` pour retirer) ; `image` ajoute une `MediaGalleryBuilder`.
 - **Musique** : accent Gestion `0x6366F1`, `container(title, body)` + `payload(c, { ephemeral })` + raccourcis `note(body)` / `panel(title, body)`.
 - **Blacklist / Giveaway** : accent Gestion `0x6366F1`, même API `container/payload/note/panel`.
 - **Voice Master** : accent Gestion `0x6366F1`, `box(lines, color)` avec texte seul, `msg(lines, { ephemeral, color })`, `edit(lines, color)`.
@@ -92,7 +92,7 @@ Variantes existantes :
 - Les réponses simples d'erreur/action utilisent `{ content, flags: MessageFlags.Ephemeral }`.
 - Re-rendu par `renderPayload(panel)` + `editPanel(panel)` limité (throttle ~700 ms) et `scheduleEdit` pour ne pas ralentir les envois.
 - Le panneau est réservé à son créateur ; il s'ouvre dans un serveur (pas en MP). Le bot Dmall n'exige aucune permission Discord pour ouvrir/utiliser le panneau.
-- Pied de page dans le modèle source : `-# © NexStudio` ; dans les copies données par un manager revendeur, le nettoyage remplace la marque par le nom du produit.
+- Pied de page dans le modèle source : `-# © Glow Bots` ; dans les copies données par un manager revendeur, le nettoyage remplace la marque par le nom du produit.
 
 ### Gestion / Gestion V4 — builder de containers
 
@@ -105,19 +105,19 @@ Variantes existantes :
 
 | Bot | Accent | Émojis | Pied de page (modèle source) | À retenir |
 |---|---|---|---|---|
-| Dmall | `0x6366F1` | Non | `-# © NexStudio` | Uniquement menus déroulants, aucun bouton, une étape à la fois, panneau personnel, pas de permission pour l'ouvrir. |
-| Manager | `0x6366F1` | Non | Aucun | Réponses éphémères, menus + formulaires de token ; copies des bots données nettoyées des pubs NexStudio. |
-| Everyone (`/mybot`) | `0x6366F1` | Oui (📨) | `-# © NexStudio` | Container minimal : titre `## Mon bot`, séparateur, infos, bouton lien « Inviter le bot », pied. Fichier identique sur tous les bots (md5 `e736970511195b1345663258960de984`) — ne pas modifier les modèles. |
-| Gestion | `0x6366F1` | Oui dans le builder | `© NexStudio` | Container dynamique, aide, tickets, logs ; style de référence pour tous les bots. |
-| Gestion V4 | `0x6366F1` | Non | `© NexStudio` | Accent Gestion, pas d'émoji, même style que Gestion. |
-| Ghost backup JS | `0x6366F1` | Oui (émojis custom) | `© NexStudio` | `payload` avec `footer`, `edit: true` pour la progression, titres avec émojis. |
-| Boost | `0x6366F1` | Non | `-# © NexStudio` | `payload({ title, body, ephemeral, edit })`. |
-| OAuth2 Restore | `0x6366F1` | Non | `NexStudio` | Réponses publiques uniquement. |
+| Dmall | `0x6366F1` | Non | `-# © Glow Bots` | Uniquement menus déroulants, aucun bouton, une étape à la fois, panneau personnel, pas de permission pour l'ouvrir. |
+| Manager | `0x6366F1` | Non | Aucun | Réponses éphémères, menus + formulaires de token ; copies des bots données nettoyées des pubs Glow Bots. |
+| Everyone (`/mybot`) | `0x6366F1` | Oui (📨) | `-# © Glow Bots` | Container minimal : titre `## Mon bot`, séparateur, infos, bouton lien « Inviter le bot », pied. Fichier identique sur tous les bots (md5 `3667f84191511d2de0edeae5339da102`) — ne pas modifier les modèles. |
+| Gestion | `0x6366F1` | Oui dans le builder | `© Glow Bots` | Container dynamique, aide, tickets, logs ; style de référence pour tous les bots. |
+| Gestion V4 | `0x6366F1` | Non | `© Glow Bots` | Accent Gestion, pas d'émoji, même style que Gestion. |
+| Ghost backup JS | `0x6366F1` | Oui (émojis custom) | `© Glow Bots` | `payload` avec `footer`, `edit: true` pour la progression, titres avec émojis. |
+| Boost | `0x6366F1` | Non | `-# © Glow Bots` | `payload({ title, body, ephemeral, edit })`. |
+| OAuth2 Restore | `0x6366F1` | Non | `Glow Bots` | Réponses publiques uniquement. |
 | Musique | `0x6366F1` | Oui via helpers du bot | selon commande | `container/payload/note/panel`. |
 | Blacklist / Giveaway | `0x6366F1` | Oui via helpers | selon commande | Même API que Musique. |
 | Voice Master | `0x6366F1` | Oui | selon commande | `box` texte seul, `msg`/`edit`. |
-| Shield | `0x6366F1` | Oui via `settings/emojis` | `-# © NexStudio` (aide) | Helpers chaînables `text/sep/box/payload`. |
-| Sanction | `0x6366F1` | Oui (boutons) | `-# © NexStudio` | Ancien flag `1 << 15`; containers + `ActionRow` racine. |
+| Shield | `0x6366F1` | Oui via `settings/emojis` | `-# © Glow Bots` (aide) | Helpers chaînables `text/sep/box/payload`. |
+| Sanction | `0x6366F1` | Oui (boutons) | `-# © Glow Bots` | Ancien flag `1 << 15`; containers + `ActionRow` racine. |
 
 ## 5. Règles pour les prochains projets
 
@@ -128,7 +128,7 @@ Variantes existantes :
 5. Désactiver les contrôles pendant un traitement long, puis réactiver en éditant le panneau. Pour les mises à jour fréquentes, limiter les éditions (throttle) pour ne pas ralentir le bot.
 6. Réponses : éphémère pour les erreurs/infos personnelles et les panneaux de gestion ; public pour les panneaux destinés au serveur (OAuth2 Restore, tickets, aide) selon le style du bot. `edit: true` ne met jamais `Ephemeral`.
 7. Ne pas mettre d'emoji ni de bouton dans Dmall ; ne pas mettre d'emoji dans Gestion V4 / OAuth2 Restore ; ne pas ajouter de couleur d'accent à Shield ; garder `/mybot` strictement identique (md5) dans les modèles.
-8. Les copies vendues par le produit `Manager` sont nettoyées automatiquement : marque `NexStudio` remplacée par le nom du produit et lien support NexStudio retiré. Ne pas mettre de pub externe dans les modèles de bots.
+8. Les copies vendues par le produit `Manager` sont nettoyées automatiquement : marque `Glow Bots` remplacée par le nom du produit et lien support Glow Bots retiré. Ne pas mettre de pub externe dans les modèles de bots.
 9. Tester sans vrai Discord : construire les payloads et vérifier `toJSON()`, les flags (`IsComponentsV2`, `Ephemeral`), les `customId` et les refus (mauvais membre, valeur invalide). Nettoyer `.tmp` et les dossiers `data/` de test après.
 
 ## 6. Fichiers de référence

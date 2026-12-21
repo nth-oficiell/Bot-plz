@@ -7,14 +7,14 @@ const { data, save } = require('./db');
 const { text, sep, row, box, v2eph } = require('./ui');
 
 const ACCENT = 0x5865f2;
-const brand = () => config.brand || 'NexStudio';
+const brand = () => config.brand || 'Glow Bots';
 const maxOpen = () => config.ticket?.maxOpenPerUser ?? 1;
 
 const TYPES = { bug: { label: 'Bug', slug: 'bug' }, suggestion: { label: 'Suggestion', slug: 'suggestion' } };
 
 const DEFAULT_FAQ = {
   reports:
-    "**Reports**\nUn report sert à signaler un bug ou un problème rencontré avec un bot ou avec " + "NexStudio.\n" +
+    "**Reports**\nUn report sert à signaler un bug ou un problème rencontré avec un bot ou avec " + "Glow Bots.\n" +
     "Cliquez sur **Signaler un bug**, décrivez le problème (ce qui s'est passé, ce que vous attendiez) et un membre du staff vous répondra dans votre ticket.",
   suggestions:
     "**Suggestions**\nUne idée pour améliorer nos bots ou nos services ?\n" +

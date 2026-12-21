@@ -646,7 +646,7 @@ function renderPayload(panel) {
       .setDisabled(panel.sending)
       .addOptions(stepOptions),
   ));
-  c.addSeparatorComponents(sep()).addTextDisplayComponents(td(`-# Exclus (.dm off) · ${optout.count()}\n-# © NexStudio`));
+  c.addSeparatorComponents(sep()).addTextDisplayComponents(td(`-# Exclus (.dm off) · ${optout.count()}\n-# © Glow Bots`));
 
   return { components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
 }

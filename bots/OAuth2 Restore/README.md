@@ -1,4 +1,4 @@
-# Bot OAuth2 Restore (NexStudio)
+# Bot OAuth2 Restore (Glow Bots)
 
 Bot Discord compatible avec le **Bot Manager**. Il sauvegarde les membres qui ont accepte via OAuth2 (`/verify`) et permet de les rajouter automatiquement sur un serveur recree (`/restore`).
 

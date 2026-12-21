@@ -9,7 +9,7 @@ function build(client, prefix) {
             .join('\n\n')
         + `\n\n-# ${client.user.displayName} • Préfixe actuel : ${prefix}`;
     const c = container("Giveaways", body);
-    c.addSeparatorComponents(separator()).addTextDisplayComponents(text("-# © NexStudio"));
+    c.addSeparatorComponents(separator()).addTextDisplayComponents(text("-# © Glow Bots"));
     return payload(c);
 }
 

@@ -26,7 +26,7 @@ function card(title, body, color = COLORS.gray) {
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(String(body || '')))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# © NexStudio'));
+    .addTextDisplayComponents(td('-# © Glow Bots'));
   return { components: [c], flags: V2, allowedMentions: { parse: [] } };
 }
 

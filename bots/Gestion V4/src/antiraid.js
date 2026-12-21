@@ -293,7 +293,7 @@ const plainPanel = (children, rows = []) => {
   for (const x of children) c.addTextDisplayComponents(td(x));
   for (const r of rows) c.addActionRowComponents(r);
   c.addSeparatorComponents(sep());
-  c.addTextDisplayComponents(td('-# © NexStudio'));
+  c.addTextDisplayComponents(td('-# © Glow Bots'));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 };
 
@@ -315,7 +315,7 @@ function renderSecur(guild, userId, prefix = '+') {
     .addTextDisplayComponents(td(`-# Faites la commande ${prefix}bypass pour gérer la whitelist`))
     .addActionRowComponents(row)
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# © NexStudio'));
+    .addTextDisplayComponents(td('-# © Glow Bots'));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 

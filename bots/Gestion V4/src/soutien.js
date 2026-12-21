@@ -50,7 +50,7 @@ function render(guild, userId) {
       new ButtonBuilder().setCustomId(id('clear')).setLabel('Tout supprimer').setStyle(ButtonStyle.Danger).setDisabled(!s.messages.length),
     ))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# © NexStudio'));
+    .addTextDisplayComponents(td('-# © Glow Bots'));
 
   return { components: [c], flags: V2, allowedMentions: { parse: [] } };
 }

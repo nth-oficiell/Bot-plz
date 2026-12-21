@@ -61,7 +61,7 @@ module.exports = {
         )
       );
     }
-    container.addSeparatorComponents(sep()).addTextDisplayComponents(text('-# © NexStudio'));
+    container.addSeparatorComponents(sep()).addTextDisplayComponents(text('-# © Glow Bots'));
 
     return i.reply({ components: [container], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
   }

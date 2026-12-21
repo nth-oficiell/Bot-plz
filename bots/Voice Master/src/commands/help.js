@@ -14,7 +14,7 @@ function lines(client, prefix) {
 }
 
 function helpPayload(client, prefix) {
-    const c = box(lines(client, prefix)).addSeparatorComponents(sep()).addTextDisplayComponents(text("-# © NexStudio"));
+    const c = box(lines(client, prefix)).addSeparatorComponents(sep()).addTextDisplayComponents(text("-# © Glow Bots"));
     return { components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
 }
 

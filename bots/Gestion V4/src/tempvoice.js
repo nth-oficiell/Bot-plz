@@ -6,8 +6,8 @@ const store = require('./store');
 const permissions = require('./permissions');
 const { td, sep, V2, GRAY, ContainerBuilder, modal, short } = require('./ui');
 const { payload } = require('./core');
-const box = (body, title = 'Vocaux temporaires') => payload({ title, body, ephemeral: true, footer: '© NexStudio' });
-const boxEdit = (body, title = 'Vocaux temporaires') => payload({ title, body, footer: '© NexStudio' });
+const box = (body, title = 'Vocaux temporaires') => payload({ title, body, ephemeral: true, footer: '© Glow Bots' });
+const boxEdit = (body, title = 'Vocaux temporaires') => payload({ title, body, footer: '© Glow Bots' });
 
 const KEY = 'tempvoice';
 const NO_MENTIONS = { parse: [] };
@@ -289,7 +289,7 @@ function renderPanel(channel, owner) {
     .addTextDisplayComponents(td('**Gestion & Propriété**'))
     .addActionRowComponents(row(btn(id('transfer'), 'Transférer la propriété'), btn(id('invite'), 'Inviter un membre')))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(`-# Salon temporaire de <@${owner.id}> · © NexStudio`));
+    .addTextDisplayComponents(td(`-# Salon temporaire de <@${owner.id}> · © Glow Bots`));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
@@ -427,7 +427,7 @@ function renderSettings(guild, userId, page = 'main') {
     c.addActionRowComponents(row(btn(id('roles'), 'Modules de rôles'), btn(id('reset'), 'Réinitialiser les salons'), btn(id('cmds'), 'Commandes')));
   }
   c.addSeparatorComponents(sep());
-  c.addTextDisplayComponents(td('-# © NexStudio'));
+  c.addTextDisplayComponents(td('-# © Glow Bots'));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
@@ -495,7 +495,7 @@ async function onSettingsInteraction(interaction, action, userId, extra) {
       case 'reset': {
         await interaction.deferReply({ flags: EPH });
         const n = await resetChannels(guild);
-        return interaction.editReply(payload({ title: 'Vocaux temporaires', body: `**${n}** salon(s) temporaire(s) supprimé(s)`, footer: '© NexStudio' }));
+        return interaction.editReply(payload({ title: 'Vocaux temporaires', body: `**${n}** salon(s) temporaire(s) supprimé(s)`, footer: '© Glow Bots' }));
       }
       case 'clearroles':
         st.required = []; st.forbidden = [];

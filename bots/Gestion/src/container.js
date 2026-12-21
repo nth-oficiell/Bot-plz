@@ -437,7 +437,7 @@ function homeContainer(userId, ctx, accent, sep) {
   const td = (t) => new TextDisplayBuilder().setContent(t);
 
   const head = new SectionBuilder().addTextDisplayComponents(
-    td(`# NexStudio\nBienvenue <@${userId}> ! Retrouve ici toutes les fonctions du bot, rangées par thème.`),
+    td(`# Glow Bots\nBienvenue <@${userId}> ! Retrouve ici toutes les fonctions du bot, rangées par thème.`),
   );
   const avatar = ctx.client?.user?.displayAvatarURL?.({ size: 256 });
   if (avatar) head.setThumbnailAccessory(new ThumbnailBuilder().setURL(avatar));
@@ -475,7 +475,7 @@ function renderHelp(userId, key = 'home', ctx = {}) {
       new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(config.helpGif)),
     );
   } else {
-    banner.addTextDisplayComponents(new TextDisplayBuilder().setContent('## NexStudio'));
+    banner.addTextDisplayComponents(new TextDisplayBuilder().setContent('## Glow Bots'));
   }
 
   const container = cat.home
@@ -485,7 +485,7 @@ function renderHelp(userId, key = 'home', ctx = {}) {
       .addSeparatorComponents(sep())
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(list.slice(0, 3900)))
       .addSeparatorComponents(sep())
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# Préfixe actuel : ${prefix}  ·  © NexStudio`));
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# Préfixe actuel : ${prefix}  ·  © Glow Bots`));
 
   const entries = Object.entries(HELP_CATEGORIES).filter(([, c]) => !(c.home && gc.homePage === false));
   const rows = [];

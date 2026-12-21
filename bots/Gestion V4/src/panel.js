@@ -55,7 +55,7 @@ const OPENABLE = ['welcome', 'soutien', 'honeypot', 'container'];
 const AM_KEYS = [['antilink', 'Antilien'], ['antiinvite', 'Anti-invite'], ['antispam', 'Antispam'], ['anticaps', 'Anticaps'], ['antimention', 'Antimention']];
 const LOG_EVENTS = [['messages', 'Messages'], ['moderation', 'Modération'], ['members', 'Membres']];
 const SANCTIONS = { ban: 'Bannissement', kick: 'Expulsion', mute: 'Exclusion 24h' };
-const FOOTER = '© NexStudio';
+const FOOTER = '© Glow Bots';
 
 const channelOrNone = id => (id ? `<#${id}>` : 'Aucun');
 const roleOrNone = id => (id ? `<@&${id}>` : 'Aucun');

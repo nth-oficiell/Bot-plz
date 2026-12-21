@@ -6,7 +6,7 @@ const store = require('./store');
 const botconfig = require('./botconfig');
 const { td, sep, V2, GRAY, ContainerBuilder } = require('./ui');
 const { payload } = require('./core');
-const box = (body, title = 'Prison', ephemeral = true) => payload({ title, body, ephemeral, footer: '© NexStudio' });
+const box = (body, title = 'Prison', ephemeral = true) => payload({ title, body, ephemeral, footer: '© Glow Bots' });
 
 const KEY = 'prison';
 const PRISONERS_KEY = 'prisoners';
@@ -58,7 +58,7 @@ function render(guild, userId) {
       new ButtonBuilder().setCustomId(id('unsync')).setLabel('Désynchroniser le rôle').setStyle(ButtonStyle.Secondary).setDisabled(!s.roleId),
     ))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# © NexStudio'));
+    .addTextDisplayComponents(td('-# © Glow Bots'));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
@@ -209,7 +209,7 @@ async function jail(message, args) {
   await message.channel.send(payload({
     title: 'Prison',
     body: `${target} a été **emprisonné**.\n${message.author} a **emprisonné** ${target}.`,
-    footer: '© NexStudio',
+    footer: '© Glow Bots',
   })).catch((e) => console.error('[+jail]', e));
 
   if (s.dmEnabled) {
@@ -217,7 +217,7 @@ async function jail(message, args) {
       .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(botconfig.get().helpGif || DM_GIF)))
       .addTextDisplayComponents(td(`Vous avez été emprisonné par ${message.author}`))
       .addSeparatorComponents(sep())
-      .addTextDisplayComponents(td('-# © NexStudio'));
+      .addTextDisplayComponents(td('-# © Glow Bots'));
     await target.send({ components: [dm], flags: V2, allowedMentions: NO_MENTIONS }).catch(() => {});
   }
   await sendLog(guild, s, `${message.author} a **emprisonné** ${target}`);
@@ -248,7 +248,7 @@ async function unjail(message, args) {
   await message.channel.send(payload({
     title: 'Prison',
     body: `${target} a été **libéré**.\n${message.author} a **libéré** ${target}.`,
-    footer: '© NexStudio',
+    footer: '© Glow Bots',
   })).catch((e) => console.error('[+unjail]', e));
   await sendLog(guild, s, `${message.author} a **libéré** ${target}`);
 }

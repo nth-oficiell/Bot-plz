@@ -5,7 +5,7 @@ const {
 const store = require('./store');
 const { td, sep, V2, GRAY, short, ContainerBuilder } = require('./ui');
 const { payload } = require('./core');
-const box = (body, title = 'Compteurs') => payload({ title, body, ephemeral: true, footer: '© NexStudio' });
+const box = (body, title = 'Compteurs') => payload({ title, body, ephemeral: true, footer: '© Glow Bots' });
 const COUNTER_VARS = [
   '(guild.name)', '(guild.id)', '(guild.members)', '(guild.bots)', '(guild.human)', '(guild.online)', '(guild.offline)',
   '(guild.boost)', '(guild.channels)', '(guild.roles)', '(guild.voice)', '(guild.stream)', '(guild.cam)', '(guild.mute)',
@@ -144,7 +144,7 @@ function render(guild) {
       new ButtonBuilder().setCustomId('cpt_refresh').setLabel('Rafraîchir les compteurs').setStyle(ButtonStyle.Primary).setDisabled(!items.length),
     ))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# Les données des compteurs sont rafraîchies toutes les 7 minutes · © NexStudio'));
+    .addTextDisplayComponents(td('-# Les données des compteurs sont rafraîchies toutes les 7 minutes · © Glow Bots'));
 
   return { components: [c], flags: V2, allowedMentions: { parse: [] } };
 }
@@ -174,7 +174,7 @@ async function onInteraction(i) {
   const action = i.customId;
   const items = list(i.guildId);
 
-  if (action === 'cpt_vars') return i.reply(payload({ title: 'Variables des compteurs', body: COUNTER_VARS.map((v) => `• \`${v}\``).join('\n'), ephemeral: true, footer: '© NexStudio' }));
+  if (action === 'cpt_vars') return i.reply(payload({ title: 'Variables des compteurs', body: COUNTER_VARS.map((v) => `• \`${v}\``).join('\n'), ephemeral: true, footer: '© Glow Bots' }));
   if (action === 'cpt_new') return i.showModal(builderModal());
 
   if (action === 'cpt_pick') {

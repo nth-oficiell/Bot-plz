@@ -43,7 +43,7 @@ function renderItem(guild, item) {
     body: `${item.content}${statusLine(item)}`,
     color: item.status === 'accepted' ? COLORS.green : item.status === 'refused' ? COLORS.red : COLORS.blue,
     rows: [row],
-    footer: `Proposée par ${item.userTag || item.userId} • © NexStudio`
+    footer: `Proposée par ${item.userTag || item.userId} • © Glow Bots`
   });
 }
 

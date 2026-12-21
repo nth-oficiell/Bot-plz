@@ -56,7 +56,7 @@ defs.help = {
       body: `Toutes les commandes s'utilisent avec le préfixe \`${prefix}\` (ex. \`${prefix}help onepage\`), sauf \`/mybot\`.\n\n${groups}\n\n**Total : ${all.length} commandes préfixe + \`/mybot\`**`,
       color: COLORS.blue,
       ephemeral: true,
-      footer: 'NexStudio • Gestion'
+      footer: 'Glow Bots • Gestion'
     });
   }
 };
@@ -169,7 +169,7 @@ defs.onepage = {
       '',
       `-# Préfixe actuel : \`${prefix}\``
     ].join('\n');
-    return respond(i, { title: 'Toutes les commandes', body, color: COLORS.blue, footer: 'NexStudio • Gestion', ephemeral: false });
+    return respond(i, { title: 'Toutes les commandes', body, color: COLORS.blue, footer: 'Glow Bots • Gestion', ephemeral: false });
   }
 };
 
@@ -422,7 +422,7 @@ defs.support = {
     body: 'Serveur support : https://discord.gg/qc66WNmGfx',
     color: COLORS.blue,
     ephemeral: false,
-    footer: 'NexStudio • Gestion'
+    footer: 'Glow Bots • Gestion'
   })
 };
 

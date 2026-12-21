@@ -18,7 +18,7 @@ function setter(name, type, label) {
         title: `${label} mis à jour`,
         body: `Ce salon est désormais utilisé pour __toutes__ les **${label}** du serveur.\n**Exécuteur :** <@${ctx.author.id}>`,
         color: COLORS.gray,
-        footer: '© NexStudio'
+        footer: '© Glow Bots'
       })).catch(() => {});
     }
   };

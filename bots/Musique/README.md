@@ -1,4 +1,4 @@
-# Bot Musique (NexStudio)
+# Bot Musique (Glow Bots)
 
 Bot Discord de musique **perso** (produit privé du Bot Manager, pas un bot public). La musique passe par **Lavalink** (serveur audio externe compatible Lavalink v4) : le bot Discord envoie seulement les commandes au serveur Lavalink, qui cherche et diffuse l'audio (YouTube, SoundCloud, etc.). Plus besoin de `yt-dlp`, `FFmpeg` ni `@discordjs/voice` sur l'hébergeur.
 

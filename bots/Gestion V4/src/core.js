@@ -7,7 +7,7 @@ const settings = require('./settings');
 const permctx = require('./permctx');
 const { td, sep, V2, GRAY } = require('./ui');
 
-const BRAND = '© NexStudio';
+const BRAND = '© Glow Bots';
 const onOff = value => (value ? 'Activé' : 'Désactivé');
 const COLORS = { blue: GRAY, green: GRAY, red: GRAY, yellow: GRAY, gray: GRAY, dark: GRAY, light: GRAY };
 const NO_MENTIONS = { parse: [] };

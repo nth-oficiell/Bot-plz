@@ -26,7 +26,7 @@ module.exports = [
         title: 'Toutes les commandes',
         body,
         color: COLORS.gray,
-        footer: '© NexStudio'
+        footer: '© Glow Bots'
       }));
     }
   }

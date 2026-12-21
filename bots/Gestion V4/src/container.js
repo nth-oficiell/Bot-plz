@@ -324,7 +324,7 @@ function renderHelp(userId, key = 'home', prefix = config.prefix) {
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# • Préfixe actuel : ${prefix}`))
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent('-# © NexStudio'));
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent('-# © Glow Bots'));
 
   const menu = new StringSelectMenuBuilder()
     .setCustomId(`help_menu:${userId}`)

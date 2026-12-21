@@ -1,6 +1,6 @@
-# Ghost backup JS (NexStudio)
+# Ghost backup JS (Glow Bots)
 
-Bot Discord de **sauvegarde et restauration de serveur** compatible avec le **Bot Manager**. Toutes les commandes sont des commandes slash et toutes les réponses sont dans des containers **sans couleur d'accent** avec le pied `© NexStudio`. Emojis utilisés : chargement `857273loading` (opérations en cours) et validation `94550discordblurplecheckmark` (opérations réussies).
+Bot Discord de **sauvegarde et restauration de serveur** compatible avec le **Bot Manager**. Toutes les commandes sont des commandes slash et toutes les réponses sont dans des containers **sans couleur d'accent** avec le pied `© Glow Bots`. Emojis utilisés : chargement `857273loading` (opérations en cours) et validation `94550discordblurplecheckmark` (opérations réussies).
 
 ## Commandes
 

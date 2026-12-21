@@ -88,7 +88,7 @@ function render(gw) {
     c.addActionRowComponents(new ActionRowBuilder().addComponents(button));
   }
   c.addSeparatorComponents(sep());
-  c.addTextDisplayComponents(td(`-# ID : ${gw.id} · © NexStudio`));
+  c.addTextDisplayComponents(td(`-# ID : ${gw.id} · © Glow Bots`));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
@@ -135,7 +135,7 @@ function announce(channel, gw, winners, { reroll = false } = {}) {
     ? `${reroll ? 'Nouveau tirage : ' : 'Félicitations '}${winners.map((id) => `<@${id}>`).join(', ')} ! ${winners.length > 1 ? 'Vous remportez' : 'Tu remportes'} **${gw.prize}**.`
     : `Aucun gagnant pour **${gw.prize}** : pas assez de participants valides.`;
   return channel.send({
-    ...payload({ title: reroll ? 'Nouveau tirage' : 'Giveaway terminé', body, footer: '© NexStudio' }),
+    ...payload({ title: reroll ? 'Nouveau tirage' : 'Giveaway terminé', body, footer: '© Glow Bots' }),
     allowedMentions: { parse: [], users: winners },
     reply: { messageReference: gw.messageId, failIfNotExists: false }
   }).catch((e) => console.error('[giveaway] annonce impossible :', e.message));
@@ -169,7 +169,7 @@ async function reroll(client, gw, count) {
   if (!channel?.isTextBased()) throw new Error('Salon du giveaway introuvable.');
   if (!winners.length) {
     await channel.send({
-      ...payload({ title: 'Giveaway', body: `Impossible de retirer au sort pour **${gw.prize}** : aucun autre participant valide.`, footer: '© NexStudio' }),
+      ...payload({ title: 'Giveaway', body: `Impossible de retirer au sort pour **${gw.prize}** : aucun autre participant valide.`, footer: '© Glow Bots' }),
       allowedMentions: NO_MENTIONS,
       reply: { messageReference: gw.messageId, failIfNotExists: false }
     }).catch(() => {});
@@ -261,7 +261,7 @@ function start(client) {
 // ---------- Bouton « Participer » ----------
 
 const reply = (interaction, content) =>
-  interaction.reply({ ...payload({ title: 'Giveaway', body: content, ephemeral: true, footer: '© NexStudio' }), allowedMentions: NO_MENTIONS }).catch(() => {});
+  interaction.reply({ ...payload({ title: 'Giveaway', body: content, ephemeral: true, footer: '© Glow Bots' }), allowedMentions: NO_MENTIONS }).catch(() => {});
 
 async function onInteraction(interaction) {
   if (!interaction.isButton() || !interaction.customId.startsWith('gw_join:')) return false;
@@ -284,7 +284,7 @@ async function onInteraction(interaction) {
     title: 'Giveaway',
     body: joined ? 'Ta participation est enregistrée. Clique à nouveau pour te retirer.' : 'Tu ne participes plus à ce giveaway.',
     ephemeral: true,
-    footer: '© NexStudio'
+    footer: '© Glow Bots'
   })).catch(() => {});
   return true;
 }
