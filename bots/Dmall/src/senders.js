@@ -6,6 +6,7 @@ const botconfig = require('./botconfig');
 // Tokens des bots emetteurs, propres a chaque membre (cle = id Discord du membre).
 // Chaque membre ajoute ses propres tokens depuis son panel ; seuls ses bots envoient les MP.
 // Le bot Dmall lui-meme n'envoie aucun MP : il affiche seulement le panel.
+// offByUser : tokens que le membre a decoches dans le menu (bots desactives pour l'envoi).
 const FILE = path.join(botconfig.dataDir(), 'senders.json');
 const LOGIN_TIMEOUT_MS = 20000;
 const TOKEN_RE = /^[A-Za-z0-9_.-]{30,}$/;
@@ -14,6 +15,8 @@ const TOKEN_RE = /^[A-Za-z0-9_.-]{30,}$/;
 const extra = new Map();
 // userId -> [tokens]
 let byUser = new Map();
+// userId -> Set(tokens desactives)
+let offByUser = new Map();
 let loading = null;
 
 function cleanList(list) {
@@ -21,24 +24,32 @@ function cleanList(list) {
   return [...new Set((Array.isArray(list) ? list : []).map(String).map(s => s.trim()).filter(s => TOKEN_RE.test(s) && s !== own))];
 }
 
-function readFile() {
+function readState() {
+  const users = new Map();
+  const off = new Map();
   try {
     const raw = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-    const map = new Map();
     if (raw && typeof raw === 'object' && raw.users && typeof raw.users === 'object') {
       for (const [uid, list] of Object.entries(raw.users)) {
         const clean = cleanList(list);
-        if (clean.length) map.set(String(uid), clean);
+        if (!clean.length) continue;
+        users.set(String(uid), clean);
+        const rawOff = raw.off && typeof raw.off === 'object' ? raw.off[uid] : null;
+        if (Array.isArray(rawOff)) {
+          const names = rawOff.map(String);
+          const set = new Set(clean.filter(t => names.includes(t)));
+          if (set.size) off.set(String(uid), set);
+        }
       }
-      return map;
+      return { users, off };
     }
     // Ancien format { tokens: [...] } : attribue au proprietaire du bot.
     const legacy = cleanList(Array.isArray(raw) ? raw : (raw?.tokens || []));
     const owner = botconfig.get().ownerId || '';
-    if (legacy.length && owner) map.set(String(owner), legacy);
-    return map;
+    if (legacy.length && owner) users.set(String(owner), legacy);
+    return { users, off };
   } catch {
-    return new Map();
+    return { users, off };
   }
 }
 
@@ -51,8 +62,17 @@ function save() {
     fs.mkdirSync(path.dirname(FILE), { recursive: true });
     const tmp = `${FILE}.tmp-${process.pid}`;
     const users = {};
-    for (const [uid, tokens] of byUser) if (tokens.length) users[uid] = tokens;
-    fs.writeFileSync(tmp, JSON.stringify({ users }));
+    const off = {};
+    for (const [uid, tokens] of byUser) {
+      if (!tokens.length) continue;
+      users[uid] = tokens;
+      const set = offByUser.get(uid);
+      if (set && set.size) {
+        const list = tokens.filter(t => set.has(t));
+        if (list.length) off[uid] = list;
+      }
+    }
+    fs.writeFileSync(tmp, JSON.stringify({ users, off }));
     fs.renameSync(tmp, FILE);
   } catch (e) {
     console.error('[dmall] sauvegarde des bots emetteurs impossible :', e.message);
@@ -129,7 +149,9 @@ function drop(token) {
 // Charge les tokens enregistres (tous les membres) une seule fois par processus.
 function ensureLoaded() {
   if (!loading) {
-    byUser = readFile();
+    const state = readState();
+    byUser = state.users;
+    offByUser = state.off;
     const all = new Set();
     for (const list of byUser.values()) list.forEach(t => all.add(t));
     loading = Promise.all([...all].map(t => connect(t)));
@@ -137,8 +159,19 @@ function ensureLoaded() {
   return loading;
 }
 
+function isActive(userId, token) {
+  const set = offByUser.get(String(userId));
+  return !set || !set.has(token);
+}
+
+function activeTokens(userId) {
+  const uid = String(userId);
+  return (byUser.get(uid) || []).filter(t => isActive(uid, t));
+}
+
 // Remplace les tokens d'un membre (enregistre + connecte / deconnecte ses bots).
 // Un token deja enregistre par un autre membre est refuse : chaque membre a ses propres bots.
+// Les bots deja desactives restent desactives ; un nouveau bot est actif par defaut.
 async function setTokens(userId, raw) {
   await ensureLoaded();
   const uid = String(userId);
@@ -148,10 +181,29 @@ async function setTokens(userId, raw) {
   const next = parsed.filter(t => !rejected.includes(t));
   if (next.length) byUser.set(uid, next);
   else byUser.delete(uid);
+  const prevOff = offByUser.get(uid);
+  if (prevOff) {
+    const kept = new Set(next.filter(t => prevOff.has(t)));
+    if (kept.size) offByUser.set(uid, kept);
+    else offByUser.delete(uid);
+  }
   save();
   for (const token of prevTokens) if (!next.includes(token)) drop(token);
   await Promise.all(next.map(t => connect(t)));
   return { tokens: next, rejected };
+}
+
+// Active ou desactive des bots du membre (tokens choisis dans le menu des bots actifs).
+async function setActiveTokens(userId, selected) {
+  await ensureLoaded();
+  const uid = String(userId);
+  const tokens = byUser.get(uid) || [];
+  const chosen = new Set((Array.isArray(selected) ? selected : []).map(String));
+  const off = tokens.filter(t => !chosen.has(t));
+  if (off.length) offByUser.set(uid, new Set(off));
+  else offByUser.delete(uid);
+  save();
+  return activeTokens(uid);
 }
 
 function rawTokens(userId) {
@@ -164,13 +216,18 @@ function entryInfo(entry) {
     : { client: null, state: 'connecting', name: 'bot', error: '' };
 }
 
-// Bots emetteurs d'un membre.
+// Tous les bots emetteurs d'un membre, avec active = true/false selon le menu.
 function list(userId) {
-  return rawTokens(userId).map(t => entryInfo(extra.get(t)));
+  const uid = String(userId);
+  return rawTokens(uid).map(t => ({ ...entryInfo(extra.get(t)), active: isActive(uid, t) }));
 }
 
+// Bots emetteurs actifs et en ligne d'un membre.
 function onlineSenders(userId) {
-  return list(userId)
+  const uid = String(userId);
+  return rawTokens(uid)
+    .filter(t => isActive(uid, t))
+    .map(t => entryInfo(extra.get(t)))
     .filter(s => s.state === 'online' && s.client)
     .map(s => ({ client: s.client, name: s.name }));
 }
@@ -179,7 +236,7 @@ function count(g) {
   return Number.isFinite(g?.memberCount) ? g.memberCount : (g?.members?.cache?.size || 0);
 }
 
-// Tous les serveurs des bots emetteurs d'un membre, regroupes par serveur.
+// Tous les serveurs des bots emetteurs actifs d'un membre, regroupes par serveur.
 function guildEntries(userId) {
   const map = new Map();
   for (const s of onlineSenders(userId)) {
@@ -207,6 +264,9 @@ module.exports = {
   FILE,
   ensureLoaded,
   setTokens,
+  setActiveTokens,
+  isActive,
+  activeTokens,
   rawTokens,
   list,
   onlineSenders,

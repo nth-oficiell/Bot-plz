@@ -7,6 +7,8 @@ const {
 const botconfig = require('./botconfig');
 const optout = require('./optout');
 const senders = require('./senders');
+const prefs = require('./prefs');
+const memberStats = require('./stats');
 const { ACCENT, td, sep, ContainerBuilder, container } = require('./ui');
 
 // Vitesse entre deux MP : 0 = automatique (vitesse autorisee par Discord, le bot attend si Discord demande une pause).
@@ -18,6 +20,9 @@ const MAX_DELAY_SECONDS = 300;
 const DELAYS = [0, 0.1, 0.5, 1, 2, 3, 5, 10, 20, 30, 60];
 const AUTO_CONCURRENCY = 6;
 const EDIT_THROTTLE_MS = 700;
+const PREVIEW_LINES = 2;
+const PREVIEW_LINE_CHARS = 300;
+const LIVE_TICK_MS = 5000;
 
 // pid -> etat du panel
 const panels = new Map();
@@ -59,6 +64,47 @@ function plural(n, one, many) {
   return `${fmtNum(v)} ${v > 1 ? many : one}`;
 }
 
+function fmtDuration(sec) {
+  const s = Math.max(0, Math.round(Number(sec) || 0));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  if (m < 60) return r ? `${m} min ${r} s` : `${m} min`;
+  const h = Math.floor(m / 60);
+  const rm = m % 60;
+  return rm ? `${h} h ${rm} min` : `${h} h`;
+}
+
+function fmtRate(rate) {
+  const r = Math.max(0, Number(rate) || 0);
+  if (r >= 10) return String(Math.round(r));
+  return String(Math.round(r * 10) / 10).replace('.', ',');
+}
+
+function fmtWhen(ts) {
+  const d = new Date(Number(ts) || Date.now());
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+// Temps restant estime et vitesse reelle pendant l'envoi.
+function liveInfo(panel) {
+  if (!panel.sending) return '';
+  const s = panel.stats || {};
+  const total = Math.max(0, Number(s.total) || 0);
+  const done = (Number(s.sent) || 0) + (Number(s.failed) || 0);
+  const remaining = Math.max(0, total - done);
+  const elapsed = panel.runStart ? Math.max(0, Date.now() - panel.runStart) / 1000 : 0;
+  let rate = 0;
+  if (elapsed > 0 && done > 0) rate = done / Math.max(1, elapsed);
+  else if (panel.delayMs > 0) rate = 1000 / panel.delayMs;
+  if (!(rate > 0)) return '';
+  const bits = [];
+  if (remaining > 0) bits.push(`~${fmtDuration(remaining / rate)} restantes`);
+  bits.push(`${fmtRate(rate)} MP/s`);
+  return bits.join(' · ');
+}
+
 // Image d'en-tete : icone du serveur choisi, sinon avatar du bot Dmall.
 function headerThumb(panel, selected) {
   let url = selected?.icon || '';
@@ -85,17 +131,25 @@ function delayOptionLabel(sec) {
 
 function senderSummary(panel) {
   const list = senders.list(panel.userId);
-  const online = list.filter(s => s.state === 'online');
-  const errors = list.filter(s => s.state === 'error');
-  const connecting = list.filter(s => s.state === 'connecting');
+  const active = list.filter(s => s.active !== false);
+  const disabled = list.length - active.length;
   if (!list.length) return 'aucun';
-  if (!online.length && connecting.length) return 'connexion...';
-  if (!online.length) return `${errors.length} hors ligne`;
-  const bits = [`${online.length} en ligne`];
-  const entry = panel.serverId ? (panel.guilds || []).find(g => g.id === panel.serverId) : null;
-  if (entry) bits.push(`${entry.senders.length} sur le serveur`);
-  if (errors.length) bits.push(`${errors.length} hors ligne`);
-  return bits.join(' · ');
+  if (!active.length) return 'tous désactivés';
+  const online = active.filter(s => s.state === 'online');
+  const errors = active.filter(s => s.state === 'error');
+  const connecting = active.filter(s => s.state === 'connecting');
+  let text;
+  if (!online.length && connecting.length) text = 'connexion...';
+  else if (!online.length) text = `${errors.length} hors ligne`;
+  else {
+    const bits = [`${online.length} en ligne`];
+    const entry = panel.serverId ? (panel.guilds || []).find(g => g.id === panel.serverId) : null;
+    if (entry) bits.push(`${entry.senders.length} sur le serveur`);
+    if (errors.length) bits.push(`${errors.length} hors ligne`);
+    text = bits.join(' · ');
+  }
+  if (disabled) text += ` · ${plural(disabled, 'désactivé', 'désactivés')}`;
+  return text;
 }
 
 // Liste courte des bots emetteurs du membre (ses propres bots uniquement).
@@ -105,12 +159,18 @@ function senderNames(panel) {
   const shown = list.slice(0, 8);
   const tag = (s) => {
     const name = String(s.name || 'bot').slice(0, 32);
+    if (s.active === false) return `\`${name}\` (désactivé)`;
     if (s.state === 'online') return `\`${name}\``;
     if (s.state === 'connecting') return `\`${name}\` (connexion)`;
     return `\`${name}\` (hors ligne)`;
   };
   const more = list.length > shown.length ? ` · +${list.length - shown.length}` : '';
   return `${shown.map(tag).join(' · ')}${more}`;
+}
+
+function botOptionDesc(s) {
+  const st = s.state === 'online' ? 'En ligne' : s.state === 'connecting' ? 'Connexion...' : 'Hors ligne';
+  return `${st} · ${s.active === false ? 'désactivé' : "utilisé pour l'envoi"}`;
 }
 
 function progressLines(panel) {
@@ -120,13 +180,9 @@ function progressLines(panel) {
   const lines = ['-# PROGRESSION'];
   if (panel.lastError && !panel.sending) {
     lines.push(`**Erreur** · ${String(panel.lastError).slice(0, 180)}`);
-    return lines;
-  }
-  if (panel.phase === 'fetch') {
+  } else if (panel.phase === 'fetch') {
     lines.push('**Préparation** · récupération des membres du serveur...');
-    return lines;
-  }
-  if (panel.sending || panel.finished) {
+  } else if (panel.sending || panel.finished) {
     const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
     const full = Math.round(pct / 10);
     const bar = `${'▰'.repeat(full)}${'▱'.repeat(10 - full)}`;
@@ -138,6 +194,8 @@ function progressLines(panel) {
     if (s.skipped) bits.push(plural(s.skipped, 'exclu', 'exclus'));
     const state = panel.sending ? 'Envoi des MP en cours' : (panel.stopped ? 'Arrêté' : 'Terminé');
     lines.push(`\`${bar}\` **${pct} %** · ${fmtNum(done)} / ${fmtNum(total)}`);
+    const live = liveInfo(panel);
+    if (live) lines.push(`-# ${live}`);
     lines.push(`-# ${state} · ${bits.join(' · ')}`);
   } else if (!panel.text) {
     lines.push('**En attente** · écris le message avec le menu Actions.');
@@ -147,6 +205,26 @@ function progressLines(panel) {
     lines.push("**Prêt** · lance l'envoi depuis le menu Actions.");
   }
   if (panel.warning) lines.push(`-# Attention · ${String(panel.warning).slice(0, 200)}`);
+
+  // Statistiques cumulees du membre et derniers envois.
+  const st = memberStats.get(panel.userId);
+  if (st.runs || st.sent || st.failed || st.stopped || st.history.length) {
+    const sb = [];
+    if (st.runs) sb.push(plural(st.runs, 'envoi', 'envois'));
+    sb.push(plural(st.sent, 'envoyé', 'envoyés'));
+    sb.push(plural(st.failed, 'échoué', 'échoués'));
+    if (st.stopped) sb.push(plural(st.stopped, 'arrêté', 'arrêtés'));
+    lines.push(`-# Tes stats · ${sb.join(' · ')}`);
+    const hist = st.history.slice(0, memberStats.HISTORY_SHOW);
+    if (hist.length) {
+      lines.push('-# Derniers envois');
+      for (const h of hist) {
+        const server = String(h.server || 'Serveur').replace(/\s+/g, ' ').slice(0, 40);
+        const res = `${h.stopped ? 'arrêté · ' : ''}${plural(h.sent, 'envoyé', 'envoyés')} · ${plural(h.failed, 'échoué', 'échoués')}`;
+        lines.push(`-# ${fmtWhen(h.at)} · **${server}** · ${res}`);
+      }
+    }
+  }
   return lines;
 }
 
@@ -156,8 +234,10 @@ function renderPayload(panel) {
   const text = String(panel.text || '');
   const clean = text.trim();
   const rawLines = clean ? clean.split('\n') : [];
-  const shownLines = rawLines.slice(0, 4).map(l => `> ${l.slice(0, 300)}`);
-  if (clean && (rawLines.length > 4 || clean.length > 300)) shownLines.push('> …');
+  const cut = rawLines.slice(0, PREVIEW_LINES).map(l => l.slice(0, PREVIEW_LINE_CHARS));
+  const truncated = rawLines.length > PREVIEW_LINES || rawLines.slice(0, PREVIEW_LINES).some(l => l.length > PREVIEW_LINE_CHARS);
+  const shownLines = cut.map(l => `> ${l}`);
+  if (clean && truncated) shownLines.push('> …');
   const preview = shownLines.length ? shownLines.join('\n') : '*Aucun texte défini*';
 
   const allSenders = senders.list(panel.userId);
@@ -192,6 +272,7 @@ function renderPayload(panel) {
   if (names) settingLines.push(`-# ${names}`);
   settingLines.push(`**Exclus (.dm off)** · ${optout.count()}`);
   if (!allSenders.length && !connecting) settingLines.push('-# Ajoute tes propres tokens de bots dans le menu Actions.');
+  if (allSenders.length > 25) settingLines.push('-# Seuls les 25 premiers bots sont dans la liste des bots actifs.');
 
   const c = new ContainerBuilder().setAccentColor(ACCENT);
   const thumb = headerThumb(panel, selected);
@@ -261,6 +342,36 @@ function renderPayload(panel) {
       .addOptions(delayOptions),
   ));
 
+  // Choix des bots emetteurs actifs (cases cochees)
+  const activeCount = allSenders.filter(s => s.active !== false).length;
+  if (allSenders.length) {
+    const botOptions = allSenders.slice(0, 25).map((s, i) => {
+      const opt = new StringSelectMenuOptionBuilder()
+        .setLabel(String(s.name || 'bot').slice(0, 100))
+        .setValue(String(i))
+        .setDescription(botOptionDesc(s).slice(0, 100));
+      if (s.active !== false) opt.setDefault(true);
+      return opt;
+    });
+    c.addActionRowComponents(new ActionRowBuilder().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId(`dm_bots:${panel.pid}`)
+        .setPlaceholder(activeCount ? 'Choisir mes bots actifs' : 'Aucun bot actif')
+        .setMinValues(0)
+        .setMaxValues(Math.min(25, botOptions.length))
+        .setDisabled(panel.sending)
+        .addOptions(botOptions),
+    ));
+  } else {
+    c.addActionRowComponents(new ActionRowBuilder().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId(`dm_bots:${panel.pid}`)
+        .setPlaceholder('Aucun bot émetteur')
+        .setDisabled(true)
+        .addOptions({ label: 'Aucun bot', value: 'none' }),
+    ));
+  }
+
   // Progression + actions
   c.addSeparatorComponents(sep());
   c.addTextDisplayComponents(td(progressLines(panel).join('\n')));
@@ -268,7 +379,7 @@ function renderPayload(panel) {
     ? 'Un envoi est déjà en cours'
     : selected
       ? `Envoyer à ${fmtNum(memberCount(selected))} membres`
-      : "Choisis un serveur et écris le message";
+      : 'Choisis un serveur et écris le message';
   const actionSelect = new StringSelectMenuBuilder()
     .setCustomId(`dm_action:${panel.pid}`)
     .setPlaceholder(panel.sending ? 'Envoi en cours...' : 'Choisir une action')
@@ -348,6 +459,9 @@ async function openPanel(message, client) {
     return message.channel.send(container('Dmall', '**Accès refusé**\n-# Permission requise : Gérer le serveur.')).catch(() => {});
   }
   const pid = crypto.randomBytes(6).toString('hex');
+  const saved = prefs.get(message.author.id);
+  const savedDelay = Math.round(Number(saved.delayMs) || 0);
+  const delayOk = DELAYS.some(sec => Math.round(sec * 1000) === savedDelay);
   const panel = {
     pid,
     client,
@@ -357,8 +471,8 @@ async function openPanel(message, client) {
     originGuildId: message.guild?.id || '',
     guilds: [],
     message: null,
-    text: '',
-    serverId: '',
+    text: saved.text || '',
+    serverId: saved.serverId || '',
     sending: false,
     stopped: false,
     finished: false,
@@ -366,8 +480,11 @@ async function openPanel(message, client) {
     lastError: null,
     warning: null,
     stats: { total: 0, sent: 0, failed: 0, closed: 0, skipped: 0 },
+    runStart: 0,
+    runServer: '',
+    tick: null,
     lastEdit: 0,
-    delayMs: SEND_DELAY_MS,
+    delayMs: delayOk ? savedDelay : SEND_DELAY_MS,
     wakes: new Set(),
     editTimer: null,
   };
@@ -434,18 +551,23 @@ async function sendDm(user, panel) {
 
 async function launch(panel) {
   if (panel.editTimer) { clearTimeout(panel.editTimer); panel.editTimer = null; }
+  if (panel.tick) { clearInterval(panel.tick); panel.tick = null; }
+  let ran = false;
   panel.sending = true;
   panel.stopped = false;
   panel.finished = false;
   panel.phase = 'fetch';
   panel.lastError = null;
   panel.warning = null;
+  panel.runStart = 0;
+  panel.runServer = '';
   panel.stats = { total: 0, sent: 0, failed: 0, closed: 0, skipped: 0 };
   await editPanel(panel);
   try {
     await senders.ensureLoaded().catch(() => {});
     const entry = (panel.guilds || []).find(g => g.id === panel.serverId) || senders.guildEntry(panel.userId, panel.serverId);
     if (!entry || !entry.senders.length) throw new Error('serveur introuvable (le bot a peut-etre ete retire)');
+    panel.runServer = entry.name || '';
     // Recupere tous les membres avec chaque bot emetteur present sur le serveur.
     const datasets = [];
     let fetchFailed = 0;
@@ -476,6 +598,11 @@ async function launch(panel) {
     panel.stats.total = targets.length;
     panel.stats.skipped = users.size - targets.length;
     panel.phase = 'sending';
+    ran = true;
+    panel.runStart = Date.now();
+    if (panel.tick) clearInterval(panel.tick);
+    panel.tick = setInterval(() => { if (panel.sending) scheduleEdit(panel); }, LIVE_TICK_MS);
+    if (panel.tick.unref) panel.tick.unref();
     await editPanel(panel);
     // En mode automatique : plusieurs MP en parallele (AUTO_CONCURRENCY) pour aller plus vite.
     // En mode delai fixe : un seul envoi a la fois, avec le delai choisi entre chaque MP.
@@ -511,9 +638,21 @@ async function launch(panel) {
     panel.lastError = e?.message || 'envoi impossible';
   } finally {
     if (panel.editTimer) { clearTimeout(panel.editTimer); panel.editTimer = null; }
+    if (panel.tick) { clearInterval(panel.tick); panel.tick = null; }
     panel.sending = false;
     panel.finished = true;
     panel.phase = panel.lastError ? 'error' : 'done';
+    if (ran) {
+      try {
+        memberStats.record(panel.userId, {
+          at: Date.now(),
+          server: panel.runServer || 'Serveur',
+          sent: panel.stats.sent,
+          failed: panel.stats.failed,
+          stopped: !!panel.stopped,
+        });
+      } catch {}
+    }
     wakeAll(panel);
     await editPanel(panel);
   }
@@ -567,6 +706,7 @@ async function onInteraction(interaction) {
     const value = String(interaction.fields.getTextInputValue('text') || '').trim().slice(0, 2000);
     if (!value) return interaction.reply(ephemeral('Le texte est vide.')).catch(() => {});
     panel.text = value;
+    prefs.update(panel.userId, { text: value });
     try {
       await interaction.deferUpdate();
     } catch {
@@ -617,6 +757,25 @@ async function onInteraction(interaction) {
     return interaction.reply(ephemeral('Action inconnue.')).catch(() => {});
   }
 
+  // Choix des bots emetteurs actifs : seuls les bots coches envoient les MP.
+  if (interaction.isStringSelectMenu() && id.startsWith('dm_bots:')) {
+    if (panel.sending) return interaction.reply(ephemeral('Un envoi est déjà en cours.')).catch(() => {});
+    const tokens = senders.rawTokens(panel.userId);
+    const chosen = new Set();
+    for (const raw of interaction.values || []) {
+      const idx = Number(raw);
+      if (Number.isInteger(idx) && idx >= 0 && idx < tokens.length) chosen.add(tokens[idx]);
+    }
+    await senders.setActiveTokens(panel.userId, [...chosen]);
+    await refreshGuilds(panel).catch(() => {});
+    for (const other of panels.values()) {
+      if (other === panel || other.userId !== panel.userId) continue;
+      await refreshGuilds(other).catch(() => {});
+      await editPanel(other);
+    }
+    return interaction.update(renderPayload(panel)).catch(() => {});
+  }
+
   if (interaction.isStringSelectMenu() && id.startsWith('dm_delay:')) {
     if (panel.sending) return interaction.reply(ephemeral('Un envoi est déjà en cours.')).catch(() => {});
     const raw = String(interaction.values?.[0] || 'auto');
@@ -627,6 +786,7 @@ async function onInteraction(interaction) {
       const ms = Math.round(sec * 1000);
       panel.delayMs = Math.max(MIN_DELAY_MS, Math.min(MAX_DELAY_SECONDS * 1000, ms));
     }
+    prefs.update(panel.userId, { delayMs: panel.delayMs });
     return interaction.update(renderPayload(panel)).catch(() => {});
   }
 
@@ -638,6 +798,7 @@ async function onInteraction(interaction) {
         return interaction.reply(ephemeral("Ce serveur n'est plus disponible.")).catch(() => {});
       }
       panel.serverId = value;
+      prefs.update(panel.userId, { serverId: panel.serverId });
     }
     return interaction.update(renderPayload(panel)).catch(() => {});
   }
@@ -648,4 +809,5 @@ async function onInteraction(interaction) {
 module.exports = {
   SEND_DELAY_MS, MIN_DELAY_MS, DELAYS, AUTO_CONCURRENCY, panels, canUse, isOwner, renderPayload, openPanel, launch, editPanel, onInteraction, memberCount,
   refreshGuilds, isAutoDelay, delayLabel, delayOptionLabel, sendDm, progressLines, senderSummary, senderNames, scheduleEdit, sleepPanel, wakeAll,
+  fmtDuration, fmtRate, fmtWhen, liveInfo, botOptionDesc,
 };
