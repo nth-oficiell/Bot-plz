@@ -26,6 +26,7 @@ Le bot `Manager` lui-même n'est jamais autorisé (pas de vente en cascade). Tan
 - Le manager copie le modèle du produit autorisé depuis `bots/<produit>` du manager principal vers `data/buyers/<n°>` (dossier `data/` du bot client et `config.js` conservés lors des mises à jour).
 - Chaque bot client tourne avec le token fourni par le membre et les commandes prévues par son produit (par exemple `/mybot`, commandes slash ou préfixe du produit).
 - Les bots clients sont démarrés automatiquement quand le bot Manager démarre ; ils sont arrêtés quand le bot Manager s'arrête, quand l'abonnement expire ou quand le produit n'est plus autorisé.
+- **Mise à jour automatique des modèles** : quand un modèle de bot change dans `bots/` du manager principal (par exemple après `/sync`), chaque bot Manager vérifie les modèles toutes les 10 secondes. Les copies des bots donnés concernés sont mises à jour (fichiers remplacés, `data/` et `config.js` conservés) et les bots de ce modèle qui tournent sont redémarrés automatiquement, sans redémarrage manuel du bot Manager. Les copies se mettent aussi à jour au démarrage du bot Manager.
 - Les fichiers du bot Manager et de ses bots clients sont dans `Buyer/<n°>/` du manager principal. Les données du manager revendeur (`data/db.json`, `data/buyers/`) sont conservées lors des mises à jour du produit.
 - Un token déjà utilisé par un autre bot du manager (ou par le bot Manager lui-même) est refusé.
 

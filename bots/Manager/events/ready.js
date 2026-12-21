@@ -5,6 +5,12 @@ module.exports = {
   name: Events.ClientReady,
   once: true,
   async execute(client) {
+    // Met d'abord a jour les copies deja presentes avec les derniers modeles, puis lance les bots actifs.
+    try {
+      await runner.syncTemplates({ force: true });
+    } catch (e) {
+      console.error('[manager] mise à jour des modèles :', e);
+    }
     try {
       await runner.startAll();
     } catch (e) {
@@ -14,7 +20,8 @@ module.exports = {
     client.__managerDestroyHooked = true;
     const timer = setInterval(() => {
       try { runner.sweep(); } catch {}
-    }, 60000);
+      runner.syncTemplates().catch(e => console.error('[manager] mise à jour des modèles :', e.message));
+    }, runner.TEMPLATE_CHECK_MS);
     if (timer.unref) timer.unref();
     const original = client.destroy.bind(client);
     client.destroy = () => {

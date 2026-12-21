@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { Client, GatewayIntentBits, Partials, ActivityType, Events } = require('discord.js');
 const botconfig = require('./botconfig');
 const products = require('./products');
@@ -9,6 +10,11 @@ const dataDir = botconfig.dataDir();
 const buyersDir = path.join(dataDir, 'buyers');
 const running = new Map();
 const metaCache = new Map();
+// Intervalle de verification des modeles du manager principal (copies des bots donnes).
+const TEMPLATE_CHECK_MS = 10000;
+// Derniere empreinte du modele appliquee aux copies, par produit.
+const templateHashes = new Map();
+let templatesSyncing = false;
 
 function templateDir(product) {
   return products.templateDir(product);
@@ -132,6 +138,10 @@ async function start(sub) {
   let readyTimer = null;
   try {
     const dir = install(sub);
+    if (!templateHashes.has(sub.product)) {
+      const hash = templateHash(sub.product);
+      if (hash) templateHashes.set(sub.product, hash);
+    }
     const { commands, events, botCfg } = loadFrom(dir);
     const intents = (botCfg.intents || ['Guilds']).map(n => (typeof n === 'string' ? GatewayIntentBits[n] : n)).filter(n => n !== undefined);
     const partials = (botCfg.partials || []).map(n => (typeof n === 'string' ? Partials[n] : n)).filter(n => n !== undefined);
@@ -238,6 +248,89 @@ function sweep() {
   }
 }
 
+// Liste les fichiers d'un modele qui sont copies dans les bots donnes.
+// Exclut data/, node_modules/ et config.js (le config.js du bot client est genere).
+function templateFiles(dir, base = '', out = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'node_modules') continue;
+    if (!base && (entry.name === 'data' || entry.name === 'config.js')) continue;
+    const rel = base ? `${base}/${entry.name}` : entry.name;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) templateFiles(full, rel, out);
+    else if (entry.isFile()) out.push(rel);
+  }
+  return out;
+}
+
+// Empreinte du contenu du modele : change des qu'un fichier est modifie, ajoute ou supprime.
+function templateHash(product) {
+  const dir = templateDir(product);
+  if (!dir) return null;
+  try {
+    const files = templateFiles(dir).sort();
+    const h = crypto.createHash('sha1');
+    for (const rel of files) {
+      h.update(rel);
+      h.update('\0');
+      try { h.update(fs.readFileSync(path.join(dir, ...rel.split('/')))); } catch {}
+      h.update('\0');
+    }
+    return h.digest('hex');
+  } catch {
+    return null;
+  }
+}
+
+function existingCopies() {
+  return store.list().filter(s => {
+    try { return products.isAllowed(s.product) && fs.existsSync(dirOf(s)); } catch { return false; }
+  });
+}
+
+// Quand un modele change dans le manager principal, met a jour les copies des bots donnes
+// et redemarre les bots concernes qui tournent. Sans redemarrage manuel du bot Manager.
+async function syncTemplates({ force = false } = {}) {
+  if (templatesSyncing) return { refreshed: 0, restarted: 0 };
+  templatesSyncing = true;
+  let refreshed = 0;
+  let restarted = 0;
+  try {
+    const byProduct = new Map();
+    for (const sub of existingCopies()) {
+      const list = byProduct.get(sub.product);
+      if (list) list.push(sub);
+      else byProduct.set(sub.product, [sub]);
+    }
+    for (const [product, list] of byProduct) {
+      const hash = templateHash(product);
+      if (!hash) continue;
+      if (!force && templateHashes.get(product) === hash) continue;
+      let failed = false;
+      for (const sub of list) {
+        const wasRunning = running.has(Number(sub.id));
+        try {
+          install(sub);
+          refreshed++;
+        } catch (e) {
+          failed = true;
+          console.error(`[manager][bot ${sub.id}] mise à jour du modèle impossible :`, e.message);
+          continue;
+        }
+        if (wasRunning) {
+          const r = await start(sub);
+          if (r.ok) restarted++;
+          else console.error(`[manager][bot ${sub.id}] redémarrage après mise à jour impossible : ${r.error}`);
+          await new Promise(res => setTimeout(res, 250));
+        }
+      }
+      if (!failed) templateHashes.set(product, hash);
+    }
+  } finally {
+    templatesSyncing = false;
+  }
+  return { refreshed, restarted };
+}
+
 function removeDir(id) {
   stop(id);
   try { fs.rmSync(path.join(buyersDir, String(id)), { recursive: true, force: true }); } catch {}
@@ -246,5 +339,6 @@ function removeDir(id) {
 module.exports = {
   metaOf, dirOf, writeConfig, install, tokenError,
   start, stop, stopAll, startAll, sweep, removeDir,
+  syncTemplates, templateHash, TEMPLATE_CHECK_MS,
   isRunning: id => running.has(Number(id)), get: id => running.get(Number(id))
 };
