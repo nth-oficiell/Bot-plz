@@ -91,8 +91,27 @@ function install(sub) {
   const srcCfg = path.join(src, 'config.js');
   const dstCfg = path.join(dst, 'config.js');
   if (fs.existsSync(srcCfg) && !fs.existsSync(dstCfg)) fs.copyFileSync(srcCfg, dstCfg);
+  stripAds(dst, sub.product);
   writeConfig(sub);
   return dst;
+}
+
+// Retire la marque et les liens de support NexStudio des copies donnees par un manager payant.
+// Les pieds de page NexStudio sont remplaces par le nom du produit ; la structure reste intacte.
+function stripAds(dir, product) {
+  const brand = String(product || 'Bot');
+  for (const rel of templateFiles(dir)) {
+    if (!rel.endsWith('.js')) continue;
+    const file = path.join(dir, ...rel.split('/'));
+    let src;
+    try { src = fs.readFileSync(file, 'utf8'); } catch { continue; }
+    const next = src
+      .replace(/NexStudio • Gestion/g, () => brand)
+      .replace(/© NexStudio/g, () => brand)
+      .replace(/NexStudio/g, () => brand)
+      .replace(/https:\/\/discord\.gg\/qc66WNmGfx/g, 'https://discord.com');
+    if (next !== src) fs.writeFileSync(file, next);
+  }
 }
 
 function loadFrom(dir) {

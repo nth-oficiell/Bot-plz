@@ -13,8 +13,9 @@ const running = new Map();
 const SUPPORT_MESSAGE = 'Serveur support : https://discord.gg/aHF89FbYR3';
 
 // Envoie le message de support une seule fois par personne et par bot, avant sa premiere commande.
+// Le produit Manager (payant) et les bots qu'il donne n'affichent aucune pub de support.
 async function sendSupportOnce(sub, user, channel, interaction) {
-  if (!sub || !user?.id) return false;
+  if (!sub || sub.product === 'Manager' || !user?.id) return false;
   try {
     data.supportSeen ??= {};
     const seen = (data.supportSeen[String(sub.id)] ??= {});

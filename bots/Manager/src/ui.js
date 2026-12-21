@@ -13,7 +13,6 @@ function payload({ title, body, rows = [], ephemeral = false, edit = false } = {
   if (title && (body || rows.length)) c.addSeparatorComponents(sep());
   if (body) c.addTextDisplayComponents(td(body));
   for (const r of rows) c.addActionRowComponents(r);
-  c.addSeparatorComponents(sep()).addTextDisplayComponents(td('-# © NexStudio'));
   return {
     components: [c],
     flags: MessageFlags.IsComponentsV2 | (ephemeral && !edit ? MessageFlags.Ephemeral : 0),
