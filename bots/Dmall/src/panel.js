@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const {
   ActionRowBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder,
   SectionBuilder, ThumbnailBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder,
-  ModalBuilder, LabelBuilder, TextInputBuilder, TextInputStyle, MessageFlags, PermissionFlagsBits,
+  ModalBuilder, LabelBuilder, TextInputBuilder, TextInputStyle, MessageFlags,
 } = require('discord.js');
 const botconfig = require('./botconfig');
 const optout = require('./optout');
@@ -26,11 +26,9 @@ const LIVE_TICK_MS = 5000;
 // pid -> etat du panel
 const panels = new Map();
 
+// Aucune permission Discord requise : tout membre peut ouvrir et utiliser le panel dans un serveur.
 function canUse(message) {
-  if (!message.guild || !message.member) return false;
-  const cfg = botconfig.get();
-  if (cfg.ownerId && message.author.id === cfg.ownerId) return true;
-  return message.member.permissions?.has?.(PermissionFlagsBits.ManageGuild) === true;
+  return Boolean(message?.guild);
 }
 
 function isOwner(userId) {
@@ -654,37 +652,18 @@ function scheduleEdit(panel, minMs = EDIT_THROTTLE_MS) {
   if (panel.editTimer.unref) panel.editTimer.unref();
 }
 
-// Le panel montre uniquement les serveurs des bots du membre ou il peut gerer les messages (ou tous pour le proprietaire du bot).
-async function openerCanManage(entry, userId) {
-  if (isOwner(userId)) return true;
-  if (entry.ownerId && entry.ownerId === userId) return true;
-  for (const s of entry.senders) {
-    const g = s.client.guilds?.cache?.get(entry.id);
-    if (!g) continue;
-    let m = g.members?.cache?.get?.(userId);
-    if (!m) {
-      try { m = await g.members.fetch(userId); } catch { m = null; }
-    }
-    if (m && !(m instanceof Map) && m.permissions?.has?.(PermissionFlagsBits.ManageGuild) === true) return true;
-  }
-  return false;
-}
-
+// Le panel montre tous les serveurs ou les bots emetteurs du membre sont presents, sans permission requise.
 async function refreshGuilds(panel) {
   const entries = senders.guildEntries(panel.userId);
-  const allowed = await Promise.all(entries.map(async (e) => {
-    if (e.id === panel.originGuildId) return e;
-    return (await openerCanManage(e, panel.userId)) ? e : null;
-  }));
-      panel.guilds = allowed.filter(Boolean).sort((a, b) => b.memberCount - a.memberCount);
-    const ids = Array.isArray(panel.serverIds) ? panel.serverIds : [];
-    panel.serverIds = ids.filter(id => panel.guilds.some(g => g.id === id));
-    return panel.guilds;
+  panel.guilds = [...entries].sort((a, b) => b.memberCount - a.memberCount);
+  const ids = Array.isArray(panel.serverIds) ? panel.serverIds : [];
+  panel.serverIds = ids.filter(id => panel.guilds.some(g => g.id === id));
+  return panel.guilds;
 }
 
 async function openPanel(message, client) {
   if (!canUse(message)) {
-    return message.channel.send(container('Dmall', '**Accès refusé**\n-# Permission requise : Gérer le serveur.')).catch(() => {});
+    return message.channel.send(container('Dmall', '**Serveur requis**\n-# Ouvre ton panel avec `.dmall` dans un serveur.')).catch(() => {});
   }
   const pid = crypto.randomBytes(6).toString('hex');
   const panel = {
