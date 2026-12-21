@@ -539,9 +539,12 @@ async function restoreGuild(guild, rawBackup) {
     }
   });
 
-  // 4. Recree tous les roles en parallele.
+  // 4. Recree les roles un par un, du plus haut au plus bas.
+  // Discord place chaque nouveau role tout en bas (juste au-dessus de @everyone) : en creant le plus haut
+  // en premier, la hierarchie finale est la bonne sans reordonner. En parallele, l'ordre serait aleatoire.
   const createdRoles = new Array(backup.roles.length).fill(null);
-  await runPool(backup.roles, CREATE_POOL, async (r, idx) => {
+  for (let idx = backup.roles.length - 1; idx >= 0; idx--) {
+    const r = backup.roles[idx];
     try {
       const role = await guild.roles.create({
         name: r.name,
@@ -558,7 +561,7 @@ async function restoreGuild(guild, rawBackup) {
     } catch (e) {
       addError(`Rôle ${r.name} : ${e.message}`);
     }
-  });
+  }
 
   // Table des roles pour les permissions : roles recrees en priorite, puis roles restants (integrations).
   const roleMap = new Map();
@@ -572,30 +575,42 @@ async function restoreGuild(guild, rawBackup) {
     if (role) roleMap.set(norm(r.name), role);
   });
 
-  // 5. Hierarchie des roles en un seul appel groupe.
+  // 5. Verifie la hierarchie des roles (du plus bas au plus haut) et la corrige si besoin.
   const orderedRoles = createdRoles.filter(Boolean);
   if (orderedRoles.length) {
-    let batchOk = false;
-    if (typeof guild.roles?.setPositions === 'function') {
-      try {
-        await guild.roles.setPositions(orderedRoles.map((role, i) => ({ role: role.id, position: i + 1 })));
-        report.rolesPositioned = orderedRoles.length;
-        batchOk = true;
-      } catch (e) {
-        addError(`Hiérarchie des rôles : ${e.message}`);
-      }
-    }
-    if (!batchOk) {
-      await runPool(orderedRoles, 4, async (role, i) => {
+    try { await guild.roles.fetch?.(); } catch {}
+    const raws = orderedRoles.map(r => guild.roles.cache?.get(r.id)?.rawPosition);
+    const known = raws.every(Number.isFinite);
+    const inOrder = known && raws.every((p, i) => i === 0 || p > raws[i - 1]);
+    if (inOrder || orderedRoles.length === 1) {
+      report.rolesPositioned = orderedRoles.length;
+    } else {
+      // On reutilise les memes emplacements : les roles sont tous sous celui du bot, donc c'est toujours autorise.
+      const slots = known ? [...raws].sort((x, y) => x - y) : orderedRoles.map((_, i) => i + 1);
+      let batchOk = false;
+      if (typeof guild.roles?.setPositions === 'function') {
         try {
-          if (typeof guild.roles?.setPosition === 'function') await guild.roles.setPosition(role, i + 1, { reason });
-          else if (typeof role.setPosition === 'function') await role.setPosition(i + 1, { reason });
-          else return;
-          report.rolesPositioned++;
+          await guild.roles.setPositions(orderedRoles.map((role, i) => ({ role: role.id, position: slots[i] })));
+          report.rolesPositioned = orderedRoles.length;
+          batchOk = true;
         } catch (e) {
-          addError(`Hiérarchie du rôle ${role.name} : ${e.message}`);
+          addError(`Hiérarchie des rôles : ${e.message}`);
         }
-      });
+      }
+      if (!batchOk) {
+        // Repli : un role a la fois, du plus bas au plus haut (jamais en parallele, sinon l'ordre se melange).
+        for (let i = 0; i < orderedRoles.length; i++) {
+          const role = orderedRoles[i];
+          try {
+            if (typeof guild.roles?.setPosition === 'function') await guild.roles.setPosition(role, i + 1, { reason });
+            else if (typeof role.setPosition === 'function') await role.setPosition(i + 1, { reason });
+            else break;
+            report.rolesPositioned++;
+          } catch (e) {
+            addError(`Hiérarchie du rôle ${role.name} : ${e.message}`);
+          }
+        }
+      }
     }
   }
 
