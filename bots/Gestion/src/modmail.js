@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, RoleSelectMenuBuilder, StringSelectMenuBuilder,
-  SectionBuilder, ChannelType, PermissionFlagsBits: P, MessageFlags,
+  GatewayIntentBits, Partials, SectionBuilder, ChannelType, PermissionFlagsBits: P, MessageFlags,
 } = require('discord.js');
 const owners = require('./owners');
 const buyers = require('./buyers');
@@ -91,6 +91,10 @@ function panel(guild, uid, view = 'main') {
   const title = '### Paramètres du Modmail';
   if (here) c.addSectionComponents(head(title, btn(id('view:roles'), ButtonStyle.Secondary, { emoji: '🛠️' })));
   else c.addTextDisplayComponents(td(title));
+  const { intents, partials = [] } = guild.client.options;
+  if (!intents.has(GatewayIntentBits.DirectMessages) || !partials.includes(Partials.Channel)) {
+    c.addTextDisplayComponents(td("⚠️ **Le bot ne reçoit pas les MP** : l'intent `DirectMessages` ou le partial `Channel` n'est pas chargé au démarrage."));
+  }
   c.addSeparatorComponents(sep());
   c.addSectionComponents(head(`**Serveur source**\n${source ? `${source.name} (${source.id})` : 'Non configuré'}`, btn(id('view:source'), ButtonStyle.Secondary, { emoji: '✏️' })));
   if (!here) {
@@ -194,7 +198,9 @@ async function close(client, userId, closer, reason) {
 const pending = new Map();
 async function onDM(message) {
   const d = get();
-  if (message.author.bot || !d.enabled) return;
+  if (message.author.bot) return;
+  console.log(`[modmail] MP reçu de ${message.author.id}`);
+  if (!d.enabled) return message.channel.send(box('Le modmail est désactivé. Un administrateur doit l\'activer avec `+modmail`.', RED));
   const uid = message.author.id;
   const t = d.tickets[uid];
   const cmd = message.content.match(/^\+?closemail(?:\s+([\s\S]+))?$/i);
