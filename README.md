@@ -9,7 +9,8 @@ Au démarrage, index.js télécharge automatiquement les fichiers de code modifi
 Produits vendables : un dossier dans bots/ + son prix dans config.js (prices) avec exactement le même nom.
 Chaque bot acheté est copié dans Buyer/<numéro>/ ; le bouton vert de mise à jour du panneau le recopie depuis bots/.
 
-Commandes owners ajoutées : `/restartall`, `/sync`, `/stats`, `/errors`, `/suspend`, `/unsuspend`, `/maintenance`, `/annonce`, `/coupon`, `/backup`.
+Commandes owners ajoutées : `/restartall`, `/sync`, `/stats`, `/errors`, `/suspend`, `/unsuspend`, `/maintenance`, `/annonce`, `/coupon`, `/backup`, `/manager`.
+Bots Manager revendeurs : le produit `Manager` vendu par le manager est un manager personnel ; avec `/manager definir bot:<n°> produits:<noms | tous | aucun>` (ou `/manager voir`, `/manager liste`), vous choisissez les bots que chaque manager vendu a le droit de donner à ses membres. Voir `bots/Manager/README.md`.
 `/sync` télécharge les fichiers modifiés depuis GitHub et redémarre seulement les bots dont les fichiers ont changé (les bots déjà à jour restent actifs). Le manager ne redémarre que si ses propres fichiers ont changé : le processus principal (superviseur lancé par l'hébergeur, `utils/supervisor.js`) relance alors le manager dans le même groupe de processus, sans processus détaché caché (un verrou `data/manager.pid` évite deux managers en même temps).
 Journal d'erreurs : les erreurs des bots clients et du manager sont conservées dans `data/db.json` (`errors`, 200 dernières) et envoyées dans le salon `channels.errors` de `config.js` si renseigné ; `/errors` les affiche (et `vider:true` vide le journal).
 Les MP d'expiration (J-3, J-1 et fin d'abonnement) sont envoyés automatiquement aux clients.

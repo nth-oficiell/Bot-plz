@@ -67,6 +67,8 @@ function writeConfig(sub) {
     intents: meta.intents || prev.intents || ['Guilds'],
     partials: meta.partials || prev.partials || []
   };
+  // Produit Manager : liste des bots autorises par le proprietaire du manager principal.
+  if (Array.isArray(sub.allowedProducts)) cfg.allowedProducts = sub.allowedProducts;
   const content = `// Fichier genere automatiquement par le bot manager.\nmodule.exports = ${JSON.stringify(cfg, null, 2)};\n`;
   // N'ecrit le fichier que s'il a reellement change.
   try { if (fs.readFileSync(f, 'utf8') === content) return; } catch {}

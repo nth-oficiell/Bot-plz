@@ -1,0 +1,6 @@
+{
+  "intents": ["Guilds"],
+  "partials": [],
+  "defaults": { "allowedProducts": [] },
+  "defaultStatus": { "type": "Watching", "text": "/donner", "presence": "online" }
+}
