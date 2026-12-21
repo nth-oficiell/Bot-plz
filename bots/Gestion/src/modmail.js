@@ -48,15 +48,20 @@ const isStaff = (member) => !!member && (member.permissions.has(P.Administrator)
   || get().roles.access.some((r) => member.roles.cache.has(r)));
 
 /* ---------- Panneau ---------- */
-function canConfig(interactionGuild, member, userId) {
+const adminIn = (guild, userId, member) => {
   if (isBotBoss(userId)) return true;
-  const source = interactionGuild.client.guilds.cache.get(get().guildId) || interactionGuild;
-  return !!source.members.cache.get(userId)?.permissions.has(P.Administrator);
+  if (member && guild.id === member.guild?.id) return !!member.permissions?.has(P.Administrator);
+  return !!guild.members?.cache?.get(userId)?.permissions?.has(P.Administrator);
+};
+function canConfig(guild, member, userId) {
+  const d = get();
+  const target = d.guildId ? guild.client.guilds.cache.get(d.guildId) : guild;
+  return !!target && adminIn(target, userId, member);
 }
 
 const head = (text, button) => new SectionBuilder().addTextDisplayComponents(td(text)).setButtonAccessory(button);
 
-function panel(guild, uid, view = 'main') {
+function panel(guild, uid, view = 'main', member = null) {
   const d = get();
   const source = guild.client.guilds.cache.get(d.guildId);
   const c = new ContainerBuilder();
@@ -66,7 +71,7 @@ function panel(guild, uid, view = 'main') {
 
   if (view === 'source') {
     const guilds = [...guild.client.guilds.cache.values()]
-      .filter((g) => isBotBoss(uid) || g.members.cache.get(uid)?.permissions.has(P.Administrator)).slice(0, 25);
+      .filter((g) => adminIn(g, uid, member)).slice(0, 25);
     c.addSectionComponents(head('### Sélection du serveur source', back));
     c.addTextDisplayComponents(td('Choisissez le serveur où les salons modmail seront créés'));
     c.addActionRowComponents(row(new StringSelectMenuBuilder().setCustomId(id('source'))
@@ -116,8 +121,10 @@ function panel(guild, uid, view = 'main') {
 }
 
 async function open(message) {
-  if (!permctx.isBypass() && !canConfig(message.guild, message.member, message.author.id)) return;
-  await message.channel.send(panel(message.guild, message.author.id));
+  if (!permctx.isBypass() && !canConfig(message.guild, message.member, message.author.id)) {
+    return message.channel.send("Tu n'as pas la permission de configurer le modmail.").catch(() => {});
+  }
+  await message.channel.send(panel(message.guild, message.author.id, 'main', message.member));
 }
 
 /* ---------- Ouverture et relais ---------- */
@@ -283,10 +290,10 @@ async function onInteraction(i) {
   if (action === 'view') view = a;
   else if (action === 'source') {
     const g = i.client.guilds.cache.get(i.values[0]);
-    if (!g || (!isBotBoss(uid) && !g.members.cache.get(uid)?.permissions.has(P.Administrator))) return i.reply(ephemeral('Serveur non autorisé.'));
+    if (!g || !adminIn(g, uid, i.member)) return i.reply(ephemeral('Serveur non autorisé.'));
     if (g.id !== d.guildId) Object.assign(d, structuredClone(DEFAULTS), { guildId: g.id, tickets: d.tickets });
   } else if (i.guild.id !== d.guildId) {
-    return i.update(panel(i.guild, uid));
+    return i.update(panel(i.guild, uid, 'main', i.member));
   } else if (action === 'category') d.categoryId = i.values[0];
   else if (action === 'logs') d.logId = i.values[0];
   else if (action === 'toggle') d[a] = !d[a];
@@ -294,7 +301,7 @@ async function onInteraction(i) {
   else if (action === 'clear') { d.roles = structuredClone(DEFAULTS.roles); view = 'roles'; }
   else if (action === 'reset') Object.assign(d, structuredClone(DEFAULTS), { guildId: d.guildId, tickets: d.tickets });
   save();
-  return i.update(panel(i.guild, uid, view));
+  return i.update(panel(i.guild, uid, view, i.member));
 }
 
 async function onLeave(member) {

@@ -36,13 +36,10 @@ async function sendSupportOnce(sub, user, channel, interaction) {
   return false;
 }
 
-const metaCache = new Map();
+// Toujours relire product.json : apres /sync, les intents et partials peuvent changer
+// et doivent etre recopies dans config.js du bot au prochain demarrage.
 const metaOf = product => {
-  if (metaCache.has(product)) return metaCache.get(product);
-  let meta = {};
-  try { meta = JSON.parse(fs.readFileSync(path.join(botsDir, product, 'product.json'), 'utf8')); } catch {}
-  if (meta && Object.keys(meta).length) metaCache.set(product, meta);
-  return meta;
+  try { return JSON.parse(fs.readFileSync(path.join(botsDir, product, 'product.json'), 'utf8')); } catch { return {}; }
 };
 const dirOf = sub => path.join(buyerDir, String(sub.id));
 const templateHasConfig = sub => fs.existsSync(path.join(botsDir, sub.product, 'config.js'));
