@@ -61,6 +61,65 @@ defs.help = {
   }
 };
 
+defs.search = {
+  name: 'search',
+  description: "Rechercher une commande : usage, alias, catégorie et permission",
+  category: 'info',
+  options: b => b
+    .addStringOption(o => o.setName('commande').setDescription('Nom, alias ou mot-clé de la commande').setRequired(true)),
+  execute: i => {
+    const container = require('./../container');
+    const aliases = require('../aliases');
+    const prefix = require('../owner').guildPrefix(i.guild?.id) || botconfig.get().prefix || '+';
+    const raw = String(i.options.getString('commande') || '').trim();
+    const query = raw.replace(/^[+/&!?.\-]+/, '').split(/\s+/)[0].toLowerCase();
+    if (!query) return fail(i, `Utilisation : \`${prefix}search <commande>\``);
+
+    const index = container.commandIndex();
+    const name = aliases.resolve(query);
+    const found = index.get(name);
+
+    if (found) {
+      const list = aliases.of(found.name);
+      const lines = found.entries.map(e => `\`${prefix}${found.name}${e.usage ? ' ' + e.usage : ''}\`\n${e.desc}`);
+      const body = [
+        ...lines,
+        '',
+        `**Catégorie :** ${found.category}`,
+        `**Alias :** ${list.length ? list.map(a => `\`${prefix}${a}\``).join(', ') : 'aucun'}`
+      ];
+      if (name !== query) body.push(`-# \`${prefix}${query}\` est un alias de \`${prefix}${found.name}\``);
+      const level = i.guild ? require('../store').peek(i.guild.id, 'perms')?.levels?.[found.name] : undefined;
+      if (level !== undefined) body.push(`**Permission requise :** ${level === 0 ? 'public' : `niveau ${level}`}`);
+      body.push('', '-# `<x>` obligatoire · `[x]` facultatif');
+      return respond(i, { title: `Commande : ${prefix}${found.name}`, body: body.join('\n'), color: COLORS.blue, ephemeral: false });
+    }
+
+    // Pas de commande exacte : suggestions par nom, alias ou description
+    const hits = [];
+    for (const c of index.values()) {
+      const al = aliases.of(c.name);
+      const text = c.entries.map(e => e.desc).join(' ').toLowerCase();
+      let score = 0;
+      if (c.name.startsWith(query)) score = 3;
+      else if (al.some(a => a.startsWith(query))) score = 3;
+      else if (c.name.includes(query) || al.some(a => a.includes(query))) score = 2;
+      else if (query.length >= 3 && text.includes(query)) score = 1;
+      if (score) hits.push({ c, score });
+    }
+    hits.sort((a, b) => b.score - a.score || a.c.name.localeCompare(b.c.name));
+    if (!hits.length) return fail(i, `Aucune commande trouvée pour \`${query}\`.\nUtilise \`${prefix}help\` pour voir la liste des commandes.`, 'Introuvable');
+    const top = hits.slice(0, 10);
+    const body = top.map(({ c }) => `\`${prefix}${c.name}\` : ${c.entries[0].desc}`).join('\n');
+    const more = hits.length > top.length ? `\n-# ${hits.length - top.length} autre(s) résultat(s), précise ta recherche` : '';
+    return respond(i, {
+      title: `Résultats pour « ${query} »`,
+      body: `${body}${more}\n\n-# Utilise \`${prefix}search <commande>\` pour le détail d'une commande`,
+      color: COLORS.blue, ephemeral: false
+    });
+  }
+};
+
 defs.onepage = {
   name: 'onepage',
   description: 'Afficher toutes les commandes du bot sur une seule page',

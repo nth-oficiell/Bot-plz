@@ -23,6 +23,6 @@ module.exports = {
       '**Restauration :** supprime tous les rôles et salons puis les recrée à l\'identique.',
       '**Permission requise :** Gérer le serveur ou Administrateur.'
     ].join('\n');
-    return i.reply(ui.payload({ title: 'Ghost backup JS', body }));
+    return i.reply(ui.payload({ title: `${ui.TITLE} Ghost backup JS`, body }));
   }
 };

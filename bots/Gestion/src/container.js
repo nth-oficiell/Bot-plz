@@ -23,11 +23,12 @@ const buyers = require('./buyers');
 const buyerCommand = require('./buyercommand');
 const ownerMod = require('./owner');
 const globalcfg = require('./globalcfg');
+const aliases = require('./aliases');
 const config = {
   get prefix() { return ownerMod.globalPrefix(); },
   get owners() { return owners.list(); },
   get buyers() { return buyers.list().map((b) => b.id); },
-  get helpGif() { return botconfig.get().helpGif || 'https://cdn.discordapp.com/attachments/1578892083337371791/1583908655483588729/DE830C9B-6A91-4CF8-A037-659B5A510D0E.gif?ex=6b281963&is=6b26c7e3&hm=ee8cdb92b4cf0609b68c226586e6d2a4c015087013d913cd23a6520f25b4a064&'; },
+  get helpGif() { return botconfig.get().helpGif || 'https://cdn.discordapp.com/attachments/1582771623763771626/1584310158530449438/fotor_creation_2026-12-20.gif?ex=6b298f50&is=6b283dd0&hm=5a3eb2ceff03de91909ab9e48ff6c4a0c8eba7bb0fbd6b933df72ee210821294&'; },
 };
 
 const MAX_ITEMS = 25;
@@ -402,6 +403,13 @@ function fillHelp() {
     fun: { label: 'Fun', description: 'Jeux et commandes amusantes', commands: [] },
   };
   Object.assign(HELP_CATEGORIES, extra);
+  // Ordre d'affichage des catégories dans le menu d'aide
+  const ORDER = ['home', 'informations', 'utilitaires', 'moderation', 'gestionsalons', 'gestionrole', 'gestionserveur', 'vocal',
+    'protection', 'logs', 'tickets', 'giveaway', 'embeds', 'fun', 'permission', 'configuration', 'owner'];
+  const sorted = [...ORDER.filter((k) => HELP_CATEGORIES[k]), ...Object.keys(HELP_CATEGORIES).filter((k) => !ORDER.includes(k))];
+  const entries = sorted.map((k) => [k, HELP_CATEGORIES[k]]);
+  for (const k of Object.keys(HELP_CATEGORIES)) delete HELP_CATEGORIES[k];
+  Object.assign(HELP_CATEGORIES, Object.fromEntries(entries));
   const target = {
     info: 'informations', protection: 'protection', moderation: 'moderation', logs: 'logs', permission: 'permission', vocal: 'vocal', giveaway: 'giveaway', fun: 'fun',
   };
@@ -414,37 +422,64 @@ function fillHelp() {
   }
 }
 
-function homeList() {
-  const rows = Object.entries(HELP_CATEGORIES).filter(([, c]) => !c.home)
-    .map(([, c]) => `• **${c.label}**`);
-  return `Utilise le menu ci-dessous pour afficher les commandes d'une catégorie.\n\n${rows.join('\n')}`;
+const NEX_COLOR = 0x6366f1;
+
+function homeContainer(userId, ctx, accent, sep) {
+  const prefix = ownerMod.guildPrefix(ctx.guild?.id) || config.prefix;
+  const cats = Object.values(HELP_CATEGORIES).filter((c) => !c.home);
+  const total = cats.reduce((n, c) => n + c.commands.length, 0);
+  const td = (t) => new TextDisplayBuilder().setContent(t);
+
+  const head = new SectionBuilder().addTextDisplayComponents(
+    td(`# NexStudio\nBienvenue <@${userId}> ! Retrouve ici toutes les fonctions du bot, rangées par thème.`),
+  );
+  const avatar = ctx.client?.user?.displayAvatarURL?.({ size: 256 });
+  if (avatar) head.setThumbnailAccessory(new ThumbnailBuilder().setURL(avatar));
+  else head.setButtonAccessory(new ButtonBuilder().setCustomId('help_noop').setLabel(prefix).setStyle(ButtonStyle.Secondary).setDisabled(true));
+
+  const c = new ContainerBuilder().setAccentColor(accent)
+    .addSectionComponents(head)
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td(`**${cats.length}** thèmes  ·  **${total}** commandes  ·  préfixe \`${prefix}\``))
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td(cats.map((k) => `▸ **${k.label}**\n-# ${k.description}`).join('\n')))
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td(`-# Astuce : \`${prefix}helpall\` liste ce que tu peux utiliser · \`<x>\` obligatoire · \`[x]\` facultatif`));
+
+  const links = [new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Support').setURL(ownerMod.SUPPORT)];
+  if (ctx.client?.user?.id) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Inviter le bot').setURL(ownerMod.inviteUrl(ctx.client)));
+  return c.addActionRowComponents(new ActionRowBuilder().addComponents(links));
 }
 
-function renderHelp(userId, key = 'home') {
+function renderHelp(userId, key = 'home', ctx = {}) {
   fillHelp();
   const gc = globalcfg.get();
   if (key === 'home' && gc.homePage === false) key = Object.keys(HELP_CATEGORIES).find((k) => !HELP_CATEGORIES[k].home) || 'home';
   const cat = HELP_CATEGORIES[key] || HELP_CATEGORIES.home;
-  const list = cat.home ? homeList() : cat.commands.length
-    ? cat.commands.map((c) => `• \`${c.name}\`\n└ ${c.desc}`).join('\n')
+  const prefix = ownerMod.guildPrefix(ctx.guild?.id) || config.prefix;
+  const list = cat.home ? '' : cat.commands.length
+    ? cat.commands.map((c) => `· **\`${String(c.name).startsWith('+') ? prefix + String(c.name).slice(1) : c.name}\`**\n-# └ **${c.desc}**`).join('\n')
     : 'Aucune commande pour le moment.';
 
-  const container = new ContainerBuilder();
-  const accent = ownerMod.accentFor(null);
-  if (accent !== null && accent !== undefined) container.setAccentColor(accent);
+  const sep = () => new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true);
+  const accent = ownerMod.accentFor(ctx.guild?.id) ?? NEX_COLOR;
+  const banner = new ContainerBuilder().setAccentColor(accent);
   if (config.helpGif) {
-    container.addMediaGalleryComponents(
+    banner.addMediaGalleryComponents(
       new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(config.helpGif)),
     );
+  } else {
+    banner.addTextDisplayComponents(new TextDisplayBuilder().setContent('## NexStudio'));
   }
-  container
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${cat.label}`))
-    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(list.slice(0, 3900)))
-    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# • Préfixe actuel : ${config.prefix}`))
-    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent('-# © NexStudio'));
+
+  const container = cat.home
+    ? homeContainer(userId, ctx, accent, sep)
+    : new ContainerBuilder().setAccentColor(accent)
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${cat.label}`))
+      .addSeparatorComponents(sep())
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(list.slice(0, 3900)))
+      .addSeparatorComponents(sep())
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# Préfixe actuel : ${prefix}  ·  © NexStudio`));
 
   const entries = Object.entries(HELP_CATEGORIES).filter(([, c]) => !(c.home && gc.homePage === false));
   const rows = [];
@@ -463,9 +498,27 @@ function renderHelp(userId, key = 'home') {
   }
 
   return {
-    components: [container, ...rows],
+    components: [banner, container, ...rows],
     flags: MessageFlags.IsComponentsV2,
+    allowedMentions: { parse: [] },
   };
+}
+
+// Index des commandes (nom -> usages, descriptions, catégorie) construit à partir du menu d'aide
+function commandIndex() {
+  fillHelp();
+  const index = new Map();
+  for (const [key, cat] of Object.entries(HELP_CATEGORIES)) {
+    if (cat.home) continue;
+    for (const c of cat.commands) {
+      const [first, ...rest] = String(c.name).replace(/^[+]/, '').split(' ');
+      const name = first.toLowerCase();
+      if (!name) continue;
+      if (!index.has(name)) index.set(name, { name, category: cat.label, key, entries: [] });
+      index.get(name).entries.push({ usage: rest.join(' ').trim(), desc: c.desc });
+    }
+  }
+  return index;
 }
 
 const isAllowed = (member, userId) =>
@@ -480,8 +533,10 @@ async function onMessage(message) {
   const prefix = ownerMod.guildPrefix(message.guild.id);
   if (!message.content.startsWith(prefix)) return;
   const parts = message.content.slice(prefix.length).trim().split(/\s+/);
-  const cmd = parts[0]?.toLowerCase();
-  if (!cmd) return;
+  if (!parts[0]) return;
+  // Un alias est remplacé par le nom d'origine de la commande avant tout contrôle (permissions, cooldown, logs)
+  const cmd = aliases.resolve(parts[0].toLowerCase());
+  parts[0] = cmd;
   if (typeof message.client?.supportNotice === 'function') await message.client.supportNotice(message.author, message.channel);
   if (cmd === 'owner' || cmd === 'owners') return ownerCommand.handle(message, parts.slice(1));
   if (['buyer', 'buyers', 'buyeradd', 'buyerremove', 'buyerinfo', 'buyerclear'].includes(cmd)) {
@@ -500,7 +555,7 @@ async function onMessage(message) {
 
 async function runCommand(message, cmd, parts) {
   if (cmd === 'ticket' || cmd === 'tickets') {
-    if (!isAllowed(message.member, message.author.id) && !message.member?.permissions?.has(PermissionFlagsBits.ManageChannels)) return;
+    if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id) && !message.member?.permissions?.has(PermissionFlagsBits.ManageChannels)) return;
     return tickets.open(message);
   }
   try { if (await ticketrun.onCommand(message, cmd, parts.slice(1))) return; } catch (e) { console.error('[ticket]', e); }
@@ -512,7 +567,7 @@ async function runCommand(message, cmd, parts) {
     return prefixCmds.run(message, cmd, parts.slice(1), ownerMod.guildPrefix(message.guild.id)).catch((e) => console.error(`[+${cmd}]`, e));
   }
   if (cmd === 'help') {
-    return message.channel.send(renderHelp(message.author.id)).catch((e) => console.error(e));
+    return message.channel.send(renderHelp(message.author.id, 'home', { client: message.client, guild: message.guild })).catch((e) => console.error(e));
   }
   if (cmd === 'variables') {
     return message.channel.send(joinsettings.renderVariables()).catch((e) => console.error(e));
@@ -551,13 +606,13 @@ async function onInteraction(interaction) {
     if (interaction.isStringSelectMenu() && interaction.customId.startsWith('help_menu:')) {
       const ownerId = interaction.customId.split(':')[1];
       if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
-      return interaction.update(renderHelp(ownerId, interaction.values[0]));
+      return interaction.update(renderHelp(ownerId, interaction.values[0], { client: interaction.client, guild: interaction.guild }));
     }
 
     if (interaction.isButton() && interaction.customId.startsWith('help_btn:')) {
       const [, ownerId, key] = interaction.customId.split(':');
       if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
-      return interaction.update(renderHelp(ownerId, key));
+      return interaction.update(renderHelp(ownerId, key, { client: interaction.client, guild: interaction.guild }));
     }
     if (interaction.customId?.startsWith('ow_')) return await ownerMod.onInteraction(interaction);
     if (interaction.customId?.startsWith('gw_')) return await giveaway.onInteraction(interaction);
@@ -695,4 +750,4 @@ async function openBuilderInteraction(interaction) {
   sessions.set(sent.id, state);
 }
 
-module.exports = { onMessage, onInteraction, renderHelp, buildContainer, renderBuilder, MODALS, newState, convertContainer, openBuilderInteraction };
+module.exports = { commandIndex, onMessage, onInteraction, renderHelp, buildContainer, renderBuilder, MODALS, newState, convertContainer, openBuilderInteraction };

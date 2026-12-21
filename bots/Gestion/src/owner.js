@@ -888,5 +888,5 @@ async function onInteraction(interaction) {
 
 module.exports = {
   handles, run, onInteraction, start, enforceBlacklist, onGuildCreate, checkCooldown, logCommand,
-  guildPrefix, globalPrefix, accentFor, defaultsState, isSystemBlacklisted, OWNER_COMMANDS, CONFIG_COMMANDS,
+  guildPrefix, globalPrefix, accentFor, inviteUrl, SUPPORT, defaultsState, isSystemBlacklisted, OWNER_COMMANDS, CONFIG_COMMANDS,
 };

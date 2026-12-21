@@ -1,271 +1,303 @@
-const { PermissionFlagsBits } = require('discord.js');
-const botconfig = require('./botconfig');
+const { PermissionFlagsBits, MessageFlags } = require('discord.js');
 const lavalink = require('./lavalink');
 const music = require('./music');
-const { panel, note } = require('./v2');
+const { panel, note, container, payload } = require('./v2');
 
 const SUPPORT_URL = 'https://discord.gg/qc66WNmGfx';
 
-const ALIASES = {
-  play: 'play', p: 'play',
-  pause: 'pause',
-  resume: 'resume', reprise: 'resume',
-  skip: 'skip', s: 'skip', next: 'skip',
-  stop: 'stop', leave: 'stop', disconnect: 'stop', dc: 'stop',
-  queue: 'queue', q: 'queue', file: 'queue', list: 'queue',
-  nowplaying: 'nowplaying', np: 'nowplaying', playing: 'nowplaying',
-  loop: 'loop', boucle: 'loop', repeat: 'loop',
-  shuffle: 'shuffle', melange: 'shuffle',
-  volume: 'volume', vol: 'volume',
-  remove: 'remove', retirer: 'remove',
-  clear: 'clear', vide: 'clear',
-  help: 'help', aide: 'help',
-  ping: 'ping',
-  support: 'support',
-};
-
-const LOOPS = {
-  off: 'off', none: 'off', non: 'off', desactive: 'off', '0': 'off',
-  track: 'track', titre: 'track', musique: 'track', song: 'track', one: 'track', '1': 'track',
-  queue: 'queue', file: 'queue', all: 'queue', '2': 'queue',
-};
-
 const LOOP_LABELS = { off: 'désactivée', track: 'musique en cours', queue: 'file' };
 
-function prefix() {
-  return botconfig.get().prefix;
+// Liste affichée par /help (l'ordre est celui de l'affichage).
+// `usage` : options affichées après la commande, `desc` : texte de repli si Discord ne renvoie pas la commande.
+const HELP = [
+  { name: 'play', usage: '<titre ou lien>', desc: 'Joue une musique (YouTube / SoundCloud) ou l\'ajoute à la file' },
+  { name: 'pause', desc: 'Met la lecture en pause' },
+  { name: 'resume', desc: 'Reprend la lecture' },
+  { name: 'skip', desc: 'Passe à la musique suivante' },
+  { name: 'stop', desc: 'Arrête la musique et déconnecte le bot' },
+  { name: 'queue', desc: 'Affiche la file d\'attente' },
+  { name: 'nowplaying', desc: 'Affiche la musique en cours' },
+  { name: 'loop', usage: '[mode]', desc: 'Boucle : désactivée, musique ou file' },
+  { name: 'shuffle', desc: 'Mélange la file' },
+  { name: 'volume', usage: '<0-100>', desc: 'Règle le volume' },
+  { name: 'remove', usage: '<position>', desc: 'Retire une musique de la file' },
+  { name: 'clear', desc: 'Vide la file' },
+  { name: 'help', desc: 'Affiche cette aide' },
+  { name: 'ping', desc: 'Affiche la latence du bot' },
+  { name: 'support', desc: 'Lien du serveur support' },
+  { name: 'mybot', desc: 'Abonnement et lien d\'invitation (propriétaire)' },
+];
+
+// ---- Réponses ----------------------------------------------------------------
+
+// Envoie (ou édite si la réponse est déjà différée) un message Components V2.
+function send(i, p, ephemeral = false) {
+  if (i.deferred || i.replied) {
+    const { components, allowedMentions } = p;
+    return i.editReply({ components, flags: MessageFlags.IsComponentsV2, allowedMentions });
+  }
+  const flags = MessageFlags.IsComponentsV2 | (ephemeral ? MessageFlags.Ephemeral : 0);
+  return i.reply({ components: p.components, flags, allowedMentions: p.allowedMentions });
 }
 
-function reply(message, title, body) {
-  return message.reply(title ? panel(title, body) : note(body)).catch((e) => console.error('[musique]', e));
+function safe(promise) {
+  return Promise.resolve(promise).catch((e) => console.error('[musique]', e));
 }
 
-function controlState(message) {
-  const s = music.getState(message.guildId);
+// Réponse publique (résultat d'une action).
+function reply(i, title, body) {
+  return safe(send(i, title ? panel(title, body) : note(body)));
+}
+
+// Réponse visible uniquement par l'utilisateur (erreur, utilisation).
+async function fail(i, title, body) {
+  const p = title ? panel(title, body) : note(body);
+  if (i.deferred && !i.ephemeral) {
+    // La réponse différée est publique : on la remplace par un message privé.
+    await safe(i.deleteReply());
+    return safe(i.followUp({ components: p.components, flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral, allowedMentions: p.allowedMentions }));
+  }
+  return safe(send(i, p, true));
+}
+
+function controlState(i) {
+  const s = music.getState(i.guildId);
   if (!s || !s.current) return { error: 'Aucune musique n\'est en cours.' };
-  const vc = message.member?.voice?.channel;
+  const vc = i.member?.voice?.channel;
   if (!vc || vc.id !== s.voiceChannelId) {
     return { error: 'Tu dois être dans le même salon vocal que le bot.' };
   }
   return { s };
 }
 
-function helpText() {
-  const p = prefix();
-  return [
-    `**${p}play <titre ou lien>** : joue une musique (YouTube / SoundCloud via Lavalink) ou l'ajoute à la file`,
-    `**${p}pause** : met la lecture en pause`,
-    `**${p}resume** : reprend la lecture`,
-    `**${p}skip** : passe à la musique suivante`,
-    `**${p}stop** : arrête la musique et déconnecte le bot`,
-    `**${p}queue** : affiche la file d'attente`,
-    `**${p}nowplaying** : affiche la musique en cours`,
-    `**${p}loop [off|track|queue]** : boucle désactivée, sur la musique ou sur la file`,
-    `**${p}shuffle** : mélange la file`,
-    `**${p}volume <0-100>** : règle le volume`,
-    `**${p}remove <position>** : retire une musique de la file`,
-    `**${p}clear** : vide la file`,
-    `**${p}help** : affiche cette aide`,
-    `**${p}ping** : affiche la latence du bot`,
-    `**${p}support** : lien du serveur support`,
-    '',
-    '**Commande slash :** `/mybot` (abonnement et lien d\'invitation)',
-  ].join('\n');
+// ---- /help : commandes cliquables ---------------------------------------------
+
+let idCache = { at: 0, ids: new Map() };
+const ID_TTL = 10 * 60 * 1000;
+
+async function commandIds(i, client) {
+  if (Date.now() - idCache.at < ID_TTL && idCache.ids.size) return idCache.ids;
+  const ids = new Map();
+  const add = (col) => col?.forEach((c) => { if (!ids.has(c.name)) ids.set(c.name, c.id); });
+  try { add(await client.application.commands.fetch()); } catch {}
+  try { if (i.guild) add(await i.guild.commands.fetch()); } catch {}
+  idCache = { at: Date.now(), ids };
+  return ids;
 }
 
-async function play(message, client, args) {
-  const query = args.join(' ').trim();
-  const p = prefix();
-  if (!query) return reply(message, null, `Utilisation : \`${p}play <titre ou lien>\``);
-  const vc = message.member?.voice?.channel;
-  if (!vc) return reply(message, 'Salon vocal requis', 'Tu dois être dans un salon vocal pour lancer de la musique.');
+async function help(i, client) {
+  const ids = await commandIds(i, client);
+  const lines = HELP.map((c) => {
+    const id = ids.get(c.name);
+    const mention = id ? `</${c.name}:${id}>` : `\`/${c.name}\``;
+    return `${mention}${c.usage ? ` \`${c.usage}\`` : ''}\n-# ${c.desc}`;
+  });
+  const c = container('Commandes', lines.join('\n'));
+  return safe(send(i, payload(c), true));
+}
 
-  const existing = music.getState(message.guildId);
+// ---- /play --------------------------------------------------------------------
+
+async function play(i) {
+  const query = String(i.options.getString('recherche', true)).trim();
+  if (!query) return fail(i, null, 'Utilisation : `/play recherche:<titre ou lien>`');
+  const vc = i.member?.voice?.channel;
+  if (!vc) return fail(i, 'Salon vocal requis', 'Tu dois être dans un salon vocal pour lancer de la musique.');
+
+  const existing = music.getState(i.guildId);
   if (existing && existing.voiceChannelId !== vc.id) {
-    return reply(message, 'Salon vocal', `Rejoins le salon <#${existing.voiceChannelId}> pour ajouter une musique.`);
+    return fail(i, 'Salon vocal', `Rejoins le salon <#${existing.voiceChannelId}> pour ajouter une musique.`);
   }
   if (existing && existing.queue.length >= music.MAX_QUEUE) {
-    return reply(message, 'File pleine', `La file est limitée à ${music.MAX_QUEUE} musiques.`);
+    return fail(i, 'File pleine', `La file est limitée à ${music.MAX_QUEUE} musiques.`);
   }
   if (!existing) {
-    const me = message.guild.members.me;
-    const perms = vc.permissionsFor(me);
+    const perms = vc.permissionsFor(i.guild.members.me);
     if (perms && (!perms.has(PermissionFlagsBits.Connect) || !perms.has(PermissionFlagsBits.Speak))) {
-      return reply(message, 'Permission manquante', "Je n'ai pas la permission de me connecter et de parler dans ce salon vocal.");
+      return fail(i, 'Permission manquante', "Je n'ai pas la permission de me connecter et de parler dans ce salon vocal.");
     }
   }
 
-  message.channel.sendTyping?.().catch(() => {});
+  // La recherche peut dépasser les 3 secondes autorisées pour répondre.
+  await i.deferReply();
+
   let track;
   try {
-    track = await lavalink.search(query, message.author);
+    track = await lavalink.search(query, i.user);
   } catch (e) {
-    return reply(message, 'Recherche impossible', e.message);
+    return fail(i, 'Recherche impossible', e.message);
   }
+
+  const textChannel = i.channel || await i.guild.channels.fetch(i.channelId).catch(() => null);
+  if (!textChannel) return fail(i, 'Lecture impossible', 'Salon textuel introuvable.');
 
   let res;
   try {
-    res = await music.enqueue({ guild: message.guild, voiceChannel: vc, textChannel: message.channel, track });
+    res = await music.enqueue({ guild: i.guild, voiceChannel: vc, textChannel, track });
   } catch (e) {
-    return reply(message, 'Lecture impossible', e.message);
+    return fail(i, 'Lecture impossible', e.message);
   }
-  if (!res.ok) return reply(message, 'File pleine', `La file est limitée à ${music.MAX_QUEUE} musiques.`);
-  if (res.started) return reply(message, 'Lecture lancée', music.trackLine(track));
-  return reply(message, 'Ajouté à la file', `${music.trackLine(track)}\n**Position :** ${res.position}`);
+  if (!res.ok) return fail(i, 'File pleine', `La file est limitée à ${music.MAX_QUEUE} musiques.`);
+  if (res.started) return reply(i, 'Lecture lancée', music.trackLine(track));
+  return reply(i, 'Ajouté à la file', `${music.trackLine(track)}\n**Position :** ${res.position}`);
 }
 
-async function run(message, client, cmd, args) {
-  const action = ALIASES[cmd];
-  if (!action) return;
-  const p = prefix();
+// ---- Autres commandes ---------------------------------------------------------
 
-  switch (action) {
-    case 'play':
-      return play(message, client, args);
+const handlers = {
+  play,
+  help,
 
-    case 'pause': {
-      const { error } = controlState(message);
-      if (error) return reply(message, null, error);
-      const res = await music.pause(message.guildId);
-      if (res.ok) return reply(message, null, '**Lecture mise en pause.**');
-      if (res.reason === 'already') return reply(message, null, 'La musique est déjà en pause.');
-      if (res.reason === 'notready') return reply(message, null, "La musique n'est pas encore prête, réessaie dans un instant.");
-      return reply(message, null, "Aucune musique n'est en cours.");
+  async pause(i) {
+    const { error } = controlState(i);
+    if (error) return fail(i, null, error);
+    const res = await music.pause(i.guildId);
+    if (res.ok) return reply(i, null, '**Lecture mise en pause.**');
+    if (res.reason === 'already') return fail(i, null, 'La musique est déjà en pause.');
+    if (res.reason === 'notready') return fail(i, null, "La musique n'est pas encore prête, réessaie dans un instant.");
+    return fail(i, null, "Aucune musique n'est en cours.");
+  },
+
+  async resume(i) {
+    const { error } = controlState(i);
+    if (error) return fail(i, null, error);
+    const res = await music.resume(i.guildId);
+    if (res.ok) return reply(i, null, '**Lecture reprise.**');
+    if (res.reason === 'already') return fail(i, null, 'La musique joue déjà.');
+    if (res.reason === 'notready') return fail(i, null, "La musique n'est pas encore prête, réessaie dans un instant.");
+    return fail(i, null, "Aucune musique n'est en cours.");
+  },
+
+  async skip(i) {
+    const { error } = controlState(i);
+    if (error) return fail(i, null, error);
+    const res = await music.skip(i.guildId);
+    if (!res.ok) return fail(i, null, "Aucune musique n'est en cours.");
+    return reply(i, null, '**Musique passée.**');
+  },
+
+  async stop(i) {
+    const { error } = controlState(i);
+    if (error) return fail(i, null, error);
+    await music.stop(i.guildId);
+    return reply(i, null, '**Lecture arrêtée.** Je quitte le salon vocal.');
+  },
+
+  async queue(i) {
+    const s = music.getState(i.guildId);
+    if (!s || (!s.current && !s.queue.length)) return fail(i, 'File d\'attente', 'La file est vide.');
+    const lines = [];
+    if (s.current) lines.push(`**En cours :** ${music.trackLine(s.current)}`);
+    if (s.queue.length) {
+      const shown = s.queue.slice(0, 15);
+      lines.push('', `**À suivre (${s.queue.length}) :**`);
+      shown.forEach((t, n) => {
+        const dur = t.isLive ? ' (live)' : (t.duration ? ` (${music.fmtDuration(t.duration)})` : '');
+        lines.push(`**${n + 1}.** ${t.title}${dur}`);
+      });
+      if (s.queue.length > shown.length) lines.push(`... et ${s.queue.length - shown.length} autres`);
+      const total = s.queue.reduce((acc, t) => acc + (t.duration || 0), 0);
+      if (total) lines.push('', `**Durée totale de la file :** ${music.fmtLong(total)}`);
     }
+    lines.push('', `**Boucle :** ${LOOP_LABELS[s.loop]} · **Volume :** ${s.volume}%`);
+    return reply(i, 'File d\'attente', lines.join('\n'));
+  },
 
-    case 'resume': {
-      const { error } = controlState(message);
-      if (error) return reply(message, null, error);
-      const res = await music.resume(message.guildId);
-      if (res.ok) return reply(message, null, '**Lecture reprise.**');
-      if (res.reason === 'already') return reply(message, null, 'La musique joue déjà.');
-      if (res.reason === 'notready') return reply(message, null, "La musique n'est pas encore prête, réessaie dans un instant.");
-      return reply(message, null, "Aucune musique n'est en cours.");
+  async nowplaying(i) {
+    const s = music.getState(i.guildId);
+    if (!s || !s.current) return fail(i, null, "Aucune musique n'est en cours.");
+    const lines = [music.trackLine(s.current)];
+    if (s.volume !== 100 || s.loop !== 'off') {
+      lines.push('', `**Volume :** ${s.volume}% · **Boucle :** ${LOOP_LABELS[s.loop]} · **File :** ${s.queue.length}`);
     }
+    return reply(i, 'Musique en cours', lines.join('\n'));
+  },
 
-    case 'skip': {
-      const { error } = controlState(message);
-      if (error) return reply(message, null, error);
-      const res = await music.skip(message.guildId);
-      if (!res.ok) return reply(message, null, "Aucune musique n'est en cours.");
-      return reply(message, null, '**Musique passée.**');
+  async loop(i) {
+    const mode = i.options.getString('mode');
+    if (!mode) {
+      const s = music.getState(i.guildId);
+      return reply(i, 'Boucle', `Mode actuel : **${LOOP_LABELS[s?.loop || 'off']}**\nChange-le avec \`/loop mode:...\``);
     }
+    const { error } = controlState(i);
+    if (error) return fail(i, null, error);
+    await music.setLoop(i.guildId, mode);
+    return reply(i, 'Boucle', `Mode : **${LOOP_LABELS[mode]}**`);
+  },
 
-    case 'stop': {
-      const { error } = controlState(message);
-      if (error) return reply(message, null, error);
-      await music.stop(message.guildId);
-      return reply(message, null, '**Lecture arrêtée.** Je quitte le salon vocal.');
-    }
+  async shuffle(i) {
+    const { error } = controlState(i);
+    if (error) return fail(i, null, error);
+    const res = await music.shuffle(i.guildId);
+    if (!res.ok) return fail(i, null, "Aucune musique n'est en cours.");
+    if (res.count < 2) return fail(i, null, 'La file contient moins de 2 musiques à mélanger.');
+    return reply(i, 'File mélangée', `**${res.count}** musiques mélangées.`);
+  },
 
-    case 'queue': {
-      const s = music.getState(message.guildId);
-      if (!s || (!s.current && !s.queue.length)) return reply(message, 'File d\'attente', 'La file est vide.');
-      const lines = [];
-      if (s.current) lines.push(`**En cours :** ${music.trackLine(s.current)}`);
-      if (s.queue.length) {
-        const shown = s.queue.slice(0, 15);
-        lines.push('', `**À suivre (${s.queue.length}) :**`);
-        shown.forEach((t, i) => {
-          const dur = t.isLive ? 'live' : (t.duration ? ` (${music.fmtDuration(t.duration)})` : '');
-          lines.push(`**${i + 1}.** ${t.title}${dur}`);
-        });
-        if (s.queue.length > shown.length) lines.push(`... et ${s.queue.length - shown.length} autres`);
-        const total = s.queue.reduce((acc, t) => acc + (t.duration || 0), 0);
-        if (total) lines.push('', `**Durée totale de la file :** ${music.fmtLong(total)}`);
+  async volume(i) {
+    const value = i.options.getInteger('niveau', true);
+    if (value < 0 || value > 100) return fail(i, null, 'Utilisation : `/volume niveau:<0-100>`');
+    const { error } = controlState(i);
+    if (error) return fail(i, null, error);
+    const res = await music.setVolume(i.guildId, value);
+    if (!res.ok) return fail(i, null, "Aucune musique n'est en cours.");
+    return reply(i, 'Volume', `Volume réglé à **${res.volume}%**.`);
+  },
+
+  async remove(i) {
+    const position = i.options.getInteger('position', true);
+    const { error } = controlState(i);
+    if (error) return fail(i, null, error);
+    const res = await music.removeAt(i.guildId, position);
+    if (!res.ok) {
+      if (res.reason === 'range') {
+        return fail(i, null, res.size
+          ? `Position invalide. La file contient **${res.size}** musique${res.size > 1 ? 's' : ''}.`
+          : 'La file est vide.');
       }
-      lines.push('', `**Boucle :** ${LOOP_LABELS[s.loop]} · **Volume :** ${s.volume}%`);
-      return reply(message, 'File d\'attente', lines.join('\n'));
+      return fail(i, null, "Aucune musique n'est en cours.");
     }
+    return reply(i, null, `**Retiré de la file :** ${res.track.title}`);
+  },
 
-    case 'nowplaying': {
-      const s = music.getState(message.guildId);
-      if (!s || !s.current) return reply(message, null, "Aucune musique n'est en cours.");
-      const t = s.current;
-      const lines = [music.trackLine(t)];
-      if (s.volume !== 100 || s.loop !== 'off') {
-        lines.push('', `**Volume :** ${s.volume}% · **Boucle :** ${LOOP_LABELS[s.loop]} · **File :** ${s.queue.length}`);
-      }
-      return reply(message, 'Musique en cours', lines.join('\n'));
+  async clear(i) {
+    const { error } = controlState(i);
+    if (error) return fail(i, null, error);
+    const res = await music.clearQueue(i.guildId);
+    if (!res.ok) return fail(i, null, "Aucune musique n'est en cours.");
+    if (!res.count) return fail(i, null, 'La file est déjà vide.');
+    return reply(i, 'File vidée', `**${res.count}** musique${res.count > 1 ? 's' : ''} retirée${res.count > 1 ? 's' : ''} de la file.`);
+  },
+
+  async ping(i, client) {
+    const ping = Number(client?.ws?.ping);
+    const label = Number.isFinite(ping) && ping >= 0 ? `${Math.round(ping)} ms` : 'en cours de mesure';
+    return reply(i, 'Latence', `**Latence :** ${label}`);
+  },
+
+  async support(i) {
+    return reply(i, 'Support', `Serveur support : ${SUPPORT_URL}`);
+  },
+};
+
+// Point d'entrée commun des fichiers de commands/*.js.
+async function run(name, i, client) {
+  const handler = handlers[name];
+  if (!handler) return;
+  if (typeof client?.supportNotice === 'function' && i.channel) {
+    // Même notice qu'avant avec les commandes à préfixe (non bloquant : on ne retarde pas la réponse).
+    Promise.resolve().then(() => client.supportNotice(i.user, i.channel)).catch(() => {});
+  }
+  try {
+    await handler(i, client);
+  } catch (e) {
+    console.error('[musique]', e);
+    if (!i.replied && !i.deferred) {
+      await safe(i.reply({ ...note('Une erreur est survenue, réessaie dans un instant.'), flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral }));
+    } else if (i.deferred && !i.replied) {
+      await fail(i, null, 'Une erreur est survenue, réessaie dans un instant.');
     }
-
-    case 'loop': {
-      const arg = String(args[0] || '').toLowerCase();
-      const s = music.getState(message.guildId);
-      if (!arg) {
-        return reply(message, 'Boucle', `Mode actuel : **${LOOP_LABELS[s?.loop || 'off']}**\nUtilisation : \`${p}loop off|track|queue\``);
-      }
-      const mode = LOOPS[arg];
-      if (!mode) return reply(message, null, `Utilisation : \`${p}loop off|track|queue\``);
-      const { error } = controlState(message);
-      if (error) return reply(message, null, error);
-      await music.setLoop(message.guildId, mode);
-      return reply(message, 'Boucle', `Mode : **${LOOP_LABELS[mode]}**`);
-    }
-
-    case 'shuffle': {
-      const { error } = controlState(message);
-      if (error) return reply(message, null, error);
-      const res = await music.shuffle(message.guildId);
-      if (!res.ok) return reply(message, null, "Aucune musique n'est en cours.");
-      if (res.count < 2) return reply(message, null, 'La file contient moins de 2 musiques à mélanger.');
-      return reply(message, 'File mélangée', `**${res.count}** musiques mélangées.`);
-    }
-
-    case 'volume': {
-      const raw = String(args[0] ?? '').trim();
-      if (!raw) return reply(message, null, `Utilisation : \`${p}volume <0-100>\``);
-      if (!/^\d{1,3}$/.test(raw) || Number(raw) < 0 || Number(raw) > 100) {
-        return reply(message, null, `Utilisation : \`${p}volume <0-100>\``);
-      }
-      const { error } = controlState(message);
-      if (error) return reply(message, null, error);
-      const res = await music.setVolume(message.guildId, Number(raw));
-      if (!res.ok) return reply(message, null, "Aucune musique n'est en cours.");
-      return reply(message, 'Volume', `Volume réglé à **${res.volume}%**.`);
-    }
-
-    case 'remove': {
-      const raw = String(args[0] ?? '').trim();
-      if (!/^\d{1,3}$/.test(raw)) return reply(message, null, `Utilisation : \`${p}remove <position>\``);
-      const { error } = controlState(message);
-      if (error) return reply(message, null, error);
-      const res = await music.removeAt(message.guildId, Number(raw));
-      if (!res.ok) {
-        if (res.reason === 'range') {
-          return reply(message, null, res.size
-            ? `Position invalide. La file contient **${res.size}** musique${res.size > 1 ? 's' : ''}.`
-            : 'La file est vide.');
-        }
-        return reply(message, null, "Aucune musique n'est en cours.");
-      }
-      return reply(message, null, `**Retiré de la file :** ${res.track.title}`);
-    }
-
-    case 'clear': {
-      const { error } = controlState(message);
-      if (error) return reply(message, null, error);
-      const res = await music.clearQueue(message.guildId);
-      if (!res.ok) return reply(message, null, "Aucune musique n'est en cours.");
-      if (!res.count) return reply(message, null, 'La file est déjà vide.');
-      return reply(message, 'File vidée', `**${res.count}** musique${res.count > 1 ? 's' : ''} retirée${res.count > 1 ? 's' : ''} de la file.`);
-    }
-
-    case 'help':
-      return reply(message, 'Commandes musique', helpText());
-
-    case 'ping': {
-      const ping = Number(client?.ws?.ping);
-      const label = Number.isFinite(ping) && ping >= 0 ? `${Math.round(ping)} ms` : 'en cours de mesure';
-      return reply(message, 'Latence', `**Latence :** ${label}`);
-    }
-
-    case 'support':
-      return reply(message, 'Support', `Serveur support : ${SUPPORT_URL}`);
-
-    default:
-      return;
   }
 }
 
-module.exports = { ALIASES, LOOPS, LOOP_LABELS, helpText, run };
+module.exports = { HELP, LOOP_LABELS, handlers, run };

@@ -14,7 +14,7 @@ const NO_MENTIONS = { parse: [] };
 const PAGE_SIZE = 12;
 // Commandes toujours accessibles (consultation des permissions)
 const EXEMPT = new Set(['help', 'helpall', 'perm']);
-const EXTRA_COMMANDS = ['prison', 'jail', 'unjail'];
+const EXTRA_COMMANDS = ['prison', 'jail', 'unjail', 'ticket', 'claim', 'unclaim', 'close', 'reopen', 'rename', 'transcript', 'stars', 'ticketadd', 'ticketremove'];
 const DEFAULT_MESSAGE = "Tu n'as pas la permission d'utiliser cette commande.";
 
 function state(guildId) {
@@ -25,6 +25,7 @@ function state(guildId) {
   s.public = s.public || { enabled: true, channels: {} };
   s.public.channels = s.public.channels || {};
   s.blocked = s.blocked || [];
+  s.blockedCmds = s.blockedCmds || {};
   s.noperm = s.noperm || { mode: 'default', message: '', delay: 0 };
   return s;
 }
@@ -97,6 +98,7 @@ function check(ctx, cmd) {
   const isAdmin = !!member?.permissions?.has('Administrator');
 
   if (st.blocked.length && st.blocked.includes(channel?.id) && !isAdmin) return { ok: false, reason: 'block' };
+  if (st.blockedCmds[cmd]?.includes(channel?.id) && !isAdmin) return { ok: false, reason: 'block' };
 
   const specific = st.specific[cmd] || [];
   if (specific.length && (specific.includes(user.id) || specific.some((id) => member?.roles?.cache?.has(id)))) {
@@ -235,5 +237,5 @@ const configs = (guildId) => store.get(guildId, CONFIGS_KEY, {});
 module.exports = {
   EXEMPT, state, save, parseLevel, parseTargets, mention, mentionId, isOwnerLike, memberLevel, isKnownCommand, commandNames,
   check, deny, denySlash, renderPerm, renderHelpAll, onInteraction, snapshot, applySnapshot, configs,
-  run: permctx.run,
+  run: permctx.run, isBypass: permctx.isBypass,
 };

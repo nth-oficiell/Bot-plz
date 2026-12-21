@@ -3,6 +3,7 @@ const {
   ChannelType, PermissionFlagsBits: P, MessageFlags,
 } = require('discord.js');
 const T = require('./ticketdata');
+const permctx = require('./permctx');
 const { td, V2, ephemeral, paragraph, modal, ContainerBuilder } = require('./ui');
 
 const NO_MENTIONS = { parse: [] };
@@ -84,6 +85,7 @@ async function openTicket(interaction, optionId, motif) {
   payload.components.unshift(td(mentions));
   payload.allowedMentions = { parse: [], users: [member.id], roles };
   const msg = await channel.send(payload).catch((e) => { console.error(`[tickets] envoi impossible : ${e.message}`); return null; });
+  if (msg) { d.tickets[channel.id].msgId = msg.id; T.save(); }
   await msg?.pin().catch(() => {});
 
   await sendLog(guild, o, box(`## Ticket ouvert\n**Salon :** <#${channel.id}>\n**Auteur :** <@${member.id}>${motif ? `\n**Motif :** ${motif}` : ''}`));
@@ -103,6 +105,17 @@ async function patchButton(message, customId, fn) {
   await message.edit({ components: comps, flags: MessageFlags.IsComponentsV2, allowedMentions: NO_MENTIONS }).catch(() => {});
 }
 
+// Message d'ouverture du ticket (celui qui porte le bouton Claim)
+async function claimMessage(channel, t) {
+  if (t.msgId) {
+    const m = await channel.messages.fetch(t.msgId).catch(() => null);
+    if (m) return m;
+  }
+  const pins = await channel.messages.fetchPins?.().catch(() => null);
+  const list = pins?.items ? pins.items.map((x) => x.message || x) : [];
+  return list.find((m) => m.author?.id === channel.client.user.id && JSON.stringify(m.components.map((c) => c.toJSON())).includes('tk_claim')) || null;
+}
+
 async function applyClaim(channel, d, option, claimerId, on) {
   const mode = d.panel.claimMode;
   if (mode === 'off') return;
@@ -120,8 +133,7 @@ async function setClaim(channel, member, { silent = false } = {}) {
   t.claimedBy = member.id;
   T.save();
   await applyClaim(channel, d, o, member.id, true);
-  const msgs = await channel.messages.fetchPinned().catch(() => null);
-  const first = msgs?.find((m) => m.author.id === channel.client.user.id && JSON.stringify(m.components.map((c) => c.toJSON())).includes('tk_claim'));
+  const first = await claimMessage(channel, t);
   await patchButton(first, 'tk_claim', (b) => { b.label = 'Unclaim'; b.style = ButtonStyle.Secondary; });
   if (!silent) await channel.send(box(`Ticket claim par <@${member.id}>`)).catch(() => {});
 }
@@ -134,8 +146,7 @@ async function clearClaim(channel) {
   t.claimedBy = null;
   T.save();
   await applyClaim(channel, d, o, by, false);
-  const msgs = await channel.messages.fetchPinned().catch(() => null);
-  const first = msgs?.find((m) => m.author.id === channel.client.user.id && JSON.stringify(m.components.map((c) => c.toJSON())).includes('tk_claim'));
+  const first = await claimMessage(channel, t);
   await patchButton(first, 'tk_claim', (b) => { b.label = 'Claim'; b.style = ButtonStyle.Success; });
   await channel.send(box(`Ticket unclaim par <@${by}>`)).catch(() => {});
 }
@@ -371,7 +382,7 @@ async function onCommand(message, cmd, args) {
   const t = d.tickets[channel.id];
   if (!t) { await reply('Cette commande doit être utilisée dans un ticket.'); return true; }
   const o = d.options.find((x) => x.id === t.optionId);
-  if (!T.isStaff(member, o) && !(cmd === 'transcript' && t.userId === member.id)) return true;
+  if (!T.isStaff(member, o) && !permctx.isBypass() && !(cmd === 'transcript' && t.userId === member.id)) return true;
 
   switch (cmd) {
     case 'rename': {

@@ -66,6 +66,12 @@ async function publish(interaction, d) {
   if (d.options.length > 25) return fail('Maximum 25 options.');
   const channel = guild.channels.cache.get(p.channelId || interaction.channelId);
   if (!channel?.isTextBased()) return fail('Salon du panel invalide.');
+  if (p.mode !== 'message') {
+    // Limite Discord : 40 composants par message (container + contenu + lignes + boutons / sélecteur)
+    const own = p.mode === 'container' ? costOf(p.container) : 1;
+    const rows = p.type === 'select' ? 2 : Math.ceil(d.options.length / 5) + d.options.length;
+    if (1 + own + rows > 40) return fail('Trop de composants pour un seul message : réduis le container ou passe en type « Sélecteur ».');
+  }
 
   try {
     let sent;
@@ -75,7 +81,7 @@ async function publish(interaction, d) {
       if (!msg) return fail('Message introuvable dans ce salon.');
       if (msg.author.id !== interaction.client.user.id) return fail('Je ne peux modifier que mes propres messages.');
       const keep = msg.components.map((c) => c.toJSON()).filter((c) => !JSON.stringify(c).includes('"tk_open'));
-      sent = await msg.edit({ components: [...keep, ...openRows(d).map((r) => r.toJSON())], allowedMentions: NO_MENTIONS });
+      sent = await msg.edit({ components: [...keep, ...openRows(d).map((r) => r.toJSON())], flags: msg.flags.has(MessageFlags.IsComponentsV2) ? V2 : undefined, allowedMentions: NO_MENTIONS });
     } else {
       sent = await channel.send(panelPayload(d));
     }
@@ -295,6 +301,15 @@ async function onInteraction(interaction) {
   const p = d.panel;
   const sess = sessions.get(interaction.message?.id) || { view: 'main' };
   if (interaction.message) sessions.set(interaction.message.id, sess);
+  // Après un redémarrage du bot, le brouillon d'option est perdu : on revient au panneau principal
+  const DRAFT_ACTIONS = /^(oemoji|otext|odesc|oname|omsg|ologdel|ocat|ocolor|olog|omention|oaccess|omotifs|osave|m_oemoji|m_otext|m_odesc|m_oname|m_omsg|m_omotif)$/;
+  if (!sess.draft && DRAFT_ACTIONS.test(action)) {
+    sess.view = 'main';
+    const payload = render(guild, uid, sess);
+    return interaction.isModalSubmit() || interaction.isMessageComponent()
+      ? interaction.update(payload).catch(() => interaction.reply(ephemeral('Session expirée, rouvre le menu.')))
+      : null;
+  }
   const refresh = () => interaction.update(render(guild, uid, sess));
   const err = (m) => interaction.reply(ephemeral(m));
   const done = () => { T.save(); return refresh(); };

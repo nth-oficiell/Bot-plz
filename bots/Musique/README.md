@@ -4,39 +4,39 @@ Bot Discord de musique **perso** (produit privé du Bot Manager, pas un bot publ
 
 ## Ce que le bot sait faire
 
-- Recherche par titre/artiste (`+play daft punk instant crush`) ou lecture d'un lien (`+play https://www.youtube.com/watch?v=...`).
+- Recherche par titre/artiste (`/play recherche:daft punk instant crush`) ou lecture d'un lien (`/play recherche:https://www.youtube.com/watch?v=...`).
 - Si la recherche YouTube ne donne rien, le bot essaie automatiquement **SoundCloud**.
 - File d'attente par serveur, boucle (désactivée, musique ou file), mélange, volume, retrait et vidage de la file.
 - Déconnexion automatique après 2 minutes sans musique.
 - Serveurs Lavalink **publics** par défaut (aucune configuration). Tu peux utiliser ton propre serveur Lavalink avec `lavalinkHost` (voir Configuration).
 - Les playlists ne sont pas prises en charge : seul le premier résultat ou la vidéo du lien est joué.
 
-## Commandes (préfixe `+` par défaut)
+## Commandes (toutes en slash)
 
-Le préfixe se règle dans `Buyer/<numero>/config.js` (`prefix`).
+Tape `/` dans Discord pour les voir. `/help` les affiche sous forme de commandes cliquables.
 
-- `+play <titre ou lien>` (alias `+p`) : rejoins ton salon vocal et joue la musique, ou l'ajoute à la file.
-- `+pause` / `+resume` : met en pause / reprend la lecture.
-- `+skip` (alias `+s`) : passe à la musique suivante.
-- `+stop` (alias `+leave`) : arrête tout et quitte le salon vocal.
-- `+queue` (alias `+q`) : affiche la file d'attente.
-- `+nowplaying` (alias `+np`) : affiche la musique en cours.
-- `+loop [off|track|queue]` : règle la boucle.
-- `+shuffle` : mélange la file.
-- `+volume <0-100>` : règle le volume (100 % par défaut).
-- `+remove <position>` : retire une musique de la file.
-- `+clear` : vide la file.
-- `+help`, `+ping`, `+support` (`https://discord.gg/qc66WNmGfx`).
+- `/play recherche:<titre ou lien>` : rejoins ton salon vocal et joue la musique, ou l'ajoute à la file.
+- `/pause` / `/resume` : met en pause / reprend la lecture.
+- `/skip` : passe à la musique suivante.
+- `/stop` : arrête tout et quitte le salon vocal.
+- `/queue` : affiche la file d'attente.
+- `/nowplaying` : affiche la musique en cours.
+- `/loop [mode]` : règle la boucle (désactivée, musique, file).
+- `/shuffle` : mélange la file.
+- `/volume niveau:<0-100>` : règle le volume (100 % par défaut).
+- `/remove position:<n>` : retire une musique de la file.
+- `/clear` : vide la file.
+- `/help`, `/ping`, `/support` (`https://discord.gg/qc66WNmGfx`).
+- `/mybot` : abonnement et bouton **Inviter** (propriétaire uniquement).
 
-Les commandes de contrôle demandent d'être dans le même salon vocal que le bot. La file est limitée à 100 musiques.
+Les réponses utilisent les Components V2 de Discord. Les commandes de contrôle demandent d'être dans le même salon vocal que le bot. La file est limitée à 100 musiques.
 
-La seule commande slash est `/mybot` (abonnement et bouton **Inviter**).
+La liste « Commandes » du profil du bot (comme sur FlaviBot) est remplie automatiquement par Discord à partir des commandes slash les plus utilisées.
 
 ## Configuration
 
 Le manager copie `bots/Musique` dans `Buyer/<numero>/` et génère `config.js` à partir de `product.json` :
 
-- `prefix` : préfixe des commandes (`+` par défaut).
 - `lavalinkHost` : adresse du serveur Lavalink (vide = serveurs publics par défaut).
 - `lavalinkPort` : port du serveur Lavalink (2333 par défaut).
 - `lavalinkPassword` : mot de passe (`authorization`) du serveur Lavalink.
@@ -46,7 +46,6 @@ Exemple pour ton propre serveur Lavalink dans `Buyer/<numero>/config.js` :
 
 ```js
 module.exports = {
-  prefix: '+',
   lavalinkHost: 'lavalink.mon-domaine.com',
   lavalinkPort: 443,
   lavalinkPassword: 'mon-mot-de-passe',
@@ -63,7 +62,7 @@ Ce serveur public peut être lent, fermer la connexion ou être hors ligne par m
 
 ### Intents à activer (Developer Portal du bot)
 
-- **Message Content Intent** (obligatoire pour les commandes à préfixe).
+- Plus besoin du **Message Content Intent** : le bot n'utilise que des commandes slash.
 - **Server Members Intent** (demandé par le produit ; utile pour les permissions/membres).
 - **Guild Voice States** est fourni par la bibliothèque et déjà déclaré dans `product.json`.
 - Le bot doit avoir la permission **Voir les salons, Se connecter et Parler** dans les salons vocaux où il doit jouer.
@@ -77,7 +76,7 @@ Ce serveur public peut être lent, fermer la connexion ou être hors ligne par m
 
 ## Dépannage
 
-- **`Aucun serveur Lavalink connecte pour le moment`** : attends quelques secondes et relance `+play`. Si le message reste, le serveur public est peut-être hors ligne ou a fermé la connexion : regarde les logs (`Lavalink deconnecte ... reconnexion automatique`, `serveur indisponible (502)`) et configure ton propre serveur avec `lavalinkHost` / `lavalinkPort` / `lavalinkPassword` / `lavalinkSecure` dans `Buyer/<numero>/config.js`, puis redémarre le bot. Un serveur public ne garantit pas la disponibilité.
+- **`Aucun serveur Lavalink connecte pour le moment`** : attends quelques secondes et relance `/play`. Si le message reste, le serveur public est peut-être hors ligne ou a fermé la connexion : regarde les logs (`Lavalink deconnecte ... reconnexion automatique`, `serveur indisponible (502)`) et configure ton propre serveur avec `lavalinkHost` / `lavalinkPort` / `lavalinkPassword` / `lavalinkSecure` dans `Buyer/<numero>/config.js`, puis redémarre le bot. Un serveur public ne garantit pas la disponibilité.
 - **`La source demande une connexion (YouTube bloque le serveur Lavalink)`** : YouTube bloque l'adresse IP du serveur Lavalink public. Le bot essaie SoundCloud automatiquement ; sinon utilise ton propre serveur Lavalink avec des cookies YouTube (`youtube` + `plugins` dans la config Lavalink).
 - **`Le bot ne rejoint pas le vocal`** : vérifie les permissions **Se connecter** et **Parler** du bot dans le salon.
-- **`Aucun son`** : vérifie `+volume`, que le bot n'est pas en pause, et que le serveur Lavalink est connecte (regarde les logs du manager : `[musique] Lavalink connecte : ...`).
+- **`Aucun son`** : vérifie `/volume`, que le bot n'est pas en pause, et que le serveur Lavalink est connecte (regarde les logs du manager : `[musique] Lavalink connecte : ...`).

@@ -19,9 +19,25 @@ const warn = (...args) => console.warn('[sync]', ...args);
 const shortSha = sha => String(sha || '').slice(0, 7);
 const MANAGER_PID_FILE = path.join(ROOT, 'data', 'manager.pid');
 
+const MANAGER_ENTRY = path.resolve(ROOT, 'index.js');
+
 function pidAlive(pid) {
   if (!pid) return false;
-  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+  if (pid === process.pid) return true;
+  try { process.kill(pid, 0); } catch (e) { if (e.code !== 'EPERM') return false; }
+  // Apres un redemarrage du conteneur, un ancien PID peut etre reutilise par un autre processus
+  // (superviseur, bot, shell...) : on verifie que c'est bien un worker du manager
+  // (meme fichier d'entree index.js ET variable MANAGER_CHILD=1) quand /proc est lisible.
+  try {
+    const args = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean);
+    const entry = args.slice(1).find(a => /(^|[\\/])index\.js$/.test(a));
+    if (!entry) return false;
+    const full = path.resolve(ROOT, entry);
+    if (full !== MANAGER_ENTRY && path.resolve(entry) !== MANAGER_ENTRY) return false;
+    const env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0');
+    return env.includes('MANAGER_CHILD=1');
+  } catch {}
+  return false;
 }
 
 // Verrou d'instance : un seul manager tourne a la fois (relais de /sync ou relance de l'hebergeur).
