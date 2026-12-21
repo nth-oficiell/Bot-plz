@@ -566,6 +566,75 @@ module.exports = [
     }
   },
   {
+    name: 'muterole', description: 'Créer ou mettre à jour le rôle muet du serveur', category: 'moderation', perms: [P.ManageRoles], mod: true,
+    execute: async ctx => {
+      if (!ctx.can([P.ManageRoles], { mod: true })) return deny(ctx);
+      const rid = muteRoleId(ctx.guild.id);
+      let role = rid ? ctx.guild.roles.cache.get(rid) : null;
+      if (role && (role.managed || !role.editable)) role = null;
+      if (!role) role = ctx.guild.roles.cache.find(r => !r.managed && r.editable && r.name.toLowerCase() === 'muet') || null;
+      const existed = !!role;
+      if (!role) role = await ctx.guild.roles.create({ name: 'muet', permissions: [], reason: `Muterole par ${ctx.author.tag}` });
+      store.set(ctx.guild.id, 'muterole', { roleId: role.id });
+      let n = 0;
+      for (const ch of ctx.guild.channels.cache.values()) {
+        if (typeof ch.permissionOverwrites?.edit !== 'function') continue;
+        await ch.permissionOverwrites.edit(role, { ViewChannel: false, SendMessages: false, AddReactions: false, Speak: false }, { reason: `Muterole par ${ctx.author.tag}` }).then(() => n++).catch(() => {});
+      }
+      return ctx.ok('Rôle muet', `${existed ? 'Rôle muet existant mis à jour' : 'Rôle muet créé'} : ${role}\nPermissions appliquées sur **${n}** salon(s).`);
+    }
+  },
+  {
+    name: 'renew', description: 'Recréer le salon actuel (supprime tous les messages)', category: 'moderation', perms: [P.ManageChannels], mod: true, usage: '[#salon]',
+    execute: async ctx => {
+      if (!ctx.can([P.ManageChannels], { mod: true })) return deny(ctx);
+      const old = ctx.args[0] ? resolveChannel(ctx.guild, ctx.args[0], [ChannelType.GuildText, ChannelType.GuildAnnouncement]) : ctx.channel;
+      if (!old || typeof old.clone !== 'function') return ctx.fail('Impossible de recréer ce salon.');
+      const fresh = await old.clone({ reason: `Renew par ${ctx.author.tag}` });
+      if (old.parentId) await fresh.setParent(old.parentId, { lockPermissions: false }).catch(() => {});
+      if (typeof old.position === 'number') await fresh.setPosition(old.position).catch(() => {});
+      await old.delete(`Renew par ${ctx.author.tag}`);
+      await logAction(ctx, 'Renew', `<#${fresh.id}> (\`${fresh.name}\`)`, null, `Salon recréé par ${ctx.author.tag}`);
+      if (old.id !== ctx.channel.id) return ctx.ok('Salon recréé', `Le salon a été recréé : <#${fresh.id}>.`);
+      await fresh.send(payload({ title: 'Salon recréé', body: `Le salon a été recréé par <@${ctx.author.id}>.`, color: COLORS.yellow })).catch(() => {});
+    }
+  },
+  {
+    name: 'massiverole', description: 'Ajouter ou retirer un rôle à tous les membres du serveur', category: 'moderation', perms: [P.Administrator], usage: '<add|remove> <@role>',
+    execute: async ctx => {
+      if (!ctx.guild.ownerId || (ctx.guild.ownerId !== ctx.author.id && !ctx.can([P.Administrator]))) return deny(ctx);
+      const action = String(ctx.args[0] || '').toLowerCase();
+      if (!['add', 'remove'].includes(action)) return ctx.fail(`Utilisation : \`${ctx.prefix}massiverole <add|remove> <@role>\``);
+      const role = resolveRole(ctx.guild, ctx.args[1]);
+      if (!role || role.id === ctx.guild.id || role.managed || !role.editable) return ctx.fail('Rôle invalide ou au-dessus de mon rôle le plus haut.');
+      const members = await ctx.guild.members.fetch();
+      const targets = [...members.values()].filter(m => action === 'add' ? !m.user.bot && !m.roles.cache.has(role.id) : m.roles.cache.has(role.id));
+      let done = 0;
+      for (let i = 0; i < targets.length; i += 8) {
+        const batch = targets.slice(i, i + 8);
+        const res = await Promise.all(batch.map(m => (action === 'add' ? m.roles.add(role, `Massiverole par ${ctx.author.tag}`) : m.roles.remove(role, `Massiverole par ${ctx.author.tag}`)).then(() => true).catch(() => false)));
+        done += res.filter(Boolean).length;
+      }
+      await logAction(ctx, 'Massiverole', `<@&${role.id}> (${action}) → ${done} membre(s)`, null, `Par ${ctx.author.tag}`);
+      return ctx.ok('Rôle mis à jour', `<@&${role.id}> ${action === 'add' ? 'ajouté à' : 'retiré de'} **${done}** membre(s) (${targets.length - done} échec(s)).`);
+    }
+  },
+  {
+    name: 'emoji', description: 'Ajouter des émojis personnalisés copiés depuis un autre serveur', category: 'moderation', perms: [P.ManageGuildExpressions], mod: true, usage: '<émojis...>',
+    execute: async ctx => {
+      if (!ctx.can([P.ManageGuildExpressions], { mod: true })) return deny(ctx);
+      const found = [...ctx.args.join(' ').matchAll(/<(a?):(\w{2,32}):(\d{17,20})>/g)];
+      if (!found.length) return ctx.fail('Veuillez spécifier au moins un émoji personnalisé.');
+      let added = 0;
+      for (const [, animated, name, id] of found) {
+        const url = `https://cdn.discordapp.com/emojis/${id}.${animated ? 'gif' : 'png'}`;
+        await ctx.guild.emojis.create({ attachment: url, name, reason: `Emoji ajouté par ${ctx.author.tag}` }).then(() => added++).catch(() => {});
+      }
+      if (!added) return ctx.fail("Aucun émoji n'a pu être ajouté (limite de slots ou permissions insuffisantes).");
+      return ctx.ok('Émojis ajoutés', `${added} émoji(s) ajouté(s) au serveur (${found.length - added} échec(s)).`);
+    }
+  },
+  {
     name: 'snipe', description: 'Afficher les derniers messages supprimés du salon', category: 'moderation', perms: [P.ManageMessages], mod: true, usage: '[nombre]',
     execute: ctx => {
       if (!can(ctx, P.ManageMessages)) return deny(ctx);

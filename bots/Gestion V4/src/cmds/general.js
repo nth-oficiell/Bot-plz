@@ -234,6 +234,53 @@ module.exports = [
     }
   },
   {
+    name: 'search', description: 'Rechercher une commande par nom, alias ou description', category: 'general', usage: '<recherche>',
+    execute: ctx => {
+      const prefix = require('../prefix');
+      const aliases = require('../aliases');
+      const raw = (ctx.args.join(' ') || '').trim();
+      if (!raw) return ctx.fail(`Utilisation : \`${ctx.prefix}search <nom, alias ou mot-clé>\``);
+      const q = raw.toLowerCase().replace(/^[^a-z0-9]+/, '');
+      if (!q) return ctx.fail('Recherche invalide.');
+      const exact = prefix.get(aliases.resolve(q));
+      if (exact) return ctx.channel.send(help.renderCommand(ctx.prefix, ctx.author.id, exact.name, ctx.guild));
+      const matches = prefix.list().filter(c => c.name.includes(q) || String(c.description || '').toLowerCase().includes(q) || aliases.of(c.name).some(a => a.includes(q))).slice(0, 10);
+      if (!matches.length) return ctx.note('Recherche de commandes', `Aucune commande trouvée pour \`${q.slice(0, 50)}\`.`);
+      const lines = matches.map(c => `**${ctx.prefix}${c.name}**${c.usage ? ` \`${c.usage}\`` : ''} — ${c.description}`);
+      if (matches.length === 10) lines.push('… affine ta recherche pour voir moins de résultats.');
+      return ctx.note(`Commandes trouvées (${matches.length})`, lines.join('\n'));
+    }
+  },
+  {
+    name: 'uptime', description: 'Afficher depuis combien de temps le bot est en ligne', category: 'general',
+    execute: ctx => ctx.note('Uptime', `Le bot est en ligne depuis **${fmtDuration(ctx.client.uptime)}**.`)
+  },
+  {
+    name: 'membercount', description: 'Afficher le nombre de membres du serveur', category: 'general',
+    execute: ctx => {
+      const members = [...ctx.guild.members.cache.values()];
+      const bots = members.filter(m => m.user?.bot).length;
+      const humans = members.length - bots;
+      const boosters = members.filter(m => m.premiumSinceTimestamp).length;
+      return ctx.note('Membres du serveur', [
+        `**Total :** ${ctx.guild.memberCount}`,
+        `**Membres :** ${humans}`,
+        `**Bots :** ${bots}`,
+        `**Boosters :** ${boosters}`
+      ].join('\n'));
+    }
+  },
+  {
+    name: 'boosters', description: 'Lister les boosters du serveur', category: 'general',
+    execute: ctx => {
+      const boosters = [...ctx.guild.members.cache.values()].filter(m => m.premiumSinceTimestamp).sort((a, b) => (a.premiumSinceTimestamp || 0) - (b.premiumSinceTimestamp || 0));
+      if (!boosters.length) return ctx.note('Boosters', "Ce serveur n'a aucun booster actif.");
+      const lines = boosters.slice(0, 40).map(m => `- <@${m.id}> · depuis <t:${Math.floor(m.premiumSinceTimestamp / 1000)}:R>`);
+      if (boosters.length > 40) lines.push(`… et ${boosters.length - 40} autre(s).`);
+      return ctx.note(`Boosters (${boosters.length})`, lines.join('\n'));
+    }
+  },
+  {
     name: 'support', description: 'Afficher le serveur support du bot', category: 'general',
     execute: ctx => ctx.note('Support', 'Serveur support : https://discord.gg/qc66WNmGfx')
   }

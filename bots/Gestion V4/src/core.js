@@ -4,6 +4,7 @@ const {
 const botconfig = require('./botconfig');
 const store = require('./store');
 const settings = require('./settings');
+const permctx = require('./permctx');
 const { td, sep, V2, GRAY } = require('./ui');
 
 const BRAND = '© NexStudio';
@@ -42,6 +43,7 @@ function friendlyError(e) {
 class UserError extends Error {}
 
 function hasPerm(member, user, perms = []) {
+  if (permctx.isBypass()) return true;
   if (!member) return false;
   if (member.permissions?.has(P.Administrator)) return true;
   return perms.every(p => member.permissions.has(p));

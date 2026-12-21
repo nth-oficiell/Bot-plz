@@ -5,6 +5,12 @@ const tickets = require('../src/tickets');
 const ticketrun = require('../src/ticketrun');
 const verify = require('../src/verify');
 const suggestions = require('../src/suggestions');
+const permissions = require('../src/permissions');
+const giveaway = require('../src/giveaway');
+const antiraid = require('../src/antiraid');
+const prison = require('../src/prison');
+const tempvoice = require('../src/tempvoice');
+const compteur = require('../src/compteur');
 
 module.exports = {
   name: 'interactionCreate',
@@ -18,6 +24,12 @@ module.exports = {
       if (cid.startsWith('tk_')) return await ticketrun.onInteraction(interaction);
       if (cid.startsWith('verify_')) return await verify.onInteraction(interaction);
       if (cid.startsWith('sgt_')) return await suggestions.onInteraction(interaction);
+      if (cid.startsWith('pm_')) return await permissions.onInteraction(interaction);
+      if (cid.startsWith('gw_')) return await giveaway.onInteraction(interaction);
+      if (cid.startsWith('ar_')) return await antiraid.onInteraction(interaction);
+      if (cid.startsWith('pr_')) return await prison.onInteraction(interaction);
+      if (cid.startsWith('tv_')) return await tempvoice.onInteraction(interaction);
+      if (cid.startsWith('cpt_')) return await compteur.onInteraction(interaction);
       await onInteraction(interaction);
     } catch (e) {
       console.error('[interaction]', e);

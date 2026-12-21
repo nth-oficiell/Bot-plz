@@ -2,6 +2,9 @@ const { Events } = require('discord.js');
 const soutien = require('../src/soutien');
 const invites = require('../src/invites');
 const tempbans = require('../src/tempbans');
+const giveaway = require('../src/giveaway');
+const compteur = require('../src/compteur');
+const tempvoice = require('../src/tempvoice');
 
 module.exports = {
   name: Events.ClientReady,
@@ -11,5 +14,8 @@ module.exports = {
     try { soutien.start(client); } catch (e) { console.error('[soutien]', e); }
     try { invites.start(client); } catch (e) { console.error('[invites]', e); }
     try { tempbans.restore(client); } catch (e) { console.error('[tempbans]', e); }
+    try { giveaway.start(client); } catch (e) { console.error('[giveaway]', e); }
+    try { compteur.start(client); } catch (e) { console.error('[compteur]', e); }
+    try { await tempvoice.sweep(client); } catch (e) { console.error('[tempvoice]', e); }
   }
 };

@@ -1,5 +1,7 @@
 const { PermissionFlagsBits: P } = require('discord.js');
 const automod = require('../src/automod');
+const antiraid = require('../src/antiraid');
+const aliases = require('../src/aliases');
 const prefix = require('../src/prefix');
 const settings = require('../src/settings');
 const autoresponder = require('../src/autoresponder');
@@ -13,6 +15,9 @@ module.exports = {
   async execute(message) {
     if (!message.guild || message.author?.bot) return;
     try {
+      if (await antiraid.onMessage(message)) return;
+    } catch (e) { console.error('[antiraid]', e); }
+    try {
       if (await automod.onMessage(message)) return;
     } catch (e) { console.error('[automod]', e); }
     try {
@@ -25,14 +30,15 @@ module.exports = {
       if (matched) {
         const raw = message.content.slice(matched.length).trim();
         const parts = raw.split(/\s+/);
-        const cmd = (parts[0] || '').toLowerCase();
+        const rawCmd = (parts[0] || '').toLowerCase();
+        const cmd = aliases.resolve(rawCmd);
         if (cmd === 'ticket' || cmd === 'tickets') {
           const allowed = !!message.member?.permissions?.has(P.Administrator) || !!message.member?.permissions?.has(P.ManageChannels);
           if (allowed) {
             await tickets.open(message);
             ticketHandled = true;
           }
-        } else if (cmd) {
+        } else if (rawCmd) {
           ticketHandled = await ticketrun.onCommand(message, cmd, parts.slice(1));
         }
       }

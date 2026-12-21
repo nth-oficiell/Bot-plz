@@ -3,6 +3,22 @@ const { td, sep, V2, GRAY, ContainerBuilder } = require('./ui');
 
 const COLORS = { blue: GRAY, green: GRAY, red: GRAY, yellow: GRAY, gray: GRAY, dark: GRAY, light: GRAY };
 const EVENT_DEFAULTS = { messages: true, moderation: true, members: true };
+// Types de salons de logs configurables (commandes de la categorie Logs)
+const TYPES = {
+  modlog: 'logs modération',
+  messagelog: 'logs messages',
+  raidlog: 'logs raid',
+  boostlog: 'logs boost',
+  ticketlog: 'logs tickets',
+  embedlog: 'logs embeds',
+  alerteperm: "salon d'alerte",
+  suggestions: 'salon suggestions',
+};
+const TYPE_CATEGORY = {
+  modlog: 'moderation', raidlog: 'moderation', boostlog: 'moderation', ticketlog: 'moderation',
+  alerteperm: 'moderation', suggestions: 'moderation', messagelog: 'messages', embedlog: 'messages',
+  messages: 'messages', moderation: 'moderation', members: 'members',
+};
 
 function card(title, body, color = COLORS.gray) {
   const c = new ContainerBuilder().setAccentColor(color);
@@ -16,26 +32,43 @@ function card(title, body, color = COLORS.gray) {
 
 function getConfig(guildId) {
   const raw = store.peek(guildId, 'logs') || {};
-  return { channelId: raw.channelId || null, events: { ...EVENT_DEFAULTS, ...(raw.events || {}) } };
+  return {
+    channelId: raw.channelId || null,
+    typeChannels: { ...(raw.typeChannels || {}) },
+    events: { ...EVENT_DEFAULTS, ...(raw.events || {}) },
+  };
 }
 
 function setConfig(guildId, patch) {
   const cur = getConfig(guildId);
-  const next = { channelId: patch.channelId !== undefined ? patch.channelId : cur.channelId, events: { ...cur.events, ...(patch.events || {}) } };
+  const next = {
+    channelId: patch.channelId !== undefined ? patch.channelId : cur.channelId,
+    typeChannels: { ...cur.typeChannels, ...(patch.typeChannels || {}) },
+    events: { ...cur.events, ...(patch.events || {}) },
+  };
   store.set(guildId, 'logs', next);
   return next;
 }
 
-function logChannel(guild) {
-  const { channelId } = getConfig(guild.id);
-  if (!channelId) return null;
-  return guild.channels.cache.get(channelId) || null;
+const getChannelId = (guildId, type) => getConfig(guildId).typeChannels[type] || null;
+function setChannelId(guildId, type, channelId) {
+  const cur = getConfig(guildId);
+  cur.typeChannels[type] = channelId || null;
+  store.set(guildId, 'logs', cur);
 }
 
-async function sendLog(guild, title, body, color = COLORS.gray, category = 'moderation') {
+function logChannel(guild, type) {
+  const cfg = getConfig(guild.id);
+  const id = (type && cfg.typeChannels[type]) || cfg.channelId;
+  if (!id) return null;
+  return guild.channels.cache.get(id) || null;
+}
+
+async function sendLog(guild, title, body, color = COLORS.gray, type = 'modlog') {
   if (!guild) return;
+  const category = TYPE_CATEGORY[type] || 'moderation';
   if (getConfig(guild.id).events[category] === false) return;
-  const ch = logChannel(guild);
+  const ch = logChannel(guild, type);
   if (!ch || !ch.isTextBased()) return;
   await ch.send({ ...card(title, body, color), allowedMentions: { parse: [] } }).catch(() => {});
 }
@@ -66,7 +99,7 @@ async function record(guild, entry) {
     `**Raison :** ${entry.reason || 'Aucune raison fournie.'}`
   ].filter(Boolean).join('\n');
   if (guild) addModLog(guild.id, { type: entry.type, userId: entry.userId || null, moderatorId: entry.moderatorId || null, reason: entry.reason || '' });
-  if (guild) await sendLog(guild, title, body, color, 'moderation');
+  if (guild) await sendLog(guild, title, body, color, entry.logType || 'modlog');
 }
 
 async function memberJoin(member) {
@@ -76,7 +109,7 @@ async function memberJoin(member) {
     'Membre arrivé',
     `**Membre :** ${member.user?.tag || member.id} (<@${member.id}>)\n**ID :** \`${member.id}\`\n**Compte créé :** <t:${Math.floor((member.user?.createdTimestamp || Date.now()) / 1000)}:R>`,
     COLORS.green,
-    'members'
+    'modlog'
   );
 }
 
@@ -87,7 +120,7 @@ async function memberLeave(member) {
     'Membre parti',
     `**Membre :** ${member.user?.tag || member.id} (<@${member.id}>)\n**ID :** \`${member.id}\`\n**Membres restants :** ${member.guild.memberCount}`,
     COLORS.gray,
-    'members'
+    'modlog'
   );
 }
 
@@ -101,7 +134,7 @@ async function messageDelete(message) {
     'Message supprimé',
     `**Auteur :** ${message.author ? `<@${message.author.id}> (\`${message.author.tag}\`)` : 'inconnu'}\n**Salon :** <#${message.channelId}>\n**Contenu :** ${content ? content.slice(0, 700) : '*Aucun texte*'}${attachments ? `\n**Pièces jointes :** ${attachments}` : ''}`,
     COLORS.red,
-    'messages'
+    'messagelog'
   );
 }
 
@@ -115,8 +148,25 @@ async function messageUpdate(oldMessage, newMessage) {
     'Message modifié',
     `**Auteur :** <@${newMessage.author.id}> (\`${newMessage.author.tag}\`)\n**Salon :** <#${newMessage.channelId}>\n**Avant :** ${before ? before.slice(0, 400) : '*Aucun texte*'}\n**Après :** ${after ? after.slice(0, 400) : '*Aucun texte*'}`,
     COLORS.yellow,
-    'messages'
+    'messagelog'
   );
 }
 
-module.exports = { COLORS, EVENT_DEFAULTS, card, getConfig, setConfig, sendLog, addModLog, getModLogs, record, memberJoin, memberLeave, messageDelete, messageUpdate };
+async function boostChange(oldMember, newMember) {
+  if (!newMember?.guild) return;
+  const was = !!oldMember?.premiumSinceTimestamp;
+  const is = !!newMember.premiumSinceTimestamp;
+  if (was === is) return;
+  await sendLog(
+    newMember.guild,
+    is ? 'Nouveau boost' : 'Boost retiré',
+    `**Membre :** <@${newMember.id}> (\`${newMember.user.tag}\`)\n**Boosts du serveur :** ${newMember.guild.premiumSubscriptionCount || 0}`,
+    COLORS.gray,
+    'boostlog'
+  );
+}
+
+module.exports = {
+  COLORS, EVENT_DEFAULTS, TYPES, TYPE_CATEGORY, card, getConfig, setConfig, getChannelId, setChannelId, sendLog,
+  addModLog, getModLogs, record, memberJoin, memberLeave, messageDelete, messageUpdate, boostChange
+};

@@ -1,8 +1,8 @@
 # Bot Gestion V4 (NexStudio)
 
-Bot Discord **public 100 % préfixe** (aucune commande slash) avec **118 commandes** de gestion, de modération et de configuration. Préfixe par défaut : `+`, modifiable **par serveur** avec `+prefix` (permission Gérer le serveur ou Administrateur).
+Bot Discord **public 100 % préfixe** (aucune commande slash) avec **194 commandes** de gestion, de modération, de protection et de configuration. Préfixe par défaut : `+`, modifiable **par serveur** avec `+prefix` (permission Gérer le serveur ou Administrateur).
 
-Interface : **containers Components V2** avec titre `##`, séparateurs, **sélecteurs**, texte court, boutons colorés et pied de page `-# © NexStudio`, dans le style pro du bot Gestion. **Tout est gris** (`#99AAB5`) : messages généraux, logs, aide, panneau de configuration, panneaux `joinsettings`, `soutien`, `honeypot`, `container`, `tickets` et embeds. Tous les sélecteurs et boutons sont placés **dans** le container gris. Aucun émoji.
+Interface : **containers Components V2** avec titre `##`, séparateurs, **sélecteurs**, texte court, boutons colorés et pied de page `-# © NexStudio`, dans le style pro du bot Gestion. **Tout est gris** (`#99AAB5`) : messages généraux, logs, aide, panneau de configuration, panneaux `joinsettings`, `soutien`, `honeypot`, `container`, `tickets`, `protection`, `permissions`, `vocaux temporaires`, `prison`, `compteurs`, `giveaway` et embeds. Tous les sélecteurs et boutons sont placés **dans** le container gris. Aucun émoji.
 
 ## Démarrage
 
@@ -23,19 +23,34 @@ Interface : **containers Components V2** avec titre `##`, séparateurs, **sélec
 - Seules les **permissions Discord** comptent (Administrateur inclus) et les rôles de modération configurés (`+modroleadd`) ; aucun contournement owner/buyer. Le propriétaire du serveur garde son rôle habituel sans bypass spécial.
 - `prefix` : permission Gérer le serveur ou Administrateur.
 
-## Les 118 commandes préfixe
+## Les 194 commandes préfixe
 
-### Général (18)
-`help`, `onepage`, `ping`, `botinfo`, `serverinfo`, `userinfo`, `avatar`, `banner`, `roleinfo`, `channelinfo`, `roles`, `emojis`, `inviteinfo`, `support`, `botinvite`, `finduser`, `channels`, `pins`.
+### Général (22)
+`help`, `onepage`, `ping`, `botinfo`, `serverinfo`, `userinfo`, `avatar`, `banner`, `roleinfo`, `channelinfo`, `roles`, `emojis`, `inviteinfo`, `support`, `botinvite`, `finduser`, `channels`, `pins`, `search`, `uptime`, `membercount`, `boosters`.
 
-### Configuration (27)
-`config`, `prefix`, `setlogs`, `autorole`, `autoroleadd`, `autoroleremove`, `autoroleclear`, `modrole`, `modroleadd`, `modroleremove`, `modroleclear`, `setmuterole`, `setleave`, `automod`, `automodseuils`, `automodexempt`, `badwords`, `badwordadd`, `badwordremove`, `badwordclear`, `joinsettings`, `soutien`, `honeypot`, `container`, `ghostping`, `variables`, `testwelcome`.
+### Configuration (28)
+`compteur`, `config`, `prefix`, `setlogs`, `autorole`, `autoroleadd`, `autoroleremove`, `autoroleclear`, `modrole`, `modroleadd`, `modroleremove`, `modroleclear`, `setmuterole`, `setleave`, `automod`, `automodseuils`, `automodexempt`, `badwords`, `badwordadd`, `badwordremove`, `badwordclear`, `joinsettings`, `soutien`, `honeypot`, `container`, `ghostping`, `variables`, `testwelcome`.
 
 ### Fonctionnalités (25)
 `ticketpanel`, `ticketconfig`, `ticketlist` (plus alias préfixe `+ticket`, `+tickets`, `+claim`, `+unclaim`, `+close`, `+reopen`, `+rename`, `+transcript`, `+stars`, `+ticketadd`, `+ticketremove` du système Gestion), `verify`, `verifyrole`, `verifypanel`, `reactionrole`, `reactionroleadd`, `reactionroleremove`, `reactionroleclear`, `autoresponder`, `autoresponderadd`, `autoresponderremove`, `autoresponderclear`, `sticky`, `stickyadd`, `stickyremove`, `suggestionconfig`, `suggestion`, `suggestionaccept`, `suggestionrefuse`, `suggestionlist`, `invitesconfig`, `invitesleaderboard`, `invitesstats`.
 
-### Modération (39)
-`ban`, `tempban`, `softban`, `unban`, `kick`, `mute`, `unmute`, `warn`, `warnings`, `unwarn`, `clearwarnings`, `modlogs`, `banlist`, `mutedlist`, `clear`, `purge`, `purgeuser`, `purgecontains`, `slowmode`, `lock`, `unlock`, `lockall`, `unlockall`, `hide`, `unhide`, `nuke`, `addrole`, `removerole`, `roleaddall`, `roleremoveall`, `voicekick`, `voicemove`, `voicemute`, `voiceunmute`, `deafen`, `undeafen`, `nick`, `resetnick`, `snipe`.
+### Modération (46)
+`ban`, `tempban`, `softban`, `unban`, `kick`, `mute`, `unmute`, `warn`, `warnings`, `unwarn`, `clearwarnings`, `modlogs`, `banlist`, `mutedlist`, `clear`, `purge`, `purgeuser`, `purgecontains`, `slowmode`, `lock`, `unlock`, `lockall`, `unlockall`, `hide`, `unhide`, `nuke`, `addrole`, `removerole`, `roleaddall`, `roleremoveall`, `voicekick`, `voicemove`, `voicemute`, `voiceunmute`, `deafen`, `undeafen`, `nick`, `resetnick`, `muterole`, `renew`, `massiverole`, `emoji`, `snipe`, `prison`, `jail`, `unjail`.
+
+### Protection (14)
+`antiadmin`, `antiban`, `antibot`, `antidown`, `antieveryone`, `antiupdate`, `antiwebhook`, `antichannel`, `antirole`, `antilink`, `secur`, `punition`, `server`, `bypass`.
+
+### Logs (9)
+`modlog`, `messagelog`, `raidlog`, `boostlog`, `ticketlog`, `embedlog`, `setalerte`, `setsuggest`, `presetlogs`.
+
+### Permission (12)
+`perm`, `helpall`, `block`, `public`, `setperm`, `delperm`, `change`, `setcmd`, `unchange`, `resetperm`, `noperm`, `configperm`.
+
+### Vocal (15)
+`unvoicemute`, `voicedeaf`, `unvoicedeaf`, `bring`, `bringcc`, `rolemove`, `cleanup`, `find`, `joinvoc`, `wakeup`, `antijoinvoc`, `blvoc`, `voiceroles`, `tempvoice`, `pv`.
+
+### Giveaway (6)
+`giveaway`, `end`, `pause`, `unpause`, `reroll`, `list`.
 
 ### Messages (3)
 `say`, `embed`, `poll`.
@@ -43,9 +58,12 @@ Interface : **containers Components V2** avec titre `##`, séparateurs, **sélec
 ### Utilitaires (6)
 `calc`, `timestamp`, `remind`, `choose`, `afk`, `password`.
 
+### Fun (8)
+`coinflip`, `dice`, `8ball`, `love`, `rate`, `joke`, `rps`, `quote`.
+
 ## Panneaux style autres bots
 
-- `+help` : container gris compact style Gestion : titre, liste des 6 catégories, sélecteur **Choisir une catégorie** (Accueil + catégories avec description courte) et pied `-# © NexStudio`. Chaque catégorie s'affiche en liste compacte `• \`+commande usage\`` + `└ description courte` (45 caractères max), avec le même sélecteur pour changer de catégorie. `+help <commande>` ouvre une fiche courte avec le sélecteur.
+- `+help` : container gris compact style Gestion : titre, liste des 12 catégories, sélecteur **Choisir une catégorie** (Accueil + catégories avec description courte) et pied `-# © NexStudio`. Chaque catégorie s'affiche en liste compacte `• \`+commande usage\`` + `└ description courte` (45 caractères max), avec le même sélecteur pour changer de catégorie. `+help <commande>` ouvre une fiche courte avec le sélecteur.
 - `+onepage` : affiche **toutes les commandes du bot sur une seule page** (container gris, une ligne par catégorie avec toutes les commandes).
 - `+config` ouvre un **panneau gris compact** : titre Configuration, résumé en 5 lignes (préfixe, modules actifs, états principaux), **deux sélecteurs** (Catégorie : Accueil, Salons, Automatisation, Communauté ; puis modules du groupe) et pied `-# © NexStudio`.
 - Chaque module s'ouvre sur une vue courte : titre, état en quelques lignes (sans paragraphe de description), sélecteurs Catégorie + Module et un bouton coloré (Ouvrir, Activer en vert, Désactiver en rouge) ou un sélecteur d'options (Automod, Logs). La navigation passe par les sélecteurs, sans bouton Retour.
@@ -58,16 +76,20 @@ Interface : **containers Components V2** avec titre `##`, séparateurs, **sélec
 - `+ghostping` : commande Gestion `+ghostping [add|remove|list|clear] [#salon]` en gris (les alias redondants `+ghostpingadd`, `+ghostpingremove`, `+ghostpingclear` ont été retirés).
 - `+ticketconfig` (ou `+ticket` / `+tickets`) ouvre le **panneau de configuration complet des tickets de Gestion** (copié et passé en gris, sans émojis) : `## Paramètres des tickets`, salon du panel, mode du message (automatique, message existant, container personnalisé), type (boutons ou sélecteur), mode claim, rôles requis/interdits, options, page de réglages (`Autoclaim`, `Fermer au départ`, `Bouton Claim`, `Bouton Close`, `Transcript MP`, `Notation`, `Autoriser les liens`, `Autoriser le spam`, `Suppression automatique des tickets fermés`, placeholder, catégorie par défaut) et éditeur de container. Il s'ouvre aussi depuis Configuration > Tickets > Configurer.
 - `+ticketpanel` envoie le panneau gris avec les options configurées (sélecteur ou boutons) ; `+ticketlist` liste les tickets ouverts. Les boutons du ticket et les alias préfixe `+claim`, `+unclaim`, `+close`, `+reopen`, `+rename`, `+transcript`, `+stars`, `+ticketadd` et `+ticketremove` fonctionnent dans un ticket. `+verifypanel` a un bouton vert Se vérifier ; les suggestions ont Pour (vert) et Contre (rouge).
+- Panneaux et commandes ajoutés depuis Gestion, en containers gris `#99AAB5` sans émoji avec pied `-# © NexStudio` : `+secur` / `+punition` (protection antiraid), `+modlog` / `+presetlogs` (logs par type), `+perm` / `+helpall` / `+block` / `+public` / `+setperm` / `+change` (permissions et alias), `+tempvoice` / `+pv` (vocaux temporaires et `+antijoinvoc`, `+blvoc`, `+voiceroles`, `+bring`, `+cleanup`, `+wakeup`...), `+giveaway` (panneau et boutons), `+prison` / `+jail` / `+unjail`, `+compteur`, `+search`, `+uptime`, `+membercount`, `+boosters` et les commandes `Fun`.
+- Alias de commandes : les alias de Gestion fonctionnent (`+b` → `+ban`, `+aide` → `+help`, `+cf` → `+coinflip`, `+fermer` → `+close`, `+reclamer` → `+claim`, `+up` → `+uptime`, etc.) et respectent les permissions, blocages et niveaux de la commande d'origine.
 - Aucun émoji dans les textes, boutons ou menus. Les statuts sont écrits en toutes lettres (`Activé`, `Désactivé`).
 - Le bot ne réagit qu'au préfixe actif : `+prefix .` change le préfixe uniquement sur le serveur concerné, et `+prefix reset` rétablit le préfixe par défaut.
 
 ## Fichiers principaux
 
-- `events/messageCreate.js` : automod → système de tickets Gestion (messages, `+ticket`/`+tickets`, commandes de ticket) → commandes préfixe → répondeur automatique / AFK → sticky.
-- `events/interactionCreate.js` : aide (`hlp_`), panneaux (`pnl_`), configuration des tickets (`tkb_`), tickets (`tk_`), vérification (`verify_`), suggestions (`sgt_`), puis interactions du constructeur de container.
+- `events/messageCreate.js` : antiraid → automod → système de tickets Gestion (messages, `+ticket`/`+tickets`, commandes et alias de ticket) → commandes préfixe → répondeur automatique / AFK → sticky.
+- `events/interactionCreate.js` : aide (`hlp_`), panneaux (`pnl_`), tickets (`tkb_`, `tk_`), vérification (`verify_`), suggestions (`sgt_`), permissions (`pm_`), giveaway (`gw_`), antiraid (`ar_`), prison (`pr_`), vocaux temporaires (`tv_`), compteurs (`cpt_`), puis interactions du constructeur de container.
+- `events/` antiraid : `channelCreate/Delete/Update`, `roleCreate/Delete/Update`, `guildUpdate`, `guildBanAdd`, `webhooksUpdate`, `voiceStateUpdate`, `guildMemberAdd/Update`.
 - `src/ticketdata.js`, `src/ticketrun.js`, `src/tickets.js` : système de tickets complet copié de Gestion (données, exécution, panneau), en gris et sans émojis.
-- `events/ready.js` : démarrage du soutien, des invitations et restauration des bannissements temporaires.
-- `src/prefix.js` : chargement du registre des 118 commandes et dispatch préfixe.
-- `src/cmds/*.js` : les 7 modules de commandes.
+- `src/antiraid.js`, `voice.js`, `tempvoice.js`, `giveaway.js`, `giveawaypanel.js`, `prison.js`, `compteur.js`, `permissions.js`, `permctx.js`, `aliases.js`, `logs.js` : modules Gestion adaptés à Gestion V4 (public, sans owner/buyer, containers gris sans émoji).
+- `events/ready.js` : démarrage du soutien, des invitations, restauration des bannissements temporaires, giveaways, compteurs et nettoyage des vocaux temporaires.
+- `src/prefix.js` : chargement du registre des 194 commandes, résolution des alias, contrôle des permissions puis dispatch préfixe.
+- `src/cmds/*.js` : les 12 modules de commandes.
 - `src/help.js` : centre d'aide compact avec sélecteur de catégories sur chaque vue.
 - `src/panel.js` : panneau de gestion compact avec sélecteurs de catégories et de modules sur chaque vue.

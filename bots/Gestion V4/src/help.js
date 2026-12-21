@@ -8,10 +8,16 @@ const CATS = {
   config: { label: 'Config', desc: 'Réglages du serveur' },
   features: { label: 'Fonctions', desc: 'Tickets, vérification, suggestions' },
   moderation: { label: 'Modération', desc: 'Sanctions, salons, rôles' },
+  protection: { label: 'Protection du serveur', desc: 'Antiraid, antilink et whitelist' },
+  logs: { label: 'Logs', desc: 'Salons de logs par type' },
+  permission: { label: 'Permission', desc: 'Niveaux et accès aux commandes' },
+  vocal: { label: 'Gestion des vocals', desc: 'Modération et vocaux temporaires' },
+  giveaway: { label: 'Giveaway', desc: 'Lancer et gérer les giveaways' },
   messages: { label: 'Messages', desc: 'Dire, embed, sondage' },
-  utility: { label: 'Utilitaires', desc: 'Outils pratiques' }
+  utility: { label: 'Utilitaires', desc: 'Outils pratiques' },
+  fun: { label: 'Fun', desc: 'Jeux et commandes amusantes' }
 };
-const ORDER = ['general', 'config', 'features', 'moderation', 'messages', 'utility'];
+const ORDER = ['general', 'config', 'features', 'moderation', 'protection', 'logs', 'permission', 'vocal', 'giveaway', 'messages', 'utility', 'fun'];
 const FOOTER = '© NexStudio';
 
 const getPrefixModule = () => require('./prefix');

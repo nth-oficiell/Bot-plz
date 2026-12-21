@@ -4,10 +4,12 @@ const { checkMember, start } = require('../src/soutien');
 const autorole = require('../src/autorole');
 const invites = require('../src/invites');
 const logs = require('../src/logs');
+const antiraid = require('../src/antiraid');
 
 module.exports = {
   name: 'guildMemberAdd',
   async execute(member) {
+    try { if (await antiraid.onJoin(member)) return; } catch (e) { console.error('[antiraid]', e); }
     try { start(member.client); await onJoin(member); } catch (e) { console.error('[joinsettings]', e); }
     try { await autorole.onJoin(member); } catch (e) { console.error('[autorole]', e); }
     try { await ghostping.onJoin(member); } catch (e) { console.error('[ghostping]', e); }

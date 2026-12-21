@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const settings = require('./settings');
+const aliases = require('./aliases');
 const { makeContext, friendlyError, hasPerm, hasModAccess } = require('./core');
 
 let cache = null;
@@ -67,13 +68,19 @@ async function dispatch(message) {
   if (!raw) return false;
   const parts = tokenize(raw);
   if (!parts.length) return false;
-  const name = parts[0].toLowerCase();
+  const name = aliases.resolve(parts[0].toLowerCase());
   const cmd = get(name);
   if (!cmd) return true;
 
   const ctx = makeContext(message, { prefix: guildPrefix || settings.defaultPrefix(), matchedPrefix: prefix, raw, args: parts.slice(1), commandName: name });
+  const permissions = require('./permissions');
+  const verdict = permissions.check({ guild: message.guild, member: message.member, user: message.author, channel: message.channel }, name);
+  if (!verdict.ok) {
+    await permissions.deny(message, name, verdict).catch(() => {});
+    return true;
+  }
   try {
-    if (cmd.perms?.length) {
+    if (!verdict.bypass && cmd.perms?.length) {
       const allowed = cmd.mod ? hasModAccess(message.member, message.author, message.guildId, cmd.perms) : hasPerm(message.member, message.author, cmd.perms);
       if (!allowed) {
         await ctx.fail("Tu n'as pas la permission d'utiliser cette commande.");
@@ -81,7 +88,8 @@ async function dispatch(message) {
       }
     }
     if (typeof message.client?.supportNotice === 'function') await message.client.supportNotice(message.author, message.channel);
-    await cmd.execute(ctx);
+    if (verdict.bypass) await permissions.run(() => cmd.execute(ctx));
+    else await cmd.execute(ctx);
   } catch (e) {
     if (e?.name === 'UserError' || e?.constructor?.name === 'UserError') {
       await ctx.fail(e.message).catch(() => {});
