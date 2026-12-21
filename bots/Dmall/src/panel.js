@@ -98,17 +98,32 @@ function senderSummary(panel) {
   return bits.join(' · ');
 }
 
+// Liste courte des bots emetteurs du membre (ses propres bots uniquement).
+function senderNames(panel) {
+  const list = senders.list(panel.userId);
+  if (!list.length) return '';
+  const shown = list.slice(0, 8);
+  const tag = (s) => {
+    const name = String(s.name || 'bot').slice(0, 32);
+    if (s.state === 'online') return `\`${name}\``;
+    if (s.state === 'connecting') return `\`${name}\` (connexion)`;
+    return `\`${name}\` (hors ligne)`;
+  };
+  const more = list.length > shown.length ? ` · +${list.length - shown.length}` : '';
+  return `${shown.map(tag).join(' · ')}${more}`;
+}
+
 function progressLines(panel) {
   const s = panel.stats || {};
   const total = Math.max(0, Number(s.total) || 0);
   const done = (Number(s.sent) || 0) + (Number(s.failed) || 0);
-  const lines = ['### Progression'];
+  const lines = ['-# PROGRESSION'];
   if (panel.lastError && !panel.sending) {
     lines.push(`**Erreur** · ${String(panel.lastError).slice(0, 180)}`);
     return lines;
   }
   if (panel.phase === 'fetch') {
-    lines.push('-# Préparation · récupération des membres du serveur...');
+    lines.push('**Préparation** · récupération des membres du serveur...');
     return lines;
   }
   if (panel.sending || panel.finished) {
@@ -125,11 +140,11 @@ function progressLines(panel) {
     lines.push(`\`${bar}\` **${pct} %** · ${fmtNum(done)} / ${fmtNum(total)}`);
     lines.push(`-# ${state} · ${bits.join(' · ')}`);
   } else if (!panel.text) {
-    lines.push('-# En attente du texte du message.');
+    lines.push('**En attente** · écris le message avec le menu Actions.');
   } else if (!panel.serverId) {
-    lines.push('-# En attente du choix du serveur.');
+    lines.push('**En attente** · choisis un serveur dans la liste.');
   } else {
-    lines.push("-# Prêt · lance l'envoi depuis le menu Actions.");
+    lines.push("**Prêt** · lance l'envoi depuis le menu Actions.");
   }
   if (panel.warning) lines.push(`-# Attention · ${String(panel.warning).slice(0, 200)}`);
   return lines;
@@ -143,7 +158,7 @@ function renderPayload(panel) {
   const rawLines = clean ? clean.split('\n') : [];
   const shownLines = rawLines.slice(0, 4).map(l => `> ${l.slice(0, 300)}`);
   if (clean && (rawLines.length > 4 || clean.length > 300)) shownLines.push('> …');
-  const preview = shownLines.length ? shownLines.join('\n') : '*Aucun texte défini.*';
+  const preview = shownLines.length ? shownLines.join('\n') : '*Aucun texte défini*';
 
   const allSenders = senders.list(panel.userId);
   const connecting = allSenders.some(s => s.state === 'connecting');
@@ -151,34 +166,39 @@ function renderPayload(panel) {
   // Section Serveur
   const serverLines = selected
     ? [
-      '### Serveur',
-      `**${String(selected.name || 'Serveur').slice(0, 100)}**`,
-      `-# ${fmtNum(memberCount(selected))} membres · ${plural(selected.senders.length, 'bot émetteur', 'bots émetteurs')}`,
+      '-# SERVEUR',
+      `**${String(selected.name || 'Serveur').slice(0, 100)}** · \`${fmtNum(memberCount(selected))}\` membres`,
+      `-# ${plural(selected.senders.length, 'bot émetteur', 'bots émetteurs')} sur ce serveur`,
     ]
-    : ['### Serveur', '*Aucun serveur sélectionné.*', '-# Choisis un serveur dans le menu ci-dessous.'];
-  if (!guilds.length && connecting) serverLines.push('-# Connexion des bots émetteurs...');
-  if (!guilds.length && !connecting) serverLines.push(allSenders.length ? '-# Aucun serveur disponible avec ces bots.' : '-# Ajoute un bot émetteur dans le menu Actions.');
+    : ['-# SERVEUR', '*Aucun serveur sélectionné*', '-# Choisis un serveur dans la liste ci-dessous.'];
+  if (!guilds.length && connecting) serverLines.push('-# Connexion de tes bots émetteurs...');
+  if (!guilds.length && !connecting) serverLines.push(allSenders.length ? '-# Aucun serveur disponible avec tes bots.' : '-# Ajoute tes propres bots dans le menu Actions.');
   if (guilds.length > 25) serverLines.push(`-# ${guilds.length} serveurs : les 25 plus gros sont dans la liste.`);
 
   // Section Message
   const messageLines = [
-    '### Message',
-    preview,
-    clean ? `-# ${text.length} / 2000 caractères` : '-# Menu Actions › Écrire le message',
+    '-# MESSAGE',
+    clean ? preview : '*Aucun texte défini*',
+    clean ? `-# \`${text.length}\` / \`2000\` caractères` : '-# Menu Actions › Écrire le message',
   ];
 
-  // Section Réglages
+  // Section Réglages (les bots emetteurs affiches sont ceux du membre qui a ouvert le panel)
   const settingLines = [
-    '### Réglages',
+    '-# RÉGLAGES',
     `**Vitesse** · ${delayLabel(panel)}`,
-    `**Bots émetteurs** · ${senderSummary(panel)}`,
-    `**Exclus (.dm off)** · ${optout.count()}`,
+    `**Tes bots émetteurs** · ${senderSummary(panel)}`,
   ];
-  if (!allSenders.length && !connecting) settingLines.push('-# Ajoute tes tokens de bots dans le menu Actions.');
+  const names = senderNames(panel);
+  if (names) settingLines.push(`-# ${names}`);
+  settingLines.push(`**Exclus (.dm off)** · ${optout.count()}`);
+  if (!allSenders.length && !connecting) settingLines.push('-# Ajoute tes propres tokens de bots dans le menu Actions.');
 
   const c = new ContainerBuilder().setAccentColor(ACCENT);
   const thumb = headerThumb(panel, selected);
-  const title = [td('## Dmall'), td('-# Messages privés · envoi groupé')];
+  const title = [
+    td('# Dmall'),
+    td(panel.userName ? `-# Panel de **${String(panel.userName).slice(0, 40)}** · messages privés` : '-# Messages privés · envoi groupé'),
+  ];
   if (thumb) {
     try {
       c.addSectionComponents(new SectionBuilder().addTextDisplayComponents(...title).setThumbnailAccessory(new ThumbnailBuilder().setURL(thumb)));
@@ -258,9 +278,9 @@ function renderPayload(panel) {
         .setValue('text')
         .setDescription((clean ? `Texte actuel · ${text.length} caractères` : 'Aucun texte défini').slice(0, 100)),
       new StringSelectMenuOptionBuilder()
-        .setLabel('Bots émetteurs')
+        .setLabel('Tes bots émetteurs')
         .setValue('senders')
-        .setDescription((allSenders.length ? senderSummary(panel) : 'Ajouter tes tokens de bots').slice(0, 100)),
+        .setDescription((allSenders.length ? senderSummary(panel) : 'Ajouter tes propres tokens de bots').slice(0, 100)),
       new StringSelectMenuOptionBuilder()
         .setLabel("Lancer l'envoi")
         .setValue('start')
@@ -332,6 +352,7 @@ async function openPanel(message, client) {
     pid,
     client,
     userId: message.author.id,
+    userName: String(message.member?.displayName || message.author?.globalName || message.author?.username || '').slice(0, 40),
     channelId: message.channel.id,
     originGuildId: message.guild?.id || '',
     guilds: [],
@@ -526,8 +547,8 @@ function sendersModal(panel) {
   if (current && current.length <= 4000) input.setValue(current);
   return new ModalBuilder()
     .setCustomId(`dm_senders:${panel.pid}`)
-    .setTitle('Bots émetteurs')
-    .addLabelComponents(new LabelBuilder().setLabel('Tokens de tes bots (1 par ligne)').setTextInputComponent(input));
+    .setTitle('Tes bots émetteurs')
+    .addLabelComponents(new LabelBuilder().setLabel('Tes tokens de bots (1 par ligne)').setTextInputComponent(input));
 }
 
 async function onInteraction(interaction) {
@@ -538,7 +559,8 @@ async function onInteraction(interaction) {
     return interaction.reply(ephemeral('Ce panel a expiré. Relance `.dmall`.')).catch(() => {});
   }
   if (interaction.user.id !== panel.userId) {
-    return interaction.reply(ephemeral("Ce panel n'appartient pas à cet utilisateur.")).catch(() => {});
+    const who = panel.userName ? ` de **${String(panel.userName).slice(0, 40)}**` : '';
+    return interaction.reply(ephemeral(`Ce panel${who} n'est pas le tien. Ouvre le tien avec \`.dmall\` pour utiliser tes propres bots émetteurs.`)).catch(() => {});
   }
 
   if (interaction.isModalSubmit() && id.startsWith('dm_text:')) {
@@ -558,14 +580,18 @@ async function onInteraction(interaction) {
     try {
       await interaction.deferUpdate();
     } catch {
-      await interaction.reply(ephemeral('Bots émetteurs enregistrés.')).catch(() => {});
+      await interaction.reply(ephemeral('Tes bots émetteurs sont enregistrés.')).catch(() => {});
     }
-    await senders.setTokens(panel.userId, raw);
+    const res = await senders.setTokens(panel.userId, raw);
     // Les tokens sont propres a chaque membre : seuls ses propres panels se mettent a jour.
     for (const other of panels.values()) {
       if (other.userId !== panel.userId) continue;
       await refreshGuilds(other).catch(() => {});
       await editPanel(other);
+    }
+    if (res?.rejected?.length) {
+      const masked = res.rejected.slice(0, 5).map(t => `\`${String(t).slice(0, 6)}…\``).join(', ');
+      await interaction.followUp(ephemeral(`Déjà utilisés par un autre membre, donc refusés : ${masked}`)).catch(() => {});
     }
     return;
   }
@@ -621,5 +647,5 @@ async function onInteraction(interaction) {
 
 module.exports = {
   SEND_DELAY_MS, MIN_DELAY_MS, DELAYS, AUTO_CONCURRENCY, panels, canUse, isOwner, renderPayload, openPanel, launch, editPanel, onInteraction, memberCount,
-  refreshGuilds, isAutoDelay, delayLabel, delayOptionLabel, sendDm, progressLines, senderSummary, scheduleEdit, sleepPanel, wakeAll,
+  refreshGuilds, isAutoDelay, delayLabel, delayOptionLabel, sendDm, progressLines, senderSummary, senderNames, scheduleEdit, sleepPanel, wakeAll,
 };

@@ -112,6 +112,12 @@ function tokenUsed(token) {
   return false;
 }
 
+// Vrai si le token appartient deja a un autre membre (un bot emetteur = un seul membre).
+function usedByOther(userId, token) {
+  for (const [uid, list] of byUser) if (uid !== userId && list.includes(token)) return true;
+  return false;
+}
+
 function drop(token) {
   if (tokenUsed(token)) return;
   const e = extra.get(token);
@@ -132,17 +138,20 @@ function ensureLoaded() {
 }
 
 // Remplace les tokens d'un membre (enregistre + connecte / deconnecte ses bots).
+// Un token deja enregistre par un autre membre est refuse : chaque membre a ses propres bots.
 async function setTokens(userId, raw) {
   await ensureLoaded();
   const uid = String(userId);
   const prevTokens = byUser.get(uid) || [];
-  const next = parseTokens(raw);
+  const parsed = parseTokens(raw);
+  const rejected = parsed.filter(t => usedByOther(uid, t));
+  const next = parsed.filter(t => !rejected.includes(t));
   if (next.length) byUser.set(uid, next);
   else byUser.delete(uid);
   save();
   for (const token of prevTokens) if (!next.includes(token)) drop(token);
   await Promise.all(next.map(t => connect(t)));
-  return next;
+  return { tokens: next, rejected };
 }
 
 function rawTokens(userId) {

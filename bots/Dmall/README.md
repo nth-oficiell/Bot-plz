@@ -12,11 +12,11 @@ Bot Discord **public** qui envoie un message prive a **tous les membres** d'un s
 
 ## Le panel `.dmall`
 
-Panel gris en sections, avec l'icone du serveur choisi (ou l'avatar du bot Dmall) en haut a droite :
+Panel gris en sections, avec en haut le nom du membre qui l'a ouvert (`Panel de <prénom>`) et l'icône du serveur choisi (ou l'avatar du bot Dmall) à droite :
 
 - **Serveur** : nom du serveur choisi, **nombre total de membres** et nombre de bots émetteurs sur ce serveur. Le menu **Choisir un serveur** est juste en dessous (serveurs des bots du membre où il peut gérer les messages, les 25 plus gros, avec le nombre de membres et de bots émetteurs).
 - **Message** : aperçu du texte privé et compteur de caractères (`0 / 2000 caractères`).
-- **Réglages** : vitesse d'envoi, bots émetteurs du membre (en ligne, sur le serveur, hors ligne), nombre d'exclus `.dm off`. Le menu **Choisir une vitesse** est juste en dessous.
+- **Réglages** : vitesse d'envoi, **Tes bots émetteurs** (uniquement les bots du membre qui a ouvert le panel : nombre en ligne, sur le serveur, hors ligne, puis le nom de chacun de ses bots), nombre d'exclus `.dm off`. Le menu **Choisir une vitesse** est juste en dessous.
   - **Automatique (limite Discord)** par défaut, le plus rapide : plusieurs MP partent en même temps (jusqu'à 6 en parallèle) à la vitesse autorisée par Discord ; le bot attend automatiquement quand Discord demande une pause (limite de débit / erreur 429) et réessaie jusqu'à 4 fois.
   - Ou un délai fixe : 0,1 seconde (100 ms), 0,5 seconde (500 ms), 1, 2, 3, 5, 10, 20, 30 ou 60 secondes. Dans ce mode, les MP partent un par un avec ce délai entre chaque. Le délai minimum est 100 ms (0,1 seconde) : Discord ne permet pas d'aller plus vite que sa limite.
 - **Progression** : ce que le bot est en train de faire (`Préparation · récupération des membres du serveur...`, `Envoi des MP en cours`, `Terminé`, `Arrêté`), barre de progression, pourcentage, envois / total, envoyés, échoués, MP fermés, exclus. Le panel se met à jour tout seul pendant l'envoi (environ toutes les 0,7 seconde) sans ralentir les MP.
@@ -24,16 +24,17 @@ Panel gris en sections, avec l'icone du serveur choisi (ou l'avatar du bot Dmall
 Tous les contrôles sont des menus déroulants (aucun bouton). Le menu **Choisir une action**, sous la progression, affiche l'état actuel dans ses descriptions :
 
 - **Écrire le message** : ouvre un formulaire pour écrire le message privé (2000 caractères maximum).
-- **Bots émetteurs** : ouvre un formulaire pour ajouter **ses propres tokens** (un token par ligne, vide = aucun). Les tokens sont enregistrés pour ce membre dans `data/senders.json`. Ses panels utilisent uniquement ses bots. Sans bot émetteur, aucun envoi n'est possible.
+- **Tes bots émetteurs** : ouvre un formulaire pour ajouter **ses propres tokens** (un token par ligne, vide = aucun). Les tokens sont enregistrés pour ce membre dans `data/senders.json`. Ses panels utilisent uniquement ses propres bots. Un token déjà enregistré par un autre membre est refusé (un bot émetteur appartient à un seul membre). Sans bot émetteur, aucun envoi n'est possible.
+- **Ton propre panel** : chaque membre lance `.dmall` pour ouvrir le sien. Si quelqu'un clique sur le panel d'un autre membre, le bot lui répond (message visible par lui seul) d'ouvrir le sien avec `.dmall`.
 - **Lancer l'envoi** : répartit le texte en message privé entre les bots émetteurs du membre présents sur le serveur choisi (chacun son tour), pour **tous les membres humains du serveur**, sauf les membres qui ont fait `.dm off`.
 - **Arrêter l'envoi** : arrête l'envoi en cours.
 
-Si un bot emetteur est bloque ou retire pendant l'envoi, ses messages comptent comme echoues : aucun autre bot ne prend le relais automatiquement. Seule la personne qui a ouvert le panel peut utiliser ses menus.
+Si un bot emetteur est bloque ou retire pendant l'envoi, ses messages comptent comme echoues : aucun autre bot ne prend le relais automatiquement. Seule la personne qui a ouvert le panel peut utiliser ses menus, et elle seule voit et utilise ses propres bots émetteurs.
 
 ## Permissions et intents
 
 - **Ouvrir le panel** : permission **Gérer le serveur** (ou Administrateur) ou propriétaire du bot (`ownerId`).
-- **Ajouter ses bots emetteurs** : chaque membre le fait lui-meme dans son panel (tokens propres au membre).
+- **Ajouter ses bots emetteurs** : chaque membre lance `.dmall` et ajoute lui-même ses tokens dans son propre panel (chaque membre a ses bots, séparés de ceux des autres).
 - **Bot Dmall** : permission **Envoyer des messages** dans le salon du panel.
 - **Developer Portal du bot Dmall** : activer **Message Content Intent** et **Server Members Intent**.
 - **Bots emetteurs** : ils doivent etre sur le serveur a cibler et avoir l'intent **Server Members Intent** active (sinon la liste des membres est incomplete et le panel l'indique). Utilise de preference tes propres bots.
