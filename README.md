@@ -15,3 +15,4 @@ Bots Manager revendeurs : le produit `Manager` vendu par le manager est un manag
 Journal d'erreurs : les erreurs des bots clients et du manager sont conservées dans `data/db.json` (`errors`, 200 dernières) et envoyées dans le salon `channels.errors` de `config.js` si renseigné ; `/errors` les affiche (et `vider:true` vide le journal).
 Les MP d'expiration (J-3, J-1 et fin d'abonnement) sont envoyés automatiquement aux clients.
 Codes promo : les clients peuvent enregistrer un code depuis le panier ou le récapitulatif avec le bouton « Code promo ».
+Guide des containers Discord (Components V2) pour les futurs bots et panneaux : `docs/containers.md`.
