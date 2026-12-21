@@ -453,12 +453,6 @@ function homeContainer(userId, ctx, accent, sep) {
   return c.addActionRowComponents(new ActionRowBuilder().addComponents(links));
 }
 
-// Aligne les lignes « nom   description » en colonnes (pour un bloc de code)
-function alignRows(rows) {
-  const width = Math.min(Math.max(...rows.map(([n]) => n.length)), 22);
-  return rows.map(([n, d]) => `${n.padEnd(width)} ${d}`).join('\n');
-}
-
 function renderHelp(userId, key = 'home', ctx = {}) {
   fillHelp();
   const gc = globalcfg.get();
@@ -466,7 +460,7 @@ function renderHelp(userId, key = 'home', ctx = {}) {
   const cat = HELP_CATEGORIES[key] || HELP_CATEGORIES.home;
   const prefix = ownerMod.guildPrefix(ctx.guild?.id) || config.prefix;
   const list = cat.home ? '' : cat.commands.length
-    ? alignRows(cat.commands.map((c) => [String(c.name).startsWith('+') ? prefix + String(c.name).slice(1) : String(c.name), String(c.desc)]))
+    ? cat.commands.map((c) => `· **\`${String(c.name).startsWith('+') ? prefix + String(c.name).slice(1) : c.name}\`**\n-# └ **${c.desc}**`).join('\n')
     : 'Aucune commande pour le moment.';
 
   const sep = () => new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true);
@@ -483,8 +477,9 @@ function renderHelp(userId, key = 'home', ctx = {}) {
   const container = cat.home
     ? homeContainer(userId, ctx, accent, sep)
     : new ContainerBuilder().setAccentColor(accent)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${cat.label} (${cat.commands.length})`))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(cat.commands.length ? `\`\`\`\nListe des commandes\n\n${list.length > 3800 ? list.slice(0, list.lastIndexOf('\n', 3800)) : list}\n\`\`\`` : list))
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${cat.label}`))
+      .addSeparatorComponents(sep())
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(list.slice(0, 3900)))
       .addSeparatorComponents(sep())
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# Préfixe actuel : ${prefix}  ·  © NexStudio`));
 
