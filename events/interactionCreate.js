@@ -1,5 +1,5 @@
 const { Events } = require('discord.js');
-const { text, v2, v2e } = require('../utils/ui');
+const { text, v2, v2e, v2eph } = require('../utils/ui');
 const { track } = require('../utils/db');
 const handlers = {
   ...require('../handlers/shop'),
@@ -32,7 +32,7 @@ module.exports = {
         if (i.isMessageComponent() && OWNER_ONLY.test(key)) {
           const owner = i.message?.interactionMetadata?.user?.id ?? i.message?.interaction?.user?.id;
           if (owner && owner !== i.user.id) {
-            return i.reply(v2e([text("Ce panneau appartient à un autre membre. Utilisez `/buybot` ou `/mybots` pour ouvrir le vôtre.")]));
+            return i.reply(v2eph([text("Ce panneau appartient à un autre membre. Utilisez `/buybot` ou `/mybots` pour ouvrir le vôtre.")]));
           }
         }
         const h = handlers[key];
