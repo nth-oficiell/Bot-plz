@@ -42,8 +42,8 @@ defs.help = {
     if (category) {
       const list = all.filter(c => c.category === category);
       return respond(i, {
-        title: slash.LABELS[category] || category,
-        body: `\`\`\`\nListe des commandes\n\n${(() => { const w = Math.min(Math.max(...list.map(c => prefix.length + c.name.length)), 22); return list.map(c => `${(prefix + c.name).padEnd(w)} ${c.description}`).join('\n'); })()}\n\`\`\``,
+        title: `Commandes - ${slash.LABELS[category] || category} (${list.length})`,
+        body: list.map(c => `\`${prefix}${c.name}\` : ${c.description}`).join('\n'),
         color: COLORS.blue,
         ephemeral: true
       });
@@ -110,11 +110,17 @@ defs.search = {
     hits.sort((a, b) => b.score - a.score || a.c.name.localeCompare(b.c.name));
     if (!hits.length) return fail(i, `Aucune commande trouvée pour \`${query}\`.\nUtilise \`${prefix}help\` pour voir la liste des commandes.`, 'Introuvable');
     const top = hits.slice(0, 10);
-    const body = top.map(({ c }) => `\`${prefix}${c.name}\` : ${c.entries[0].desc}`).join('\n');
+    const width = Math.min(Math.max(...top.map(({ c }) => prefix.length + c.name.length)), 22);
+    const MAX = 50; // largeur max d'une ligne (tient sur mobile)
+    const line = ({ c }) => {
+      const l = `${(prefix + c.name).padEnd(width + 2)}${c.entries[0].desc}`;
+      return l.length > MAX ? `${l.slice(0, MAX - 1).trimEnd()}…` : l;
+    };
+    const body = '```\n' + top.map(line).join('\n') + '\n```';
     const more = hits.length > top.length ? `\n-# ${hits.length - top.length} autre(s) résultat(s), précise ta recherche` : '';
     return respond(i, {
       title: `Résultats pour « ${query} »`,
-      body: `${body}${more}\n\n-# Utilise \`${prefix}search <commande>\` pour le détail d'une commande`,
+      body: `${body}${more}\n-# Utilise \`${prefix}search <commande>\` pour le détail d'une commande`,
       color: COLORS.blue, ephemeral: false
     });
   }
