@@ -8,6 +8,7 @@ const botconfig = require('./botconfig');
 const optout = require('./optout');
 const senders = require('./senders');
 const memberStats = require('./stats');
+const contacted = require('./contacted');
 const { ACCENT, td, sep, ContainerBuilder, container } = require('./ui');
 
 // Vitesse entre deux MP : 0 = automatique (environ 50 MP/s par bot emetteur, le bot attend si Discord demande une pause).
@@ -435,13 +436,15 @@ function renderPayload(panel) {
   const messageLines = [
     `-# 03 · MESSAGE · ${states[2]}`,
     clean ? preview : '*Aucun texte défini*',
-    clean ? `-# \`${text.length}\` / \`2000\` caractères` : '-# Utilise le menu ci-dessous pour écrire le message.',
+    clean ? `-# \`${text.length}\` / \`2000\` caractères · {user} = mention du membre` : '-# Utilise le menu ci-dessous pour écrire le message · {user} = mention du membre.',
   ];
 
   // Section 04 : envoi (vitesse, progression, lancer / arrêter)
   const envoiLines = [
     `-# 05 · ENVOI · ${states[4]}`,
     `**Vitesse** · ${delayLabel(panel)}`,
+    `**Nouveaux membres seulement** · ${panel.newOnly ? 'Activé' : 'Désactivé'}`,
+    `-# Déjà contactés enregistrés · ${fmtNum(contacted.count(panel.userId))}`,
   ];
 
   const c = new ContainerBuilder().setAccentColor(ACCENT);
@@ -613,6 +616,10 @@ function renderPayload(panel) {
             .setLabel("Arrêter l'envoi")
             .setValue('stop')
             .setDescription(panel.sending ? "Stopper l'envoi en cours" : 'Aucun envoi en cours'),
+          new StringSelectMenuOptionBuilder()
+            .setLabel(panel.newOnly ? 'Nouveaux membres seulement : activé' : 'Nouveaux membres seulement : désactivé')
+            .setValue(panel.newOnly ? 'new_off' : 'new_on')
+            .setDescription(panel.newOnly ? 'Cliquer pour renvoyer aussi aux membres déjà contactés' : 'Cliquer pour ne pas renvoyer aux membres déjà contactés'),
         ),
     ));
   }
@@ -696,6 +703,7 @@ async function openPanel(message, client) {
     tick: null,
     lastEdit: 0,
     delayMs: SEND_DELAY_MS,
+    newOnly: false,
     wakes: new Set(),
     editTimer: null,
   };
@@ -743,11 +751,55 @@ function wakeAll(panel) {
 // Cache des salons MP par bot emetteur : evite de recreer le salon (requete en moins) et le scan des salons.
 const dmChannelCache = new WeakMap();
 
+// Remplace {user} par une mention du membre : <@id>. Tronque proprement a 2000 caracteres si besoin.
+function expandMessage(text, userId) {
+  const raw = String(text ?? '');
+  const id = String(userId || '');
+  if (!id || !raw.includes('{user}')) return { content: raw, mention: false };
+  const mention = `<@${id}>`;
+  let content = raw.split('{user}').join(mention);
+  if (content.length > 2000) {
+    content = content.slice(0, 2000);
+    const open = content.lastIndexOf('<@');
+    const close = content.lastIndexOf('>');
+    if (open > close) content = content.slice(0, open);
+  }
+  return { content, mention: true };
+}
+
+// Memes bots emetteurs = meme client Discord ; permet de ne pas retenter avec le meme bot.
+function senderKey(u) {
+  return u?.client || u;
+}
+
+// Bots emetteurs candidats pour un membre : le bot choisi d'abord, puis les autres bots du membre.
+function candidateUsers(target, preferred) {
+  const seen = new Set();
+  const out = [];
+  const add = (u) => {
+    if (!u) return;
+    const k = senderKey(u);
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push(u);
+  };
+  add(preferred);
+  for (const opt of target?.options || []) add(opt);
+  return out;
+}
+
+function isClosedDmError(e) {
+  const code = Number(e?.code ?? e?.rawError?.code);
+  return code === 50007 || /Cannot send messages to this user/i.test(String(e?.message || ''));
+}
+
 // Envoie un MP. En mode automatique, discord.js attend tout seul quand Discord demande une pause (limite de debit).
 // Si une erreur 429 remonte quand meme, on attend le delai demande par Discord puis on reessaie (6 essais max).
 async function sendDm(user, panel) {
-  const content = panel.text;
-  const payload = { content, allowedMentions: { parse: [] } };
+  const expanded = expandMessage(panel.text, user?.id);
+  const content = expanded.content;
+  const allowedMentions = expanded.mention ? { parse: ['users'], users: [String(user.id)] } : { parse: [] };
+  const payload = { content, allowedMentions };
   const canRest = !!(user?.id && user?.client?.rest?.post && typeof Routes?.userChannels === 'function' && typeof Routes?.channelMessages === 'function');
   for (let attempt = 0; ; attempt++) {
     try {
@@ -766,7 +818,7 @@ async function sendDm(user, panel) {
         cache.set(user.id, channelId);
       }
       // Requete directe : un seul appel HTTP par MP quand le salon MP est deja connu.
-      await client.rest.post(Routes.channelMessages(channelId), { body: { content, allowed_mentions: { parse: [] } } });
+      await client.rest.post(Routes.channelMessages(channelId), { body: { content, allowed_mentions: allowedMentions } });
       return true;
     } catch (e) {
       const status = Number(e?.status ?? e?.code);
@@ -791,6 +843,7 @@ async function launch(panel) {
   if (panel.tick) { clearInterval(panel.tick); panel.tick = null; }
   panel.viewStep = null;
   let ran = false;
+  const delivered = [];
   panel.sending = true;
   panel.stopped = false;
   panel.finished = false;
@@ -840,7 +893,8 @@ async function launch(panel) {
         if (!m.user.bot) rec.options.push(m.user);
       }
     }
-    const targets = [...users.values()].filter(u => !u.bot && u.options.length && !optout.isOptedOut(u.id));
+    const alreadyContacted = panel.newOnly ? contacted.get(panel.userId) : null;
+    const targets = [...users.values()].filter(u => !u.bot && u.options.length && !optout.isOptedOut(u.id) && !(alreadyContacted && alreadyContacted.has(u.id)));
     panel.stats.total = targets.length;
     panel.stats.skipped = users.size - targets.length;
     panel.phase = 'sending';
@@ -857,13 +911,27 @@ async function launch(panel) {
         scheduleEdit(panel, 400);
         return;
       }
-      try {
-        const ok = await sendDm(pick, panel);
-        if (ok) panel.stats.sent++;
-      } catch (e) {
-        panel.stats.failed++;
-        if (Number(e?.code) === 50007 || /Cannot send messages to this user/i.test(String(e?.message))) panel.stats.closed++;
+      // En cas d'echec (bot bloque, retire, etc.), on retente avec un autre bot emetteur du membre.
+      const candidates = candidateUsers(t, pick);
+      let lastErr = null;
+      for (const user of candidates) {
+        if (panel.stopped) return;
+        try {
+          const ok = await sendDm(user, panel);
+          if (ok) {
+            panel.stats.sent++;
+            delivered.push(t.id);
+            scheduleEdit(panel, EDIT_THROTTLE_MS);
+            return;
+          }
+          if (panel.stopped) return;
+        } catch (e) {
+          lastErr = e;
+        }
       }
+      if (panel.stopped) return;
+      panel.stats.failed++;
+      if (lastErr && isClosedDmError(lastErr)) panel.stats.closed++;
       scheduleEdit(panel, EDIT_THROTTLE_MS);
     };
     if (panel.delayMs > 0) {
@@ -940,6 +1008,9 @@ async function launch(panel) {
     panel.phase = panel.lastError ? 'error' : 'done';
     if (ran) {
       try {
+        if (delivered.length) contacted.addMany(panel.userId, delivered);
+      } catch {}
+      try {
         memberStats.record(panel.userId, {
           at: Date.now(),
           server: panel.runServer || 'Serveur',
@@ -968,7 +1039,7 @@ function textModal(panel) {
   return new ModalBuilder()
     .setCustomId(`dm_text:${panel.pid}`)
     .setTitle('Texte du message')
-    .addLabelComponents(new LabelBuilder().setLabel('Texte envoyé en message privé').setTextInputComponent(input));
+    .addLabelComponents(new LabelBuilder().setLabel('Texte privé ({user} = mention)').setTextInputComponent(input));
 }
 
 function uploadedFiles(fields, id) {
@@ -1126,6 +1197,12 @@ async function onInteraction(interaction) {
       wakeAll(panel);
       return interaction.reply(ephemeral("Arrêt de l'envoi demandé.")).catch(() => {});
     }
+    if (action === 'new_on' || action === 'new_off') {
+      if (panel.sending) return interaction.reply(ephemeral('Un envoi est déjà en cours.')).catch(() => {});
+      panel.newOnly = action === 'new_on';
+      panel.viewStep = 5;
+      return interaction.update(renderPayload(panel)).catch(() => {});
+    }
     if (action !== 'start') return interaction.reply(ephemeral('Action inconnue.')).catch(() => {});
     if (panel.sending) return interaction.reply(ephemeral('Un envoi est déjà en cours.')).catch(() => {});
     if (!panel.text) return interaction.reply(ephemeral("Modifie d'abord le texte du message.")).catch(() => {});
@@ -1194,6 +1271,6 @@ async function onInteraction(interaction) {
 module.exports = {
   SEND_DELAY_MS, MIN_DELAY_MS, DELAYS, AUTO_RATE_PER_SECOND, AUTO_MAX_RATE_PER_SECOND, AUTO_CONCURRENCY_PER_BOT, AUTO_CONCURRENCY, AUTO_MAX_CONCURRENCY, MAX_TOKEN_FILES, MAX_TOKEN_FILE_BYTES,
   readTokenFiles, panels, canUse, isOwner, renderPayload, openPanel, launch, editPanel, onInteraction, memberCount,
-  refreshGuilds, isAutoDelay, delayLabel, delayOptionLabel, sendDm, progressLines, senderSummary, senderNames, scheduleEdit, sleepPanel, wakeAll,
+  refreshGuilds, isAutoDelay, delayLabel, delayOptionLabel, sendDm, expandMessage, candidateUsers, isClosedDmError, progressLines, senderSummary, senderNames, scheduleEdit, sleepPanel, wakeAll,
   fmtDuration, fmtRate, fmtWhen, liveInfo, botOptionDesc, headerBanner, headerThumb, senderThumb, stateDot, nextStep, stepStates, stepHint, stepDesc, STEPS_TOTAL,
 };
