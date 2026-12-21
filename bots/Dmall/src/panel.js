@@ -171,18 +171,21 @@ function senderSummary(panel) {
   const online = active.filter(s => s.state === 'online');
   const errors = active.filter(s => s.state === 'error');
   const connecting = active.filter(s => s.state === 'connecting');
-  let text;
-  if (!online.length && connecting.length) text = 'connexion...';
-  else if (!online.length) text = `${errors.length} hors ligne`;
-  else {
-    const bits = [`${online.length} en ligne`];
-    const entry = panel.serverId ? (panel.guilds || []).find(g => g.id === panel.serverId) : null;
-    if (entry) bits.push(`${entry.senders.length} sur le serveur`);
-    if (errors.length) bits.push(`${errors.length} hors ligne`);
-    text = bits.join(' · ');
+  const bits = [];
+  if (online.length) bits.push(`${online.length} en ligne`);
+  else if (connecting.length) bits.push('connexion...');
+  else bits.push(`${errors.length} hors ligne`);
+  const selectedIds = Array.isArray(panel.serverIds) ? panel.serverIds : [];
+  const selectedGuilds = (panel.guilds || []).filter(g => selectedIds.includes(g.id));
+  if (selectedGuilds.length) {
+    const available = new Set();
+    for (const g of selectedGuilds) for (const s of g.senders) available.add(s.client || s);
+    if (available.size) bits.push(`${available.size} sur ${selectedGuilds.length > 1 ? 'les serveurs' : 'le serveur'}`);
+    else bits.push('aucun sur les serveurs');
   }
-  if (disabled) text += ` · ${plural(disabled, 'désactivé', 'désactivés')}`;
-  return text;
+  if (online.length && errors.length) bits.push(`${errors.length} hors ligne`);
+  if (disabled) bits.push(plural(disabled, 'désactivé', 'désactivés'));
+  return bits.join(' · ');
 }
 
 // Liste courte des bots emetteurs du membre (ses propres bots uniquement).
@@ -216,7 +219,8 @@ function progressLines(panel) {
   if (panel.lastError && !panel.sending) {
     lines.push(`**Erreur** · ${String(panel.lastError).slice(0, 180)}`);
   } else if (panel.phase === 'fetch') {
-    lines.push('**Préparation** · récupération des membres du serveur...');
+    const n = Array.isArray(panel.serverIds) ? panel.serverIds.length : 0;
+    lines.push(`**Préparation** · récupération des membres ${n > 1 ? 'des serveurs' : 'du serveur'}...`);
   } else if (panel.sending || panel.finished) {
     const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
     const full = Math.round(pct / 10);
@@ -233,11 +237,11 @@ function progressLines(panel) {
     if (live) lines.push(`-# ${live}`);
     lines.push(`-# ${state} · ${bits.join(' · ')}`);
   } else if (!panel.text) {
-    lines.push('**En attente** · écris le message avec le menu Actions.');
-  } else if (!panel.serverId) {
-    lines.push('**En attente** · choisis un serveur dans la liste.');
+    lines.push('**En attente** · écris le message.');
+  } else if (!(Array.isArray(panel.serverIds) && panel.serverIds.length)) {
+    lines.push('**En attente** · choisis un ou plusieurs serveurs.');
   } else {
-    lines.push("**Prêt** · lance l'envoi depuis le menu Actions.");
+    lines.push("**Prêt** · lance l'envoi avec le menu ci-dessous.");
   }
   if (panel.warning) lines.push(`-# Attention · ${String(panel.warning).slice(0, 200)}`);
 
@@ -269,7 +273,9 @@ function progressLines(panel) {
 
 function renderPayload(panel) {
   const guilds = panel.guilds || [];
-  const selected = panel.serverId ? guilds.find(g => g.id === panel.serverId) : null;
+  const selectedIds = Array.isArray(panel.serverIds) ? panel.serverIds : [];
+  const selectedGuilds = guilds.filter(g => selectedIds.includes(g.id));
+  const primary = selectedGuilds[0] || null;
   const text = String(panel.text || '');
   const clean = text.trim();
   const rawLines = clean ? clean.split('\n') : [];
@@ -282,16 +288,34 @@ function renderPayload(panel) {
   const allSenders = senders.list(panel.userId);
   const connecting = allSenders.some(s => s.state === 'connecting');
 
-  // Section Serveur
-  const serverLines = selected
-    ? [
+  // Section Serveurs (selection multiple)
+  let serverLines;
+  if (!selectedGuilds.length) {
+    const hint = guilds.length
+      ? '-# Choisis un ou plusieurs serveurs ci-dessous.'
+      : connecting
+        ? '-# Connexion de tes bots émetteurs...'
+        : allSenders.length
+          ? '-# Aucun serveur disponible avec tes bots.'
+          : '-# Ajoute tes bots émetteurs avec le menu sous Réglages.';
+    serverLines = ['-# SERVEURS', '*Aucun serveur sélectionné*', hint];
+  } else if (selectedGuilds.length === 1) {
+    const g = selectedGuilds[0];
+    serverLines = [
       '-# SERVEUR',
-      `**${String(selected.name || 'Serveur').slice(0, 100)}** · \`${fmtNum(memberCount(selected))}\` membres`,
-      `-# ${plural(selected.senders.length, 'bot émetteur', 'bots émetteurs')} sur ce serveur`,
-    ]
-    : ['-# SERVEUR', '*Aucun serveur sélectionné*', '-# Choisis un serveur dans la liste ci-dessous.'];
-  if (!guilds.length && connecting) serverLines.push('-# Connexion de tes bots émetteurs...');
-  if (!guilds.length && !connecting) serverLines.push(allSenders.length ? '-# Aucun serveur disponible avec tes bots.' : '-# Ajoute tes propres bots dans le menu Actions.');
+      `**${String(g.name || 'Serveur').slice(0, 100)}** · \`${fmtNum(memberCount(g))}\` membres`,
+      `-# ${plural(g.senders.length, 'bot émetteur', 'bots émetteurs')} sur ce serveur`,
+    ];
+  } else {
+    const totalMembers = selectedGuilds.reduce((sum, g) => sum + memberCount(g), 0);
+    const names = selectedGuilds.slice(0, 4).map(g => String(g.name || 'Serveur').slice(0, 40));
+    if (selectedGuilds.length > names.length) names.push(`+${selectedGuilds.length - names.length}`);
+    serverLines = [
+      '-# SERVEURS',
+      `**${fmtNum(selectedGuilds.length)} serveurs sélectionnés** · \`${fmtNum(totalMembers)}\` membres`,
+      `-# ${names.join(' · ')}`,
+    ];
+  }
   if (guilds.length > 25) serverLines.push(`-# ${guilds.length} serveurs : les 25 plus gros sont dans la liste.`);
 
   // Section Message
@@ -301,21 +325,18 @@ function renderPayload(panel) {
     clean ? `-# \`${text.length}\` / \`2000\` caractères` : '-# Utilise le menu ci-dessous pour écrire le message.',
   ];
 
-  // Section Réglages (les bots emetteurs affiches sont ceux du membre qui a ouvert le panel)
+  // Section Réglages (version compacte : bots du membre uniquement)
   const settingLines = [
     '-# RÉGLAGES',
     `**Vitesse** · ${delayLabel(panel)}`,
-    `**Tes bots émetteurs** · ${senderSummary(panel)}`,
+    `**Bots émetteurs** · ${senderSummary(panel)}`,
+    `**Exclus (.dm off)** · ${optout.count()}`,
   ];
-  const names = senderNames(panel);
-  if (names) settingLines.push(`-# ${names}`);
-  settingLines.push(`**Exclus (.dm off)** · ${optout.count()}`);
-  if (!allSenders.length && !connecting) settingLines.push('-# Ajoute tes propres tokens de bots avec le menu ci-dessous.');
-  if (allSenders.length > 25) settingLines.push('-# Seuls les 25 premiers bots sont dans la liste des bots actifs.');
+  if (allSenders.length > 25) settingLines.push('-# Seuls les 25 premiers bots sont dans la liste des bots émetteurs.');
 
   const c = new ContainerBuilder().setAccentColor(ACCENT);
-  const banner = headerBanner(selected);
-  const thumb = headerThumb(panel, selected);
+  const banner = headerBanner(primary);
+  const thumb = headerThumb(panel, primary);
   const title = [
     td('# Dmall'),
     td(panel.userName ? `-# Panel de **${String(panel.userName).slice(0, 40)}** · messages privés` : '-# Messages privés · envoi groupé'),
@@ -337,28 +358,30 @@ function renderPayload(panel) {
   }
   c.addSeparatorComponents(sep());
 
-  // Serveur + choix du serveur (icone du serveur dans le bloc si la banniere occupe deja l'en-tete)
-  addBlock(c, banner ? httpUrl(selected?.icon) : '', serverLines.join('\n'));
+  // Serveurs + choix multiple (icone du serveur principal dans le bloc si la banniere occupe deja l'en-tete)
+  addBlock(c, banner ? httpUrl(primary?.icon) : '', serverLines.join('\n'));
   const options = guilds.slice(0, 25).map((g) => {
     const opt = new StringSelectMenuOptionBuilder()
       .setLabel((g.name || 'Serveur').slice(0, 100))
       .setValue(g.id)
       .setDescription(`${fmtNum(memberCount(g))} membres · ${plural(g.senders.length, 'bot émetteur', 'bots émetteurs')}`.slice(0, 100));
-    if (g.id === panel.serverId) opt.setDefault(true);
+    if (selectedIds.includes(g.id)) opt.setDefault(true);
     return opt;
   });
   if (options.length) {
     c.addActionRowComponents(new ActionRowBuilder().addComponents(
       new StringSelectMenuBuilder()
-        .setCustomId(`dm_server:${panel.pid}`)
-        .setPlaceholder('Choisir un serveur')
+        .setCustomId(`dm_servers:${panel.pid}`)
+        .setPlaceholder(selectedGuilds.length ? 'Modifier mes serveurs' : 'Choisir un ou plusieurs serveurs')
+        .setMinValues(0)
+        .setMaxValues(Math.min(25, options.length))
         .setDisabled(panel.sending)
         .addOptions(options),
     ));
   } else {
     c.addActionRowComponents(new ActionRowBuilder().addComponents(
       new StringSelectMenuBuilder()
-        .setCustomId(`dm_server:${panel.pid}`)
+        .setCustomId(`dm_servers:${panel.pid}`)
         .setPlaceholder('Aucun serveur disponible')
         .setDisabled(true)
         .addOptions({ label: 'Aucun serveur', value: 'none' }),
@@ -414,7 +437,7 @@ function renderPayload(panel) {
     c.addActionRowComponents(new ActionRowBuilder().addComponents(
       new StringSelectMenuBuilder()
         .setCustomId(`dm_bots:${panel.pid}`)
-        .setPlaceholder(activeCount ? 'Choisir mes bots actifs' : 'Aucun bot actif')
+        .setPlaceholder(activeCount ? 'Coche un ou plusieurs bots' : 'Aucun bot actif')
         .setMinValues(0)
         .setMaxValues(Math.min(25, botOptions.length))
         .setDisabled(panel.sending)
@@ -448,27 +471,20 @@ function renderPayload(panel) {
   c.addTextDisplayComponents(td(progressLines(panel).join('\n')));
   const startDesc = panel.sending
     ? 'Un envoi est déjà en cours'
-    : selected
-      ? `Envoyer à ${fmtNum(memberCount(selected))} membres`
-      : 'Choisis un serveur et écris le message';
+    : selectedGuilds.length > 1
+      ? `Envoyer sur ${fmtNum(selectedGuilds.length)} serveurs`
+      : selectedGuilds.length === 1
+        ? `Envoyer à ${fmtNum(memberCount(primary))} membres`
+        : 'Choisis un serveur et écris le message';
   c.addActionRowComponents(new ActionRowBuilder().addComponents(
     new StringSelectMenuBuilder()
-      .setCustomId(`dm_start:${panel.pid}`)
-      .setPlaceholder(panel.sending ? 'Envoi en cours...' : "Lancer l'envoi")
-      .setDisabled(panel.sending)
+      .setCustomId(`dm_run:${panel.pid}`)
+      .setPlaceholder(panel.sending ? 'Envoi en cours...' : "Lancer ou arrêter l'envoi")
       .addOptions(
         new StringSelectMenuOptionBuilder()
           .setLabel("Lancer l'envoi")
           .setValue('start')
           .setDescription(startDesc.slice(0, 100)),
-      ),
-  ));
-  c.addActionRowComponents(new ActionRowBuilder().addComponents(
-    new StringSelectMenuBuilder()
-      .setCustomId(`dm_stop:${panel.pid}`)
-      .setPlaceholder(panel.sending ? "Arrêter l'envoi" : 'Aucun envoi en cours')
-      .setDisabled(!panel.sending)
-      .addOptions(
         new StringSelectMenuOptionBuilder()
           .setLabel("Arrêter l'envoi")
           .setValue('stop')
@@ -522,9 +538,10 @@ async function refreshGuilds(panel) {
     if (e.id === panel.originGuildId) return e;
     return (await openerCanManage(e, panel.userId)) ? e : null;
   }));
-  panel.guilds = allowed.filter(Boolean).sort((a, b) => b.memberCount - a.memberCount);
-  if (panel.serverId && !panel.guilds.some(g => g.id === panel.serverId)) panel.serverId = '';
-  return panel.guilds;
+      panel.guilds = allowed.filter(Boolean).sort((a, b) => b.memberCount - a.memberCount);
+    const ids = Array.isArray(panel.serverIds) ? panel.serverIds : [];
+    panel.serverIds = ids.filter(id => panel.guilds.some(g => g.id === id));
+    return panel.guilds;
 }
 
 async function openPanel(message, client) {
@@ -545,7 +562,7 @@ async function openPanel(message, client) {
     guilds: [],
     message: null,
     text: saved.text || '',
-    serverId: saved.serverId || '',
+    serverIds: Array.isArray(saved.serverIds) ? saved.serverIds : [],
     sending: false,
     stopped: false,
     finished: false,
@@ -638,23 +655,31 @@ async function launch(panel) {
   await editPanel(panel);
   try {
     await senders.ensureLoaded().catch(() => {});
-    const entry = (panel.guilds || []).find(g => g.id === panel.serverId) || senders.guildEntry(panel.userId, panel.serverId);
-    if (!entry || !entry.senders.length) throw new Error('serveur introuvable (le bot a peut-etre ete retire)');
-    panel.runServer = entry.name || '';
-    // Recupere tous les membres avec chaque bot emetteur present sur le serveur.
+    const serverIds = Array.isArray(panel.serverIds) ? panel.serverIds : [];
+    const entries = [];
+    for (const sid of serverIds) {
+      const entry = (panel.guilds || []).find(g => g.id === sid) || senders.guildEntry(panel.userId, sid);
+      if (entry && entry.senders.length) entries.push(entry);
+    }
+    if (!entries.length) throw new Error('serveur introuvable (le bot a peut-etre ete retire)');
+    const names = entries.map(e => e.name || 'Serveur');
+    panel.runServer = names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0];
+    // Recupere tous les membres avec chaque bot emetteur present sur les serveurs choisis.
     const datasets = [];
     let fetchFailed = 0;
-    for (const sn of entry.senders) {
-      const g = sn.client.guilds?.cache?.get(panel.serverId);
-      if (!g) continue;
-      let members;
-      try {
-        members = await g.members.fetch();
-      } catch {
-        members = g.members.cache;
-        fetchFailed++;
+    for (const entry of entries) {
+      for (const sn of entry.senders) {
+        const g = sn.client.guilds?.cache?.get(entry.id);
+        if (!g) continue;
+        let members;
+        try {
+          members = await g.members.fetch();
+        } catch {
+          members = g.members.cache;
+          fetchFailed++;
+        }
+        datasets.push({ sender: sn, members });
       }
-      datasets.push({ sender: sn, members });
     }
     if (!datasets.length) throw new Error('serveur introuvable (le bot a peut-etre ete retire)');
     if (fetchFailed) panel.warning = "Liste des membres incomplète : active l'intent Server Members sur tes bots émetteurs pour envoyer à tout le monde.";
@@ -818,20 +843,21 @@ async function onInteraction(interaction) {
     return interaction.showModal(sendersModal(panel));
   }
 
-  if (interaction.isStringSelectMenu() && id.startsWith('dm_start:')) {
+  if (interaction.isStringSelectMenu() && id.startsWith('dm_run:')) {
+    const action = String(interaction.values?.[0] || '');
+    if (action === 'stop') {
+      if (!panel.sending) return interaction.reply(ephemeral("Aucun envoi n'est en cours.")).catch(() => {});
+      panel.stopped = true;
+      wakeAll(panel);
+      return interaction.reply(ephemeral("Arrêt de l'envoi demandé.")).catch(() => {});
+    }
+    if (action !== 'start') return interaction.reply(ephemeral('Action inconnue.')).catch(() => {});
     if (panel.sending) return interaction.reply(ephemeral('Un envoi est déjà en cours.')).catch(() => {});
     if (!panel.text) return interaction.reply(ephemeral("Modifie d'abord le texte du message.")).catch(() => {});
-    if (!panel.serverId) return interaction.reply(ephemeral("Choisis d'abord un serveur dans la liste.")).catch(() => {});
+    if (!(Array.isArray(panel.serverIds) && panel.serverIds.length)) return interaction.reply(ephemeral("Choisis d'abord un ou plusieurs serveurs dans la liste.")).catch(() => {});
     await interaction.deferUpdate().catch(() => {});
     launch(panel).catch(e => console.error('[dmall]', e));
     return;
-  }
-
-  if (interaction.isStringSelectMenu() && id.startsWith('dm_stop:')) {
-    if (!panel.sending) return interaction.reply(ephemeral("Aucun envoi n'est en cours.")).catch(() => {});
-    panel.stopped = true;
-    wakeAll(panel);
-    return interaction.reply(ephemeral("Arrêt de l'envoi demandé.")).catch(() => {});
   }
 
   // Choix des bots emetteurs actifs : seuls les bots coches envoient les MP.
@@ -867,16 +893,12 @@ async function onInteraction(interaction) {
     return interaction.update(renderPayload(panel)).catch(() => {});
   }
 
-  if (interaction.isStringSelectMenu() && id.startsWith('dm_server:')) {
+  if (interaction.isStringSelectMenu() && id.startsWith('dm_servers:')) {
     if (panel.sending) return interaction.reply(ephemeral('Un envoi est déjà en cours.')).catch(() => {});
-    const value = interaction.values?.[0];
-    if (value && value !== 'none') {
-      if (!(panel.guilds || []).some(g => g.id === value)) {
-        return interaction.reply(ephemeral("Ce serveur n'est plus disponible.")).catch(() => {});
-      }
-      panel.serverId = value;
-      prefs.update(panel.userId, { serverId: panel.serverId });
-    }
+    const allowed = new Set((panel.guilds || []).map(g => g.id));
+    const ids = [...new Set((interaction.values || []).filter(v => allowed.has(v)))];
+    panel.serverIds = ids;
+    prefs.update(panel.userId, { serverIds: ids });
     return interaction.update(renderPayload(panel)).catch(() => {});
   }
 

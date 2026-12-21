@@ -12,29 +12,29 @@ Bot Discord **public** qui envoie un message prive a **tous les membres** d'un s
 
 ## Le panel `.dmall`
 
-Panel gris en sections. En haut, le nom du membre qui l'a ouvert (`Panel de <prénom>`). Si le serveur choisi a une bannière, elle s'affiche en grand dans l'en-tête ; sinon l'icône du serveur choisi (ou l'avatar du bot Dmall) s'affiche à droite. Petites icônes des blocs : icône du serveur pour **Serveur** (quand la bannière occupe l'en-tête) et avatar d'un bot émetteur pour **Réglages**.
+Panel gris compact en sections, avec sélection multiple pour les serveurs et les bots. En haut, le nom du membre qui l'a ouvert (`Panel de <prénom>`). Si le serveur principal a une bannière, elle s'affiche en grand dans l'en-tête ; sinon l'icône du serveur (ou l'avatar du bot Dmall) s'affiche à droite. Petites icônes des blocs : icône du serveur principal pour **Serveurs** (quand la bannière occupe l'en-tête) et avatar d'un bot émetteur pour **Réglages**.
 
-- **Serveur** : nom du serveur choisi, **nombre total de membres** et nombre de bots émetteurs sur ce serveur. Le menu **Choisir un serveur** est juste en dessous (serveurs des bots du membre où il peut gérer les messages, les 25 plus gros, avec le nombre de membres et de bots émetteurs).
+- **Serveurs** : un seul serveur choisi affiche son nom, son **nombre total de membres** et le nombre de bots émetteurs sur ce serveur. Plusieurs serveurs choisis affichent le nombre de serveurs, le total de membres et le nom des serveurs. Le menu **Choisir un ou plusieurs serveurs** est juste en dessous (sélection multiple avec cases cochées ; serveurs des bots du membre où il peut gérer les messages, les 25 plus gros, avec le nombre de membres et de bots émetteurs).
 - **Message** : aperçu du texte privé dans un bloc de code, sur 2 lignes maximum (avec `…` si le texte est plus long) et compteur de caractères (`0 / 2000 caractères`). Le menu sous le bloc (Écrire le message / Modifier le message) ouvre le formulaire du message (2000 caractères maximum).
-- **Réglages** : avatar d'un bot émetteur à droite, vitesse d'envoi, **Tes bots émetteurs** (uniquement les bots du membre qui a ouvert le panel : nombre en ligne, sur le serveur, hors ligne / désactivés, puis le nom de chacun de ses bots précédé de son point de statut : `●` en ligne, `◐` connexion, `○` hors ligne, `◌` désactivé), nombre d'exclus `.dm off`. Trois menus sont juste en dessous : **Choisir une vitesse**, **Choisir mes bots actifs** et **Gérer mes bots émetteurs**.
-  - **Choisir mes bots actifs** : liste des bots émetteurs du membre (avec leur point de statut) et une case cochée pour chacun. Seuls les bots cochés envoient les MP. Décocher un bot ne supprime pas son token : il reste enregistré et peut être réactivé à tout moment. Un bot ajouté par le menu **Gérer mes bots émetteurs** est coché par défaut.
+- **Réglages** : avatar d'un bot émetteur à droite, vitesse d'envoi, **Bots émetteurs** (uniquement les bots du membre qui a ouvert le panel : nombre en ligne, nombre disponibles sur les serveurs choisis, hors ligne / désactivés), nombre d'exclus `.dm off`. Trois menus sont juste en dessous : **Choisir une vitesse**, **Coche un ou plusieurs bots** et **Gérer mes bots émetteurs**.
+  - **Coche un ou plusieurs bots** : liste des bots émetteurs du membre, chacun précédé de son point de statut (`●` en ligne, `◐` connexion, `○` hors ligne, `◌` désactivé) et coché s'il est actif. Seuls les bots cochés envoient les MP. Décocher un bot ne supprime pas son token : il reste enregistré et peut être réactivé à tout moment. Un bot ajouté par le menu **Gérer mes bots émetteurs** est coché par défaut.
   - **Gérer mes bots émetteurs** (ou **Ajouter mes bots émetteurs** sans bot) : ouvre un formulaire pour ajouter ou retirer **ses propres tokens** (un token par ligne, vide = aucun). Les tokens sont enregistrés pour ce membre dans `data/senders.json`. Ses panels utilisent uniquement ses propres bots. Un token déjà enregistré par un autre membre est refusé (un bot émetteur appartient à un seul membre). Sans bot émetteur, aucun envoi n'est possible.
   - **Automatique (limite Discord)** par défaut, le plus rapide : plusieurs MP partent en même temps (jusqu'à 6 en parallèle) à la vitesse autorisée par Discord ; le bot attend automatiquement quand Discord demande une pause (limite de débit / erreur 429) et réessaie jusqu'à 4 fois.
   - Ou un délai fixe : 0,1 seconde (100 ms), 0,5 seconde (500 ms), 1, 2, 3, 5, 10, 20, 30 ou 60 secondes. Dans ce mode, les MP partent un par un avec ce délai entre chaque. Le délai minimum est 100 ms (0,1 seconde) : Discord ne permet pas d'aller plus vite que sa limite.
-- **Progression** : ce que le bot est en train de faire (`Préparation · récupération des membres du serveur...`, `Envoi des MP en cours`, `Terminé`, `Arrêté`), barre de progression, pourcentage, envois / total, temps restant estimé et vitesse réelle (`~4 min 20 s restantes · 2,3 MP/s`), envoyés, échoués, MP fermés, exclus. Le panel se met à jour tout seul pendant l'envoi (environ toutes les 0,7 seconde) sans ralentir les MP.
+- **Progression** : ce que le bot est en train de faire (`Préparation · récupération des membres du serveur...` ou `des serveurs...`, `Envoi des MP en cours`, `Terminé`, `Arrêté`), barre de progression, pourcentage, envois / total, temps restant estimé et vitesse réelle (`~4 min 20 s restantes · 2,3 MP/s`), envoyés, échoués, MP fermés, exclus. Le panel se met à jour tout seul pendant l'envoi (environ toutes les 0,7 seconde) sans ralentir les MP.
 - **Tes stats** : sous la progression, totaux cumulés du membre sur tous ses envois (envois, envoyés, échoués, arrêtés) dans un bloc de code en colonnes alignées, puis les **3 derniers envois** (date, serveur, résultat). Conservés dans `data/stats.json`.
 
 Tous les contrôles sont des menus déroulants (aucun bouton), placés dans chaque bloc :
 
-- **Lancer l'envoi** (sous la progression, grisé pendant un envoi) : répartit le texte en message privé entre les bots émetteurs actifs du membre présents sur le serveur choisi (chacun son tour), pour **tous les membres humains du serveur**, sauf les membres qui ont fait `.dm off`.
-- **Arrêter l'envoi** (sous la progression, grisé quand aucun envoi n'est en cours) : arrête l'envoi en cours.
+- **Lancer l'envoi** (menu **Lancer ou arrêter l'envoi**, sous la progression) : répartit le texte en message privé entre les bots émetteurs actifs du membre présents sur les serveurs choisis (chacun son tour), pour **tous les membres humains des serveurs choisis**, sauf les membres qui ont fait `.dm off`. Un membre présent dans plusieurs serveurs choisis ne reçoit qu'un seul MP.
+- **Arrêter l'envoi** (même menu) : arrête l'envoi en cours.
 - **Ton propre panel** : chaque membre lance `.dmall` pour ouvrir le sien. Si quelqu'un clique sur le panel d'un autre membre, le bot lui répond en message visible par lui seul : « Ce panneau appartient à un autre membre. Utilisez `/buybot` ou `/mybots` pour ouvrir le vôtre. »
 
 Si un bot emetteur est bloque ou retire pendant l'envoi, ses messages comptent comme echoues : aucun autre bot ne prend le relais automatiquement. Seule la personne qui a ouvert le panel peut utiliser ses menus, et elle seule voit et utilise ses propres bots émetteurs.
 
 ## Réglages mémorisés
 
-Pour chaque membre, le bot retient le dernier **texte**, le dernier **serveur** et la dernière **vitesse** (`data/prefs.json`) et les recharge à la prochaine ouverture du panel avec `.dmall`. Le serveur mémorisé n'est réutilisé que s'il est encore disponible avec les bots actifs du membre.
+Pour chaque membre, le bot retient le dernier **texte**, les derniers **serveurs** et la dernière **vitesse** (`data/prefs.json`) et les recharge à la prochaine ouverture du panel avec `.dmall`. Un serveur mémorisé n'est réutilisé que s'il est encore disponible avec les bots actifs du membre.
 
 ## Permissions et intents
 
@@ -49,7 +49,7 @@ Pour chaque membre, le bot retient le dernier **texte**, le dernier **serveur** 
 - `data/dmoptout.json` : liste des membres qui ont refuse les MP (`.dm off`). Conserve lors des mises a jour du bot.
 - `data/senders.json` : tokens des bots emetteurs, ranges par membre (`{ "users": { "<id membre>": ["token", ...] }, "off": { "<id membre>": ["token desactive", ...] } }`). `off` liste les bots decoches dans le menu (absents = tous actifs). Conserve lors des mises a jour du bot. Ne partage jamais ce fichier.
 - `data/stats.json` : statistiques cumulees par membre et derniers envois (10 gardes, 3 affiches). Conserve lors des mises a jour.
-- `data/prefs.json` : dernier texte, dernier serveur et derniere vitesse de chaque membre. Conserve lors des mises a jour.
+- `data/prefs.json` : dernier texte, derniers serveurs (`serverIds`) et derniere vitesse de chaque membre. Conserve lors des mises a jour.
 - Ancien format `{ "tokens": [...] }` : repris automatiquement pour le proprietaire du bot (`ownerId`).
 
 ## Limites

@@ -28,11 +28,18 @@ function save() {
   }
 }
 
+function cleanIds(list) {
+  return [...new Set((Array.isArray(list) ? list : []).map(String).filter(Boolean))].slice(0, 25);
+}
+
 function get(userId) {
   const u = load().users[String(userId)] || {};
+  let serverIds = [];
+  if (Array.isArray(u.serverIds)) serverIds = cleanIds(u.serverIds);
+  else if (typeof u.serverId === 'string' && u.serverId) serverIds = [u.serverId];
   return {
     text: typeof u.text === 'string' ? u.text.slice(0, 2000) : '',
-    serverId: typeof u.serverId === 'string' ? u.serverId : '',
+    serverIds,
     delayMs: Math.max(0, Math.round(Number(u.delayMs) || 0)),
   };
 }
@@ -43,7 +50,10 @@ function update(userId, patch) {
   const u = db.users[id] || (db.users[id] = {});
   if (patch && typeof patch === 'object') {
     if ('text' in patch) u.text = String(patch.text || '').slice(0, 2000);
-    if ('serverId' in patch) u.serverId = String(patch.serverId || '');
+    if ('serverIds' in patch) {
+      u.serverIds = cleanIds(patch.serverIds);
+      delete u.serverId;
+    }
     if ('delayMs' in patch) u.delayMs = Math.max(0, Math.round(Number(patch.delayMs) || 0));
   }
   save();
