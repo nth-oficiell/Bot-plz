@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const {
   ActionRowBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder,
   SectionBuilder, ThumbnailBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder,
-  ModalBuilder, LabelBuilder, TextInputBuilder, TextInputStyle, FileUploadBuilder, MessageFlags,
+  ModalBuilder, LabelBuilder, TextInputBuilder, TextInputStyle, FileUploadBuilder, MessageFlags, Routes,
 } = require('discord.js');
 const botconfig = require('./botconfig');
 const optout = require('./optout');
@@ -10,16 +10,18 @@ const senders = require('./senders');
 const memberStats = require('./stats');
 const { ACCENT, td, sep, ContainerBuilder, container } = require('./ui');
 
-// Vitesse entre deux MP : 0 = automatique (environ 50 MP/s, le bot attend si Discord demande une pause).
-// En mode automatique, jusqu'a AUTO_CONCURRENCY MP partent en parallele, rythmes a AUTO_RATE_PER_SECOND MP/s.
+// Vitesse entre deux MP : 0 = automatique (environ 50 MP/s par bot emetteur, le bot attend si Discord demande une pause).
+// En mode automatique, tous les bots emetteurs disponibles envoient en parallele : jusqu'a 500 MP/s au total.
 // Le panel permet aussi de choisir un delai fixe : 0,1 s (100 ms), 0,5 s, 1 s, 2, 3, 5, 10, 20, 30 ou 60 secondes.
 const SEND_DELAY_MS = 0;
 const MIN_DELAY_MS = 100;
 const MAX_DELAY_SECONDS = 300;
 const DELAYS = [0, 0.1, 0.5, 1, 2, 3, 5, 10, 20, 30, 60];
-const AUTO_RATE_PER_SECOND = 50;
-const AUTO_CONCURRENCY = 60;
-const AUTO_INTERVAL_MS = 1000 / AUTO_RATE_PER_SECOND;
+const AUTO_RATE_PER_SECOND = 50; // par bot emetteur
+const AUTO_MAX_RATE_PER_SECOND = 500; // total, tous bots emetteurs confondus
+const AUTO_CONCURRENCY_PER_BOT = 40;
+const AUTO_MAX_CONCURRENCY = 600;
+const AUTO_CONCURRENCY = AUTO_MAX_CONCURRENCY;
 const EDIT_THROTTLE_MS = 700;
 const PREVIEW_LINES = 2;
 const PREVIEW_LINE_CHARS = 300;
@@ -150,7 +152,7 @@ function addBlock(c, url, content) {
 }
 
 function delayLabel(panel) {
-  if (isAutoDelay(panel)) return 'Automatique (rapide · 50 MP/s)';
+  if (isAutoDelay(panel)) return 'Automatique (rapide · 50 MP/s par bot)';
   const s = delaySeconds(panel);
   if (s < 1) return `${fmtSec(s)} seconde (${Math.round(s * 1000)} ms)`;
   if (s === 60) return '60 secondes (1 minute)';
@@ -158,7 +160,7 @@ function delayLabel(panel) {
 }
 
 function delayOptionLabel(sec) {
-  if (sec === 0) return 'Automatique (rapide · 50 MP/s)';
+  if (sec === 0) return 'Automatique (rapide · 50 MP/s par bot)';
   if (sec < 1) return `Toutes les ${fmtSec(sec)} seconde (${Math.round(sec * 1000)} ms)`;
   if (sec === 60) return 'Toutes les 60 secondes (1 min)';
   return `Toutes les ${sec} seconde${sec > 1 ? 's' : ''}`;
@@ -569,7 +571,7 @@ function renderPayload(panel) {
   // Etape 4 : vitesse d'envoi (un seul selecteur)
   if (currentStep === 4) {
     c.addSeparatorComponents(sep());
-    c.addTextDisplayComponents(td(`-# 04 · VITESSE · ${states[3]}\n**Vitesse** · ${delayLabel(panel)}\n-# Automatique = environ 50 MP/s (le bot attend si Discord limite). Sinon un MP à la fois avec ce délai.`));
+    c.addTextDisplayComponents(td(`-# 04 · VITESSE · ${states[3]}\n**Vitesse** · ${delayLabel(panel)}\n-# Automatique = 50 MP/s par bot émetteur (jusqu'à 500 MP/s au total, le bot attend si Discord limite). Sinon un MP à la fois avec ce délai.`));
     const curSec = isAutoDelay(panel) ? 0 : delaySeconds(panel);
     const delayOptions = DELAYS.map((sec) => {
       const opt = new StringSelectMenuOptionBuilder()
@@ -739,19 +741,45 @@ function wakeAll(panel) {
   if (panel.wakes) for (const w of [...panel.wakes]) w();
 }
 
+// Cache des salons MP par bot emetteur : evite de recreer le salon (requete en moins) et le scan des salons.
+const dmChannelCache = new WeakMap();
+
 // Envoie un MP. En mode automatique, discord.js attend tout seul quand Discord demande une pause (limite de debit).
-// Si une erreur 429 remonte quand meme, on attend le delai demande par Discord puis on reessaie (4 essais max).
+// Si une erreur 429 remonte quand meme, on attend le delai demande par Discord puis on reessaie (6 essais max).
 async function sendDm(user, panel) {
-  const payload = { content: panel.text, allowedMentions: { parse: [] } };
+  const content = panel.text;
+  const payload = { content, allowedMentions: { parse: [] } };
+  const canRest = !!(user?.id && user?.client?.rest?.post && typeof Routes?.userChannels === 'function' && typeof Routes?.channelMessages === 'function');
   for (let attempt = 0; ; attempt++) {
     try {
-      await user.send(payload);
+      if (!canRest) {
+        await user.send(payload);
+        return true;
+      }
+      const client = user.client;
+      let cache = dmChannelCache.get(client);
+      if (!cache) { cache = new Map(); dmChannelCache.set(client, cache); }
+      let channelId = cache.get(user.id);
+      if (!channelId) {
+        const dm = await client.rest.post(Routes.userChannels(), { body: { recipient_id: user.id } });
+        channelId = dm?.id;
+        if (!channelId) throw new Error('DM introuvable');
+        cache.set(user.id, channelId);
+      }
+      // Requete directe : un seul appel HTTP par MP quand le salon MP est deja connu.
+      await client.rest.post(Routes.channelMessages(channelId), { body: { content, allowed_mentions: { parse: [] } } });
       return true;
     } catch (e) {
       const status = Number(e?.status ?? e?.code);
+      const code = Number(e?.code ?? e?.rawError?.code);
+      if (code === 10003 && canRest) {
+        const cache = dmChannelCache.get(user.client);
+        if (cache) cache.delete(user.id);
+        if (attempt < 1 && !panel.stopped) continue;
+      }
       const rawRetry = Number(e?.retryAfter ?? e?.rawError?.retry_after ?? 0);
       const rateLimited = status === 429 || e?.name === 'RateLimitError' || rawRetry > 0;
-      if (!rateLimited || attempt >= 4 || panel.stopped) throw e;
+      if (!rateLimited || attempt >= 5 || panel.stopped) throw e;
       const waitMs = Math.min(60000, Math.max(1000, Math.ceil(rawRetry > 1000 ? rawRetry : rawRetry * 1000)));
       await sleepPanel(panel, waitMs);
       if (panel.stopped) return false;
@@ -823,47 +851,86 @@ async function launch(panel) {
     panel.tick = setInterval(() => { if (panel.sending) scheduleEdit(panel); }, LIVE_TICK_MS);
     if (panel.tick.unref) panel.tick.unref();
     await editPanel(panel);
-    // En mode automatique : jusqu'a AUTO_CONCURRENCY MP en parallele, rythmes a AUTO_RATE_PER_SECOND MP/s.
-    // En mode delai fixe : un seul envoi a la fois, avec le delai choisi entre chaque MP.
-    const workerCount = panel.delayMs > 0 ? 1 : Math.min(AUTO_CONCURRENCY, Math.max(1, targets.length));
-    let next = 0;
-    let nextSlot = 0;
-    const paceAuto = async () => {
-      if (panel.delayMs > 0) return;
-      const now = Date.now();
-      const slot = Math.max(now, nextSlot);
-      nextSlot = slot + AUTO_INTERVAL_MS;
-      const wait = slot - now;
-      if (wait > 0) await sleepPanel(panel, wait);
-    };
-    const runWorker = async () => {
-      while (!panel.stopped) {
-        const i = next++;
-        if (i >= targets.length) return;
-        const t = targets[i];
-        if (optout.isOptedOut(t.id)) {
-          panel.stats.skipped++;
-          panel.stats.total = Math.max(0, panel.stats.total - 1);
-          scheduleEdit(panel, 400);
-          continue;
-        }
-        await paceAuto();
-        if (panel.stopped) return;
-        // Repartit les MP entre les bots emetteurs presents sur le serveur (chacun son tour).
-        const pick = t.options[i % t.options.length];
-        try {
-          const ok = await sendDm(pick, panel);
-          if (ok) panel.stats.sent++;
-        } catch (e) {
-          panel.stats.failed++;
-          if (Number(e?.code) === 50007 || /Cannot send messages to this user/i.test(String(e?.message))) panel.stats.closed++;
-        }
-        scheduleEdit(panel, EDIT_THROTTLE_MS);
-        if (panel.stopped) return;
-        if (panel.delayMs > 0) await sleepPanel(panel, panel.delayMs);
+    const sendOne = async (t, pick) => {
+      if (optout.isOptedOut(t.id)) {
+        panel.stats.skipped++;
+        panel.stats.total = Math.max(0, panel.stats.total - 1);
+        scheduleEdit(panel, 400);
+        return;
       }
+      try {
+        const ok = await sendDm(pick, panel);
+        if (ok) panel.stats.sent++;
+      } catch (e) {
+        panel.stats.failed++;
+        if (Number(e?.code) === 50007 || /Cannot send messages to this user/i.test(String(e?.message))) panel.stats.closed++;
+      }
+      scheduleEdit(panel, EDIT_THROTTLE_MS);
     };
-    await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+    if (panel.delayMs > 0) {
+      // Mode delai fixe : un seul envoi a la fois, avec le delai choisi entre chaque MP.
+      for (let i = 0; i < targets.length && !panel.stopped; i++) {
+        const t = targets[i];
+        await sendOne(t, t.options[i % t.options.length]);
+        if (panel.stopped) break;
+        await sleepPanel(panel, panel.delayMs);
+      }
+    } else {
+      // Mode automatique : repartit les membres entre tous les bots emetteurs disponibles
+      // (le moins charge d'abord), puis chaque bot envoie a ~50 MP/s avec plusieurs workers.
+      const queues = new Map();
+      const load = new Map();
+      for (const t of targets) {
+        let pick = t.options[0];
+        let key = pick?.client || pick;
+        let best = load.get(key) || 0;
+        for (const opt of t.options) {
+          const k = opt?.client || opt;
+          const n = load.get(k) || 0;
+          if (n < best) { pick = opt; key = k; best = n; }
+        }
+        load.set(key, best + 1);
+        let q = queues.get(key);
+        if (!q) { q = { targets: [] }; queues.set(key, q); }
+        q.targets.push({ target: t, user: pick });
+      }
+      const senderCount = Math.max(1, queues.size);
+      const perSenderRate = Math.min(AUTO_RATE_PER_SECOND, AUTO_MAX_RATE_PER_SECOND / senderCount);
+      const interval = 1000 / Math.max(1, perSenderRate);
+      const perSenderWorkers = Math.max(1, Math.min(AUTO_CONCURRENCY_PER_BOT, Math.floor(AUTO_MAX_CONCURRENCY / senderCount)));
+      const workers = [];
+      for (const q of queues.values()) {
+        let next = 0;
+        let nextSlot = 0;
+        const pace = async () => {
+          const now = Date.now();
+          const slot = Math.max(now, nextSlot);
+          nextSlot = slot + interval;
+          const wait = slot - now;
+          if (wait > 0) await sleepPanel(panel, wait);
+        };
+        const count = Math.min(q.targets.length, perSenderWorkers);
+        for (let w = 0; w < count; w++) {
+          workers.push((async () => {
+            while (!panel.stopped) {
+              const j = next++;
+              if (j >= q.targets.length) return;
+              const job = q.targets[j];
+              if (optout.isOptedOut(job.target.id)) {
+                panel.stats.skipped++;
+                panel.stats.total = Math.max(0, panel.stats.total - 1);
+                scheduleEdit(panel, 400);
+                continue;
+              }
+              await pace();
+              if (panel.stopped) return;
+              await sendOne(job.target, job.user);
+            }
+          })());
+        }
+      }
+      await Promise.all(workers);
+    }
   } catch (e) {
     panel.lastError = e?.message || 'envoi impossible';
   } finally {
@@ -1127,7 +1194,7 @@ async function onInteraction(interaction) {
 }
 
 module.exports = {
-  SEND_DELAY_MS, MIN_DELAY_MS, DELAYS, AUTO_RATE_PER_SECOND, AUTO_CONCURRENCY, MAX_TOKEN_FILES, MAX_TOKEN_FILE_BYTES, MAX_IMPORT_TOKENS,
+  SEND_DELAY_MS, MIN_DELAY_MS, DELAYS, AUTO_RATE_PER_SECOND, AUTO_MAX_RATE_PER_SECOND, AUTO_CONCURRENCY_PER_BOT, AUTO_CONCURRENCY, AUTO_MAX_CONCURRENCY, MAX_TOKEN_FILES, MAX_TOKEN_FILE_BYTES, MAX_IMPORT_TOKENS,
   readTokenFiles, panels, canUse, isOwner, renderPayload, openPanel, launch, editPanel, onInteraction, memberCount,
   refreshGuilds, isAutoDelay, delayLabel, delayOptionLabel, sendDm, progressLines, senderSummary, senderNames, scheduleEdit, sleepPanel, wakeAll,
   fmtDuration, fmtRate, fmtWhen, liveInfo, botOptionDesc, headerBanner, headerThumb, senderThumb, stateDot, nextStep, stepStates, stepHint, stepDesc, STEPS_TOTAL,
