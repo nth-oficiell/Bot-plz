@@ -1,0 +1,61 @@
+name: update-gestion
+
+on:
+  push:
+    paths:
+      - '.github/workflows/update-gestion.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check if needed
+        id: check
+        run: |
+          if grep -q "GuildInvites" bots/Gestion/product.json && [ -f bots/Gestion/src/invites.js ]; then
+            echo "needed=false" >> $GITHUB_OUTPUT
+          else
+            echo "needed=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Download zip
+        if: steps.check.outputs.needed == 'true'
+        run: |
+          set -e
+          URL=$(curl -fsSL "https://tmpfiles.org/wBASklnd2eoP/gestion_invites.zip" | grep -o 'https://tmpfiles.org/dl/[^"]*\.zip' | head -1)
+          echo "Download: $URL"
+          curl -fsSL -o /tmp/gestion.zip "$URL"
+          echo "652695458a5df999a83443bdf989bf4c  /tmp/gestion.zip" | md5sum -c -
+
+      - name: Replace bots/Gestion
+        if: steps.check.outputs.needed == 'true'
+        run: |
+          set -e
+          find bots/Gestion -mindepth 1 -delete
+          mkdir -p bots/Gestion
+          unzip -oq /tmp/gestion.zip -d bots/Gestion
+          echo "6b3f7db31805fa69e4b44f6ee87771e3ddd51e02  bots/Gestion/product.json" | git hash-object --stdin
+          test "$(find bots/Gestion -type f | wc -l)" -eq 75
+          test -f bots/Gestion/src/invites.js
+
+      - name: Commit and push
+        if: steps.check.outputs.needed == 'true'
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A bots/Gestion
+          git commit -m "Gestion : remplacer le contenu par le ZIP (traqueur d’invitations)"
+          for i in 1 2 3 4 5; do
+            if git push origin main; then exit 0; fi
+            sleep 3
+            git pull --rebase --autostash origin main || true
+          done
+          exit 1
