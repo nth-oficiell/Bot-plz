@@ -23,6 +23,11 @@ const AUTO_MAX_RATE_PER_SECOND = 500; // total, tous bots emetteurs confondus
 const AUTO_CONCURRENCY_PER_BOT = 40;
 const AUTO_MAX_CONCURRENCY = 600;
 const AUTO_CONCURRENCY = AUTO_MAX_CONCURRENCY;
+// Verification des serveurs au lancement : 8 serveurs en parallele maximum, 1 seule recuperation des membres par serveur.
+const MEMBER_FETCH_CONCURRENCY = 8;
+// Delai max par tentative de recuperation des membres : au-dela on essaie le bot emetteur suivant.
+const MEMBER_FETCH_TIMEOUT_MS = Math.max(100, Number(process.env.DMALL_FETCH_TIMEOUT_MS) || 20000);
+const PANEL_REFRESH_MS = 500;
 const EDIT_THROTTLE_MS = 700;
 const PREVIEW_LINES = 2;
 const PREVIEW_LINE_CHARS = 300;
@@ -674,7 +679,7 @@ async function refreshGuilds(panel) {
   return panel.guilds;
 }
 
-// Quand un bot emetteur se connecte ou echoue, rafraichit les panels du membre (au plus une fois par seconde).
+// Quand un bot emetteur se connecte ou echoue, rafraichit les panels du membre (au plus une fois toutes les 500 ms).
 const senderRefreshTimers = new Map();
 if (typeof senders.onChange === 'function') {
   senders.onChange((token, userId) => {
@@ -687,7 +692,7 @@ if (typeof senders.onChange === 'function') {
         await refreshGuilds(p).catch(() => {});
         await editPanel(p).catch(() => {});
       }
-    }, 1000);
+    }, PANEL_REFRESH_MS);
     if (timer.unref) timer.unref();
     senderRefreshTimers.set(uid, timer);
   });
@@ -857,6 +862,33 @@ async function sendDm(user, panel) {
   }
 }
 
+// Borne une promesse par un delai max (et absorbe son rejet tardif si elle depasse).
+function withTimeout(promise, ms, message = 'delai depasse') {
+  let timer = null;
+  const work = Promise.resolve().then(() => promise);
+  work.catch(() => {});
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+    if (timer.unref) timer.unref();
+  });
+  return Promise.race([work, limit]).finally(() => { if (timer) clearTimeout(timer); });
+}
+
+// Execute fn sur chaque element avec au plus `limit` taches en parallele.
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(items.length, Math.max(1, limit)) }, async () => {
+    while (true) {
+      const i = next++;
+      if (i >= items.length) return;
+      out[i] = await fn(items[i], i);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
 async function launch(panel) {
   if (panel.editTimer) { clearTimeout(panel.editTimer); panel.editTimer = null; }
   if (panel.tick) { clearInterval(panel.tick); panel.tick = null; }
@@ -884,34 +916,65 @@ async function launch(panel) {
     if (!entries.length) throw new Error('serveur introuvable (le bot a peut-etre ete retire)');
     const names = entries.map(e => e.name || 'Serveur');
     panel.runServer = names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0];
-    // Recupere tous les membres avec chaque bot emetteur present sur les serveurs choisis.
-    const datasets = [];
-    let fetchFailed = 0;
+    // Verifie chaque serveur une seule fois (au lieu d'une fois par bot emetteur), en parallele.
+    // Les membres recuperes avec un bot servent pour tous les bots emetteurs du serveur : l'envoi
+    // passe par REST avec le client choisi, donc pas besoin de refaire la recuperation pour chaque bot.
+    const jobs = [];
     for (const entry of entries) {
+      const usable = [];
       for (const sn of entry.senders) {
-        const g = sn.client.guilds?.cache?.get(entry.id);
-        if (!g) continue;
-        let members;
-        try {
-          members = await g.members.fetch();
-        } catch {
-          members = g.members.cache;
-          fetchFailed++;
-        }
-        datasets.push({ sender: sn, members });
+        const g = sn.client?.guilds?.cache?.get(entry.id);
+        if (g) usable.push({ sender: sn, guild: g });
       }
+      if (usable.length) jobs.push({ usable });
     }
-    if (!datasets.length) throw new Error('serveur introuvable (le bot a peut-etre ete retire)');
+    if (!jobs.length) throw new Error('serveur introuvable (le bot a peut-etre ete retire)');
+    let fetchFailed = 0;
+    const results = await mapLimit(jobs, MEMBER_FETCH_CONCURRENCY, async (job) => {
+      let members = null;
+      let primary = null;
+      for (const cand of job.usable) {
+        try {
+          members = await withTimeout(
+            Promise.resolve().then(() => cand.guild.members.fetch()),
+            MEMBER_FETCH_TIMEOUT_MS,
+            'verification du serveur trop lente',
+          );
+          primary = cand;
+          break;
+        } catch {}
+      }
+      if (!members) {
+        fetchFailed++;
+        let cache = null;
+        for (const cand of job.usable) {
+          if (cand.guild.members?.cache?.size) { cache = cand.guild.members.cache; break; }
+        }
+        members = cache || new Map();
+      }
+      return { job, members, primary };
+    });
     if (fetchFailed) panel.warning = "Liste des membres incomplète : active l'intent Server Members sur tes bots émetteurs pour envoyer à tout le monde.";
     const users = new Map();
-    for (const ds of datasets) {
-      for (const m of ds.members.values()) {
-        if (!m?.user) continue;
-        let rec = users.get(m.user.id);
-        if (!rec) { rec = { id: m.user.id, bot: !!m.user.bot, options: [] }; users.set(m.user.id, rec); }
-        if (!m.user.bot) rec.options.push(m.user);
+    for (const { job, members, primary } of results) {
+      for (const m of members.values()) {
+        const mu = m?.user;
+        if (!mu) continue;
+        let rec = users.get(mu.id);
+        if (!rec) { rec = { id: mu.id, bot: !!mu.bot, options: [], clients: new Set() }; users.set(mu.id, rec); }
+        if (rec.bot) continue;
+        for (const cand of job.usable) {
+          const client = cand.sender?.client;
+          if (!client || rec.clients.has(client)) continue;
+          rec.clients.add(client);
+          // Le bot qui a liste les membres garde son objet User ; les autres bots utilisent un objet leger
+          // (id + client), suffisant pour l'envoi REST.
+          const option = primary === cand && mu.client === client ? mu : { id: mu.id, bot: false, client };
+          rec.options.push(option);
+        }
       }
     }
+    for (const rec of users.values()) delete rec.clients;
     const alreadyContacted = panel.newOnly ? contacted.get(panel.userId) : null;
     const targets = [...users.values()].filter(u => !u.bot && u.options.length && !optout.isOptedOut(u.id) && !(alreadyContacted && alreadyContacted.has(u.id)));
     panel.stats.total = targets.length;
@@ -1291,8 +1354,8 @@ async function onInteraction(interaction) {
 }
 
 module.exports = {
-  SEND_DELAY_MS, MIN_DELAY_MS, DELAYS, AUTO_RATE_PER_SECOND, AUTO_MAX_RATE_PER_SECOND, AUTO_CONCURRENCY_PER_BOT, AUTO_CONCURRENCY, AUTO_MAX_CONCURRENCY, MAX_TOKEN_FILES, MAX_TOKEN_FILE_BYTES,
-  readTokenFiles, panels, canUse, isOwner, renderPayload, openPanel, launch, editPanel, onInteraction, memberCount,
+  SEND_DELAY_MS, MIN_DELAY_MS, DELAYS, AUTO_RATE_PER_SECOND, AUTO_MAX_RATE_PER_SECOND, AUTO_CONCURRENCY_PER_BOT, AUTO_CONCURRENCY, AUTO_MAX_CONCURRENCY, MEMBER_FETCH_CONCURRENCY, MEMBER_FETCH_TIMEOUT_MS, MAX_TOKEN_FILES, MAX_TOKEN_FILE_BYTES,
+  readTokenFiles, panels, canUse, isOwner, renderPayload, openPanel, launch, editPanel, onInteraction, memberCount, mapLimit, withTimeout,
   refreshGuilds, isAutoDelay, delayLabel, delayOptionLabel, sendDm, expandMessage, candidateUsers, isClosedDmError, progressLines, senderSummary, senderNames, scheduleEdit, sleepPanel, wakeAll,
   fmtDuration, fmtRate, fmtWhen, liveInfo, botOptionDesc, headerBanner, headerThumb, senderThumb, stateDot, nextStep, stepStates, stepHint, stepDesc, STEPS_TOTAL,
 };

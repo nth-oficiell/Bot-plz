@@ -441,7 +441,8 @@ function guildEntries(userId) {
       }
       entry.memberCount = Math.max(entry.memberCount, count(g));
       if (!entry.ownerId && g.ownerId) entry.ownerId = g.ownerId;
-      if (!entry.senders.some(x => x.client === s.client)) entry.senders.push(s);
+      // Un client Discord n'apparait qu'une fois par serveur dans son cache : pas besoin de recherche lineaire.
+      entry.senders.push(s);
     }
   }
   return [...map.values()];
