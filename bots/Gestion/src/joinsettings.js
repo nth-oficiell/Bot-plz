@@ -4,6 +4,8 @@ const {
 } = require('discord.js');
 const store = require('./store');
 const botconfig = require('./botconfig');
+const compteur = require('./compteur');
+const variables = require('./variables');
 const { td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, parseColor, ContainerBuilder } = require('./ui');
 
 const KEY = 'join';
@@ -19,48 +21,32 @@ function remember(map, id, value) {
   if (map.size > 200) map.delete(map.keys().next().value);
 }
 
-const VARIABLES = [
-  ['(user.mention)', 'Mentionne le membre'],
-  ['(user.name)', 'Nom d\'utilisateur du membre'],
-  ['(user.displayname)', 'Pseudo du membre sur le serveur'],
-  ['(user.id)', 'Identifiant du membre'],
-  ['(user.avatar)', 'Lien de l\'avatar du membre (thumbnail, image, auteur...)'],
-  ['(user.createdat)', 'Date de création du compte'],
-  ['(guild.name)', 'Nom du serveur'],
-  ['(guild.id)', 'Identifiant du serveur'],
-  ['(guild.members)', 'Nombre de membres du serveur'],
-  ['(guild.icon)', 'Lien de l\'icône du serveur'],
-];
-
-function replaceVars(str, member) {
+function replaceVars(str, member, channel) {
   if (!str) return '';
   const g = member.guild;
   const u = member.user;
+  const ch = channel || g.channels?.cache.get(store.peek(g.id, KEY)?.channelId);
+  const stamp = (ms, style) => (ms ? `<t:${Math.floor(ms / 1000)}:${style}>` : '');
   const map = {
     'user.mention': `<@${u.id}>`,
     'user.name': u.username,
     'user.displayname': member.displayName,
     'user.id': u.id,
     'user.avatar': u.displayAvatarURL({ size: 512 }),
-    'user.createdat': `<t:${Math.floor(u.createdTimestamp / 1000)}:D>`,
-    'guild.name': g.name,
-    'guild.id': g.id,
-    'guild.members': String(g.memberCount),
+    'user.pic': u.displayAvatarURL({ size: 512 }),
+    'user.banner': u.bannerURL?.({ size: 1024 }) || '',
+    'user.createdat': stamp(u.createdTimestamp, 'D'),
+    'user.createddate': stamp(u.createdTimestamp, 'f'),
+    'user.joinat': stamp(member.joinedTimestamp, 'D'),
     'guild.icon': g.iconURL({ size: 512 }) || '',
+    'guild.createdat': stamp(g.createdTimestamp, 'D'),
+    'guild.createddate': stamp(g.createdTimestamp, 'f'),
   };
-  return str.replace(/\(([a-z.]+)\)/gi, (m, k) => map[k.toLowerCase()] ?? m);
+  if (ch) Object.assign(map, { 'channel.mention': `<#${ch.id}>`, 'channel.name': ch.name, 'channel.id': ch.id });
+  return str.replace(/\(([a-z]+\.[a-z0-9]+(?:-\d{17,20})?)\)/gi, (m, k) => map[k.toLowerCase()] ?? compteur.format(m, g));
 }
 
-function renderVariables() {
-  const list = VARIABLES.map(([n, d]) => `• \`${n}\`\n└ ${d}`).join('\n');
-  const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## Variables'))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(list))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(`-# Utilisables dans les messages de bienvenue (${prefix()}joinsettings)`));
-  return { components: [c], flags: V2 };
-}
+const renderVariables = () => variables.render();
 
 const hasContent = (d) => !!(d.title || d.description || d.author?.name || d.footer?.text || d.thumbnail || d.image || d.fields?.length);
 
@@ -97,7 +83,7 @@ function fromEmbed(raw) {
   return d;
 }
 
-const urlOrVar = (s) => (/^\((user\.avatar|guild\.icon)\)$/i.test((s || '').trim()) ? s.trim() : parseUrl(s));
+const urlOrVar = (s) => (/^\((user\.avatar|user\.pic|user\.banner|guild\.icon)\)$/i.test((s || '').trim()) ? s.trim() : parseUrl(s));
 
 const clip = (s, n = 180) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 const msgLine = (m) => {
@@ -504,6 +490,7 @@ async function deliver(send, m, member) {
 }
 
 async function onJoin(member) {
+  await member.user.fetch(true).catch(() => {}); // nécessaire pour (user.banner)
   const tag = `[joinsettings] ${member.user.username} a rejoint ${member.guild.name} :`;
   const cfg = store.peek(member.guild.id, KEY);
   if (!cfg) return console.log(`${tag} aucun paramètre enregistré (lancez +joinsettings).`);

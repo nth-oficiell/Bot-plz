@@ -12,6 +12,7 @@ const honeypot = require('./honeypot');
 const prison = require('./prison');
 const permissions = require('./permissions');
 const ghostping = require('./ghostping');
+const compteur = require('./compteur');
 const tickets = require('./tickets');
 const ticketrun = require('./ticketrun');
 const giveaway = require('./giveaway');
@@ -345,7 +346,7 @@ const HELP_CATEGORIES = {
     description: 'Paramètres du serveur (arrivée des membres)',
     commands: [
       { name: '+joinsettings', desc: 'Configure le message de bienvenue (normal ou embed), le MP et la suppression automatique' },
-      { name: '+variables', desc: 'Affiche les variables utilisables dans les messages de bienvenue' },
+      { name: '+variables', desc: 'Affiche les variables utilisables (bienvenue et compteurs)' },
       { name: '+prison', desc: 'Configure le système de prison (salon, rôle prisonnier, logs, MP) et synchronise les permissions des salons' },
     ],
   },
@@ -368,6 +369,7 @@ const HELP_CATEGORIES = {
     label: 'Utilitaires',
     description: 'Outils pratiques et protections automatiques',
     commands: [
+      { name: '+compteur panel', desc: 'Renomme des salons avec des compteurs (membres, vocal, boosts...) toutes les 7 minutes' },
       { name: '+honeypot', desc: 'Configure le salon piège : tout message envoyé dedans déclenche une sanction automatique' },
     ],
   },
@@ -579,6 +581,10 @@ async function runCommand(message, cmd, parts) {
     if (!isAllowed(message.member, message.author.id)) return;
     return soutien.open(message);
   }
+  if (cmd === 'compteur') {
+    if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id)) return;
+    return compteur.open(message).catch((e) => console.error('[+compteur]', e));
+  }
   if (cmd === 'ghostping') {
     if (!isAllowed(message.member, message.author.id)) return;
     return ghostping.onCommand(message, parts.slice(1));
@@ -623,6 +629,8 @@ async function onInteraction(interaction) {
     if (interaction.customId?.startsWith('tv_')) return await require('./tempvoice').onInteraction(interaction);
     if (interaction.customId?.startsWith('pm_')) return await permissions.onInteraction(interaction);
     if (interaction.customId?.startsWith('ar_')) return await require('./antiraid').onInteraction(interaction);
+    if (interaction.customId === 'var_cat') return await require('./variables').onInteraction(interaction);
+    if (interaction.customId?.startsWith('cpt_')) return await compteur.onInteraction(interaction);
     if (interaction.customId?.startsWith('sou_')) return await soutien.onInteraction(interaction);
     if (interaction.customId?.startsWith('jst_') || interaction.customId?.startsWith('jse_')) return await joinsettings.onInteraction(interaction);
 

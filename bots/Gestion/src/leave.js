@@ -11,7 +11,7 @@ async function onLeave(member) {
   if (!cfg?.enabled || !cfg.channelId) return;
   const ch = member.guild.channels.cache.get(cfg.channelId) || await member.guild.channels.fetch(cfg.channelId).catch(() => null);
   if (!ch?.isTextBased()) return;
-  const content = replaceVars(cfg.message || DEFAULTS.message, member);
+  const content = replaceVars(cfg.message || DEFAULTS.message, member, ch);
   const c = new ContainerBuilder().addTextDisplayComponents(td(content.slice(0, 2000)));
   await ch.send({ components: [c], flags: V2, allowedMentions: { parse: [] } }).catch(() => {});
 }

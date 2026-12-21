@@ -34,7 +34,7 @@ const save = () => store.save();
 // ---------- Outils ----------
 const slashDefs = () => require('./slash').defs;
 function commandNames() {
-  return [...new Set([...Object.keys(slashDefs()), ...EXTRA_COMMANDS, 'container', 'soutien', 'ghostping', 'honeypot', 'joinsettings', 'variables', ...require('./owner').OWNER_COMMANDS, ...require('./owner').CONFIG_COMMANDS])].sort();
+  return [...new Set([...Object.keys(slashDefs()), ...EXTRA_COMMANDS, 'container', 'soutien', 'ghostping', 'compteur', 'honeypot', 'joinsettings', 'variables', ...require('./owner').OWNER_COMMANDS, ...require('./owner').CONFIG_COMMANDS])].sort();
 }
 const isKnownCommand = (name) => commandNames().includes(name);
 function publicByDefault(cmd) {

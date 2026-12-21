@@ -5,7 +5,7 @@ const { build } = require('./slash-core');
 const slashMod = () => require('./slash');
 
 // Commandes gérées à part dans container.js (panneaux dédiés)
-const HANDLED_ELSEWHERE = new Set(['help', 'container', 'soutien', 'ghostping', 'honeypot', 'joinsettings', 'variables']);
+const HANDLED_ELSEWHERE = new Set(['help', 'container', 'soutien', 'ghostping', 'compteur', 'honeypot', 'joinsettings', 'variables']);
 
 const T = { SUB: 1, STRING: 3, INTEGER: 4, BOOLEAN: 5, USER: 6, CHANNEL: 7, ROLE: 8, NUMBER: 10 };
 const ID = /^\d{17,20}$/;
