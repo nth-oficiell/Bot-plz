@@ -9,6 +9,7 @@ const optout = require('./optout');
 const senders = require('./senders');
 const memberStats = require('./stats');
 const contacted = require('./contacted');
+const message = require('./message');
 const { ACCENT, td, sep, ContainerBuilder, container } = require('./ui');
 
 // Vitesse entre deux MP : 0 = automatique (environ 50 MP/s par bot emetteur, le bot attend si Discord demande une pause).
@@ -123,7 +124,7 @@ function headerBanner(selected) {
   return httpUrl(selected?.banner);
 }
 
-// Image d'en-tete : icone du serveur choisi, sinon avatar du bot Dmall.
+// Image d'en-tete : icone du serveur choisi, sinon avatar du bot Multibot.
 function headerThumb(panel, selected) {
   let url = selected?.icon || '';
   if (!url) {
@@ -154,6 +155,55 @@ function addBlock(c, url, content) {
     } catch {}
   }
   c.addTextDisplayComponents(td(content));
+}
+
+// Etat du message du panel : texte, embed JSON ou Component V2.
+function messageState(panel) {
+  const doc = message.docOf(panel);
+  return {
+    doc,
+    valid: message.valid(doc),
+    kind: doc.kind,
+    text: doc.text,
+    embeds: doc.embeds,
+    components: doc.components,
+    label: message.kindLabel(doc),
+    summary: message.summary(doc),
+  };
+}
+
+function escapeCode(s) {
+  return String(s).replace(/`{3,}/g, m => m.split('').join('\u200B'));
+}
+
+// Apercu du message dans un bloc de code, sur quelques lignes maximum.
+function messagePreview(msg) {
+  if (!msg.valid) return '';
+  const lines = [];
+  const push = (s) => {
+    const v = String(s || '').replace(/\s+/g, ' ').trim();
+    if (v) lines.push(v.slice(0, PREVIEW_LINE_CHARS));
+  };
+  if (msg.kind === 'text') {
+    const raw = msg.text.trim().split('\n');
+    for (const l of raw.slice(0, PREVIEW_LINES)) lines.push(l.slice(0, PREVIEW_LINE_CHARS));
+    if (raw.length > PREVIEW_LINES || raw.slice(0, PREVIEW_LINES).some(l => l.length > PREVIEW_LINE_CHARS)) lines.push('…');
+  } else if (msg.kind === 'embed') {
+    if (msg.text.trim()) push(msg.text.trim().split('\n')[0]);
+    for (const e of msg.embeds.slice(0, 2)) {
+      const bits = [];
+      if (e?.title) bits.push(`**${String(e.title).slice(0, 120)}**`);
+      if (e?.description) bits.push(String(e.description).replace(/\s+/g, ' ').slice(0, PREVIEW_LINE_CHARS));
+      if (bits.length) push(bits.join(' · '));
+    }
+    if (msg.embeds.length > 2) lines.push(`+${msg.embeds.length - 2} embed${msg.embeds.length - 2 > 1 ? 's' : ''}`);
+  } else {
+    lines.push(`Components V2 · ${msg.components.length} composant${msg.components.length > 1 ? 's' : ''}`);
+    for (const t of message.componentPreview(msg.components, Math.max(1, 4 - lines.length))) push(t);
+  }
+  const shown = lines.slice(0, 5);
+  if (lines.length > shown.length) shown.push('…');
+  return ['```', ...shown.map(escapeCode), '```'].join('\n');
 }
 
 function delayLabel(panel) {
@@ -225,7 +275,7 @@ const STEP_TITLES = { 1: 'Bots émetteurs', 2: 'Serveurs', 3: 'Message', 4: 'Vit
 
 // Etape a faire maintenant (guide affiche en haut du panel).
 function nextStep(panel, ctx) {
-  const { allSenders, active, online, connectingActive, selectedGuilds, guilds, clean } = ctx;
+  const { allSenders, active, online, connectingActive, selectedGuilds, guilds, msg } = ctx;
   if (panel.sending) {
     return { n: 5, title: 'Envoi en cours', hint: "Suis la progression ci-dessous. Pour arrêter, utilise le menu « Lancer ou arrêter l'envoi »." };
   }
@@ -247,15 +297,15 @@ function nextStep(panel, ctx) {
     }
     return { n: 2, title: 'Choisis un ou plusieurs serveurs', hint: 'Utilise le menu « Choisir un ou plusieurs serveurs » ci-dessous.' };
   }
-  if (!clean) {
-    return { n: 3, title: 'Écris ton message', hint: 'Utilise le menu « Écrire le message » ci-dessous.' };
+  if (!msg.valid) {
+    return { n: 3, title: 'Écris ton message', hint: 'Utilise le menu « Écrire le message » ci-dessous : texte, embed JSON ou component V2.' };
   }
   return { n: 5, title: "Lance l'envoi", hint: "Utilise le menu « Lancer ou arrêter l'envoi » ci-dessous." };
 }
 
 // Aide affichee quand le membre regarde une autre etape que l'etape a faire.
 function stepHint(step, ctx) {
-  const { allSenders, active, online, connectingActive, selectedGuilds, guilds, clean } = ctx;
+  const { allSenders, active, online, connectingActive, selectedGuilds, guilds, msg } = ctx;
   if (step === 1) {
     if (!allSenders.length) return 'Ajoute les tokens de tes propres bots avec le menu ci-dessous.';
     if (!active.length) return 'Coche au moins un bot avec le menu ci-dessous.';
@@ -269,7 +319,7 @@ function stepHint(step, ctx) {
     if (!guilds.length) return online.length ? 'Aucun serveur disponible : ajoute tes bots émetteurs sur le serveur à cibler.' : "Ajoute d'abord tes bots émetteurs (étape 1).";
     return 'Choisis un ou plusieurs serveurs avec le menu ci-dessous.';
   }
-  if (step === 3) return clean ? 'Message enregistré. Tu peux le modifier avec le menu ci-dessous.' : 'Écris ton message avec le menu ci-dessous.';
+  if (step === 3) return msg.valid ? 'Message enregistré. Tu peux le modifier avec le menu ci-dessous.' : 'Écris ton message avec le menu ci-dessous.';
   if (step === 4) return "Choisis la vitesse d'envoi avec le menu ci-dessous.";
   return "Termine d'abord les étapes précédentes (menu des étapes ci-dessous).";
 }
@@ -279,14 +329,14 @@ function stepDesc(n, states, ctx) {
   const status = states[n - 1];
   if (n === 1) return `${status} · ${ctx.active.length} bot(s) actif(s)`;
   if (n === 2) return `${status} · ${ctx.selectedGuilds.length} serveur(s)`;
-  if (n === 3) return `${status} · ${ctx.clean ? `${ctx.clean.length} caractère(s)` : 'aucun message'}`;
+  if (n === 3) return `${status} · ${ctx.msg.valid ? ctx.msg.summary : 'aucun message'}`;
   if (n === 4) return `${status} · ${ctx.speed}`;
   return status;
 }
 
 // Statuts des 5 etapes (OK, A FAIRE, ...).
 function stepStates(panel, ctx) {
-  const { allSenders, active, online, connectingActive, selectedGuilds, guilds, clean } = ctx;
+  const { allSenders, active, online, connectingActive, selectedGuilds, guilds, msg } = ctx;
   let s1;
   if (!allSenders.length || !active.length) s1 = 'À FAIRE';
   else if (!online.length && connectingActive.length) s1 = 'CONNEXION...';
@@ -297,8 +347,8 @@ function stepStates(panel, ctx) {
   else if (connectingActive.length) s2 = 'CONNEXION...';
   else if (guilds.length || online.length) s2 = 'À FAIRE';
   else s2 = 'EN ATTENTE';
-  const s3 = clean ? 'OK' : 'À FAIRE';
-  const ready = s1 === 'OK' && s2 === 'OK' && clean;
+  const s3 = msg.valid ? 'OK' : 'À FAIRE';
+  const ready = s1 === 'OK' && s2 === 'OK' && msg.valid;
   const s4 = ready ? 'OK' : 'EN ATTENTE';
   let s5;
   if (panel.sending) s5 = 'EN COURS';
@@ -335,7 +385,7 @@ function progressLines(panel) {
     const live = liveInfo(panel);
     if (live) lines.push(`-# ${live}`);
     lines.push(`-# ${state} · ${bits.join(' · ')}`);
-  } else if (!panel.text) {
+  } else if (!message.valid(message.docOf(panel))) {
     lines.push('**En attente** · écris le message.');
   } else if (!(Array.isArray(panel.serverIds) && panel.serverIds.length)) {
     lines.push('**En attente** · choisis un ou plusieurs serveurs.');
@@ -375,14 +425,8 @@ function renderPayload(panel) {
   const selectedIds = Array.isArray(panel.serverIds) ? panel.serverIds : [];
   const selectedGuilds = guilds.filter(g => selectedIds.includes(g.id));
   const primary = selectedGuilds[0] || null;
-  const text = String(panel.text || '');
-  const clean = text.trim();
-  const rawLines = clean ? clean.split('\n') : [];
-  const cut = rawLines.slice(0, PREVIEW_LINES).map(l => l.slice(0, PREVIEW_LINE_CHARS).replace(/`{3,}/g, m => m.split('').join('\u200B')));
-  const truncated = rawLines.length > PREVIEW_LINES || rawLines.slice(0, PREVIEW_LINES).some(l => l.length > PREVIEW_LINE_CHARS);
-  const preview = clean
-    ? ['```', ...cut, ...(truncated ? ['…'] : []), '```'].join('\n')
-    : '*Aucun texte défini*';
+  const msg = messageState(panel);
+  const preview = messagePreview(msg);
 
   const allSenders = senders.list(panel.userId);
   const active = allSenders.filter(s => s.active !== false);
@@ -390,7 +434,7 @@ function renderPayload(panel) {
   const connectingActive = active.filter(s => s.state === 'connecting');
   const connecting = allSenders.some(s => s.state === 'connecting');
   const speed = isAutoDelay(panel) ? 'Automatique' : `${fmtSec(delaySeconds(panel))} s`;
-  const ctx = { allSenders, active, online, connectingActive, selectedGuilds, guilds, clean, speed };
+  const ctx = { allSenders, active, online, connectingActive, selectedGuilds, guilds, msg, speed };
   const states = stepStates(panel, ctx);
   const guide = nextStep(panel, ctx);
   const manualStep = Number.isInteger(panel.viewStep) && panel.viewStep >= 1 && panel.viewStep <= STEPS_TOTAL ? panel.viewStep : 0;
@@ -437,11 +481,13 @@ function renderPayload(panel) {
   if (guilds.length > 25) serverDetail.push(`-# ${guilds.length} serveurs : les 25 plus gros sont dans la liste.`);
   const serverLines = [`-# 02 · SERVEURS · ${states[1]}`, ...serverDetail];
 
-  // Section 03 : message
+  // Section 03 : message (texte, embed JSON ou Component V2)
   const messageLines = [
     `-# 03 · MESSAGE · ${states[2]}`,
-    clean ? preview : '*Aucun texte défini*',
-    clean ? `-# \`${text.length}\` / \`2000\` caractères · {user} = mention du membre` : '-# Utilise le menu ci-dessous pour écrire le message · {user} = mention du membre.',
+    preview || '*Aucun message défini*',
+    msg.valid
+      ? `-# ${msg.label} · ${msg.summary} · {user} = mention · {user.id} · {user.name} · {user.display}`
+      : '-# Utilise le menu ci-dessous : message texte, embed JSON ou component V2 · {user} = mention · {user.id} · {user.name} · {user.display}',
   ];
 
   // Section 04 : envoi (vitesse, progression, lancer / arrêter)
@@ -449,6 +495,7 @@ function renderPayload(panel) {
     `-# 05 · ENVOI · ${states[4]}`,
     `**Vitesse** · ${delayLabel(panel)}`,
     `**Nouveaux membres seulement** · ${panel.newOnly ? 'Activé' : 'Désactivé'}`,
+    `**Membres en ligne seulement** · ${panel.onlineOnly ? 'Activé' : 'Désactivé'}`,
     `-# Déjà contactés enregistrés · ${fmtNum(contacted.count(panel.userId))}`,
   ];
 
@@ -456,7 +503,7 @@ function renderPayload(panel) {
   const banner = headerBanner(primary);
   const thumb = headerThumb(panel, primary);
   const title = [
-    td('# Dmall'),
+    td('# Multibot'),
     td(panel.userName ? `-# Panel de **${String(panel.userName).slice(0, 40)}** · messages privés` : '-# Messages privés · envoi groupé'),
   ];
   if (banner) {
@@ -556,23 +603,32 @@ function renderPayload(panel) {
 
   }
 
-  // Etape 3 : message + menu pour écrire ou modifier le texte
+  // Etape 3 : message + menu pour choisir le type (texte, embed JSON, Component V2)
   if (currentStep === 3) {
-  c.addSeparatorComponents(sep());
-  c.addTextDisplayComponents(td(messageLines.join('\n')));
-  c.addActionRowComponents(new ActionRowBuilder().addComponents(
-    new StringSelectMenuBuilder()
-      .setCustomId(`dm_edit:${panel.pid}`)
-      .setPlaceholder(clean ? 'Modifier le message' : 'Écrire le message')
-      .setDisabled(panel.sending)
-      .addOptions(
-        new StringSelectMenuOptionBuilder()
-          .setLabel(clean ? 'Modifier le message' : 'Écrire le message')
-          .setValue('text')
-          .setDescription((clean ? `Texte actuel · ${text.length} caractères` : 'Aucun texte défini').slice(0, 100)),
-      ),
-  ));
-
+    c.addSeparatorComponents(sep());
+    c.addTextDisplayComponents(td(messageLines.join('\n')));
+    const textOpt = new StringSelectMenuOptionBuilder()
+      .setLabel(msg.kind === 'text' ? 'Modifier le message texte' : 'Écrire un message texte')
+      .setValue('text')
+      .setDescription((msg.kind === 'text' ? `Texte actuel · ${msg.text.length} caractères` : 'Texte simple, {user} = mention').slice(0, 100));
+    if (msg.kind === 'text') textOpt.setDefault(true);
+    const embedOpt = new StringSelectMenuOptionBuilder()
+      .setLabel('Embed (JSON Discohook)')
+      .setValue('embed')
+      .setDescription((msg.kind === 'embed' ? `Embed actuel · ${msg.summary}` : 'Titre, description, couleur… en JSON').slice(0, 100));
+    if (msg.kind === 'embed') embedOpt.setDefault(true);
+    const componentOpt = new StringSelectMenuOptionBuilder()
+      .setLabel('Component V2 (JSON)')
+      .setValue('component')
+      .setDescription((msg.kind === 'component' ? `Component actuel · ${msg.summary}` : 'JSON Components V2 (Discohook)').slice(0, 100));
+    if (msg.kind === 'component') componentOpt.setDefault(true);
+    c.addActionRowComponents(new ActionRowBuilder().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId(`dm_edit:${panel.pid}`)
+        .setPlaceholder(msg.valid ? 'Modifier le message' : 'Écrire le message')
+        .setDisabled(panel.sending)
+        .addOptions(textOpt, embedOpt, componentOpt),
+    ));
   }
 
   // Etape 4 : vitesse d'envoi (un seul selecteur)
@@ -625,6 +681,10 @@ function renderPayload(panel) {
             .setLabel(panel.newOnly ? 'Nouveaux membres seulement : activé' : 'Nouveaux membres seulement : désactivé')
             .setValue(panel.newOnly ? 'new_off' : 'new_on')
             .setDescription(panel.newOnly ? 'Cliquer pour renvoyer aussi aux membres déjà contactés' : 'Cliquer pour ne pas renvoyer aux membres déjà contactés'),
+          new StringSelectMenuOptionBuilder()
+            .setLabel(panel.onlineOnly ? 'Membres en ligne seulement : activé' : 'Membres en ligne seulement : désactivé')
+            .setValue(panel.onlineOnly ? 'online_off' : 'online_on')
+            .setDescription(panel.onlineOnly ? 'Cliquer pour envoyer aussi aux membres hors ligne' : 'Cliquer pour envoyer seulement aux membres en ligne'),
         ),
     ));
   }
@@ -700,7 +760,7 @@ if (typeof senders.onChange === 'function') {
 
 async function openPanel(message, client) {
   if (!canUse(message)) {
-    return message.channel.send(container('Dmall', '**Serveur requis**\n-# Ouvre ton panel avec `.dmall` dans un serveur.')).catch(() => {});
+    return message.channel.send(container('Multibot', '**Serveur requis**\n-# Ouvre ton panel avec `.dmall` dans un serveur.')).catch(() => {});
   }
   const pid = crypto.randomBytes(6).toString('hex');
   const panel = {
@@ -712,7 +772,10 @@ async function openPanel(message, client) {
     originGuildId: message.guild?.id || '',
     guilds: [],
     message: null,
+    kind: 'text',
     text: '',
+    embeds: [],
+    components: [],
     serverIds: [],
     viewStep: null,
     sending: false,
@@ -728,6 +791,7 @@ async function openPanel(message, client) {
     lastEdit: 0,
     delayMs: SEND_DELAY_MS,
     newOnly: false,
+    onlineOnly: false,
     wakes: new Set(),
     editTimer: null,
   };
@@ -775,22 +839,6 @@ function wakeAll(panel) {
 // Cache des salons MP par bot emetteur : evite de recreer le salon (requete en moins) et le scan des salons.
 const dmChannelCache = new WeakMap();
 
-// Remplace {user} par une mention du membre : <@id>. Tronque proprement a 2000 caracteres si besoin.
-function expandMessage(text, userId) {
-  const raw = String(text ?? '');
-  const id = String(userId || '');
-  if (!id || !raw.includes('{user}')) return { content: raw, mention: false };
-  const mention = `<@${id}>`;
-  let content = raw.split('{user}').join(mention);
-  if (content.length > 2000) {
-    content = content.slice(0, 2000);
-    const open = content.lastIndexOf('<@');
-    const close = content.lastIndexOf('>');
-    if (open > close) content = content.slice(0, open);
-  }
-  return { content, mention: true };
-}
-
 // Memes bots emetteurs = meme client Discord ; permet de ne pas retenter avec le meme bot.
 function senderKey(u) {
   return u?.client || u;
@@ -817,32 +865,47 @@ function isClosedDmError(e) {
   return code === 50007 || /Cannot send messages to this user/i.test(String(e?.message || ''));
 }
 
+// Infos du destinataire pour les variables {user.name} et {user.display}.
+function recipientOf(user, channel) {
+  return {
+    username: channel?.username || user?.username || '',
+    displayName: channel?.display || user?.globalName || user?.displayName || channel?.username || user?.username || '',
+  };
+}
+
+// Corps du MP (texte, embed ou Component V2) avec les variables remplacees.
+function buildDm(user, panel, channel) {
+  const x = message.vars(user?.id, recipientOf(user, channel));
+  const rendered = message.renderMessage(message.docOf(panel), x);
+  const allowedMentions = rendered.mention ? { parse: ['users'], users: [x.id] } : { parse: [] };
+  return { body: rendered.body, allowedMentions };
+}
+
 // Envoie un MP. En mode automatique, discord.js attend tout seul quand Discord demande une pause (limite de debit).
 // Si une erreur 429 remonte quand meme, on attend le delai demande par Discord puis on reessaie (6 essais max).
 async function sendDm(user, panel) {
-  const expanded = expandMessage(panel.text, user?.id);
-  const content = expanded.content;
-  const allowedMentions = expanded.mention ? { parse: ['users'], users: [String(user.id)] } : { parse: [] };
-  const payload = { content, allowedMentions };
   const canRest = !!(user?.id && user?.client?.rest?.post && typeof Routes?.userChannels === 'function' && typeof Routes?.channelMessages === 'function');
   for (let attempt = 0; ; attempt++) {
     try {
       if (!canRest) {
-        await user.send(payload);
+        const { body, allowedMentions } = buildDm(user, panel, null);
+        await user.send({ ...body, allowedMentions });
         return true;
       }
       const client = user.client;
       let cache = dmChannelCache.get(client);
       if (!cache) { cache = new Map(); dmChannelCache.set(client, cache); }
-      let channelId = cache.get(user.id);
-      if (!channelId) {
+      let channel = cache.get(user.id);
+      if (!channel || typeof channel !== 'object' || !channel.id) {
         const dm = await client.rest.post(Routes.userChannels(), { body: { recipient_id: user.id } });
-        channelId = dm?.id;
-        if (!channelId) throw new Error('DM introuvable');
-        cache.set(user.id, channelId);
+        if (!dm?.id) throw new Error('DM introuvable');
+        const r = Array.isArray(dm.recipients) ? dm.recipients[0] : null;
+        channel = { id: dm.id, username: r?.username || '', display: r?.global_name || r?.username || '' };
+        cache.set(user.id, channel);
       }
+      const { body, allowedMentions } = buildDm(user, panel, channel);
       // Requete directe : un seul appel HTTP par MP quand le salon MP est deja connu.
-      await client.rest.post(Routes.channelMessages(channelId), { body: { content, allowed_mentions: allowedMentions } });
+      await client.rest.post(Routes.channelMessages(channel.id), { body: { ...body, allowed_mentions: allowedMentions } });
       return true;
     } catch (e) {
       const status = Number(e?.status ?? e?.code);
@@ -933,36 +996,75 @@ async function launch(panel) {
     const results = await mapLimit(jobs, MEMBER_FETCH_CONCURRENCY, async (job) => {
       let members = null;
       let primary = null;
+      let presenceKnown = false;
       for (const cand of job.usable) {
+        const canPresence = !!panel.onlineOnly && senders.hasPresences(cand.sender?.client);
         try {
-          members = await withTimeout(
-            Promise.resolve().then(() => cand.guild.members.fetch()),
-            MEMBER_FETCH_TIMEOUT_MS,
-            'verification du serveur trop lente',
-          );
+          if (canPresence) {
+            try {
+              members = await withTimeout(
+                Promise.resolve().then(() => cand.guild.members.fetch({ withPresences: true })),
+                MEMBER_FETCH_TIMEOUT_MS,
+                'verification du serveur trop lente',
+              );
+              presenceKnown = true;
+            } catch {
+              members = null;
+              presenceKnown = false;
+            }
+          }
+          if (!members) {
+            members = await withTimeout(
+              Promise.resolve().then(() => cand.guild.members.fetch()),
+              MEMBER_FETCH_TIMEOUT_MS,
+              'verification du serveur trop lente',
+            );
+          }
           primary = cand;
           break;
-        } catch {}
+        } catch {
+          members = null;
+          primary = null;
+          presenceKnown = false;
+        }
       }
       if (!members) {
         fetchFailed++;
+        presenceKnown = false;
         let cache = null;
         for (const cand of job.usable) {
           if (cand.guild.members?.cache?.size) { cache = cand.guild.members.cache; break; }
         }
         members = cache || new Map();
       }
-      return { job, members, primary };
+      return { job, members, primary, presenceKnown };
     });
     if (fetchFailed) panel.warning = "Liste des membres incomplète : active l'intent Server Members sur tes bots émetteurs pour envoyer à tout le monde.";
+    // Filtre « membres en ligne seulement » : necessite l'intent Presence sur le bot emetteur qui liste les membres.
+    if (panel.onlineOnly) {
+      const withPresence = results.filter(r => r.presenceKnown).length;
+      if (!withPresence) {
+        panel.warning = "Membres en ligne seulement ignoré : active l'intent Presence (Server Members + Presence) sur tes bots émetteurs pour ne cibler que les membres en ligne.";
+      } else if (withPresence < results.length) {
+        panel.warning = `Membres en ligne : intent Presence manquant sur un bot émetteur, les membres des ${results.length - withPresence} autre(s) serveur(s) sont tous ciblés.`;
+      }
+    }
     const users = new Map();
-    for (const { job, members, primary } of results) {
+    for (const { job, members, primary, presenceKnown } of results) {
       for (const m of members.values()) {
         const mu = m?.user;
         if (!mu) continue;
         let rec = users.get(mu.id);
-        if (!rec) { rec = { id: mu.id, bot: !!mu.bot, options: [], clients: new Set() }; users.set(mu.id, rec); }
+        if (!rec) { rec = { id: mu.id, bot: !!mu.bot, options: [], clients: new Set(), online: false, checked: false, unknown: false }; users.set(mu.id, rec); }
         if (rec.bot) continue;
+        if (presenceKnown) {
+          rec.checked = true;
+          const st = m.presence?.status;
+          if (st && st !== 'offline') rec.online = true;
+        } else {
+          // Serveur sans intent Presence : impossible de savoir si le membre est en ligne, on le cible.
+          rec.unknown = true;
+        }
         for (const cand of job.usable) {
           const client = cand.sender?.client;
           if (!client || rec.clients.has(client)) continue;
@@ -976,7 +1078,7 @@ async function launch(panel) {
     }
     for (const rec of users.values()) delete rec.clients;
     const alreadyContacted = panel.newOnly ? contacted.get(panel.userId) : null;
-    const targets = [...users.values()].filter(u => !u.bot && u.options.length && !optout.isOptedOut(u.id) && !(alreadyContacted && alreadyContacted.has(u.id)));
+    const targets = [...users.values()].filter(u => !u.bot && u.options.length && !optout.isOptedOut(u.id) && !(alreadyContacted && alreadyContacted.has(u.id)) && !(panel.onlineOnly && u.checked && !u.online && !u.unknown));
     panel.stats.total = targets.length;
     panel.stats.skipped = users.size - targets.length;
     panel.phase = 'sending';
@@ -1117,11 +1219,47 @@ function textModal(panel) {
     .setStyle(TextInputStyle.Paragraph)
     .setRequired(true)
     .setMaxLength(2000);
-  if (panel.text) input.setValue(panel.text);
+  if (panel.kind === 'text' && panel.text) input.setValue(panel.text);
   return new ModalBuilder()
     .setCustomId(`dm_text:${panel.pid}`)
     .setTitle('Texte du message')
     .addLabelComponents(new LabelBuilder().setLabel('Texte privé ({user} = mention)').setTextInputComponent(input));
+}
+
+// Formulaire du JSON d'embed (Discohook) : { "content": "...", "embeds": [ ... ] }.
+function embedModal(panel) {
+  const input = new TextInputBuilder()
+    .setCustomId('embed')
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(true)
+    .setMaxLength(message.MAX_JSON)
+    .setPlaceholder('{"content":null,"embeds":[{"title":"Titre","description":"...","color":5814783}]}');
+  if (panel.kind === 'embed') {
+    const current = JSON.stringify({ content: panel.text || null, embeds: panel.embeds || [] });
+    if (current.length <= message.MAX_JSON) input.setValue(current);
+  }
+  return new ModalBuilder()
+    .setCustomId(`dm_embed:${panel.pid}`)
+    .setTitle('Embed JSON (Discohook)')
+    .addLabelComponents(new LabelBuilder().setLabel("Colle le JSON de l'embed").setTextInputComponent(input));
+}
+
+// Formulaire du JSON Components V2.
+function componentModal(panel) {
+  const input = new TextInputBuilder()
+    .setCustomId('component')
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(true)
+    .setMaxLength(message.MAX_JSON)
+    .setPlaceholder('{"components":[{"type":17,"accent_color":6514417,"components":[...]}]}');
+  if (panel.kind === 'component') {
+    const current = JSON.stringify({ components: panel.components || [] });
+    if (current.length <= message.MAX_JSON) input.setValue(current);
+  }
+  return new ModalBuilder()
+    .setCustomId(`dm_component:${panel.pid}`)
+    .setTitle('Component V2 JSON')
+    .addLabelComponents(new LabelBuilder().setLabel('Colle le JSON Components V2').setTextInputComponent(input));
 }
 
 function uploadedFiles(fields, id) {
@@ -1216,12 +1354,51 @@ async function onInteraction(interaction) {
   if (interaction.isModalSubmit() && id.startsWith('dm_text:')) {
     const value = String(interaction.fields.getTextInputValue('text') || '').trim().slice(0, 2000);
     if (!value) return interaction.reply(ephemeral('Le texte est vide.')).catch(() => {});
+    panel.kind = 'text';
     panel.text = value;
+    panel.embeds = [];
+    panel.components = [];
     panel.viewStep = null;
     try {
       await interaction.deferUpdate();
     } catch {
       await interaction.reply(ephemeral('Texte enregistré.')).catch(() => {});
+    }
+    return editPanel(panel);
+  }
+
+  if (interaction.isModalSubmit() && id.startsWith('dm_embed:')) {
+    let raw = '';
+    try { raw = interaction.fields.getTextInputValue('embed') || ''; } catch {}
+    const parsed = message.parseEmbed(raw);
+    if (parsed.error) return interaction.reply(ephemeral(`Embed refusé : ${parsed.error}`)).catch(() => {});
+    panel.kind = 'embed';
+    panel.text = parsed.doc.text;
+    panel.embeds = parsed.doc.embeds;
+    panel.components = [];
+    panel.viewStep = null;
+    try {
+      await interaction.deferUpdate();
+    } catch {
+      await interaction.reply(ephemeral('Embed enregistré.')).catch(() => {});
+    }
+    return editPanel(panel);
+  }
+
+  if (interaction.isModalSubmit() && id.startsWith('dm_component:')) {
+    let raw = '';
+    try { raw = interaction.fields.getTextInputValue('component') || ''; } catch {}
+    const parsed = message.parseComponent(raw);
+    if (parsed.error) return interaction.reply(ephemeral(`Component refusé : ${parsed.error}`)).catch(() => {});
+    panel.kind = 'component';
+    panel.text = '';
+    panel.embeds = [];
+    panel.components = parsed.doc.components;
+    panel.viewStep = null;
+    try {
+      await interaction.deferUpdate();
+    } catch {
+      await interaction.reply(ephemeral('Component enregistré.')).catch(() => {});
     }
     return editPanel(panel);
   }
@@ -1266,6 +1443,9 @@ async function onInteraction(interaction) {
 
   if (interaction.isStringSelectMenu() && id.startsWith('dm_edit:')) {
     if (panel.sending) return interaction.reply(ephemeral('Un envoi est déjà en cours.')).catch(() => {});
+    const choice = String(interaction.values?.[0] || 'text');
+    if (choice === 'embed') return interaction.showModal(embedModal(panel));
+    if (choice === 'component') return interaction.showModal(componentModal(panel));
     return interaction.showModal(textModal(panel));
   }
 
@@ -1288,9 +1468,15 @@ async function onInteraction(interaction) {
       panel.viewStep = 5;
       return interaction.update(renderPayload(panel)).catch(() => {});
     }
+    if (action === 'online_on' || action === 'online_off') {
+      if (panel.sending) return interaction.reply(ephemeral('Un envoi est déjà en cours.')).catch(() => {});
+      panel.onlineOnly = action === 'online_on';
+      panel.viewStep = 5;
+      return interaction.update(renderPayload(panel)).catch(() => {});
+    }
     if (action !== 'start') return interaction.reply(ephemeral('Action inconnue.')).catch(() => {});
     if (panel.sending) return interaction.reply(ephemeral('Un envoi est déjà en cours.')).catch(() => {});
-    if (!panel.text) return interaction.reply(ephemeral("Modifie d'abord le texte du message.")).catch(() => {});
+    if (!message.valid(message.docOf(panel))) return interaction.reply(ephemeral("Écris d'abord ton message avec le menu de l'étape 3.")).catch(() => {});
     if (!(Array.isArray(panel.serverIds) && panel.serverIds.length)) return interaction.reply(ephemeral("Choisis d'abord un ou plusieurs serveurs dans la liste.")).catch(() => {});
     await interaction.deferUpdate().catch(() => {});
     launch(panel).catch(e => console.error('[dmall]', e));
@@ -1356,6 +1542,7 @@ async function onInteraction(interaction) {
 module.exports = {
   SEND_DELAY_MS, MIN_DELAY_MS, DELAYS, AUTO_RATE_PER_SECOND, AUTO_MAX_RATE_PER_SECOND, AUTO_CONCURRENCY_PER_BOT, AUTO_CONCURRENCY, AUTO_MAX_CONCURRENCY, MEMBER_FETCH_CONCURRENCY, MEMBER_FETCH_TIMEOUT_MS, MAX_TOKEN_FILES, MAX_TOKEN_FILE_BYTES,
   readTokenFiles, panels, canUse, isOwner, renderPayload, openPanel, launch, editPanel, onInteraction, memberCount, mapLimit, withTimeout,
-  refreshGuilds, isAutoDelay, delayLabel, delayOptionLabel, sendDm, expandMessage, candidateUsers, isClosedDmError, progressLines, senderSummary, senderNames, scheduleEdit, sleepPanel, wakeAll,
+  message, messageState, messagePreview, textModal, embedModal, componentModal, buildDm, recipientOf,
+  refreshGuilds, isAutoDelay, delayLabel, delayOptionLabel, sendDm, candidateUsers, isClosedDmError, progressLines, senderSummary, senderNames, scheduleEdit, sleepPanel, wakeAll,
   fmtDuration, fmtRate, fmtWhen, liveInfo, botOptionDesc, headerBanner, headerThumb, senderThumb, stateDot, nextStep, stepStates, stepHint, stepDesc, STEPS_TOTAL,
 };

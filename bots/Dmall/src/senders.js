@@ -5,19 +5,37 @@ const botconfig = require('./botconfig');
 
 // Tokens des bots emetteurs, propres a chaque membre (cle = id Discord du membre).
 // Chaque membre ajoute ses propres tokens depuis son panel ; seuls ses bots envoient les MP.
-// Le bot Dmall lui-meme n'envoie aucun MP : il affiche seulement le panel.
+// Le bot Multibot lui-meme n'envoie aucun MP : il affiche seulement le panel.
 // offByUser : tokens que le membre a decoches dans le menu (bots desactives pour l'envoi).
 const FILE = path.join(botconfig.dataDir(), 'senders.json');
 // Delai max pour qu'un bot emetteur se connecte (REST + WebSocket + ClientReady).
 const LOGIN_TIMEOUT_MS = Math.max(100, Number(process.env.DMALL_CONNECT_TIMEOUT_MS) || 15000);
 // Delai max laisse a un bot deja en ligne pour se reconnecter avant de le detruire.
 const RECONNECT_TIMEOUT_MS = Math.max(100, Number(process.env.DMALL_RECONNECT_TIMEOUT_MS) || 15000);
-// Connexions des bots emetteurs limitees en parallele : importer beaucoup de tokens ne bloque plus Dmall.
+// Connexions des bots emetteurs limitees en parallele : importer beaucoup de tokens ne bloque plus Multibot.
 const CONNECT_CONCURRENCY = 3;
 // Si Discord est injoignable (timeouts reseau a la suite), on marque les bots en attente hors ligne
 // au lieu de les laisser tourner en boucle de reconnexion pendant des minutes.
 const NETWORK_FAILURE_LIMIT = 3;
 const TOKEN_RE = /^[A-Za-z0-9_.-]{30,}$/;
+const BASE_INTENTS = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers];
+// Intent Presence optionnel : sert au filtre « membres en ligne » (repli sans si refuse par Discord).
+const PRESENCE_INTENTS = [...BASE_INTENTS, GatewayIntentBits.GuildPresences];
+
+function isDisallowedIntents(e) {
+  const msg = String(e?.message || e || '');
+  const code = Number(e?.code ?? e?.rawError?.code ?? 0);
+  return code === 4014 || /disallowed intents|privileged intent/i.test(msg);
+}
+
+// Vrai si le bot emetteur a pu se connecter avec l'intent Presence (filtre « membres en ligne »).
+function hasPresences(client) {
+  try {
+    return Boolean(client?.options?.intents?.has?.(GatewayIntentBits.GuildPresences));
+  } catch {
+    return false;
+  }
+}
 
 // token -> { client, state: 'connecting' | 'online' | 'error', name, error, token, cancel, reconnectTimer }
 const extra = new Map();
@@ -181,7 +199,7 @@ function scheduleConnect(token) {
   if (prev && prev.state === 'online') return false;
   const active = connecting.get(t);
   if (queued.has(t) || (active && extra.get(t) === active)) return false;
-  const entry = { client: null, state: 'connecting', name: prev?.name || 'bot', error: '', token: t, cancelled: false, cancel: null, onlineOnce: false, reconnectTimer: null };
+  const entry = { client: null, state: 'connecting', name: prev?.name || 'bot', error: '', token: t, cancelled: false, cancel: null, onlineOnce: false, presences: false, reconnectTimer: null };
   extra.set(t, entry);
   queued.add(t);
   queue.push(t);
@@ -213,104 +231,130 @@ function pumpQueue() {
 }
 
 async function connectNow(token, entry) {
-  let client;
-  try {
-    client = new Client({
-      intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],
-      // Caches inutiles desactives : moins de memoire quand beaucoup de bots sont connectes.
-      makeCache: Options.cacheWithLimits({ MessageManager: 0, PresenceManager: 0, ReactionManager: 0 }),
-    });
-  } catch (e) {
-    entry.state = 'error';
-    entry.error = loginError(e);
-    if (extra.get(token) === entry) notifyChange(token);
-    return;
-  }
-  entry.client = client;
-  client.on?.('error', (e) => console.error('[dmall] bot emetteur :', e?.message || e));
-  // Un bot deja en ligne qui perd la connexion : on lui laisse RECONNECT_TIMEOUT_MS pour revenir.
-  // S'il ne revient pas, on detruit le client pour arreter la boucle interne de @discordjs/ws.
-  const markOnline = () => {
-    if (!entry.onlineOnce || entry.state !== 'connecting' || extra.get(token) !== entry) return;
-    clearEntryTimers(entry);
-    entry.state = 'online';
-    entry.error = '';
-    consecutiveNetworkFailures = 0;
-    notifyChange(token);
-  };
-  client.on?.(Events.ShardResume, markOnline);
-  client.on?.(Events.ShardReady, markOnline);
-  client.on?.(Events.ShardReconnecting, () => {
-    if (entry.state === 'connecting' && !entry.onlineOnce) {
-      // Reconnexion en boucle pendant la connexion initiale : on arrete tout de suite.
-      entry.cancel?.(new Error('connexion interrompue'));
+  let lastError = null;
+  // 1er essai avec l'intent Presence (membres en ligne), 2e essai sans si Discord le refuse.
+  for (const intents of [PRESENCE_INTENTS, BASE_INTENTS]) {
+    const withPresence = intents === PRESENCE_INTENTS;
+    let client;
+    try {
+      client = new Client({
+        intents,
+        // Caches inutiles desactives : moins de memoire quand beaucoup de bots sont connectes.
+        // PresenceManager reste actif pour le filtre « membres en ligne ».
+        makeCache: Options.cacheWithLimits({ MessageManager: 0, ReactionManager: 0 }),
+      });
+    } catch (e) {
+      entry.state = 'error';
+      entry.error = loginError(e);
+      if (extra.get(token) === entry) notifyChange(token);
       return;
     }
-    if (!entry.onlineOnce || entry.state !== 'online' || entry.reconnectTimer) return;
-    entry.state = 'connecting';
-    notifyChange(token);
-    entry.reconnectTimer = setTimeout(() => {
-      entry.reconnectTimer = null;
-      if (entry.state === 'online') return;
-      entry.onlineOnce = false;
-      entry.state = 'error';
-      entry.error = 'connexion perdue (réseau Discord)';
-      entry.client = null;
-      entry.cancel = null;
-      if (extra.get(token) === entry) notifyChange(token);
-      destroyClient(client);
-    }, RECONNECT_TIMEOUT_MS);
-    if (entry.reconnectTimer.unref) entry.reconnectTimer.unref();
-  });
-  let cancelReject;
-  const cancelled = new Promise((_, reject) => { cancelReject = reject; });
-  cancelled.catch(() => {});
-  entry.cancel = (reason) => cancelReject(reason || new Error('connexion annulée'));
-  const ready = new Promise((resolve) => {
-    client.once(Events.ClientReady, () => resolve());
-  });
-  // Le delai couvre tout : requete REST, poignee de main WebSocket ET ClientReady.
-  // Sans ca, client.login() peut rester bloque indefiniment dans les reconnexions de @discordjs/ws.
-  let timer = null;
-  const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error('delai de connexion depasse')), LOGIN_TIMEOUT_MS);
-    if (timer.unref) timer.unref();
-  });
-  timeout.catch(() => {});
-  const loginTask = (async () => {
-    await client.login(token);
-    if (!client.isReady?.()) await ready;
-  })();
-  loginTask.catch(() => {});
-  try {
-    await Promise.race([loginTask, cancelled, timeout]);
-    if (timer) clearTimeout(timer);
-    if (entry.cancelled || !tokenUsed(token) || extra.get(token) !== entry) throw new Error('connexion annulée');
-    entry.name = client.user?.username || 'bot';
-    entry.state = 'online';
-    entry.error = '';
-    entry.cancel = null;
-    entry.onlineOnce = true;
-    consecutiveNetworkFailures = 0;
-    notifyChange(token);
-  } catch (e) {
-    if (timer) clearTimeout(timer);
-    clearEntryTimers(entry);
-    entry.onlineOnce = false;
-    entry.cancel = null;
-    entry.client = null;
-    entry.state = 'error';
-    entry.error = entry.cancelled ? 'connexion annulée' : loginError(e);
-    destroyClient(client);
-    if (!entry.cancelled && extra.get(token) === entry && tokenUsed(token)) {
-      if (isNetworkError(e)) {
-        consecutiveNetworkFailures++;
-        if (consecutiveNetworkFailures >= NETWORK_FAILURE_LIMIT) tripQueue();
-      } else {
-        consecutiveNetworkFailures = 0;
-      }
+    entry.client = client;
+    entry.presences = withPresence;
+    client.on?.('error', (e) => console.error('[dmall] bot emetteur :', e?.message || e));
+    // Un bot deja en ligne qui perd la connexion : on lui laisse RECONNECT_TIMEOUT_MS pour revenir.
+    // S'il ne revient pas, on detruit le client pour arreter la boucle interne de @discordjs/ws.
+    const markOnline = () => {
+      if (!entry.onlineOnce || entry.state !== 'connecting' || extra.get(token) !== entry) return;
+      clearEntryTimers(entry);
+      entry.state = 'online';
+      entry.error = '';
+      consecutiveNetworkFailures = 0;
       notifyChange(token);
+    };
+    client.on?.(Events.ShardResume, markOnline);
+    client.on?.(Events.ShardReady, markOnline);
+    client.on?.(Events.ShardReconnecting, () => {
+      if (entry.state === 'connecting' && !entry.onlineOnce) {
+        // Reconnexion en boucle pendant la connexion initiale : on arrete tout de suite.
+        entry.cancel?.(new Error('connexion interrompue'));
+        return;
+      }
+      if (!entry.onlineOnce || entry.state !== 'online' || entry.reconnectTimer) return;
+      entry.state = 'connecting';
+      notifyChange(token);
+      entry.reconnectTimer = setTimeout(() => {
+        entry.reconnectTimer = null;
+        if (entry.state === 'online') return;
+        entry.onlineOnce = false;
+        entry.state = 'error';
+        entry.error = 'connexion perdue (réseau Discord)';
+        entry.client = null;
+        entry.cancel = null;
+        if (extra.get(token) === entry) notifyChange(token);
+        destroyClient(client);
+      }, RECONNECT_TIMEOUT_MS);
+      if (entry.reconnectTimer.unref) entry.reconnectTimer.unref();
+    });
+    // Discord refuse l'intent Presence (4014) : on reessaie tout de suite sans.
+    client.on?.(Events.ShardDisconnect, (ev) => {
+      if (withPresence && !entry.onlineOnce && !entry.cancelled && ev?.code === 4014) {
+        entry.cancel?.(new Error('disallowed intents'));
+      }
+    });
+    let cancelReject;
+    const cancelled = new Promise((_, reject) => { cancelReject = reject; });
+    cancelled.catch(() => {});
+    entry.cancel = (reason) => cancelReject(reason || new Error('connexion annulée'));
+    const ready = new Promise((resolve) => {
+      client.once(Events.ClientReady, () => resolve());
+    });
+    // Le delai couvre tout : requete REST, poignee de main WebSocket ET ClientReady.
+    // Sans ca, client.login() peut rester bloque indefiniment dans les reconnexions de @discordjs/ws.
+    let timer = null;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('delai de connexion depasse')), LOGIN_TIMEOUT_MS);
+      if (timer.unref) timer.unref();
+    });
+    timeout.catch(() => {});
+    const loginTask = (async () => {
+      await client.login(token);
+      if (!client.isReady?.()) await ready;
+    })();
+    loginTask.catch(() => {});
+    try {
+      await Promise.race([loginTask, cancelled, timeout]);
+      if (timer) clearTimeout(timer);
+      if (entry.cancelled || !tokenUsed(token) || extra.get(token) !== entry) throw new Error('connexion annulée');
+      entry.name = client.user?.username || 'bot';
+      entry.state = 'online';
+      entry.error = '';
+      entry.cancel = null;
+      entry.onlineOnce = true;
+      entry.presences = withPresence;
+      consecutiveNetworkFailures = 0;
+      notifyChange(token);
+      return;
+    } catch (e) {
+      if (timer) clearTimeout(timer);
+      clearEntryTimers(entry);
+      entry.onlineOnce = false;
+      entry.cancel = null;
+      entry.client = null;
+      destroyClient(client);
+      lastError = e;
+      // Intent Presence refuse : deuxieme essai avec les seuls intents de base.
+      if (withPresence && !entry.cancelled && isDisallowedIntents(e)) {
+        entry.error = '';
+        continue;
+      }
+      break;
     }
+  }
+  entry.onlineOnce = false;
+  entry.cancel = null;
+  entry.client = null;
+  entry.presences = false;
+  entry.state = 'error';
+  entry.error = entry.cancelled ? 'connexion annulée' : loginError(lastError);
+  if (!entry.cancelled && extra.get(token) === entry && tokenUsed(token)) {
+    if (isNetworkError(lastError)) {
+      consecutiveNetworkFailures++;
+      if (consecutiveNetworkFailures >= NETWORK_FAILURE_LIMIT) tripQueue();
+    } else {
+      consecutiveNetworkFailures = 0;
+    }
+    notifyChange(token);
   }
 }
 
@@ -334,7 +378,7 @@ function drop(token) {
 }
 
 // Charge les tokens enregistres (tous les membres) une seule fois par processus.
-// Les connexions se font en arriere-plan, 3 bots a la fois : Dmall reste disponible tout de suite.
+// Les connexions se font en arriere-plan, 3 bots a la fois : Multibot reste disponible tout de suite.
 function ensureLoaded() {
   if (!loading) {
     const state = readState();
@@ -403,8 +447,8 @@ function rawTokens(userId) {
 
 function entryInfo(entry) {
   return entry
-    ? { client: entry.client, state: entry.state, name: entry.name, error: entry.error }
-    : { client: null, state: 'connecting', name: 'bot', error: '' };
+    ? { client: entry.client, state: entry.state, name: entry.name, error: entry.error, presences: !!entry.presences }
+    : { client: null, state: 'connecting', name: 'bot', error: '', presences: false };
 }
 
 // Tous les bots emetteurs d'un membre, avec active = true/false selon le menu.
@@ -472,4 +516,5 @@ module.exports = {
   guildEntry,
   parseTokens,
   TOKEN_RE,
+  hasPresences,
 };

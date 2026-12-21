@@ -12,7 +12,7 @@ Guide pratique tiré des helpers et des usages existants du dépôt, pour constr
 - Toujours mettre `allowedMentions: { parse: [] }` par défaut (sauf mention volontaire).
 - Un texte vide est refusé par Discord (`TextDisplayBuilder.setContent('')` lève `Invalid string length`). Toujours mettre un contenu non vide ; couper les longs textes (`slice(0, 3900)` ou `3800` selon le helper).
 - Limites Discord à respecter pour un message : environ **40 composants** au total et **4000 caractères** de texte. Le builder Gestion V4 applique déjà `MAX_REAL = 40`, `OVERHEAD = 11`, `MAX_TEXT = 4000` et `MAX_ITEMS = 25`.
-- Pour les petits messages d'erreur/action sans container, le code existant utilise parfois `{ content, flags: MessageFlags.Ephemeral }` (Gestion, Dmall). Pour tout le reste, utiliser un container.
+- Pour les petits messages d'erreur/action sans container, le code existant utilise parfois `{ content, flags: MessageFlags.Ephemeral }` (Gestion, Multibot). Pour tout le reste, utiliser un container.
 
 Forme standard d'un payload :
 
@@ -32,11 +32,11 @@ Forme standard d'un payload :
 | Texte | `new TextDisplayBuilder().setContent(texte)` | Markdown Discord : `## Titre`, `### Sous-titre`, `-# petit texte`, `> citation`. Couper à ~3900 caractères. Un `td()` par helper de bot. |
 | Séparateur | `new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)` | `Large` possible. Toujours `divider(true)` dans les styles actuels. Entre titre/corps/pied. |
 | Ligne d'action | `new ActionRowBuilder().addComponents(...)` | Contient **un seul menu** ou **jusqu'à 5 boutons**. Dans le style standard, la ligne est ajoutée **dans** le container via `c.addActionRowComponents(row)`. Le builder Gestion accepte aussi des lignes au niveau racine (`components: [container, row1, row2]`). |
-| Section | `new SectionBuilder().addTextDisplayComponents(td).setThumbnailAccessory(new ThumbnailBuilder().setURL(url))` | Un seul accessoire par section : `setThumbnailAccessory` **ou** `setButtonAccessory(button)`. Pour une image optionnelle, entourer d'un `try/catch` (Dmall). |
+| Section | `new SectionBuilder().addTextDisplayComponents(td).setThumbnailAccessory(new ThumbnailBuilder().setURL(url))` | Un seul accessoire par section : `setThumbnailAccessory` **ou** `setButtonAccessory(button)`. Pour une image optionnelle, entourer d'un `try/catch` (Multibot). |
 | Galerie | `new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(url))` | Bannière/image en grand. `try/catch` si l'URL vient de Discord. Pour un fichier joint : `attachment://nom.png` (builder Gestion). |
-| Menu texte | `StringSelectMenuBuilder` + `StringSelectMenuOptionBuilder` | Label ≤ 100, description ≤ 100, `setDefault(true)` pour l'option active. `setMinValues` / `setMaxValues` pour le multi-choix. Toujours fournir une option de secours désactivée si la liste est vide (Dmall). |
+| Menu texte | `StringSelectMenuBuilder` + `StringSelectMenuOptionBuilder` | Label ≤ 100, description ≤ 100, `setDefault(true)` pour l'option active. `setMinValues` / `setMaxValues` pour le multi-choix. Toujours fournir une option de secours désactivée si la liste est vide (Multibot). |
 | Menus Discord | `UserSelectMenuBuilder`, `RoleSelectMenuBuilder`, `MentionableSelectMenuBuilder`, `ChannelSelectMenuBuilder` | Utilisables dans une `ActionRow` ou dans un `LabelBuilder` d'un formulaire. |
-| Boutons | `ButtonBuilder` | Styles `Primary`, `Secondary`, `Success`, `Danger`, `Link` (`setURL`). `setCustomId` pour les interactions, `setDisabled` pour bloquer pendant un traitement. Pas d'emoji si le style du bot l'interdit (Dmall, Gestion V4, OAuth2 Restore). |
+| Boutons | `ButtonBuilder` | Styles `Primary`, `Secondary`, `Success`, `Danger`, `Link` (`setURL`). `setCustomId` pour les interactions, `setDisabled` pour bloquer pendant un traitement. Pas d'emoji si le style du bot l'interdit (Multibot, Gestion V4, OAuth2 Restore). |
 | Formulaire | `ModalBuilder` + `LabelBuilder` | Chaque champ est dans un `LabelBuilder` (un seul composant interactif par label) : `setTextInputComponent`, `setRadioGroupComponent`, `setStringSelectMenuComponent`, `setUserSelectMenuComponent`, `setRoleSelectMenuComponent`, `setMentionableSelectMenuComponent`, `setChannelSelectMenuComponent`, `setFileUploadComponent`. Titre ≤ 45 caractères. |
 | Champs | `TextInputBuilder`, `RadioGroupBuilder` + `RadioGroupOptionBuilder`, `FileUploadBuilder` | `Short`/`Paragraph`, `maxLength`, `minLength`, `placeholder`, `value`; radio requis avec options `value/label/description`; upload de fichier pour les images (builder Gestion). |
 
@@ -81,17 +81,20 @@ Variantes existantes :
 - **Shield** : accent Gestion `0x6366F1`, helpers chaînables `text(c, s)`, `sep(c)`, `payload(c)`, `ephemeral(p)`, `errorPayload`, `okPayload`, `btn(...)`, `moduleSelect(...)` ; émojis via `settings/emojis`.
 - **Sanction** : style historique `flags: 1 << 15` avec `ContainerBuilder` + lignes d'action au niveau racine (`components: [container, row]`). Préférer `MessageFlags.IsComponentsV2` et les lignes dans le container pour le code neuf.
 
-### Dmall — panneau pas à pas (`src/panel.js`)
+### Multibot (dossier `Dmall`) — panneau pas à pas (`src/panel.js`, `src/message.js`)
 
-- Container gris `0x99AAB5`, **aucun bouton**, **aucun émoji**, uniquement des menus déroulants.
+- Container gris accent `0x6366F1`, **aucun bouton**, **aucun émoji**, uniquement des menus déroulants. Titre `# Multibot` ; remplace l'ancien bot Dmall (même dossier `bots/Dmall`, même commande `.dmall`, mêmes données).
 - Une seule étape affichée à la fois, **un seul menu d'action** par étape + le menu **Changer d'étape** en bas.
 - En-tête : bannière du serveur en `MediaGalleryBuilder` sinon icône en `SectionBuilder` avec `ThumbnailAccessory` (avec `try/catch`), sinon texte seul.
-- Menus : `dm_bots:<pid>`, `dm_servers:<pid>`, `dm_edit:<pid>`, `dm_delay:<pid>`, `dm_run:<pid>`, `dm_step:<pid>`. Tous contiennent le `pid` du panneau ; le handler vérifie que `panel.userId === interaction.user.id`, sinon réponse éphémère « Ce panneau appartient à un autre membre… » (commande `/buybot` ou `/mybots` selon le bot).
+- Menus : `dm_bots:<pid>`, `dm_tokens:<pid>`, `dm_servers:<pid>`, `dm_edit:<pid>`, `dm_delay:<pid>`, `dm_run:<pid>`, `dm_step:<pid>`. Tous contiennent le `pid` du panneau ; le handler vérifie que `panel.userId === interaction.user.id`, sinon réponse éphémère « Ce panneau appartient à un autre membre… » (commande `/buybot` ou `/mybots` selon le bot).
+- Étape 3 (message) : le menu `dm_edit:<pid>` a 3 options (`text`, `embed`, `component`) qui ouvrent chacune un formulaire : `dm_text:<pid>` (2000 caractères), `dm_embed:<pid>` et `dm_component:<pid>` (JSON, 4000 caractères maximum, limite d'un modal Discord). `src/message.js` valide le JSON (`parseEmbed`, `parseComponent`), calcule l'aperçu (`kindLabel`, `summary`) et construit le corps du MP (`renderMessage` : texte `content`, embed `embeds`, Component V2 `components` + `flags: 1 << 15`) avec les variables `{user}`, `{user.id}`, `{user.name}`, `{user.display}`, `{username}`, `{display}`.
+- Étape 5 (envoi) : le menu `dm_run:<pid>` a 4 options : lancer, arrêter, basculer **Nouveaux membres seulement** (`new_on` / `new_off`), basculer **Membres en ligne seulement** (`online_on` / `online_off`). Le filtre en ligne utilise `guild.members.fetch({ withPresences: true })` quand le bot émetteur a l'intent Presence (`senders.hasPresences(client)`), sinon il est ignoré avec un avertissement.
 - Contrôles désactivés pendant l'envoi (`setDisabled(panel.sending)`).
-- Options : `setMinValues(0)` / `setMaxValues(...)`, `setDefault(true)` pour les bots/serveurs déjà cochés, option désactivée « Aucun serveur » si la liste est vide.
+- Options : `setMinValues(0)` / `setMaxValues(...)`, `setDefault(true)` pour les bots/serveurs/types déjà choisis, option désactivée « Aucun serveur » si la liste est vide.
 - Les réponses simples d'erreur/action utilisent `{ content, flags: MessageFlags.Ephemeral }`.
 - Re-rendu par `renderPayload(panel)` + `editPanel(panel)` limité (throttle ~700 ms) et `scheduleEdit` pour ne pas ralentir les envois.
-- Le panneau est réservé à son créateur ; il s'ouvre dans un serveur (pas en MP). Le bot Dmall n'exige aucune permission Discord pour ouvrir/utiliser le panneau.
+- Le panneau est réservé à son créateur ; il s'ouvre dans un serveur (pas en MP). Le bot Multibot n'exige aucune permission Discord pour ouvrir/utiliser le panneau.
+- Envoi par REST direct (`POST /users/@me/channels` puis `POST /channels/<id>/messages`) avec cache des salons MP ; `allowed_mentions` n'autorise que le destinataire quand `{user}` est utilisé.
 - Pied de page dans le modèle source : `-# © Glow Bots` ; dans les copies données par un manager revendeur, le nettoyage remplace la marque par le nom du produit.
 
 ### Gestion / Gestion V4 — builder de containers
@@ -105,7 +108,7 @@ Variantes existantes :
 
 | Bot | Accent | Émojis | Pied de page (modèle source) | À retenir |
 |---|---|---|---|---|
-| Dmall | `0x6366F1` | Non | `-# © Glow Bots` | Uniquement menus déroulants, aucun bouton, une étape à la fois, panneau personnel, pas de permission pour l'ouvrir. |
+| Multibot (Dmall) | `0x6366F1` | Non | `-# © Glow Bots` | Uniquement menus déroulants, aucun bouton, une étape à la fois, panneau personnel, pas de permission pour l'ouvrir. Message texte, embed JSON ou Component V2 ; filtre membres en ligne. |
 | Manager | `0x6366F1` | Non | Aucun | Réponses éphémères, menus + formulaires de token ; copies des bots données nettoyées des pubs Glow Bots. |
 | Everyone (`/mybot`) | `0x6366F1` | Oui (📨) | `-# © Glow Bots` | Container minimal : titre `## Mon bot`, séparateur, infos, bouton lien « Inviter le bot », pied. Fichier identique sur tous les bots (md5 `3667f84191511d2de0edeae5339da102`) — ne pas modifier les modèles. |
 | Gestion | `0x6366F1` | Oui dans le builder | `© Glow Bots` | Container dynamique, aide, tickets, logs ; style de référence pour tous les bots. |
@@ -122,19 +125,19 @@ Variantes existantes :
 ## 5. Règles pour les prochains projets
 
 1. Créer un helper unique dans `src/ui.js` (ou `src/lib/v2.js`) avec `td`, `sep`, `payload` et, si besoin, `row`, `linkButton`, `modal`, `radio`. Ne pas recopier les builders dans chaque commande.
-2. Toujours couper les textes longs et ne jamais envoyer de texte vide. Échapper les triples backticks dans les aperçus de code (Dmall remplace `` ``` `` par des zéro-width).
+2. Toujours couper les textes longs et ne jamais envoyer de texte vide. Échapper les triples backticks dans les aperçus de code (Multibot remplace `` ``` `` par des zéro-width).
 3. Envelopper les URLs d'images/bannières dans `try/catch` et gérer l'absence d'image (fallback texte ou section).
 4. Nommer les `customId` avec un préfixe clair et un identifiant de contexte (`prefix_action:<userId|pid>`), et vérifier dans le handler que l'auteur correspond (panneau personnel) et que les valeurs choisies sont autorisées.
 5. Désactiver les contrôles pendant un traitement long, puis réactiver en éditant le panneau. Pour les mises à jour fréquentes, limiter les éditions (throttle) pour ne pas ralentir le bot.
 6. Réponses : éphémère pour les erreurs/infos personnelles et les panneaux de gestion ; public pour les panneaux destinés au serveur (OAuth2 Restore, tickets, aide) selon le style du bot. `edit: true` ne met jamais `Ephemeral`.
-7. Ne pas mettre d'emoji ni de bouton dans Dmall ; ne pas mettre d'emoji dans Gestion V4 / OAuth2 Restore ; ne pas ajouter de couleur d'accent à Shield ; garder `/mybot` strictement identique (md5) dans les modèles.
+7. Ne pas mettre d'emoji ni de bouton dans Multibot ; ne pas mettre d'emoji dans Gestion V4 / OAuth2 Restore ; ne pas ajouter de couleur d'accent à Shield ; garder `/mybot` strictement identique (md5) dans les modèles.
 8. Les copies vendues par le produit `Manager` sont nettoyées automatiquement : marque `Glow Bots` remplacée par le nom du produit et lien support Glow Bots retiré. Ne pas mettre de pub externe dans les modèles de bots.
 9. Tester sans vrai Discord : construire les payloads et vérifier `toJSON()`, les flags (`IsComponentsV2`, `Ephemeral`), les `customId` et les refus (mauvais membre, valeur invalide). Nettoyer `.tmp` et les dossiers `data/` de test après.
 
 ## 6. Fichiers de référence
 
 - `utils/ui.js`, `utils/ticket.js`, `utils/status.js` — containers du manager principal.
-- `bots/Dmall/src/ui.js`, `bots/Dmall/src/panel.js` — panneau pas à pas, menus uniquement.
+- `bots/Dmall/src/ui.js`, `bots/Dmall/src/panel.js`, `bots/Dmall/src/message.js` — panneau pas à pas Multibot, menus uniquement, messages texte / embed / Component V2.
 - `bots/Manager/src/ui.js`, `bots/Manager/commands/*.js`, `bots/Manager/events/interactionCreate.js` — manager revendeur.
 - `bots/Gestion/src/ui.js`, `bots/Gestion/src/container.js` — builder dynamique, aide, formulaires.
 - `bots/Gestion V4/src/ui.js`, `bots/Gestion V4/src/core.js`, `bots/Gestion V4/src/container.js` — style tout gris, aide/builder.
