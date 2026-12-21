@@ -43,7 +43,7 @@ defs.help = {
       const list = all.filter(c => c.category === category);
       return respond(i, {
         title: slash.LABELS[category] || category,
-        body: `\`\`\`\nListe des commandes\n\n${list.map(c => `${prefix}${c.name}\n${c.description}`).join('\n')}\n\`\`\``,
+        body: `\`\`\`\nListe des commandes\n\n${(() => { const w = Math.min(Math.max(...list.map(c => prefix.length + c.name.length)), 22); return list.map(c => `${(prefix + c.name).padEnd(w)} ${c.description}`).join('\n'); })()}\n\`\`\``,
         color: COLORS.blue,
         ephemeral: true
       });
