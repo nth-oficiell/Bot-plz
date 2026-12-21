@@ -2,7 +2,7 @@ const {
   ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags
 } = require('discord.js');
 
-const ACCENT = 0x99AAB5;
+const ACCENT = 0x6366F1;
 
 const td = (c) => new TextDisplayBuilder().setContent(String(c).slice(0, 3900));
 const sep = () => new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);

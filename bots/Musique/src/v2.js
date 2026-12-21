@@ -6,7 +6,7 @@ const {
   MessageFlags,
 } = require('discord.js');
 
-const COLOR = 0x5865F2;
+const COLOR = 0x6366F1;
 const MAX_TEXT = 3800;
 
 const text = (content) => new TextDisplayBuilder().setContent(String(content).slice(0, MAX_TEXT));

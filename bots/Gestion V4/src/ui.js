@@ -10,7 +10,7 @@ const sep = (large = false, divider = true) =>
 
 const V2 = MessageFlags.IsComponentsV2;
 const WHITE = 0xFFFFFF;
-const GRAY = 0x99AAB5;
+const GRAY = 0x6366F1;
 const ephemeral = (content) => ({ content, flags: MessageFlags.Ephemeral });
 
 function input(id, style, required, { max, min, placeholder, value } = {}) {

@@ -6,8 +6,7 @@ const { PINK, text, sep } = require("../lib/v2");
 
 function payload(guild, ephemeral) {
     const current = db.get().generators[guild.id];
-    const container = new ContainerBuilder()
-        .setAccentColor(PINK)
+    const container = new ContainerBuilder().setAccentColor(PINK)
         .addTextDisplayComponents(text("## Vocaux temporaires"))
         .addSeparatorComponents(sep())
         .addTextDisplayComponents(text([

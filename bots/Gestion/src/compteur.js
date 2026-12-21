@@ -107,7 +107,7 @@ function start(client) {
 
 function render(guild) {
   const items = list(guild.id);
-  const c = new ContainerBuilder()
+  const c = new ContainerBuilder().setAccentColor(0x6366F1)
     .addSectionComponents(new SectionBuilder()
       .addTextDisplayComponents(td('## Paramètres des compteurs'))
       .setButtonAccessory(new ButtonBuilder().setCustomId('cpt_vars').setEmoji('📝').setStyle(ButtonStyle.Secondary)))

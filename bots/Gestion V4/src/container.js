@@ -83,8 +83,8 @@ function buildContainer(state, { final = false, counter = true } = {}) {
     return `attachment://${name}`;
   };
 
-  const c = new ContainerBuilder();
-  c.setAccentColor(state.color ?? 0x99AAB5);
+  const c = new ContainerBuilder().setAccentColor(0x6366F1);
+  c.setAccentColor(state.color ?? 0x6366F1);
   if (state.spoiler) c.setSpoiler(true);
 
   for (const it of state.items) {
@@ -311,7 +311,7 @@ function renderHelp(userId, key = 'home', prefix = config.prefix) {
     ? cat.commands.map((c) => `• \`${c.name}\`\n└ ${c.desc}`).join('\n')
     : 'Aucune commande pour le moment.';
 
-  const container = new ContainerBuilder();
+  const container = new ContainerBuilder().setAccentColor(0x6366F1);
   if (config.helpGif) {
     container.addMediaGalleryComponents(
       new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(config.helpGif)),

@@ -2,11 +2,10 @@ const {
     ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags
 } = require("discord.js");
 
-const PINK = 0xFF69B4;
+const PINK = 0x6366F1;
 
 function box(lines, color = PINK) {
-    return new ContainerBuilder()
-        .setAccentColor(color)
+    return new ContainerBuilder().setAccentColor(color)
         .addTextDisplayComponents(new TextDisplayBuilder().setContent(Array.isArray(lines) ? lines.join("\n") : String(lines)));
 }
 

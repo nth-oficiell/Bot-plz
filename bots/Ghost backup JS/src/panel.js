@@ -11,7 +11,7 @@ const sep = c => c.addSeparatorComponents(new SeparatorBuilder().setDivider(true
 // Panneau de choix des modules : menu déroulant multiple, modules actifs, bouton de création
 function panelPayload(selected, { ephemeral = false, edit = false, disabled = false, cooldownMin = 25 } = {}) {
   const sel = new Set(selected);
-  const c = new ContainerBuilder();
+  const c = new ContainerBuilder().setAccentColor(0x6366F1);
 
   c.addTextDisplayComponents(text(`## ${ui.TITLE} Module de sauvegarde`));
   c.addTextDisplayComponents(text('> *Dans ce panneau, tu peux créer une sauvegarde avec des réglages précis.*'));

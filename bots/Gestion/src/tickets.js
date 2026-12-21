@@ -17,7 +17,7 @@ const costOf = (items) => items.reduce((n, i) => n + ({ text: 1, sep: 1, section
 const linkBtn = (label, url) => new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(label).setURL(url);
 
 function containerFrom(items) {
-  const c = new ContainerBuilder();
+  const c = new ContainerBuilder().setAccentColor(0x6366F1);
   for (const it of items) {
     if (it.t === 'text') c.addTextDisplayComponents(td(it.content));
     else if (it.t === 'sep') c.addSeparatorComponents(sep(it.large, it.divider));
@@ -52,7 +52,7 @@ function openRows(d) {
 function panelPayload(d) {
   const c = d.panel.mode === 'container' && d.panel.container.length
     ? containerFrom(d.panel.container)
-    : new ContainerBuilder().addTextDisplayComponents(td('## Tickets\nUtiliser ce menu pour créer un ticket & contacter le personnel'));
+    : new ContainerBuilder().setAccentColor(0x6366F1).addTextDisplayComponents(td('## Tickets\nUtiliser ce menu pour créer un ticket & contacter le personnel'));
   // Le selecteur / les boutons sont dans le container : ils s'affichent toujours avec le panel
   for (const row of openRows(d)) c.addActionRowComponents(row);
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
@@ -132,7 +132,7 @@ function renderMain(guild, uid) {
     optMenu.addOptions(d.options.map((o) => withEmoji(new StringSelectMenuOptionBuilder().setLabel(o.text.slice(0, 100)).setValue(o.id), o.emoji)));
   } else optMenu.addOptions(new StringSelectMenuOptionBuilder().setLabel('Aucune option').setValue('none'));
 
-  const c = new ContainerBuilder()
+  const c = new ContainerBuilder().setAccentColor(0x6366F1)
     .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('## Paramètres des tickets'))
       .setButtonAccessory(btn(id('settings'), null, ButtonStyle.Secondary, '🛠️')))
     .addTextDisplayComponents(td(`**Message (${modeLabel})**`))
@@ -178,7 +178,7 @@ const TOGGLES = [
 function renderSettings(guild, uid) {
   const d = T.get(guild.id);
   const id = (a) => `tkb_${a}:${uid}`;
-  const c = new ContainerBuilder()
+  const c = new ContainerBuilder().setAccentColor(0x6366F1)
     .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('## Paramètres des tickets'))
       .setButtonAccessory(btn(id('home'), null, ButtonStyle.Secondary, '🏠')));
   for (const [key, label, desc] of TOGGLES) {
@@ -202,7 +202,7 @@ function renderOption(guild, uid, sess) {
   motifMenu.addOptions(new StringSelectMenuOptionBuilder().setLabel('Ajouter un motif').setValue('add').setEmoji('➕'));
   o.motifs.slice(0, 24).forEach((m, i) => motifMenu.addOptions(new StringSelectMenuOptionBuilder().setLabel(`Retirer : ${m}`.slice(0, 100)).setValue(`rm:${i}`)));
 
-  const c = new ContainerBuilder()
+  const c = new ContainerBuilder().setAccentColor(0x6366F1)
     .addTextDisplayComponents(td('## Paramètres d\'option'))
     .addActionRowComponents(channelSelect(id('ocat'), `Catégorie : ${o.category && guild.channels.cache.get(o.category)?.name || 'aucune (catégorie par défaut)'}`, [ChannelType.GuildCategory], guild, o.category))
     .addSectionComponents(editSection(`**Emoji**\n${o.emoji || 'Aucun'}`, id('oemoji')))

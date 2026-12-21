@@ -8,8 +8,8 @@ const MODS = require('../settings/modules');
 const e = (k) => (E[k] ? `${E[k]} ` : '');
 const emo = (k) => E[k] || undefined;
 
-// Aucune couleur d'accent : la barre colorée est volontairement retirée partout.
-const box = () => new ContainerBuilder();
+const GESTION_ACCENT = 0x6366F1;
+const box = () => new ContainerBuilder().setAccentColor(GESTION_ACCENT);
 const text = (c, s) => { c.addTextDisplayComponents(new TextDisplayBuilder().setContent(s)); return c; };
 const sep = (c) => { c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)); return c; };
 const payload = (c) => ({ components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
@@ -63,5 +63,6 @@ const thresholdLabel = (m) => (m.seconds == null ? `${m.count} répétitions` : 
 
 module.exports = {
   e, emo, box, text, sep, payload, ephemeral, errorPayload, okPayload, btn, moduleSelect,
+  GESTION_ACCENT,
   parseDuration, formatDuration, durationInput, sanctionLabel, thresholdLabel, SANCTIONS,
 };

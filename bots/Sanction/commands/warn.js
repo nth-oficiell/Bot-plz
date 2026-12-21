@@ -43,7 +43,7 @@ module.exports = {
     db.sanctions[target.id].push(warn);
     saveDb(db);
 
-    const container = new ContainerBuilder()
+    const container = new ContainerBuilder().setAccentColor(0x6366F1)
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent(`## Warn appliqué`)
       )

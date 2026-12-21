@@ -12,7 +12,7 @@ async function onLeave(member) {
   const ch = member.guild.channels.cache.get(cfg.channelId) || await member.guild.channels.fetch(cfg.channelId).catch(() => null);
   if (!ch?.isTextBased()) return;
   const content = replaceVars(cfg.message || DEFAULTS.message, member);
-  const c = new ContainerBuilder().setAccentColor(0xFFFFFF).addTextDisplayComponents(td(content.slice(0, 2000)));
+  const c = new ContainerBuilder().setAccentColor(0x6366F1).addTextDisplayComponents(td(content.slice(0, 2000)));
   await ch.send({ components: [c], flags: V2, allowedMentions: { parse: [] } }).catch(() => {});
 }
 

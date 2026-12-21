@@ -33,7 +33,7 @@ module.exports = {
     const all = listCommands();
     const list = all.map(c => `- \`/${c.name}\` : ${c.description}`).join('\n').slice(0, 3400);
 
-    const container = new ContainerBuilder()
+    const container = new ContainerBuilder().setAccentColor(0x6366F1)
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent('## Toutes les commandes')
       )

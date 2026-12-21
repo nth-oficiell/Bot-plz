@@ -13,7 +13,7 @@ const COLORS = { blue: GRAY, green: GRAY, red: GRAY, yellow: GRAY, gray: GRAY, d
 const NO_MENTIONS = { parse: [] };
 
 function payload({ title, body, color = COLORS.gray, footer, image, rows = [], ephemeral = false } = {}) {
-  const c = new ContainerBuilder();
+  const c = new ContainerBuilder().setAccentColor(0x6366F1);
   if (color !== null && color !== undefined) c.setAccentColor(color);
   if (title) c.addTextDisplayComponents(td(`## ${title}`));
   if (title && (body || image || rows.length)) c.addSeparatorComponents(sep());

@@ -9,7 +9,7 @@ const { td, V2, ephemeral, paragraph, modal, ContainerBuilder } = require('./ui'
 const NO_MENTIONS = { parse: [] };
 const plain = (content) => ({ content, allowedMentions: NO_MENTIONS });
 const box = (text, rows = []) => {
-  const c = new ContainerBuilder().addTextDisplayComponents(td(text));
+  const c = new ContainerBuilder().setAccentColor(0x6366F1).addTextDisplayComponents(td(text));
   for (const r of rows) c.addActionRowComponents(r);
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 };

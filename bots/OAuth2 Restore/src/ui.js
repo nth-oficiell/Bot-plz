@@ -3,7 +3,7 @@ const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags
 } = require('discord.js');
 
-const GRAY = 0x99AAB5;
+const GRAY = 0x6366F1;
 const FOOTER = 'NexStudio';
 
 const text = content => new TextDisplayBuilder().setContent(content);

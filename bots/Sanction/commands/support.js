@@ -9,7 +9,7 @@ module.exports = {
     .setDescription('Afficher le serveur support du bot.'),
 
   async execute(interaction) {
-    const container = new ContainerBuilder()
+    const container = new ContainerBuilder().setAccentColor(0x6366F1)
       .addTextDisplayComponents(new TextDisplayBuilder().setContent('## Support'))
       .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
       .addTextDisplayComponents(new TextDisplayBuilder().setContent('Serveur support : https://discord.gg/qc66WNmGfx'))

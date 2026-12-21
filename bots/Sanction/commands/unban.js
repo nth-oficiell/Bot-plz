@@ -36,7 +36,7 @@ module.exports = {
       return interaction.reply({ content: `Impossible de débannir cet utilisateur : ${why}`, ephemeral: true });
     }
 
-    const container = new ContainerBuilder()
+    const container = new ContainerBuilder().setAccentColor(0x6366F1)
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## Unban effectué`))
       .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
       .addTextDisplayComponents(

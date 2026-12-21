@@ -98,8 +98,7 @@ function buildPanel(guild, customId, disabled = false) {
             .setOptions(MENU_OPTIONS)
     );
 
-    const container = new ContainerBuilder()
-        .setAccentColor(COLOR)
+    const container = new ContainerBuilder().setAccentColor(COLOR)
         .addTextDisplayComponents(text("## Settings Giveaway"))
         .addSeparatorComponents(separator())
         .addTextDisplayComponents(text(lines.join("\n")))

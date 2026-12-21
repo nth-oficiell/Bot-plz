@@ -51,7 +51,7 @@ module.exports = {
     db.sanctions[target.id].push({ id: `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, type: 'Kick', reason: raison, moderator: interaction.user.id, date: new Date().toLocaleDateString('fr-FR') });
     saveDb(db);
 
-    const container = new ContainerBuilder()
+    const container = new ContainerBuilder().setAccentColor(0x6366F1)
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## Kick effectué`))
       .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
       .addTextDisplayComponents(

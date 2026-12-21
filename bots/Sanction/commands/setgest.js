@@ -60,7 +60,7 @@ module.exports = {
     const labelMap = { staff: 'Gestion Staff', abus: 'Gestion Abus', animateur: 'Animateur' };
     const label = labelMap[type];
 
-    const container = new ContainerBuilder()
+    const container = new ContainerBuilder().setAccentColor(0x6366F1)
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent(`## Configuration ${label}`)
       )

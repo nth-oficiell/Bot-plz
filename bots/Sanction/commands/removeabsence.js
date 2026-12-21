@@ -21,7 +21,7 @@ module.exports = {
     delete db.absences[interaction.user.id];
     saveDb(db);
 
-    const container = new ContainerBuilder()
+    const container = new ContainerBuilder().setAccentColor(0x6366F1)
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## Absence retirée`))
       .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
       .addTextDisplayComponents(

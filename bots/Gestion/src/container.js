@@ -100,7 +100,7 @@ function buildContainer(state, { final = false, counter = true } = {}) {
     return `attachment://${name}`;
   };
 
-  const c = new ContainerBuilder();
+  const c = new ContainerBuilder().setAccentColor(0x6366F1);
   if (state.color !== null) c.setAccentColor(state.color);
   if (state.spoiler) c.setSpoiler(true);
 

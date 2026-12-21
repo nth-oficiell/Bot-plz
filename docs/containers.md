@@ -71,14 +71,14 @@ function payload({ title, body, rows = [], footer, ephemeral = false, edit = fal
 ```
 
 Variantes existantes :
-- **Boost / Manager** : gris `0x99AAB5`, `title/body/rows/ephemeral/edit` (Boost n'a pas `rows` ; Manager n'a plus de pied de page).
-- **Ghost backup JS** : pas de couleur d'accent, pied `footer = '© NexStudio'` par défaut, émojis custom `LOADING`, `CHECK`, `TITLE`, `TRASH`, `WARN`, `ERROR`, `GEAR` dans `src/ui.js`. `edit: true` pour les mises à jour de progression.
-- **OAuth2 Restore** : gris `0x99AAB5`, `container({ title, body, rows, footer })`, réponses **publiques**, sans emoji, `footer = 'NexStudio'`.
-- **Gestion V4** : `core.js` `payload({ title, body, color = GRAY, footer, image, rows, ephemeral })` ; toutes les couleurs (`blue`, `green`, `red`, etc.) sont aliasées sur `GRAY = 0x99AAB5` (style tout gris, aucun émoji) ; `footer` par défaut `BRAND = '© NexStudio'` (mettre `footer: null` pour retirer) ; `image` ajoute une `MediaGalleryBuilder`.
-- **Musique** : bleu `0x5865F2`, `container(title, body)` + `payload(c, { ephemeral })` + raccourcis `note(body)` / `panel(title, body)`.
-- **Blacklist / Giveaway** : blanc `0xffffff`, même API `container/payload/note/panel`.
-- **Voice Master** : rose `0xFF69B4`, `box(lines, color)` avec texte seul, `msg(lines, { ephemeral, color })`, `edit(lines, color)`.
-- **Shield** : **aucune couleur d'accent** volontairement (`new ContainerBuilder()` sans `setAccentColor`), helpers chaînables `text(c, s)`, `sep(c)`, `payload(c)`, `ephemeral(p)`, `errorPayload`, `okPayload`, `btn(...)`, `moduleSelect(...)` ; émojis via `settings/emojis`.
+- **Boost / Manager** : accent Gestion `0x6366F1`, `title/body/rows/ephemeral/edit` (Boost n'a pas `rows` ; Manager n'a plus de pied de page).
+- **Ghost backup JS** : accent Gestion `0x6366F1`, pied `footer = '© NexStudio'` par défaut, émojis custom `LOADING`, `CHECK`, `TITLE`, `TRASH`, `WARN`, `ERROR`, `GEAR` dans `src/ui.js`. `edit: true` pour les mises à jour de progression.
+- **OAuth2 Restore** : accent Gestion `0x6366F1`, `container({ title, body, rows, footer })`, réponses **publiques**, sans emoji, `footer = 'NexStudio'`.
+- **Gestion V4** : `core.js` `payload({ title, body, color = GRAY, footer, image, rows, ephemeral })` ; toutes les couleurs (`blue`, `green`, `red`, etc.) sont aliasées sur `GRAY = 0x6366F1` (style Gestion, aucun émoji) ; `footer` par défaut `BRAND = '© NexStudio'` (mettre `footer: null` pour retirer) ; `image` ajoute une `MediaGalleryBuilder`.
+- **Musique** : accent Gestion `0x6366F1`, `container(title, body)` + `payload(c, { ephemeral })` + raccourcis `note(body)` / `panel(title, body)`.
+- **Blacklist / Giveaway** : accent Gestion `0x6366F1`, même API `container/payload/note/panel`.
+- **Voice Master** : accent Gestion `0x6366F1`, `box(lines, color)` avec texte seul, `msg(lines, { ephemeral, color })`, `edit(lines, color)`.
+- **Shield** : accent Gestion `0x6366F1`, helpers chaînables `text(c, s)`, `sep(c)`, `payload(c)`, `ephemeral(p)`, `errorPayload`, `okPayload`, `btn(...)`, `moduleSelect(...)` ; émojis via `settings/emojis`.
 - **Sanction** : style historique `flags: 1 << 15` avec `ContainerBuilder` + lignes d'action au niveau racine (`components: [container, row]`). Préférer `MessageFlags.IsComponentsV2` et les lignes dans le container pour le code neuf.
 
 ### Dmall — panneau pas à pas (`src/panel.js`)
@@ -105,19 +105,19 @@ Variantes existantes :
 
 | Bot | Accent | Émojis | Pied de page (modèle source) | À retenir |
 |---|---|---|---|---|
-| Dmall | `0x99AAB5` | Non | `-# © NexStudio` | Uniquement menus déroulants, aucun bouton, une étape à la fois, panneau personnel, pas de permission pour l'ouvrir. |
-| Manager | `0x99AAB5` | Non | Aucun | Réponses éphémères, menus + formulaires de token ; copies des bots données nettoyées des pubs NexStudio. |
-| Everyone (`/mybot`) | défaut | Oui (📨) | `-# © NexStudio` | Container minimal : titre `## Mon bot`, séparateur, infos, bouton lien « Inviter le bot », pied. Fichier identique sur tous les bots (md5 `e736970511195b1345663258960de984`) — ne pas modifier les modèles. |
-| Gestion | couleur du serveur / `0x6366f1` par défaut | Oui dans le builder | `© NexStudio` | Container dynamique, aide, tickets, logs ; `NEX_COLOR = 0x6366f1` si aucune couleur de serveur. |
-| Gestion V4 | `0x99AAB5` (toutes les couleurs) | Non | `© NexStudio` | Tout gris, pas d'émoji, même style que Gestion. |
-| Ghost backup JS | aucun | Oui (émojis custom) | `© NexStudio` | `payload` avec `footer`, `edit: true` pour la progression, titres avec émojis. |
-| Boost | `0x99AAB5` | Non | `-# © NexStudio` | `payload({ title, body, ephemeral, edit })`. |
-| OAuth2 Restore | `0x99AAB5` | Non | `NexStudio` | Réponses publiques uniquement. |
-| Musique | `0x5865F2` | Oui via helpers du bot | selon commande | `container/payload/note/panel`. |
-| Blacklist / Giveaway | `0xffffff` | Oui via helpers | selon commande | Même API que Musique. |
-| Voice Master | `0xFF69B4` | Oui | selon commande | `box` texte seul, `msg`/`edit`. |
-| Shield | aucun (pas de barre colorée) | Oui via `settings/emojis` | `-# © NexStudio` (aide) | Helpers chaînables `text/sep/box/payload`. |
-| Sanction | défaut | Oui (boutons) | `-# © NexStudio` | Ancien flag `1 << 15`; containers + `ActionRow` racine. |
+| Dmall | `0x6366F1` | Non | `-# © NexStudio` | Uniquement menus déroulants, aucun bouton, une étape à la fois, panneau personnel, pas de permission pour l'ouvrir. |
+| Manager | `0x6366F1` | Non | Aucun | Réponses éphémères, menus + formulaires de token ; copies des bots données nettoyées des pubs NexStudio. |
+| Everyone (`/mybot`) | `0x6366F1` | Oui (📨) | `-# © NexStudio` | Container minimal : titre `## Mon bot`, séparateur, infos, bouton lien « Inviter le bot », pied. Fichier identique sur tous les bots (md5 `e736970511195b1345663258960de984`) — ne pas modifier les modèles. |
+| Gestion | `0x6366F1` | Oui dans le builder | `© NexStudio` | Container dynamique, aide, tickets, logs ; style de référence pour tous les bots. |
+| Gestion V4 | `0x6366F1` | Non | `© NexStudio` | Accent Gestion, pas d'émoji, même style que Gestion. |
+| Ghost backup JS | `0x6366F1` | Oui (émojis custom) | `© NexStudio` | `payload` avec `footer`, `edit: true` pour la progression, titres avec émojis. |
+| Boost | `0x6366F1` | Non | `-# © NexStudio` | `payload({ title, body, ephemeral, edit })`. |
+| OAuth2 Restore | `0x6366F1` | Non | `NexStudio` | Réponses publiques uniquement. |
+| Musique | `0x6366F1` | Oui via helpers du bot | selon commande | `container/payload/note/panel`. |
+| Blacklist / Giveaway | `0x6366F1` | Oui via helpers | selon commande | Même API que Musique. |
+| Voice Master | `0x6366F1` | Oui | selon commande | `box` texte seul, `msg`/`edit`. |
+| Shield | `0x6366F1` | Oui via `settings/emojis` | `-# © NexStudio` (aide) | Helpers chaînables `text/sep/box/payload`. |
+| Sanction | `0x6366F1` | Oui (boutons) | `-# © NexStudio` | Ancien flag `1 << 15`; containers + `ActionRow` racine. |
 
 ## 5. Règles pour les prochains projets
 

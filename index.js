@@ -24,7 +24,16 @@ const MANAGER_ENTRY = path.resolve(ROOT, 'index.js');
 function pidAlive(pid) {
   if (!pid) return false;
   if (pid === process.pid) return true;
-  try { process.kill(pid, 0); } catch (e) { if (e.code !== 'EPERM') return false; }
+  try {
+    process.kill(pid, 0);
+  } catch (e) {
+    // EPERM signifie que le processus existe mais n'est pas accessible.
+    if (e.code !== 'EPERM') return false;
+    return true;
+  }
+  // Windows n'expose pas /proc. L'appel process.kill(..., 0) suffit donc
+  // a confirmer que le PID est actif.
+  if (process.platform === 'win32') return true;
   // Apres un redemarrage du conteneur, un ancien PID peut etre reutilise par un autre processus
   // (superviseur, bot, shell...) : on verifie que c'est bien un worker du manager
   // (meme fichier d'entree index.js ET variable MANAGER_CHILD=1) quand /proc est lisible.
@@ -36,8 +45,11 @@ function pidAlive(pid) {
     if (full !== MANAGER_ENTRY && path.resolve(entry) !== MANAGER_ENTRY) return false;
     const env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0');
     return env.includes('MANAGER_CHILD=1');
-  } catch {}
-  return false;
+  } catch {
+    // Si /proc est temporairement indisponible, ne pas supprimer un verrou
+    // dont on vient de confirmer que le processus existe.
+    return true;
+  }
 }
 
 // Verrou d'instance : un seul manager tourne a la fois (relais de /sync ou relance de l'hebergeur).

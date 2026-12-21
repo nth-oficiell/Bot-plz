@@ -17,7 +17,7 @@ module.exports = {
       ? allCmds.map(c => `\`/${c}\``).join(', ')
       : 'Aucune commande accessible.';
 
-    const container = new ContainerBuilder()
+    const container = new ContainerBuilder().setAccentColor(0x6366F1)
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent(`## Toutes les commandes`)
       )

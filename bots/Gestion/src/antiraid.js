@@ -291,7 +291,7 @@ async function onMessage(message) {
 
 // ---------- Panneaux ----------
 const plainPanel = (children, rows = []) => {
-  const c = new ContainerBuilder();
+  const c = new ContainerBuilder().setAccentColor(0x6366F1);
   for (const x of children) c.addTextDisplayComponents(td(x));
   for (const r of rows) c.addActionRowComponents(r);
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
@@ -307,7 +307,7 @@ function renderSecur(guild, userId, prefix = '+') {
     new ButtonBuilder().setCustomId(`ar_secon:${userId}`).setLabel('Activé').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(`ar_secoff:${userId}`).setLabel('Désactivé').setStyle(ButtonStyle.Secondary),
   );
-  const c = new ContainerBuilder()
+  const c = new ContainerBuilder().setAccentColor(0x6366F1)
     .addTextDisplayComponents(td('## Panel des sécurités'))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(lines.join('\n')))

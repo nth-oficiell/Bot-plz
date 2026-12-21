@@ -111,7 +111,7 @@ function render(sess, guild) {
     '**Suppression automatique MP**', delLine(d.dm),
   ].join('\n');
 
-  const c = new ContainerBuilder()
+  const c = new ContainerBuilder().setAccentColor(0x6366F1)
     .addTextDisplayComponents(td('## Paramètres d\'arrivée'))
     .addTextDisplayComponents(td(`Pour le message de bienvenue **normal** ou **embed**, vous pouvez utiliser les variables présentes dans la commande \`${prefix()}variables\`.`))
     .addSeparatorComponents(sep())

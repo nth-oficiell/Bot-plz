@@ -13,8 +13,7 @@ const btn = (id, label, style = ButtonStyle.Secondary) =>
     new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
 
 function panelPayload() {
-    const container = new ContainerBuilder()
-        .setAccentColor(PINK)
+    const container = new ContainerBuilder().setAccentColor(PINK)
         .addTextDisplayComponents(text("## Gestion de votre salon vocal\n-# Salons temporaires · Créez votre propre salon vocal puis gérez-le entièrement avec les boutons ci-dessous."))
         .addSeparatorComponents(sep())
         .addTextDisplayComponents(text([

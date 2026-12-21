@@ -22,7 +22,7 @@ function setter(name, type, label) {
       if (!channel) return fail(i, 'Merci de mentionner un salon valide.');
       logs.setChannelId(i.guildId, type, channel.id);
       await respond(i, { body: `**${label}** défini sur ${channel}`, ephemeral: false });
-      const c = new ContainerBuilder()
+      const c = new ContainerBuilder().setAccentColor(0x6366F1)
         .addTextDisplayComponents(td(`## ${label} mis à jour`))
         .addSeparatorComponents(sep())
         .addTextDisplayComponents(td(`Ce salon est désormais utilisé pour __toutes__ les **${label}** du serveur.\n**Exécuteur :** <@${i.user.id}>`));

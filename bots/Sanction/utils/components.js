@@ -12,6 +12,8 @@ const {
   ComponentType,
 } = require('discord.js');
 
+const GESTION_ACCENT = 0x6366F1;
+
 function buildHelpEmbed(page, userPerm, commands, totalCommands) {
   const pageNames = {
     config: 'Config',
@@ -25,7 +27,7 @@ function buildHelpEmbed(page, userPerm, commands, totalCommands) {
 
   const pageCommands = getPageCommands(page, commands);
 
-  const container = new ContainerBuilder()
+  const container = new ContainerBuilder().setAccentColor(GESTION_ACCENT)
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(`## Aide - ${pageTitle}`)
     )
@@ -109,7 +111,7 @@ function buildUserEmbed(target, member) {
       new ThumbnailBuilder().setURL(target.displayAvatarURL({ size: 256 }))
     );
 
-  const container = new ContainerBuilder()
+  const container = new ContainerBuilder().setAccentColor(GESTION_ACCENT)
     .addSectionComponents(section)
     .addSeparatorComponents(
       new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
@@ -170,7 +172,7 @@ function buildSanctionEmbed(target, sanctions, page, totalPages) {
 
   let content = `Utilisateur : <@${target.id}>\nID : \`${target.id}\`\nTag : \`${target.discriminator !== '0' ? target.discriminator : target.username}\`\nSanctions : **${sanctions.length}**\nPage : **${page}/${totalPages}**`;
 
-  const container = new ContainerBuilder()
+  const container = new ContainerBuilder().setAccentColor(GESTION_ACCENT)
     .addSectionComponents(section)
     .addSeparatorComponents(
       new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
@@ -226,7 +228,7 @@ function buildAvertEmbed(target, averts, page, totalPages) {
       new ThumbnailBuilder().setURL(target.displayAvatarURL({ size: 256 }))
     );
 
-  const container = new ContainerBuilder()
+  const container = new ContainerBuilder().setAccentColor(GESTION_ACCENT)
     .addSectionComponents(section)
     .addSeparatorComponents(
       new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
@@ -276,7 +278,7 @@ function buildAvertEmbed(target, averts, page, totalPages) {
 }
 
 function buildBanListEmbed(bans, page, totalPages) {
-  const container = new ContainerBuilder()
+  const container = new ContainerBuilder().setAccentColor(GESTION_ACCENT)
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(`## Liste des bannis`)
     )
@@ -327,7 +329,7 @@ function buildBanListEmbed(bans, page, totalPages) {
 }
 
 function buildMuteListEmbed(mutes, muteRoleId, page, totalPages) {
-  const container = new ContainerBuilder()
+  const container = new ContainerBuilder().setAccentColor(GESTION_ACCENT)
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(`## Liste des mutes`)
     )
@@ -383,7 +385,7 @@ function buildRankEmbed(target, selectedPerm, db, confirmationMsg = null) {
   const roleIds = perms[selectedPerm] || [];
   const roleList = roleIds.length > 0 ? roleIds.map(r => `<@&${r}>`).join(', ').slice(0, 3500) : 'Aucun rôle configuré';
 
-  const container = new ContainerBuilder()
+  const container = new ContainerBuilder().setAccentColor(GESTION_ACCENT)
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(`## Panneau de Rank`)
     )
@@ -448,7 +450,7 @@ function buildGestionEmbed(target, db, confirmationMsg = null) {
     return `- **${g.label}** : ${roleList}`;
   }).join('\n').slice(0, 3900);
 
-  const container = new ContainerBuilder()
+  const container = new ContainerBuilder().setAccentColor(GESTION_ACCENT)
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(`## Attribution des gestions`)
     )
@@ -502,7 +504,7 @@ function buildGestionEmbed(target, db, confirmationMsg = null) {
 }
 
 function buildInviteEmbed(target, joins, leaves, invites) {
-  const container = new ContainerBuilder()
+  const container = new ContainerBuilder().setAccentColor(GESTION_ACCENT)
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(`## Invitations`)
     )
@@ -538,7 +540,7 @@ function buildPermEmbed(db) {
     ? chefGestionRoles.map(r => `<@&${r}>`).join(', ').slice(0, 900)
     : 'Aucun rôle';
 
-  const container = new ContainerBuilder()
+  const container = new ContainerBuilder().setAccentColor(GESTION_ACCENT)
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(`## Permissions configurées`)
     )

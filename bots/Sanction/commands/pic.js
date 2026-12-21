@@ -28,7 +28,7 @@ module.exports = {
     const fullUser = await interaction.client.users.fetch(target.id, { force: true });
     const avatarURL = fullUser.displayAvatarURL({ size: 1024, extension: 'png' });
 
-    const container = new ContainerBuilder()
+    const container = new ContainerBuilder().setAccentColor(0x6366F1)
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## Photo de profil`))
       .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
       .addTextDisplayComponents(
