@@ -10,7 +10,7 @@ const DEFAULT_NODES = [
   { id: 'serenetia', host: 'lavalinkv4.serenetia.com', port: 443, authorization: 'https://seretia.link/discord', secure: true, retryAmount: 100, retryDelay: 60000 },
 ];
 
-const NO_NODE = 'Aucun serveur Lavalink connecte pour le moment. Reessaie dans quelques secondes.';
+const NO_NODE = 'Aucun serveur Lavalink connecté pour le moment. Réessaie dans quelques secondes.';
 const LOG_THROTTLE_MS = 30000;
 
 let manager = null;
@@ -183,7 +183,7 @@ function explainError(e) {
   if (/no available node|no node|no lavalink node|not connected|node is either not ready|no useable/i.test(raw)) return NO_NODE;
   if (/sign in|not a bot|confirm you|login required|requires login/i.test(raw)) return 'La source demande une connexion (YouTube bloque le serveur Lavalink).';
   if (/unavailable|private video|not available|removed|deleted/i.test(raw)) return 'Vidéo ou musique indisponible.';
-  if (/age/i.test(raw)) return 'Contenu réservé aux adultes : impossible à lire sans compte.';
+  if (/age[ -]?restricted|age verification|confirm your age|18\+|adult|mature content/i.test(raw)) return 'Contenu réservé aux adultes : impossible à lire sans compte.';
   if (/403|forbidden/i.test(raw)) return 'La source refuse la lecture (403).';
   if (/429|rate ?limit|too many/i.test(raw)) return 'Le serveur Lavalink est surchargé, réessaie dans un instant.';
   return raw.slice(0, 200);

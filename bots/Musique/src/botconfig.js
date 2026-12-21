@@ -9,16 +9,17 @@ const CHECK_MS = 5000;
 
 function get() {
   const now = Date.now();
-  if (last !== -1 && now - checkedAt < CHECK_MS) return cache;
-  checkedAt = now;
-  try {
-    const m = fs.statSync(FILE).mtimeMs;
-    if (m !== last) {
-      delete require.cache[require.resolve(FILE)];
-      cache = require(FILE);
-      last = m;
-    }
-  } catch {}
+  if (last === -1 || now - checkedAt >= CHECK_MS) {
+    checkedAt = now;
+    try {
+      const m = fs.statSync(FILE).mtimeMs;
+      if (m !== last) {
+        delete require.cache[require.resolve(FILE)];
+        cache = require(FILE);
+        last = m;
+      }
+    } catch {}
+  }
   const c = cache || {};
   return {
     prefix: typeof c.prefix === 'string' && c.prefix.length ? c.prefix : '+',

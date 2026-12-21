@@ -6,6 +6,8 @@ const MAX_QUEUE = 100;
 
 // guildId -> etat local (le player Lavalink garde la file, la piste en cours et la boucle).
 const states = new Map();
+// Verrou par serveur : deux /play simultanes ne doivent pas creer deux players.
+const locks = new Map();
 let boundManager = null;
 let boundClient = null;
 
@@ -90,7 +92,9 @@ function onTrackStart(player, track) {
     s.lastAnnouncedId = t?.id || null;
     return;
   }
-  if (t && t.id && t.id === s.lastAnnouncedId) return; // boucle sur la meme piste
+  // Meme piste relancee par la boucle "musique en cours" : pas de doublon.
+  // Une deuxieme copie de la meme musique dans la file doit etre annoncee.
+  if (t && t.id && t.id === s.lastAnnouncedId && (s.loop === 'track' || player.repeatMode === 'track')) return;
   s.lastAnnouncedId = t?.id || null;
   if (t) send(s, 'Lecture en cours', trackLine(t));
 }
@@ -127,6 +131,7 @@ function onTrackStuck(player, track) {
   const s = states.get(player.guildId);
   if (!s || s.destroyed) return;
   const t = lavalink.toDisplay(track || player.queue?.current);
+  s.skipStartAnnounce = false;
   send(s, 'Lecture impossible', `${t ? `**${t.title}**\n` : ''}La lecture est bloquée, je passe à la suite.`);
 }
 
@@ -169,20 +174,57 @@ function firstLineError(e) {
   return e?.message || 'Lavalink indisponible.';
 }
 
+function serialize(guildId, task) {
+  const prev = locks.get(guildId) || Promise.resolve();
+  const run = prev.then(task, task);
+  const done = run.then(() => {}, () => {});
+  locks.set(guildId, done);
+  done.then(() => { if (locks.get(guildId) === done) locks.delete(guildId); });
+  return run;
+}
+
+// Detruit le player et l'etat local apres une erreur (sinon le serveur reste bloque).
+async function abandon(s, guildId) {
+  if (!s) return;
+  s.destroyed = true;
+  if (states.get(guildId) === s) states.delete(guildId);
+  try { await s.player?.destroy('Connexion impossible', true); } catch {}
+}
+
 // Ajoute une piste (objet renvoye par lavalink.search) et lance la lecture si besoin.
-async function enqueue({ guild, voiceChannel, textChannel, track }) {
+function enqueue(args) {
+  return serialize(args.guild.id, () => addTrack(args));
+}
+
+async function addTrack({ guild, voiceChannel, textChannel, track }) {
   const manager = ensureManager();
   const raw = track?.__raw;
   if (!raw) throw new Error('Musique invalide.');
   let s = states.get(guild.id);
+  let created = false;
   if (!s) {
     s = makeState(guild.id, voiceChannel.id, textChannel);
     states.set(guild.id, s);
+    created = true;
   }
-  if ((s.player?.queue?.tracks?.length || 0) >= MAX_QUEUE) return { ok: false, reason: 'full' };
+  if ((s.player?.queue?.tracks?.length || 0) >= MAX_QUEUE) {
+    if (created) {
+      s.destroyed = true;
+      states.delete(guild.id);
+    }
+    return { ok: false, reason: 'full' };
+  }
+  let freshPlayer = false;
   if (!s.player) {
     const node = lavalink.getNode();
-    if (!node) throw new Error(lavalink.NO_NODE);
+    if (!node) {
+      if (created) {
+        s.destroyed = true;
+        states.delete(guild.id);
+      }
+      throw new Error(lavalink.NO_NODE);
+    }
+    freshPlayer = true;
     try {
       const player = manager.createPlayer({
         guildId: guild.id,
@@ -196,9 +238,7 @@ async function enqueue({ guild, voiceChannel, textChannel, track }) {
       s.player = player;
       await player.connect();
     } catch (e) {
-      s.destroyed = true;
-      states.delete(guild.id);
-      try { await s.player?.destroy('Connexion impossible', true); } catch {}
+      await abandon(s, guild.id);
       throw new Error(lavalink.explainError(e));
     }
   }
@@ -210,6 +250,7 @@ async function enqueue({ guild, voiceChannel, textChannel, track }) {
   try {
     size = await player.queue.add(raw);
   } catch (e) {
+    if (freshPlayer) await abandon(s, guild.id);
     throw new Error(firstLineError(e));
   }
   if (first) {
@@ -218,6 +259,7 @@ async function enqueue({ guild, voiceChannel, textChannel, track }) {
       await player.play();
     } catch (e) {
       s.skipStartAnnounce = false;
+      await abandon(s, guild.id);
       throw new Error(lavalink.explainError(e));
     }
     return { ok: true, started: true };
@@ -258,6 +300,7 @@ async function resume(guildId) {
 async function skip(guildId) {
   const s = states.get(guildId);
   if (!s || !s.current || !s.player) return { ok: false, reason: 'empty' };
+  s.skipStartAnnounce = false;
   try {
     await s.player.skip(0, false);
   } catch {

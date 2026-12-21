@@ -72,16 +72,19 @@ function controlState(i) {
 
 // ---- /help : commandes cliquables ---------------------------------------------
 
-let idCache = { at: 0, ids: new Map() };
+// Cache par serveur : les commandes propres a un serveur ne doivent pas fuiter ailleurs.
+const idCaches = new Map();
 const ID_TTL = 10 * 60 * 1000;
 
 async function commandIds(i, client) {
-  if (Date.now() - idCache.at < ID_TTL && idCache.ids.size) return idCache.ids;
+  const key = i.guildId || 'global';
+  const hit = idCaches.get(key);
+  if (hit && Date.now() - hit.at < ID_TTL && hit.ids.size) return hit.ids;
   const ids = new Map();
   const add = (col) => col?.forEach((c) => { if (!ids.has(c.name)) ids.set(c.name, c.id); });
   try { add(await client.application.commands.fetch()); } catch {}
   try { if (i.guild) add(await i.guild.commands.fetch()); } catch {}
-  idCache = { at: Date.now(), ids };
+  idCaches.set(key, { at: Date.now(), ids });
   return ids;
 }
 
@@ -177,8 +180,13 @@ const handlers = {
   },
 
   async stop(i) {
-    const { error } = controlState(i);
-    if (error) return fail(i, null, error);
+    // Le bot reste 2 minutes en vocal apres la fin de la file : /stop doit pouvoir le faire partir.
+    const s = music.getState(i.guildId);
+    if (!s) return fail(i, null, "Aucune musique n'est en cours.");
+    const vc = i.member?.voice?.channel;
+    if (!vc || vc.id !== s.voiceChannelId) {
+      return fail(i, null, 'Tu dois être dans le même salon vocal que le bot.');
+    }
     await music.stop(i.guildId);
     return reply(i, null, '**Lecture arrêtée.** Je quitte le salon vocal.');
   },
