@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { Client, GatewayIntentBits, Events } = require('discord.js');
+const { Client, GatewayIntentBits, Events, Options } = require('discord.js');
 const botconfig = require('./botconfig');
 
 // Tokens des bots emetteurs, propres a chaque membre (cle = id Discord du membre).
@@ -9,6 +9,8 @@ const botconfig = require('./botconfig');
 // offByUser : tokens que le membre a decoches dans le menu (bots desactives pour l'envoi).
 const FILE = path.join(botconfig.dataDir(), 'senders.json');
 const LOGIN_TIMEOUT_MS = 20000;
+// Connexions des bots emetteurs limitees en parallele : importer beaucoup de tokens ne bloque plus Dmall.
+const CONNECT_CONCURRENCY = 3;
 const TOKEN_RE = /^[A-Za-z0-9_.-]{30,}$/;
 
 // token -> { client, state: 'connecting' | 'online' | 'error', name, error, token, ready }
@@ -18,6 +20,32 @@ let byUser = new Map();
 // userId -> Set(tokens desactives)
 let offByUser = new Map();
 let loading = null;
+// File d'attente des connexions (3 bots a la fois maximum, en arriere-plan).
+const queue = [];
+const queued = new Set();
+const connecting = new Map(); // token -> entree en cours de connexion
+let activeConnects = 0;
+const changeListeners = new Set();
+
+function ownerOfToken(token) {
+  for (const [uid, list] of byUser) if (list.includes(token)) return String(uid);
+  return '';
+}
+
+function notifyChange(token) {
+  const uid = ownerOfToken(token);
+  if (!uid) return;
+  for (const fn of [...changeListeners]) {
+    try { fn(token, uid); } catch {}
+  }
+}
+
+// Prevenu quand un bot emetteur passe en ligne ou echoue (pour rafraichir les panels du membre).
+function onChange(fn) {
+  if (typeof fn !== 'function') return () => {};
+  changeListeners.add(fn);
+  return () => changeListeners.delete(fn);
+}
 
 function cleanList(list) {
   const own = botconfig.get().token || '';
@@ -86,47 +114,6 @@ function loginError(e) {
   return msg.slice(0, 120) || 'connexion impossible';
 }
 
-function connect(token) {
-  const prev = extra.get(token);
-  if (prev && (prev.state === 'online' || prev.state === 'connecting')) return prev.ready || Promise.resolve();
-  const entry = { client: null, state: 'connecting', name: 'bot', error: '', token, ready: null };
-  extra.set(token, entry);
-  entry.ready = (async () => {
-    let client;
-    try {
-      client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
-    } catch (e) {
-      entry.state = 'error';
-      entry.error = loginError(e);
-      return;
-    }
-    entry.client = client;
-    client.on?.('error', (e) => console.error('[dmall] bot emetteur :', e?.message || e));
-    let timer;
-    const ready = new Promise((resolve, reject) => {
-      timer = setTimeout(() => reject(new Error('delai de connexion depasse')), LOGIN_TIMEOUT_MS);
-      if (timer.unref) timer.unref();
-      client.once(Events.ClientReady, () => resolve());
-    });
-    ready.catch(() => {});
-    try {
-      await client.login(token);
-      await ready;
-      clearTimeout(timer);
-      entry.name = client.user?.username || 'bot';
-      entry.state = 'online';
-      entry.error = '';
-    } catch (e) {
-      clearTimeout(timer);
-      entry.state = 'error';
-      entry.error = loginError(e);
-      entry.client = null;
-      try { client.destroy(); } catch {}
-    }
-  })();
-  return entry.ready;
-}
-
 function tokenUsed(token) {
   for (const list of byUser.values()) if (list.includes(token)) return true;
   return false;
@@ -138,15 +125,113 @@ function usedByOther(userId, token) {
   return false;
 }
 
+// Ajoute un bot a la file de connexion (sans attendre). Retourne true s'il vient d'etre mis en attente.
+function scheduleConnect(token) {
+  const t = String(token || '');
+  if (!t) return false;
+  const prev = extra.get(t);
+  if (prev && prev.state === 'online') return false;
+  const active = connecting.get(t);
+  if (queued.has(t) || (active && extra.get(t) === active)) return false;
+  const entry = { client: null, state: 'connecting', name: prev?.name || 'bot', error: '', token: t, cancelled: false, cancel: null };
+  extra.set(t, entry);
+  queued.add(t);
+  queue.push(t);
+  pumpQueue();
+  return true;
+}
+
+function pumpQueue() {
+  while (activeConnects < CONNECT_CONCURRENCY && queue.length) {
+    const token = queue.shift();
+    queued.delete(token);
+    if (!tokenUsed(token)) {
+      const e = extra.get(token);
+      if (e && e.state !== 'online') extra.delete(token);
+      continue;
+    }
+    const entry = extra.get(token);
+    if (!entry || entry.state === 'online') continue;
+    connecting.set(token, entry);
+    activeConnects++;
+    connectNow(token, entry)
+      .catch(() => {})
+      .finally(() => {
+        if (connecting.get(token) === entry) connecting.delete(token);
+        activeConnects--;
+        pumpQueue();
+      });
+  }
+}
+
+async function connectNow(token, entry) {
+  let client;
+  let timer = null;
+  try {
+    client = new Client({
+      intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],
+      // Caches inutiles desactives : moins de memoire quand beaucoup de bots sont connectes.
+      makeCache: Options.cacheWithLimits({ MessageManager: 0, PresenceManager: 0, ReactionManager: 0 }),
+    });
+  } catch (e) {
+    entry.state = 'error';
+    entry.error = loginError(e);
+    if (extra.get(token) === entry) notifyChange(token);
+    return;
+  }
+  entry.client = client;
+  client.on?.('error', (e) => console.error('[dmall] bot emetteur :', e?.message || e));
+  let cancelReject;
+  const cancelled = new Promise((_, reject) => { cancelReject = reject; });
+  cancelled.catch(() => {});
+  entry.cancel = (reason) => cancelReject(reason || new Error('connexion annulée'));
+  const ready = new Promise((resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('delai de connexion depasse')), LOGIN_TIMEOUT_MS);
+    if (timer.unref) timer.unref();
+    client.once(Events.ClientReady, () => resolve());
+  });
+  ready.catch(() => {});
+  try {
+    await client.login(token);
+    await Promise.race([ready, cancelled]);
+    if (timer) clearTimeout(timer);
+    if (entry.cancelled || !tokenUsed(token) || extra.get(token) !== entry) throw new Error('connexion annulée');
+    entry.name = client.user?.username || 'bot';
+    entry.state = 'online';
+    entry.error = '';
+    entry.cancel = null;
+    notifyChange(token);
+  } catch (e) {
+    if (timer) clearTimeout(timer);
+    entry.cancel = null;
+    entry.client = null;
+    entry.state = 'error';
+    entry.error = entry.cancelled ? 'connexion annulée' : loginError(e);
+    try { client.destroy(); } catch {}
+    if (!entry.cancelled && extra.get(token) === entry && tokenUsed(token)) notifyChange(token);
+  }
+}
+
 function drop(token) {
   if (tokenUsed(token)) return;
+  const qi = queue.indexOf(token);
+  if (qi !== -1) {
+    queue.splice(qi, 1);
+    queued.delete(token);
+    const qe = extra.get(token);
+    if (qe && qe.state !== 'online') extra.delete(token);
+    return;
+  }
   const e = extra.get(token);
   if (!e) return;
-  extra.delete(token);
+  e.cancelled = true;
+  if (extra.get(token) === e) extra.delete(token);
+  try { e.cancel?.(new Error('connexion annulée')); } catch {}
   try { e.client?.destroy(); } catch {}
 }
 
 // Charge les tokens enregistres (tous les membres) une seule fois par processus.
+// Les connexions se font en arriere-plan, 3 bots a la fois : Dmall reste disponible tout de suite.
 function ensureLoaded() {
   if (!loading) {
     const state = readState();
@@ -154,7 +239,8 @@ function ensureLoaded() {
     offByUser = state.off;
     const all = new Set();
     for (const list of byUser.values()) list.forEach(t => all.add(t));
-    loading = Promise.all([...all].map(t => connect(t)));
+    for (const token of all) scheduleConnect(token);
+    loading = Promise.resolve();
   }
   return loading;
 }
@@ -189,8 +275,10 @@ async function setTokens(userId, raw) {
   }
   save();
   for (const token of prevTokens) if (!next.includes(token)) drop(token);
-  await Promise.all(next.map(t => connect(t)));
-  return { tokens: next, rejected };
+  let connectingCount = 0;
+  for (const token of next) if (scheduleConnect(token)) connectingCount++;
+  // Retour immediat : les bots se connectent en arriere-plan (3 a la fois maximum).
+  return { tokens: next, rejected, connecting: connectingCount };
 }
 
 // Active ou desactive des bots du membre (tokens choisis dans le menu des bots actifs).
@@ -262,8 +350,11 @@ function guildEntry(userId, id) {
 
 module.exports = {
   FILE,
+  CONNECT_CONCURRENCY,
   ensureLoaded,
   setTokens,
+  ownerOfToken,
+  onChange,
   setActiveTokens,
   isActive,
   activeTokens,

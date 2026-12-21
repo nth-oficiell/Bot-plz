@@ -674,6 +674,25 @@ async function refreshGuilds(panel) {
   return panel.guilds;
 }
 
+// Quand un bot emetteur se connecte ou echoue, rafraichit les panels du membre (au plus une fois par seconde).
+const senderRefreshTimers = new Map();
+if (typeof senders.onChange === 'function') {
+  senders.onChange((token, userId) => {
+    const uid = String(userId || '');
+    if (!uid || senderRefreshTimers.has(uid)) return;
+    const timer = setTimeout(async () => {
+      senderRefreshTimers.delete(uid);
+      for (const p of panels.values()) {
+        if (p.userId !== uid || p.sending) continue;
+        await refreshGuilds(p).catch(() => {});
+        await editPanel(p).catch(() => {});
+      }
+    }, 1000);
+    if (timer.unref) timer.unref();
+    senderRefreshTimers.set(uid, timer);
+  });
+}
+
 async function openPanel(message, client) {
   if (!canUse(message)) {
     return message.channel.send(container('Dmall', '**Serveur requis**\n-# Ouvre ton panel avec `.dmall` dans un serveur.')).catch(() => {});
@@ -1174,6 +1193,9 @@ async function onInteraction(interaction) {
     if (res?.rejected?.length) {
       const masked = res.rejected.slice(0, 5).map(t => `\`${String(t).slice(0, 6)}…\``).join(', ');
       notes.push(`Déjà utilisés par un autre membre, donc refusés : ${masked}`);
+    }
+    if (res?.connecting) {
+      notes.push(`Connexion en cours de ${plural(res.connecting, 'bot émetteur', 'bots émetteurs')}... Le panel se met à jour tout seul.`);
     }
     if (notes.length) await interaction.followUp(ephemeral(notes.join('\n'))).catch(() => {});
     return;
