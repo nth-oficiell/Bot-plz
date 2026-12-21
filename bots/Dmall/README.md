@@ -12,24 +12,21 @@ Bot Discord **public** qui envoie un message prive a **tous les membres** d'un s
 
 ## Le panel `.dmall`
 
-Panel gris, compact, en sections :
+Panel gris en sections, avec l'icone du serveur choisi (ou l'avatar du bot Dmall) en haut a droite :
 
-- **Serveur** : nom du serveur choisi et **nombre total de membres** (`X membres au total · Y bots émetteurs`).
-- **Message** : aperçu du texte prive et compteur de caractères (`0 / 2000 caractères`).
-- **Réglages** : vitesse d'envoi, bots émetteurs du membre (en ligne, sur le serveur, hors ligne), nombre d'exclus `.dm off`.
+- **Serveur** : nom du serveur choisi, **nombre total de membres** et nombre de bots émetteurs sur ce serveur. Le menu **Choisir un serveur** est juste en dessous (serveurs des bots du membre où il peut gérer les messages, les 25 plus gros, avec le nombre de membres et de bots émetteurs).
+- **Message** : aperçu du texte privé et compteur de caractères (`0 / 2000 caractères`).
+- **Réglages** : vitesse d'envoi, bots émetteurs du membre (en ligne, sur le serveur, hors ligne), nombre d'exclus `.dm off`. Le menu **Choisir une vitesse** est juste en dessous.
+  - **Automatique (limite Discord)** par défaut, le plus rapide : plusieurs MP partent en même temps (jusqu'à 6 en parallèle) à la vitesse autorisée par Discord ; le bot attend automatiquement quand Discord demande une pause (limite de débit / erreur 429) et réessaie jusqu'à 4 fois.
+  - Ou un délai fixe : 0,1 seconde (100 ms), 0,5 seconde (500 ms), 1, 2, 3, 5, 10, 20, 30 ou 60 secondes. Dans ce mode, les MP partent un par un avec ce délai entre chaque. Le délai minimum est 100 ms (0,1 seconde) : Discord ne permet pas d'aller plus vite que sa limite.
 - **Progression** : ce que le bot est en train de faire (`Préparation · récupération des membres du serveur...`, `Envoi des MP en cours`, `Terminé`, `Arrêté`), barre de progression, pourcentage, envois / total, envoyés, échoués, MP fermés, exclus. Le panel se met à jour tout seul pendant l'envoi (environ toutes les 0,7 seconde) sans ralentir les MP.
 
-Tous les contrôles sont des menus déroulants (aucun bouton) :
+Tous les contrôles sont des menus déroulants (aucun bouton). Le menu **Choisir une action**, sous la progression, affiche l'état actuel dans ses descriptions :
 
-- **Actions** (menu déroulant) :
-  - **Modifier le texte** : ouvre un formulaire pour écrire le message privé (2000 caracteres maximum).
-  - **Bots émetteurs** : ouvre un formulaire pour ajouter **ses propres tokens** (un token par ligne, vide = aucun). Les tokens sont enregistres pour ce membre dans `data/senders.json`. Ses panels utilisent uniquement ses bots. Sans bot emetteur, aucun envoi n'est possible.
-  - **Lancer l'envoi** : repartit le texte en message prive entre les bots emetteurs du membre presents sur le serveur choisi (chacun son tour), pour **tous les membres humains du serveur**, sauf les membres qui ont fait `.dm off`.
-  - **Arrêter l'envoi** : arrete l'envoi en cours.
-- **Vitesse d'envoi des MP** : menu deroulant.
-  - **Automatique (limite Discord)** par defaut, le plus rapide : plusieurs MP partent en meme temps (jusqu'a 6 en parallele) a la vitesse autorisee par Discord ; le bot attend automatiquement quand Discord demande une pause (limite de debit / erreur 429) et reessaie jusqu'a 4 fois.
-  - Ou un delai fixe : 0,1 seconde (100 ms), 0,5 seconde (500 ms), 1, 2, 3, 5, 10, 20, 30 ou 60 secondes. Dans ce mode, les MP partent un par un avec ce delai entre chaque. Le delai minimum est 100 ms (0,1 seconde) : Discord ne permet pas d'aller plus vite que sa limite.
-- **Choisir un serveur** : menu deroulant avec les serveurs des bots du membre ou il peut gerer les messages (les 25 plus gros), avec le nombre de membres et le nombre de bots emetteurs presents.
+- **Écrire le message** : ouvre un formulaire pour écrire le message privé (2000 caractères maximum).
+- **Bots émetteurs** : ouvre un formulaire pour ajouter **ses propres tokens** (un token par ligne, vide = aucun). Les tokens sont enregistrés pour ce membre dans `data/senders.json`. Ses panels utilisent uniquement ses bots. Sans bot émetteur, aucun envoi n'est possible.
+- **Lancer l'envoi** : répartit le texte en message privé entre les bots émetteurs du membre présents sur le serveur choisi (chacun son tour), pour **tous les membres humains du serveur**, sauf les membres qui ont fait `.dm off`.
+- **Arrêter l'envoi** : arrête l'envoi en cours.
 
 Si un bot emetteur est bloque ou retire pendant l'envoi, ses messages comptent comme echoues : aucun autre bot ne prend le relais automatiquement. Seule la personne qui a ouvert le panel peut utiliser ses menus.
 

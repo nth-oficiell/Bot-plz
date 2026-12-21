@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const {
   ActionRowBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder,
+  SectionBuilder, ThumbnailBuilder,
   ModalBuilder, LabelBuilder, TextInputBuilder, TextInputStyle, MessageFlags, PermissionFlagsBits,
 } = require('discord.js');
 const botconfig = require('./botconfig');
@@ -49,6 +50,24 @@ function fmtSec(sec) {
   return String(Math.round(sec * 10) / 10).replace('.', ',');
 }
 
+function fmtNum(n) {
+  return String(Math.max(0, Math.floor(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
+
+function plural(n, one, many) {
+  const v = Math.max(0, Math.floor(Number(n) || 0));
+  return `${fmtNum(v)} ${v > 1 ? many : one}`;
+}
+
+// Image d'en-tete : icone du serveur choisi, sinon avatar du bot Dmall.
+function headerThumb(panel, selected) {
+  let url = selected?.icon || '';
+  if (!url) {
+    try { url = panel.client?.user?.displayAvatarURL?.({ size: 128 }) || ''; } catch { url = ''; }
+  }
+  return /^https?:\/\//i.test(String(url)) ? String(url) : '';
+}
+
 function delayLabel(panel) {
   if (isAutoDelay(panel)) return 'Automatique (limite Discord)';
   const s = delaySeconds(panel);
@@ -83,27 +102,37 @@ function progressLines(panel) {
   const s = panel.stats || {};
   const total = Math.max(0, Number(s.total) || 0);
   const done = (Number(s.sent) || 0) + (Number(s.failed) || 0);
+  const lines = ['### Progression'];
   if (panel.lastError && !panel.sending) {
-    return ['**Progression**', `Erreur · ${String(panel.lastError).slice(0, 180)}`];
+    lines.push(`**Erreur** · ${String(panel.lastError).slice(0, 180)}`);
+    return lines;
   }
   if (panel.phase === 'fetch') {
-    return ['**Progression**', '-# Préparation · récupération des membres du serveur...'];
+    lines.push('-# Préparation · récupération des membres du serveur...');
+    return lines;
   }
   if (panel.sending || panel.finished) {
     const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
     const full = Math.round(pct / 10);
     const bar = `${'▰'.repeat(full)}${'▱'.repeat(10 - full)}`;
-    const bits = [`${s.sent || 0} envoyé${(s.sent || 0) > 1 ? 's' : ''}`, `${s.failed || 0} échoué${(s.failed || 0) > 1 ? 's' : ''}`];
-    if (s.closed) bits.push(`${s.closed} MP fermé${s.closed > 1 ? 's' : ''}`);
-    if (s.skipped) bits.push(`${s.skipped} exclu${s.skipped > 1 ? 's' : ''} (bots ou .dm off)`);
-    const state = panel.sending ? 'Envoi des MP en cours' : (panel.stopped ? 'Arrêté' : 'Terminé');
-    return [
-      '**Progression**',
-      `\`${bar}\` **${pct} %** · ${done} / ${total}`,
-      `-# ${state} · ${bits.join(' · ')}`,
+    const bits = [
+      plural(s.sent, 'envoyé', 'envoyés'),
+      plural(s.failed, 'échoué', 'échoués'),
     ];
+    if (s.closed) bits.push(plural(s.closed, 'MP fermé', 'MP fermés'));
+    if (s.skipped) bits.push(plural(s.skipped, 'exclu', 'exclus'));
+    const state = panel.sending ? 'Envoi des MP en cours' : (panel.stopped ? 'Arrêté' : 'Terminé');
+    lines.push(`\`${bar}\` **${pct} %** · ${fmtNum(done)} / ${fmtNum(total)}`);
+    lines.push(`-# ${state} · ${bits.join(' · ')}`);
+  } else if (!panel.text) {
+    lines.push('-# En attente du texte du message.');
+  } else if (!panel.serverId) {
+    lines.push('-# En attente du choix du serveur.');
+  } else {
+    lines.push("-# Prêt · lance l'envoi depuis le menu Actions.");
   }
-  return ['**Progression**', "-# Prêt à lancer l'envoi."];
+  if (panel.warning) lines.push(`-# Attention · ${String(panel.warning).slice(0, 200)}`);
+  return lines;
 }
 
 function renderPayload(panel) {
@@ -114,84 +143,60 @@ function renderPayload(panel) {
   const rawLines = clean ? clean.split('\n') : [];
   const shownLines = rawLines.slice(0, 4).map(l => `> ${l.slice(0, 300)}`);
   if (clean && (rawLines.length > 4 || clean.length > 300)) shownLines.push('> …');
-  const preview = shownLines.length ? shownLines.join('\n') : '> *Aucun texte défini.*';
+  const preview = shownLines.length ? shownLines.join('\n') : '*Aucun texte défini.*';
 
   const allSenders = senders.list(panel.userId);
   const connecting = allSenders.some(s => s.state === 'connecting');
 
+  // Section Serveur
   const serverLines = selected
     ? [
-      '**Serveur**',
+      '### Serveur',
       `**${String(selected.name || 'Serveur').slice(0, 100)}**`,
-      `-# ${memberCount(selected)} membres au total · ${selected.senders.length} bot${selected.senders.length > 1 ? 's' : ''} émetteur${selected.senders.length > 1 ? 's' : ''}`,
+      `-# ${fmtNum(memberCount(selected))} membres · ${plural(selected.senders.length, 'bot émetteur', 'bots émetteurs')}`,
     ]
-    : ['**Serveur**', 'Aucun serveur sélectionné', '-# Choisis un serveur dans la liste ci-dessous'];
+    : ['### Serveur', '*Aucun serveur sélectionné.*', '-# Choisis un serveur dans le menu ci-dessous.'];
+  if (!guilds.length && connecting) serverLines.push('-# Connexion des bots émetteurs...');
+  if (!guilds.length && !connecting) serverLines.push(allSenders.length ? '-# Aucun serveur disponible avec ces bots.' : '-# Ajoute un bot émetteur dans le menu Actions.');
+  if (guilds.length > 25) serverLines.push(`-# ${guilds.length} serveurs : les 25 plus gros sont dans la liste.`);
 
-  const hints = [];
-  if (panel.warning) hints.push(`-# ${panel.warning}`);
-  if (!guilds.length && connecting) hints.push('-# Connexion des bots émetteurs...');
-  if (!allSenders.length && !connecting) hints.push("-# Ajoute tes bots avec leurs tokens : menu « Actions » puis « Bots émetteurs ».");
-  if (allSenders.length && !guilds.length && !connecting) hints.push('-# Aucun serveur disponible avec tes bots.');
-  if (guilds.length > 25) hints.push(`-# ${guilds.length} serveurs : les 25 plus gros sont dans la liste.`);
-
-  const body = [
-    '-# Messages privés · envoi groupé',
-    '',
-    ...serverLines,
-    '',
-    '**Message**',
+  // Section Message
+  const messageLines = [
+    '### Message',
     preview,
-    `-# ${text.length} / 2000 caractères`,
-    '',
-    '**Réglages**',
-    `Vitesse · ${delayLabel(panel)}`,
-    `Bots émetteurs · ${senderSummary(panel)}`,
-    `Exclus (.dm off) · ${optout.count()}`,
-    '',
-    ...progressLines(panel),
-    ...(hints.length ? ['', ...hints] : []),
-  ].join('\n');
+    clean ? `-# ${text.length} / 2000 caractères` : '-# Menu Actions › Écrire le message',
+  ];
 
-  const c = new ContainerBuilder()
-    .setAccentColor(ACCENT)
-    .addTextDisplayComponents(td('## Dmall'))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(body))
-    .addSeparatorComponents(sep());
+  // Section Réglages
+  const settingLines = [
+    '### Réglages',
+    `**Vitesse** · ${delayLabel(panel)}`,
+    `**Bots émetteurs** · ${senderSummary(panel)}`,
+    `**Exclus (.dm off)** · ${optout.count()}`,
+  ];
+  if (!allSenders.length && !connecting) settingLines.push('-# Ajoute tes tokens de bots dans le menu Actions.');
 
-  // Selecteur d'actions (remplace les boutons).
-  const actionSelect = new StringSelectMenuBuilder()
-    .setCustomId(`dm_action:${panel.pid}`)
-    .setPlaceholder(panel.sending ? 'Envoi en cours...' : 'Actions')
-    .addOptions(
-      new StringSelectMenuOptionBuilder().setLabel('Modifier le texte').setValue('text').setDescription('Écrire le message privé'),
-      new StringSelectMenuOptionBuilder().setLabel('Bots émetteurs').setValue('senders').setDescription('Ajouter ou retirer tes tokens'),
-      new StringSelectMenuOptionBuilder().setLabel("Lancer l'envoi").setValue('start').setDescription('Envoyer les MP à tout le serveur'),
-      new StringSelectMenuOptionBuilder().setLabel("Arrêter l'envoi").setValue('stop').setDescription("Stopper l'envoi en cours"),
-    );
-  c.addActionRowComponents(new ActionRowBuilder().addComponents(actionSelect));
+  const c = new ContainerBuilder().setAccentColor(ACCENT);
+  const thumb = headerThumb(panel, selected);
+  const title = [td('## Dmall'), td('-# Messages privés · envoi groupé')];
+  if (thumb) {
+    try {
+      c.addSectionComponents(new SectionBuilder().addTextDisplayComponents(...title).setThumbnailAccessory(new ThumbnailBuilder().setURL(thumb)));
+    } catch {
+      c.addTextDisplayComponents(...title);
+    }
+  } else {
+    c.addTextDisplayComponents(...title);
+  }
+  c.addSeparatorComponents(sep());
 
-  const curSec = isAutoDelay(panel) ? 0 : delaySeconds(panel);
-  const delayOptions = DELAYS.map((sec) => {
-    const opt = new StringSelectMenuOptionBuilder()
-      .setLabel(delayOptionLabel(sec))
-      .setValue(sec === 0 ? 'auto' : String(sec));
-    if (sec === curSec) opt.setDefault(true);
-    return opt;
-  });
-  c.addActionRowComponents(new ActionRowBuilder().addComponents(
-    new StringSelectMenuBuilder()
-      .setCustomId(`dm_delay:${panel.pid}`)
-      .setPlaceholder("Vitesse d'envoi des MP")
-      .setDisabled(panel.sending)
-      .addOptions(delayOptions),
-  ));
-
+  // Serveur + choix du serveur
+  c.addTextDisplayComponents(td(serverLines.join('\n')));
   const options = guilds.slice(0, 25).map((g) => {
     const opt = new StringSelectMenuOptionBuilder()
       .setLabel((g.name || 'Serveur').slice(0, 100))
       .setValue(g.id)
-      .setDescription(`${memberCount(g)} membres · ${g.senders.length} bot${g.senders.length > 1 ? 's' : ''} émetteur${g.senders.length > 1 ? 's' : ''}`.slice(0, 100));
+      .setDescription(`${fmtNum(memberCount(g))} membres · ${plural(g.senders.length, 'bot émetteur', 'bots émetteurs')}`.slice(0, 100));
     if (g.id === panel.serverId) opt.setDefault(true);
     return opt;
   });
@@ -212,6 +217,61 @@ function renderPayload(panel) {
         .addOptions({ label: 'Aucun serveur', value: 'none' }),
     ));
   }
+
+  // Message
+  c.addSeparatorComponents(sep());
+  c.addTextDisplayComponents(td(messageLines.join('\n')));
+
+  // Réglages + vitesse
+  c.addSeparatorComponents(sep());
+  c.addTextDisplayComponents(td(settingLines.join('\n')));
+  const curSec = isAutoDelay(panel) ? 0 : delaySeconds(panel);
+  const delayOptions = DELAYS.map((sec) => {
+    const opt = new StringSelectMenuOptionBuilder()
+      .setLabel(delayOptionLabel(sec))
+      .setValue(sec === 0 ? 'auto' : String(sec));
+    if (sec === curSec) opt.setDefault(true);
+    return opt;
+  });
+  c.addActionRowComponents(new ActionRowBuilder().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId(`dm_delay:${panel.pid}`)
+      .setPlaceholder('Choisir une vitesse')
+      .setDisabled(panel.sending)
+      .addOptions(delayOptions),
+  ));
+
+  // Progression + actions
+  c.addSeparatorComponents(sep());
+  c.addTextDisplayComponents(td(progressLines(panel).join('\n')));
+  const startDesc = panel.sending
+    ? 'Un envoi est déjà en cours'
+    : selected
+      ? `Envoyer à ${fmtNum(memberCount(selected))} membres`
+      : "Choisis un serveur et écris le message";
+  const actionSelect = new StringSelectMenuBuilder()
+    .setCustomId(`dm_action:${panel.pid}`)
+    .setPlaceholder(panel.sending ? 'Envoi en cours...' : 'Choisir une action')
+    .addOptions(
+      new StringSelectMenuOptionBuilder()
+        .setLabel('Écrire le message')
+        .setValue('text')
+        .setDescription((clean ? `Texte actuel · ${text.length} caractères` : 'Aucun texte défini').slice(0, 100)),
+      new StringSelectMenuOptionBuilder()
+        .setLabel('Bots émetteurs')
+        .setValue('senders')
+        .setDescription((allSenders.length ? senderSummary(panel) : 'Ajouter tes tokens de bots').slice(0, 100)),
+      new StringSelectMenuOptionBuilder()
+        .setLabel("Lancer l'envoi")
+        .setValue('start')
+        .setDescription(startDesc.slice(0, 100)),
+      new StringSelectMenuOptionBuilder()
+        .setLabel("Arrêter l'envoi")
+        .setValue('stop')
+        .setDescription(panel.sending ? "Stopper l'envoi en cours" : 'Aucun envoi en cours'),
+    );
+  c.addActionRowComponents(new ActionRowBuilder().addComponents(actionSelect));
+
   c.addSeparatorComponents(sep()).addTextDisplayComponents(td('-# © NexStudio'));
 
   return { components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
@@ -446,7 +506,6 @@ function textModal(panel) {
   const input = new TextInputBuilder()
     .setCustomId('text')
     .setStyle(TextInputStyle.Paragraph)
-    .setLabel('Texte envoyé en message privé')
     .setRequired(true)
     .setMaxLength(2000);
   if (panel.text) input.setValue(panel.text);
@@ -460,7 +519,6 @@ function sendersModal(panel) {
   const input = new TextInputBuilder()
     .setCustomId('tokens')
     .setStyle(TextInputStyle.Paragraph)
-    .setLabel('Tokens de tes bots (1 par ligne)')
     .setRequired(false)
     .setMaxLength(4000)
     .setPlaceholder('Colle ici les tokens de tes propres bots');
