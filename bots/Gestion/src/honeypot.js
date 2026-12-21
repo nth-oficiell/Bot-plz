@@ -44,7 +44,7 @@ function render(guild, userId) {
       new StringSelectMenuOptionBuilder().setLabel(v.label).setValue(value).setDefault(s.sanction === value)),
   );
 
-  const c = new ContainerBuilder().setAccentColor(0x6366F1)
+  const c = new ContainerBuilder()
     .addTextDisplayComponents(td('## Paramètres du système de honeypot'))
     .addSeparatorComponents(sep())
     .addSectionComponents(new SectionBuilder()
@@ -73,7 +73,7 @@ function render(guild, userId) {
 const open = (message) => message.channel.send(render(message.guild, message.author.id)).catch((e) => console.error(e));
 
 function logPayload(userId, sanction, text, extra) {
-  const c = new ContainerBuilder().setAccentColor(0x6366F1)
+  const c = new ContainerBuilder()
     .addTextDisplayComponents(td('## Honeypot'))
     .addTextDisplayComponents(td(`<@${userId}> ${extra || `a été **${SANCTIONS[sanction].word}** pour avoir \`écrit dans le salon piège\``}`))
     .addTextDisplayComponents(td(`**Message détecté**\n${text}`));

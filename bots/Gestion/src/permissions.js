@@ -148,7 +148,7 @@ async function denySlash(i, verdict, cmd) {
 
 // ---------- Affichages ----------
 const container = (parts, rows = []) => {
-  const c = new ContainerBuilder().setAccentColor(0x6366F1);
+  const c = new ContainerBuilder();
   parts.forEach((p, idx) => {
     if (p === '---') c.addSeparatorComponents(sep());
     else c.addTextDisplayComponents(td(p));

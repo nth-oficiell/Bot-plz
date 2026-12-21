@@ -22,13 +22,13 @@ const globalPrefix = () => globalcfg.get().prefix || botconfig.get().prefix || '
 const guildPrefix = (guildId) => (guildId && store.peek(guildId, 'prefix')?.value) || globalPrefix();
 
 function reply(message, lines, rows = []) {
-  const c = new ContainerBuilder().setAccentColor(0x6366F1).addTextDisplayComponents(td(Array.isArray(lines) ? lines.join('\n') : String(lines)));
+  const c = new ContainerBuilder().addTextDisplayComponents(td(Array.isArray(lines) ? lines.join('\n') : String(lines)));
   for (const r of rows) c.addActionRowComponents(r);
   return message.channel.send({ components: [c], flags: V2, allowedMentions: NOMENT }).catch((e) => console.error(e));
 }
 
 function panel(title, lines) {
-  const c = new ContainerBuilder().setAccentColor(0x6366F1).addTextDisplayComponents(td(`## ${title}`)).addSeparatorComponents(sep());
+  const c = new ContainerBuilder().addTextDisplayComponents(td(`## ${title}`)).addSeparatorComponents(sep());
   c.addTextDisplayComponents(td(lines.join('\n')));
   return c;
 }
@@ -93,7 +93,7 @@ function blacklistPage(page) {
   const pages = Math.max(1, Math.ceil(entries.length / PAGE));
   const p = Math.min(Math.max(page, 0), pages - 1);
   const slice = entries.slice(p * PAGE, p * PAGE + PAGE);
-  const c = new ContainerBuilder().setAccentColor(0x6366F1)
+  const c = new ContainerBuilder()
     .addTextDisplayComponents(td('**Liste des utilisateurs blacklistés**'))
     .addTextDisplayComponents(td(slice.map(([id, e]) => `**${e.tag || 'Inconnu'}** (${id})`).join('\n') || 'Aucun utilisateur.'))
     .addTextDisplayComponents(td(`-# Page ${p + 1}/${pages}`));
@@ -269,7 +269,7 @@ async function logCommand(message, cmd) {
   if (!st?.enabled || !st.channelId) return;
   const ch = message.guild.channels.cache.get(st.channelId);
   if (!ch?.isTextBased()) return;
-  const c = new ContainerBuilder().setAccentColor(0x6366F1).addTextDisplayComponents(td(`${message.author} a utilisé \`${guildPrefix(message.guild.id)}${cmd}\` dans ${message.channel}`));
+  const c = new ContainerBuilder().addTextDisplayComponents(td(`${message.author} a utilisé \`${guildPrefix(message.guild.id)}${cmd}\` dans ${message.channel}`));
   ch.send({ components: [c], flags: V2, allowedMentions: NOMENT }).catch(() => {});
 }
 
@@ -416,7 +416,7 @@ async function cmdSettings(message) {
   const d = defaultsState(g);
   const cd = cooldownState(g);
   const code = (v) => `\`${v}\``;
-  const c = new ContainerBuilder().setAccentColor(0x6366F1)
+  const c = new ContainerBuilder()
     .addTextDisplayComponents(td('## Paramètres généraux'))
     .addTextDisplayComponents(td([
       `**Prefix :** ${code(guildPrefix(g))}`,
@@ -586,7 +586,7 @@ function renderBotConfig(client) {
     .addTextDisplayComponents(td(`-# Pour configurer un profil pour un serveur précis, utilisez la commande \`${globalPrefix()}set\``))
     .setThumbnailAccessory(new ThumbnailBuilder().setURL(client.user.displayAvatarURL({ extension: 'png', size: 256 })));
 
-  const c = new ContainerBuilder().setAccentColor(0x6366F1)
+  const c = new ContainerBuilder()
     .addSectionComponents(head)
     .addSeparatorComponents(sep())
     .addSectionComponents(sectionBtn('Biographie', bio.slice(0, 300), round('ow_bc:bio', '✏️')))
@@ -709,7 +709,7 @@ function renderServerList(client, query = '') {
     .addTextDisplayComponents(td(`## Liste des serveurs (${all.length})`))
     .setButtonAccessory(new ButtonBuilder().setCustomId(`ow_sl:search:${query}`.slice(0, 100)).setEmoji('🔍').setStyle(ButtonStyle.Secondary));
   const lines = shown.map((g) => `**${g.name}** (${g.memberCount}) · (\`${g.id}\`)`).join('\n') || 'Aucun serveur.';
-  const c = new ContainerBuilder().setAccentColor(0x6366F1)
+  const c = new ContainerBuilder()
     .addSectionComponents(head)
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(lines + (guilds.length > 25 ? `\n-# ${guilds.length - 25} autre(s) serveur(s) non affiché(s), utilise la recherche.` : '')));
@@ -751,14 +751,14 @@ async function onServerList(interaction) {
     if (!guild) return interaction.reply(ephemeral('Serveur introuvable.'));
     const url = await createInvite(guild);
     if (!url) return interaction.reply(ephemeral("Je ne peux pas créer d'invitation sur ce serveur."));
-    const c = new ContainerBuilder().setAccentColor(0x6366F1).addTextDisplayComponents(td(`**${guild.name}**`)).addActionRowComponents(
+    const c = new ContainerBuilder().addTextDisplayComponents(td(`**${guild.name}**`)).addActionRowComponents(
       new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Aller sur le serveur').setURL(url)));
     return interaction.reply({ components: [c], flags: V2 | MessageFlags.Ephemeral });
   }
   if (action === 'leave') {
     const guild = client.guilds.cache.get(interaction.values[0]);
     if (!guild) return interaction.reply(ephemeral('Serveur introuvable.'));
-    const c = new ContainerBuilder().setAccentColor(0x6366F1).addTextDisplayComponents(td(`Quitter le serveur **${guild.name}** ?`)).addActionRowComponents(
+    const c = new ContainerBuilder().addTextDisplayComponents(td(`Quitter le serveur **${guild.name}** ?`)).addActionRowComponents(
       new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(`ow_gleave:${guild.id}`).setLabel('Confirmer').setStyle(ButtonStyle.Danger),
         new ButtonBuilder().setCustomId('ow_gcancel').setLabel('Annuler').setStyle(ButtonStyle.Secondary)));
@@ -791,7 +791,7 @@ async function notifyNewGuild(guild) {
   if (icon) head.setThumbnailAccessory(new ThumbnailBuilder().setURL(icon));
   else head.setButtonAccessory(new ButtonBuilder().setCustomId('ow_noicon').setLabel("Pas d'icône").setStyle(ButtonStyle.Secondary).setDisabled(true));
 
-  const c = new ContainerBuilder().setAccentColor(0x6366F1)
+  const c = new ContainerBuilder()
     .addSectionComponents(head)
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td([
@@ -859,7 +859,7 @@ async function onInteraction(interaction) {
     if (id.startsWith('ow_bc:')) return await onBotConfig(interaction);
     if (id === 'ow_slm:search') return interaction.update(renderServerList(interaction.client, interaction.fields.getTextInputValue('q').trim()));
     if (id.startsWith('ow_sl:')) return await onServerList(interaction);
-    if (id === 'ow_gcancel') return interaction.update({ components: [new ContainerBuilder().setAccentColor(0x6366F1).addTextDisplayComponents(td('Action annulée'))], flags: V2 });
+    if (id === 'ow_gcancel') return interaction.update({ components: [new ContainerBuilder().addTextDisplayComponents(td('Action annulée'))], flags: V2 });
     if (id.startsWith('ow_gleave:')) {
       const guild = interaction.client.guilds.cache.get(id.split(':')[1]);
       if (!guild) return interaction.reply(ephemeral('Je ne suis plus sur ce serveur.'));

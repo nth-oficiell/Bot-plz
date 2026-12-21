@@ -1,6 +1,7 @@
 {
   "intents": [
     "Guilds",
+    "GuildInvites",
     "GuildMessages",
     "MessageContent",
     "GuildMembers",

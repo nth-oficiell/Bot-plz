@@ -21,7 +21,7 @@ const canModerate = (member, userId) =>
   isAdmin(member, userId) || !!member?.permissions?.has(PermissionFlagsBits.ModerateMembers);
 
 const plain = (content, ephemeralMsg = true) => ({
-  components: [new ContainerBuilder().setAccentColor(0x6366F1).addTextDisplayComponents(td(content))],
+  components: [new ContainerBuilder().addTextDisplayComponents(td(content))],
   flags: V2 | (ephemeralMsg ? MessageFlags.Ephemeral : 0),
   allowedMentions: NO_MENTIONS,
 });
@@ -40,7 +40,7 @@ function render(guild, userId) {
   if (s.roleId && guild.roles.cache.has(s.roleId)) roleMenu.setDefaultRoles(s.roleId);
   const ready = !!(s.jailChannelId && s.roleId);
 
-  const c = new ContainerBuilder().setAccentColor(0x6366F1)
+  const c = new ContainerBuilder()
     .addTextDisplayComponents(td('## Paramètres du système de prison'))
     .addSeparatorComponents(sep())
     .addSectionComponents(new SectionBuilder()
@@ -169,7 +169,7 @@ async function resolveTarget(message, args) {
 }
 
 function logPayload(text) {
-  return { components: [new ContainerBuilder().setAccentColor(0x6366F1).addTextDisplayComponents(td(text))], flags: V2, allowedMentions: NO_MENTIONS };
+  return { components: [new ContainerBuilder().addTextDisplayComponents(td(text))], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
 async function sendLog(guild, s, text) {
@@ -211,7 +211,7 @@ async function jail(message, args) {
   const msg = {
     components: [
       td(`${target} a été **emprisonné**`),
-      new ContainerBuilder().setAccentColor(0x6366F1).addTextDisplayComponents(td(`${message.author} a **emprisonné** ${target}`)),
+      new ContainerBuilder().addTextDisplayComponents(td(`${message.author} a **emprisonné** ${target}`)),
     ],
     flags: V2,
     allowedMentions: NO_MENTIONS,
@@ -219,7 +219,7 @@ async function jail(message, args) {
   await message.channel.send(msg).catch((e) => console.error('[+jail]', e));
 
   if (s.dmEnabled) {
-    const dm = new ContainerBuilder().setAccentColor(0x6366F1)
+    const dm = new ContainerBuilder()
       .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(botconfig.get().helpGif || DM_GIF)))
       .addTextDisplayComponents(td(`Vous avez été emprisonné par ${message.author}`));
     await target.send({ components: [dm], flags: V2 }).catch(() => {});
@@ -252,7 +252,7 @@ async function unjail(message, args) {
   await message.channel.send({
     components: [
       td(`${target} a été **libéré**`),
-      new ContainerBuilder().setAccentColor(0x6366F1).addTextDisplayComponents(td(`${message.author} a **libéré** ${target}`)),
+      new ContainerBuilder().addTextDisplayComponents(td(`${message.author} a **libéré** ${target}`)),
     ],
     flags: V2,
     allowedMentions: NO_MENTIONS,

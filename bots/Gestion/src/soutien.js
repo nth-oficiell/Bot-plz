@@ -32,7 +32,7 @@ function render(guild, userId) {
     msgMenu.addOptions(new StringSelectMenuOptionBuilder().setLabel('Aucun message').setValue('none'));
   }
 
-  const c = new ContainerBuilder().setAccentColor(0x6366F1)
+  const c = new ContainerBuilder()
     .addTextDisplayComponents(td('## Paramètres du rôle soutien'))
     .addSeparatorComponents(sep())
     .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('**Statut du soutien**')).setButtonAccessory(toggle('tstatus', s.statusEnabled)))

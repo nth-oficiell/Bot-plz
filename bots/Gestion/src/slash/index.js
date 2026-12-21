@@ -8,7 +8,8 @@ const LABELS = {
   logs: 'Logs',
   permission: 'Permission',
   vocal: 'Gestion des vocals',
-  fun: 'Fun'
+  fun: 'Fun',
+  invites: 'Traqueur d’invitations'
 };
 
 const CATALOGS = [
@@ -20,7 +21,8 @@ const CATALOGS = [
   require('./catalog-antiraid'),
   require('./catalog-logs'),
   require('./catalog-permission'),
-  require('./catalog-vocal')
+  require('./catalog-vocal'),
+  require('./catalog-invites')
 ];
 
 const defs = Object.assign({}, ...CATALOGS);

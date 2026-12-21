@@ -15,7 +15,7 @@ const TYPES = {
 const COLORS = {};
 
 function card(title, body) {
-  const c = new ContainerBuilder().setAccentColor(0x6366F1);
+  const c = new ContainerBuilder();
   c.addTextDisplayComponents(td(`## ${title}`)).addSeparatorComponents(sep()).addTextDisplayComponents(td(String(body || '')));
   return { components: [c], flags: V2 };
 }

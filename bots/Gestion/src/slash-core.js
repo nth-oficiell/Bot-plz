@@ -11,7 +11,7 @@ const { td, sep, V2, ContainerBuilder } = require('./ui');
 const COLORS = { blue: 0x5865F2, green: 0x57F287, red: 0xED4245, yellow: 0xFEE75C, gray: 0x99AAB5 };
 
 function payload({ title, body, color = COLORS.blue, footer, image, rows = [], ephemeral = false } = {}) {
-  const c = new ContainerBuilder().setAccentColor(0x6366F1);
+  const c = new ContainerBuilder();
   if (title) c.addTextDisplayComponents(td(`## ${title}`));
   if (title && (body || image || rows.length)) c.addSeparatorComponents(sep());
   if (body) c.addTextDisplayComponents(td(String(body)));

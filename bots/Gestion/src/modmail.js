@@ -30,7 +30,6 @@ const NONE = { parse: [] };
 const BLUE = 0x3b6fd4, GREEN = 0x3ba55d, RED = 0xed4245, YELLOW = 0xf0b232;
 const box = (text, color, rows = []) => {
   const c = new ContainerBuilder().addTextDisplayComponents(td(text.slice(0, 3800)));
-  if (color) c.setAccentColor(color);
   for (const r of rows) c.addActionRowComponents(r);
   return { components: [c], flags: V2, allowedMentions: NONE };
 };

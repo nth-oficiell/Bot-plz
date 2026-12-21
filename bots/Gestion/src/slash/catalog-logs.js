@@ -22,7 +22,7 @@ function setter(name, type, label) {
       if (!channel) return fail(i, 'Merci de mentionner un salon valide.');
       logs.setChannelId(i.guildId, type, channel.id);
       await respond(i, { body: `**${label}** défini sur ${channel}`, ephemeral: false });
-      const c = new ContainerBuilder().setAccentColor(0x6366F1)
+      const c = new ContainerBuilder()
         .addTextDisplayComponents(td(`## ${label} mis à jour`))
         .addSeparatorComponents(sep())
         .addTextDisplayComponents(td(`Ce salon est désormais utilisé pour __toutes__ les **${label}** du serveur.\n**Exécuteur :** <@${i.user.id}>`));
@@ -52,20 +52,21 @@ defs.presetlogs = {
       { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
       { id: guild.members.me.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages] },
     ];
-    const category = await guild.channels.create({ name: 'LOGS', type: ChannelType.GuildCategory, permissionOverwrites: hidden });
+    const category = await guild.channels.create({ name: '@glowbots [presetlogs]', type: ChannelType.GuildCategory, permissionOverwrites: hidden });
     const channels = [
       ['alerte-perm', 'alerteperm'],
       ['logs-message', 'messagelog'],
       ['logs-raid', 'raidlog'],
       ['logs-mod', 'modlog'],
       ['logs-boost', 'boostlog'],
+      ['logs-ticket', 'ticketlog'],
       ['logs-embed', 'embedlog'],
     ];
     for (const [name, type] of channels) {
-      const ch = await guild.channels.create({ name, type: ChannelType.GuildText, parent: category.id, permissionOverwrites: hidden });
+      const ch = await guild.channels.create({ name: `🗂️・${name}`, type: ChannelType.GuildText, parent: category.id, permissionOverwrites: hidden });
       logs.setChannelId(guild.id, type, ch.id);
     }
-    return respond(i, { body: `Catégorie **LOGS** créée avec succès : ${channels.length} salons configurés.`, ephemeral: false });
+    return respond(i, { body: `Catégorie **@glowbots [presetlogs]** créée avec succès : ${channels.length} salons configurés.`, ephemeral: false });
   }
 };
 

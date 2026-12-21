@@ -56,7 +56,7 @@ function parseEmoji(str) {
 
 function render(gw) {
   const emoji = gw.emoji || DEFAULT_EMOJI;
-  const c = new ContainerBuilder().setAccentColor(0x6366F1);
+  const c = new ContainerBuilder();
   c.addTextDisplayComponents(td(`## ${gw.ended ? '🎉 **GIVEAWAY TERMINÉ** 🎉' : (gw.title || DEFAULT_TITLE)}`));
   c.addSeparatorComponents(sep());
 

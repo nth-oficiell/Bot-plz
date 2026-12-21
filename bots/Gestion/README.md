@@ -83,3 +83,6 @@ Niveaux Public, Perm1 à Perm9. Une commande sans niveau garde ses permissions D
 
 - Les réglages par serveur sont enregistrés dans `data/guilds.json` (créé automatiquement, à conserver lors d'une mise à jour).
 - Les owners ajoutés sont dans `data/owners.json` et les buyers dans `data/buyers.json` (à conserver lors d'une mise à jour).
+
+### Traqueur d’invitations (8)
+`+addinvites`, `+clearinvites`, `+invited`, `+inviter`, `+invites`, `+lockinvite`, `+removeinvite`, `+topinvites`. Nécessite la permission « Gérer le serveur » pour le bot.

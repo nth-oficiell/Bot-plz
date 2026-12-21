@@ -100,7 +100,7 @@ function buildContainer(state, { final = false, counter = true } = {}) {
     return `attachment://${name}`;
   };
 
-  const c = new ContainerBuilder().setAccentColor(0x6366F1);
+  const c = new ContainerBuilder();
   if (state.color !== null) c.setAccentColor(state.color);
   if (state.spoiler) c.setSpoiler(true);
 
@@ -407,17 +407,18 @@ function fillHelp() {
     },
     giveaway: { label: 'Gestion des Giveaway', description: 'Lancer, gérer et retirer au sort des giveaways', commands: [] },
     fun: { label: 'Fun', description: 'Jeux et commandes amusantes', commands: [] },
+    invites: { label: 'Traqueur d’invitations', description: 'Suivi et classement des invitations', commands: [] },
   };
   Object.assign(HELP_CATEGORIES, extra);
   // Ordre d'affichage des catégories dans le menu d'aide
-  const ORDER = ['home', 'informations', 'utilitaires', 'moderation', 'gestionsalons', 'gestionrole', 'gestionserveur', 'vocal',
+  const ORDER = ['home', 'informations', 'utilitaires', 'moderation', 'gestionsalons', 'gestionrole', 'gestionserveur', 'invites', 'vocal',
     'protection', 'logs', 'tickets', 'giveaway', 'embeds', 'fun', 'permission', 'configuration', 'owner'];
   const sorted = [...ORDER.filter((k) => HELP_CATEGORIES[k]), ...Object.keys(HELP_CATEGORIES).filter((k) => !ORDER.includes(k))];
   const entries = sorted.map((k) => [k, HELP_CATEGORIES[k]]);
   for (const k of Object.keys(HELP_CATEGORIES)) delete HELP_CATEGORIES[k];
   Object.assign(HELP_CATEGORIES, Object.fromEntries(entries));
   const target = {
-    info: 'informations', protection: 'protection', moderation: 'moderation', logs: 'logs', permission: 'permission', vocal: 'vocal', giveaway: 'giveaway', fun: 'fun',
+    info: 'informations', protection: 'protection', moderation: 'moderation', logs: 'logs', permission: 'permission', vocal: 'vocal', giveaway: 'giveaway', fun: 'fun', invites: 'invites',
   };
   for (const c of slashCatalog.all(true)) {
     if (prefixCmds.HANDLED_ELSEWHERE.has(c.name)) continue;
@@ -428,7 +429,10 @@ function fillHelp() {
   }
 }
 
-const NEX_COLOR = 0x6366f1;
+const paint = (accent) => {
+  const c = new ContainerBuilder();
+  return accent == null ? c : c.setAccentColor(accent);
+};
 
 function homeContainer(userId, ctx, accent, sep) {
   const prefix = ownerMod.guildPrefix(ctx.guild?.id) || config.prefix;
@@ -443,7 +447,7 @@ function homeContainer(userId, ctx, accent, sep) {
   if (avatar) head.setThumbnailAccessory(new ThumbnailBuilder().setURL(avatar));
   else head.setButtonAccessory(new ButtonBuilder().setCustomId('help_noop').setLabel(prefix).setStyle(ButtonStyle.Secondary).setDisabled(true));
 
-  const c = new ContainerBuilder().setAccentColor(accent)
+  const c = paint(accent)
     .addSectionComponents(head)
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(`**${cats.length}** thèmes  ·  **${total}** commandes  ·  préfixe \`${prefix}\``))
@@ -468,8 +472,8 @@ function renderHelp(userId, key = 'home', ctx = {}) {
     : 'Aucune commande pour le moment.';
 
   const sep = () => new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true);
-  const accent = ownerMod.accentFor(ctx.guild?.id) ?? NEX_COLOR;
-  const banner = new ContainerBuilder().setAccentColor(accent);
+  const accent = ownerMod.accentFor(ctx.guild?.id); // couleur uniquement si +maincolor / +color
+  const banner = paint(accent);
   if (config.helpGif) {
     banner.addMediaGalleryComponents(
       new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(config.helpGif)),
@@ -480,7 +484,7 @@ function renderHelp(userId, key = 'home', ctx = {}) {
 
   const container = cat.home
     ? homeContainer(userId, ctx, accent, sep)
-    : new ContainerBuilder().setAccentColor(accent)
+    : paint(accent)
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${cat.label}`))
       .addSeparatorComponents(sep())
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(list.slice(0, 3900)))
@@ -617,6 +621,8 @@ const ephemeral = (content) => ({ content, flags: MessageFlags.Ephemeral });
 
 async function onInteraction(interaction) {
   try {
+    if (interaction.isButton() && interaction.customId.startsWith('inv:')) return await require('./invites').onInteraction(interaction);
+
     if (interaction.isStringSelectMenu() && interaction.customId.startsWith('help_menu:')) {
       const ownerId = interaction.customId.split(':')[1];
       if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));

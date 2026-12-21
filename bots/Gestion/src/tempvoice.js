@@ -272,7 +272,7 @@ const row = (...b) => new ActionRowBuilder().addComponents(...b);
 
 function renderPanel(channel, owner) {
   const id = (a) => `tv_p_${a}:${channel.id}`;
-  const c = new ContainerBuilder().setAccentColor(0x6366F1)
+  const c = new ContainerBuilder()
     .addSectionComponents(new SectionBuilder()
       .addTextDisplayComponents(td('## Panel de Contrôle Vocal Temporaire'))
       .setButtonAccessory(new ButtonBuilder().setCustomId(id('close')).setEmoji('🗑️').setStyle(ButtonStyle.Secondary)))
@@ -365,7 +365,7 @@ const channelText = (guild, id, fallback) => (id && guild.channels.cache.get(id)
 function renderSettings(guild, userId, page = 'main') {
   const st = state(guild.id);
   const id = (a, extra = '') => `tv_s_${a}:${userId}${extra ? `:${extra}` : ''}`;
-  const c = new ContainerBuilder().setAccentColor(0x6366F1);
+  const c = new ContainerBuilder();
   const back = () => row(btn(id('main'), 'Retour').setEmoji('↩️'));
 
   if (page === 'backup') {

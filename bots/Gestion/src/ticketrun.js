@@ -9,7 +9,7 @@ const { td, V2, ephemeral, paragraph, modal, ContainerBuilder } = require('./ui'
 const NO_MENTIONS = { parse: [] };
 const plain = (content) => ({ content, allowedMentions: NO_MENTIONS });
 const box = (text, rows = []) => {
-  const c = new ContainerBuilder().setAccentColor(0x6366F1).addTextDisplayComponents(td(text));
+  const c = new ContainerBuilder().addTextDisplayComponents(td(text));
   for (const r of rows) c.addActionRowComponents(r);
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 };
@@ -24,7 +24,8 @@ const WRITE = [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFile
 const validRoles = (guild, ids) => (ids || []).filter((r) => guild.roles.cache.has(r));
 
 async function sendLog(guild, option, payload, files) {
-  const ch = option?.logChannel && guild.channels.cache.get(option.logChannel);
+  const id = option?.logChannel || require('./logs').getChannelId(guild.id, 'ticketlog');
+  const ch = id && guild.channels.cache.get(id);
   if (!ch?.isTextBased()) return;
   await ch.send(payload).catch(() => {});
   if (files) await ch.send({ files, allowedMentions: NO_MENTIONS }).catch(() => {});

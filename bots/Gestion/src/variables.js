@@ -55,7 +55,7 @@ const CATEGORIES = {
 
 function render(key = 'user', extraFlags = 0) {
   const [label, , example, vars] = CATEGORIES[key] || CATEGORIES.user;
-  const c = new ContainerBuilder().setAccentColor(0x6366F1).addTextDisplayComponents(
+  const c = new ContainerBuilder().addTextDisplayComponents(
     td(`### Variables de type ${label}\nExemple simple : \`${example}\``),
     td(vars.map(([name, desc]) => `**${name}**\n${desc}`).join('\n')),
     td('**⚠️ Les variables fonctionnent uniquement dans les commandes les autorisant (joinsettings, compteur). Les compteurs n\'acceptent pas les variables utilisateur et salon.**'),

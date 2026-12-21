@@ -32,7 +32,7 @@ const draft = (guildId) => {
 
 // Aucune couleur d'accent
 const note = (text) => {
-  const c = new ContainerBuilder().setAccentColor(0x6366F1).addTextDisplayComponents(td(text));
+  const c = new ContainerBuilder().addTextDisplayComponents(td(text));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 };
 
@@ -73,7 +73,7 @@ function buildPanel(guild, customId, disabled = false) {
       .setPlaceholder('Veuillez choisir une option')
       .setOptions(MENU_OPTIONS)
   );
-  const c = new ContainerBuilder().setAccentColor(0x6366F1)
+  const c = new ContainerBuilder()
     .addTextDisplayComponents(td('## Settings Giveaway'))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(lines.join('\n')))
