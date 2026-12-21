@@ -7,7 +7,6 @@ const {
 const botconfig = require('./botconfig');
 const optout = require('./optout');
 const senders = require('./senders');
-const prefs = require('./prefs');
 const memberStats = require('./stats');
 const { ACCENT, td, sep, ContainerBuilder, container } = require('./ui');
 
@@ -241,9 +240,6 @@ function nextStep(panel, ctx) {
   if (!clean) {
     return { n: 3, title: 'Écris ton message', hint: 'Utilise le menu « Écrire le message » ci-dessous.' };
   }
-  if (!panel.speedReady) {
-    return { n: 4, title: 'Choisis la vitesse', hint: 'Utilise le menu « Choisir une vitesse » ci-dessous.' };
-  }
   return { n: 5, title: "Lance l'envoi", hint: "Utilise le menu « Lancer ou arrêter l'envoi » ci-dessous." };
 }
 
@@ -293,13 +289,13 @@ function stepStates(panel, ctx) {
   else s2 = 'EN ATTENTE';
   const s3 = clean ? 'OK' : 'À FAIRE';
   const ready = s1 === 'OK' && s2 === 'OK' && clean;
-  const s4 = ready ? (panel.speedReady ? 'OK' : 'À FAIRE') : 'EN ATTENTE';
+  const s4 = ready ? 'OK' : 'EN ATTENTE';
   let s5;
   if (panel.sending) s5 = 'EN COURS';
   else if (panel.finished && panel.lastError) s5 = 'ERREUR';
   else if (panel.finished && panel.stopped) s5 = 'ARRÊTÉ';
   else if (panel.finished) s5 = 'TERMINÉ';
-  else if (ready && panel.speedReady) s5 = 'PRÊT';
+  else if (ready) s5 = 'PRÊT';
   else s5 = 'EN ATTENTE';
   return [s1, s2, s3, s4, s5];
 }
@@ -333,8 +329,6 @@ function progressLines(panel) {
     lines.push('**En attente** · écris le message.');
   } else if (!(Array.isArray(panel.serverIds) && panel.serverIds.length)) {
     lines.push('**En attente** · choisis un ou plusieurs serveurs.');
-  } else if (!panel.speedReady) {
-    lines.push('**En attente** · choisis la vitesse.');
   } else {
     lines.push("**Prêt** · lance l'envoi avec le menu ci-dessous.");
   }
@@ -693,9 +687,6 @@ async function openPanel(message, client) {
     return message.channel.send(container('Dmall', '**Accès refusé**\n-# Permission requise : Gérer le serveur.')).catch(() => {});
   }
   const pid = crypto.randomBytes(6).toString('hex');
-  const saved = prefs.get(message.author.id);
-  const savedDelay = Math.round(Number(saved.delayMs) || 0);
-  const delayOk = DELAYS.some(sec => Math.round(sec * 1000) === savedDelay);
   const panel = {
     pid,
     client,
@@ -705,10 +696,9 @@ async function openPanel(message, client) {
     originGuildId: message.guild?.id || '',
     guilds: [],
     message: null,
-    text: saved.text || '',
-    serverIds: Array.isArray(saved.serverIds) ? saved.serverIds : [],
+    text: '',
+    serverIds: [],
     viewStep: null,
-    speedReady: false,
     sending: false,
     stopped: false,
     finished: false,
@@ -720,7 +710,7 @@ async function openPanel(message, client) {
     runServer: '',
     tick: null,
     lastEdit: 0,
-    delayMs: delayOk ? savedDelay : SEND_DELAY_MS,
+    delayMs: SEND_DELAY_MS,
     wakes: new Set(),
     editTimer: null,
   };
@@ -789,7 +779,6 @@ async function launch(panel) {
   if (panel.editTimer) { clearTimeout(panel.editTimer); panel.editTimer = null; }
   if (panel.tick) { clearInterval(panel.tick); panel.tick = null; }
   panel.viewStep = null;
-  panel.speedReady = true;
   let ran = false;
   panel.sending = true;
   panel.stopped = false;
@@ -952,7 +941,6 @@ async function onInteraction(interaction) {
     if (!value) return interaction.reply(ephemeral('Le texte est vide.')).catch(() => {});
     panel.text = value;
     panel.viewStep = null;
-    prefs.update(panel.userId, { text: value });
     try {
       await interaction.deferUpdate();
     } catch {
@@ -1051,8 +1039,6 @@ async function onInteraction(interaction) {
       const ms = Math.round(sec * 1000);
       panel.delayMs = Math.max(MIN_DELAY_MS, Math.min(MAX_DELAY_SECONDS * 1000, ms));
     }
-    prefs.update(panel.userId, { delayMs: panel.delayMs });
-    panel.speedReady = true;
     panel.viewStep = null;
     return interaction.update(renderPayload(panel)).catch(() => {});
   }
@@ -1063,7 +1049,6 @@ async function onInteraction(interaction) {
     const ids = [...new Set((interaction.values || []).filter(v => allowed.has(v)))];
     panel.serverIds = ids;
     panel.viewStep = null;
-    prefs.update(panel.userId, { serverIds: ids });
     return interaction.update(renderPayload(panel)).catch(() => {});
   }
 
