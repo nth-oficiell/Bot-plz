@@ -27,8 +27,7 @@ const PREVIEW_LINES = 2;
 const PREVIEW_LINE_CHARS = 300;
 const LIVE_TICK_MS = 5000;
 const MAX_TOKEN_FILES = 5;
-const MAX_TOKEN_FILE_BYTES = 512 * 1024;
-const MAX_IMPORT_TOKENS = 200;
+const MAX_TOKEN_FILE_BYTES = 10 * 1024 * 1024; // 10 Mo max par fichier (aucune limite de nombre de tokens)
 
 // pid -> etat du panel
 const panels = new Map();
@@ -990,7 +989,7 @@ function parseFileTokens(text) {
   return senders.parseTokens(cleaned);
 }
 
-// Lit les fichiers .txt envoyes dans le formulaire des tokens (1 a 5 fichiers, 512 Ko max chacun).
+// Lit les fichiers .txt envoyes dans le formulaire des tokens (1 a 5 fichiers, 10 Mo max chacun, sans limite de tokens).
 async function readTokenFiles(fields) {
   const files = uploadedFiles(fields, 'token_file');
   if (!files.length) return { tokens: [], count: 0, files: 0 };
@@ -1004,7 +1003,7 @@ async function readTokenFiles(fields) {
     }
     const size = Number(file?.size);
     if (Number.isFinite(size) && size > MAX_TOKEN_FILE_BYTES) {
-      return { error: `Fichier trop volumineux (${name}) : 512 Ko maximum.` };
+      return { error: `Fichier trop volumineux (${name}) : 10 Mo maximum.` };
     }
     if (!file?.url) return { error: `Lecture impossible du fichier ${name}.` };
     let res;
@@ -1017,14 +1016,13 @@ async function readTokenFiles(fields) {
     if (!res?.ok) return { error: `Lecture impossible du fichier ${name}.` };
     let text;
     try { text = await res.text(); } catch { return { error: `Lecture impossible du fichier ${name}.` }; }
-    if (text.length > MAX_TOKEN_FILE_BYTES) return { error: `Fichier trop volumineux (${name}) : 512 Ko maximum.` };
+    if (text.length > MAX_TOKEN_FILE_BYTES) return { error: `Fichier trop volumineux (${name}) : 10 Mo maximum.` };
     const tokens = parseFileTokens(text);
     if (!tokens.length) return { error: `Aucun token valide dans le fichier ${name}.` };
     found.push(...tokens);
   }
   const unique = senders.parseTokens(found.join('\n'));
   if (!unique.length) return { error: 'Aucun token valide dans les fichiers importés.' };
-  if (unique.length > MAX_IMPORT_TOKENS) return { error: `Maximum ${MAX_IMPORT_TOKENS} tokens par import.` };
   return { tokens: unique, count: unique.length, files: files.length };
 }
 
@@ -1194,7 +1192,7 @@ async function onInteraction(interaction) {
 }
 
 module.exports = {
-  SEND_DELAY_MS, MIN_DELAY_MS, DELAYS, AUTO_RATE_PER_SECOND, AUTO_MAX_RATE_PER_SECOND, AUTO_CONCURRENCY_PER_BOT, AUTO_CONCURRENCY, AUTO_MAX_CONCURRENCY, MAX_TOKEN_FILES, MAX_TOKEN_FILE_BYTES, MAX_IMPORT_TOKENS,
+  SEND_DELAY_MS, MIN_DELAY_MS, DELAYS, AUTO_RATE_PER_SECOND, AUTO_MAX_RATE_PER_SECOND, AUTO_CONCURRENCY_PER_BOT, AUTO_CONCURRENCY, AUTO_MAX_CONCURRENCY, MAX_TOKEN_FILES, MAX_TOKEN_FILE_BYTES,
   readTokenFiles, panels, canUse, isOwner, renderPayload, openPanel, launch, editPanel, onInteraction, memberCount,
   refreshGuilds, isAutoDelay, delayLabel, delayOptionLabel, sendDm, progressLines, senderSummary, senderNames, scheduleEdit, sleepPanel, wakeAll,
   fmtDuration, fmtRate, fmtWhen, liveInfo, botOptionDesc, headerBanner, headerThumb, senderThumb, stateDot, nextStep, stepStates, stepHint, stepDesc, STEPS_TOTAL,
