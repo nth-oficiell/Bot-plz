@@ -1,13 +1,8 @@
 const { SlashCommandBuilder } = require('discord.js');
 const ui = require('../src/ui');
 
-module.exports = {
-  data: new SlashCommandBuilder()
-    .setName('help')
-    .setDescription("Afficher l'aide du bot de sauvegarde"),
-
-  async execute(i) {
-    const body = [
+function helpPayload(opts = {}) {
+  const body = [
       '**Commandes :**',
       '`/backup creer [nom]` — créer une sauvegarde du serveur',
       '`/backup lister` — lister les sauvegardes',
@@ -19,10 +14,19 @@ module.exports = {
       '`/support` — afficher le serveur support',
       '`/ping` — afficher la latence du bot',
       '',
-      '**Sauvegarde :** rôles, catégories, salons et permissions de rôles.',
-      '**Restauration :** supprime tous les rôles et salons puis les recrée à l\'identique.',
+      '**Sauvegarde :** au choix, salons, paramètres, catégories, rôles, membres, bannis, émojis et stickers.',
+      '**Restauration :** pour chaque module sauvegardé, supprime l\'existant puis le recrée à l\'identique.',
       '**Permission requise :** Gérer le serveur ou Administrateur.'
     ].join('\n');
-    return i.reply(ui.payload({ title: `${ui.TITLE} Ghost backup JS`, body }));
+  return ui.payload({ title: `${ui.TITLE} Ghost backup JS`, body, ...opts });
+}
+
+module.exports = {
+  data: new SlashCommandBuilder()
+    .setName('help')
+    .setDescription("Afficher l'aide du bot de sauvegarde"),
+  helpPayload,
+  async execute(i) {
+    return i.reply(helpPayload());
   }
 };

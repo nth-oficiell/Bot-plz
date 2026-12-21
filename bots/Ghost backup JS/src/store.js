@@ -5,6 +5,7 @@ const DATA_DIR = path.join(__dirname, '..', 'data');
 const FILE = path.join(DATA_DIR, 'backups.json');
 const MAX_BACKUPS = 10;
 const MAX_NAME = 60;
+const COOLDOWN_MS = 25 * 60 * 1000;
 
 let cache = null;
 
@@ -54,7 +55,12 @@ function summarize(rec) {
     guildName: rec.guildName || '',
     roles: Array.isArray(data.roles) ? data.roles.length : 0,
     categories: Array.isArray(data.categories) ? data.categories.length : 0,
-    channels: Array.isArray(data.channels) ? data.channels.length : 0
+    channels: Array.isArray(data.channels) ? data.channels.length : 0,
+    members: Array.isArray(data.members) ? data.members.length : 0,
+    bans: Array.isArray(data.bans) ? data.bans.length : 0,
+    emojis: Array.isArray(data.emojis) ? data.emojis.length : 0,
+    stickers: Array.isArray(data.stickers) ? data.stickers.length : 0,
+    modules: Array.isArray(data.modules) ? data.modules : ['roles', 'categories', 'channels']
   };
 }
 
@@ -70,7 +76,7 @@ function get(guildId, id) {
   return g.backups.find(b => String(b.id) === String(id)) || null;
 }
 
-function create(guildId, { name, createdBy, data, guildName }) {
+function create(guildId, { name, createdBy, data, guildName, cooldown = false }) {
   const d = load();
   const g = guildEntry(d, guildId, true);
   if (g.backups.length >= MAX_BACKUPS) {
@@ -85,8 +91,16 @@ function create(guildId, { name, createdBy, data, guildName }) {
     data
   };
   g.backups.push(rec);
+  if (cooldown) g.lastCreatedAt = rec.createdAt;
   save(d);
   return rec;
+}
+
+// Temps restant (ms) avant de pouvoir recréer une sauvegarde depuis le panneau
+function cooldownLeft(guildId) {
+  const g = guildEntry(load(), guildId);
+  const last = Number(g?.lastCreatedAt) || 0;
+  return Math.max(0, last + COOLDOWN_MS - Date.now());
 }
 
 function remove(guildId, id) {
@@ -100,4 +114,4 @@ function remove(guildId, id) {
   return removed;
 }
 
-module.exports = { DATA_DIR, FILE, MAX_BACKUPS, cleanName, list, get, create, remove, summarize };
+module.exports = { DATA_DIR, FILE, MAX_BACKUPS, COOLDOWN_MS, cooldownLeft, cleanName, list, get, create, remove, summarize };

@@ -4,7 +4,7 @@ Bot Discord de **sauvegarde et restauration de serveur** compatible avec le **Bo
 
 ## Commandes
 
-- `/backup creer [nom]` : sauvegarde la structure du serveur (rôles, catégories, salons, permissions de rôles).
+- `/backup creer [nom]` : ouvre le panneau **Module de sauvegarde** (voir plus bas) pour choisir les modules à sauvegarder puis lancer la création. Une création toutes les 25 min par serveur.
 - `/backup lister` : liste les sauvegardes du serveur (10 maximum).
 - `/backup info <id>` : affiche les détails d'une sauvegarde.
 - `/backup restaurer <id> confirmer:true` : supprime tous les salons puis tous les rôles (sauf @everyone, rôles gérés par une intégration et rôles au-dessus du bot), puis recrée tout depuis la sauvegarde : rôles, hiérarchie, catégories, salons, propriétés et permissions (@everyone, rôles et membres présents) salon par salon. Les opérations sont lancées en parallèle et les positions sont envoyées en un seul appel groupé pour aller vite.
@@ -14,10 +14,28 @@ Bot Discord de **sauvegarde et restauration de serveur** compatible avec le **Bo
 - `/help` : aide du bot.
 - `/ping` : latence et uptime.
 
+## Panneau Module de sauvegarde
+
+`/backup creer` affiche un panneau (visible par toi seul) avec un menu déroulant à choix multiple, `Modules actifs : n/8`, un bouton retour (affiche l'aide) et le bouton **Créer la sauvegarde**. Pendant la création, chaque module passe de l'emoji de chargement à l'emoji de validation, puis le récapitulatif affiche l'ID, la date, la taille et la durée. Le panneau expire après 10 min d'inactivité. Les interactions sont gérées par un collector dans la commande : aucun routage de composants à ajouter dans le manager.
+
+| Module | Sauvegardé | Restauration |
+|---|---|---|
+| Salons | salons, propriétés, permissions | supprime les salons puis les recrée |
+| Paramètres | nom, icône, vérification, notifications, AFK | applique les valeurs |
+| Catégories | catégories et permissions | supprime les catégories puis les recrée |
+| Rôles | rôles, permissions, hiérarchie | supprime les rôles puis les recrée |
+| Membres | rôles de chaque membre (1000 max, hors bots) | redonne les rôles aux membres encore présents |
+| Bannis | liste des bannis (1000 max) | ajoute les bannissements (ne débannit personne) |
+| Émojis | émojis personnalisés | supprime les émojis puis les recrée |
+| Stickers | stickers (hors Lottie) | supprime les stickers puis les recrée |
+
+Un module non sélectionné n'est jamais touché à la restauration. Un module qui échoue à la création (permission ou intent manquant) est retiré de la sauvegarde et signalé dans le récapitulatif. Les anciennes sauvegardes (sans champ `modules`) sont lues comme Rôles + Catégories + Salons. Seules les images hébergées par Discord (`cdn.discordapp.com`, `media.discordapp.net`) sont téléchargées lors d'une restauration ou d'un import.
+
 ## Permissions
 
 - Toutes les commandes `/backup` demandent la permission Discord **Gérer le serveur** (ou **Administrateur**), vérifiée à l'exécution. Aucun owner/buyer ni contournement.
 - Le bot doit avoir les permissions **Gérer les rôles**, **Gérer les salons** et **Voir les salons** pour restaurer. Son rôle doit être au-dessus des rôles à recréer et à supprimer.
+- Selon les modules : **Bannir des membres** (Bannis), **Gérer les expressions** (Émojis, Stickers), **Gérer le serveur** (Paramètres), **Gérer les rôles** (Membres). Le module Membres demande aussi l'option **Server Members Intent** activée dans le Developer Portal (le code utilise l'API REST, sans ajouter d'intent au client).
 - Les permissions de rôle et `@everyone` sont restaurées sur chaque catégorie et chaque salon. Les permissions de membre sont restaurées seulement si le membre est encore présent dans le serveur ; sinon elles sont ignorées et comptées dans le rapport.
 - Les rôles gérés par une intégration ne sont pas recréés ; leurs permissions sur les salons sont restaurées seulement s'ils existent déjà dans le serveur cible.
 
@@ -31,7 +49,9 @@ Bot Discord de **sauvegarde et restauration de serveur** compatible avec le **Bo
 ## Fichiers
 
 - `commands/backup.js`, `commands/help.js`, `commands/ping.js` : commandes slash.
-- `src/backup.js` : capture, validation et restauration.
+- `src/backup.js` : capture, validation et restauration par module.
+- `src/modules.js` : liste des 8 modules.
+- `src/panel.js` : panneau Module de sauvegarde et écran de progression.
 - `src/store.js` : stockage JSON par serveur.
 - `src/ui.js` : containers Components V2 sans couleur.
 - `product.json` : configuration lue par le manager (statut par défaut `Watching /backup`).

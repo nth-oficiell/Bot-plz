@@ -1,4 +1,5 @@
-const { ChannelType } = require('discord.js');
+const { ChannelType, AttachmentBuilder } = require('discord.js');
+const { KEYS, DEFAULT_LEGACY } = require('./modules');
 
 const ALLOWED_TYPES = new Set([
   ChannelType.GuildText,
@@ -17,6 +18,13 @@ const MAX_ROLES = 250;
 const MAX_CATEGORIES = 50;
 const MAX_CHANNELS = 500;
 const MAX_OVERWRITES = 100;
+const MAX_MEMBERS = 1000;
+const MAX_BANS = 1000;
+const MAX_EMOJIS = 250;
+const MAX_STICKERS = 60;
+const MAX_IMAGE_BYTES = 2_000_000;
+const ID_RE = /^\d{17,20}$/;
+const CDN_HOSTS = new Set(['cdn.discordapp.com', 'media.discordapp.net']);
 const DELETE_POOL = 10;
 const CREATE_POOL = 10;
 
@@ -80,51 +88,205 @@ const validChannel = ch => !!(ch && typeof ch === 'object' && Number.isFinite(ch
 const backupableChannel = ch => validChannel(ch) && (ch.type === ChannelType.GuildCategory || ALLOWED_TYPES.has(ch.type));
 const validRole = r => !!(r && typeof r === 'object' && r.id);
 
-function captureGuild(guild) {
-  const roles = [...guild.roles.cache.values()]
-    .filter(r => validRole(r) && r.id !== guild.id && !r.managed)
-    .sort((a, b) => (Number(a.position) || 0) - (Number(b.position) || 0))
-    .map(r => ({
-      name: r.name,
-      color: Number.isInteger(r.color) ? r.color : 0,
-      hoist: !!r.hoist,
-      mentionable: !!r.mentionable,
-      permissions: bitfieldString(r.permissions?.bitfield ?? r.permissions ?? 0),
-      position: Number(r.position) || 0
-    }));
+// Seules les images hébergées par Discord sont acceptées (évite de télécharger une URL arbitraire d'un JSON importé)
+function safeUrl(u) {
+  try {
+    const x = new URL(String(u));
+    if (x.protocol !== 'https:' || !CDN_HOSTS.has(x.hostname)) return null;
+    const s = x.toString();
+    return s.length <= 500 ? s : null;
+  } catch {
+    return null;
+  }
+}
 
-  const all = [...guild.channels.cache.values()].filter(validChannel);
-  const categories = all
-    .filter(c => c.type === ChannelType.GuildCategory)
-    .sort((a, b) => pos(a) - pos(b))
-    .map(c => ({ name: c.name, position: pos(c), permissionOverwrites: serializeOverwrites(c) }));
+async function downloadImage(url) {
+  const safe = safeUrl(url);
+  if (!safe) return null;
+  try {
+    const res = await fetch(safe, { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    return buf.length && buf.length <= MAX_IMAGE_BYTES ? buf : null;
+  } catch {
+    return null;
+  }
+}
 
-  const channels = all
-    .filter(c => c.type !== ChannelType.GuildCategory && ALLOWED_TYPES.has(c.type))
-    .sort((a, b) => pos(a) - pos(b))
-    .map(c => {
-      const item = {
-        name: c.name,
-        type: c.type,
-        position: pos(c),
-        parentName: c.parent?.name || null,
-        permissionOverwrites: serializeOverwrites(c)
+const clampInt = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.trunc(Number(v)) || 0));
+
+function validateExtras(raw) {
+  const arr = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
+
+  const members = [];
+  for (const m of arr(raw.members, MAX_MEMBERS)) {
+    if (!m || !ID_RE.test(String(m.id))) continue;
+    const roles = (Array.isArray(m.roles) ? m.roles : []).map(r => String(r).trim().slice(0, 100)).filter(Boolean).slice(0, 250);
+    if (roles.length) members.push({ id: String(m.id), roles });
+  }
+
+  const bans = arr(raw.bans, MAX_BANS)
+    .filter(b => b && ID_RE.test(String(b.id)))
+    .map(b => ({ id: String(b.id), reason: b.reason ? String(b.reason).slice(0, 400) : null }));
+
+  const emojis = arr(raw.emojis, MAX_EMOJIS)
+    .map(e => ({
+      name: String(e?.name || '').replace(/[^\w]/g, '').slice(0, 32),
+      animated: !!e?.animated,
+      url: safeUrl(e?.url)
+    }))
+    .filter(e => e.name.length >= 2 && e.url);
+
+  const stickers = arr(raw.stickers, MAX_STICKERS)
+    .map(s => ({
+      name: String(s?.name || '').trim().slice(0, 30),
+      description: String(s?.description || '').trim().slice(0, 100),
+      tags: String(s?.tags || s?.name || '').trim().slice(0, 200),
+      url: safeUrl(s?.url)
+    }))
+    .filter(s => s.name.length >= 2 && s.url);
+
+  let settings = null;
+  const s = raw.settings;
+  if (s && typeof s === 'object' && !Array.isArray(s)) {
+    settings = {
+      name: String(s.name || '').trim().slice(0, 100) || null,
+      description: s.description ? String(s.description).slice(0, 120) : null,
+      verificationLevel: clampInt(s.verificationLevel, 0, 4),
+      defaultMessageNotifications: clampInt(s.defaultMessageNotifications, 0, 1),
+      explicitContentFilter: clampInt(s.explicitContentFilter, 0, 2),
+      afkTimeout: [60, 300, 900, 1800, 3600].includes(Number(s.afkTimeout)) ? Number(s.afkTimeout) : 300,
+      preferredLocale: typeof s.preferredLocale === 'string' ? s.preferredLocale.slice(0, 10) : null,
+      iconURL: safeUrl(s.iconURL),
+      afkChannelName: s.afkChannelName ? String(s.afkChannelName).slice(0, 100) : null,
+      systemChannelName: s.systemChannelName ? String(s.systemChannelName).slice(0, 100) : null
+    };
+  }
+  return { settings, members, bans, emojis, stickers };
+}
+
+// Capture les modules demandés. Un module qui échoue (permission, intent...) est retiré de la sauvegarde.
+async function captureGuild(guild, modules = DEFAULT_LEGACY, onProgress = null) {
+  const wanted = new Set((Array.isArray(modules) ? modules : DEFAULT_LEGACY).filter(k => KEYS.includes(k)));
+  const raw = { roles: [], categories: [], channels: [] };
+  const status = {};
+  const errors = {};
+
+  let allChannels = null;
+  const getChannels = async () => {
+    if (allChannels) return allChannels;
+    try { await guild.channels.fetch(); } catch {}
+    allChannels = [...guild.channels.cache.values()].filter(validChannel);
+    return allChannels;
+  };
+
+  const capture = {
+    async channels() {
+      raw.channels = (await getChannels())
+        .filter(c => c.type !== ChannelType.GuildCategory && ALLOWED_TYPES.has(c.type))
+        .sort((a, b) => pos(a) - pos(b))
+        .map(c => {
+          const item = {
+            name: c.name,
+            type: c.type,
+            position: pos(c),
+            parentName: c.parent?.name || null,
+            permissionOverwrites: serializeOverwrites(c)
+          };
+          if (TEXT_TYPES.has(c.type)) {
+            item.topic = c.topic || '';
+            item.nsfw = !!c.nsfw;
+            item.slowmode = Number(c.rateLimitPerUser) || 0;
+          } else if (c.type === ChannelType.GuildForum) {
+            item.topic = c.topic || '';
+            item.nsfw = !!c.nsfw;
+          } else if (VOICE_TYPES.has(c.type)) {
+            item.bitrate = Number(c.bitrate) || 0;
+            item.userLimit = Number(c.userLimit) || 0;
+          }
+          return item;
+        });
+    },
+    async settings() {
+      raw.settings = {
+        name: guild.name,
+        description: guild.description || null,
+        verificationLevel: guild.verificationLevel,
+        defaultMessageNotifications: guild.defaultMessageNotifications,
+        explicitContentFilter: guild.explicitContentFilter,
+        afkTimeout: guild.afkTimeout,
+        preferredLocale: guild.preferredLocale || null,
+        iconURL: guild.iconURL({ extension: 'png', size: 1024 }) || null,
+        afkChannelName: guild.afkChannel?.name || null,
+        systemChannelName: guild.systemChannel?.name || null
       };
-      if (TEXT_TYPES.has(c.type)) {
-        item.topic = c.topic || '';
-        item.nsfw = !!c.nsfw;
-        item.slowmode = Number(c.rateLimitPerUser) || 0;
-      } else if (c.type === ChannelType.GuildForum) {
-        item.topic = c.topic || '';
-        item.nsfw = !!c.nsfw;
-      } else if (VOICE_TYPES.has(c.type)) {
-        item.bitrate = Number(c.bitrate) || 0;
-        item.userLimit = Number(c.userLimit) || 0;
-      }
-      return item;
-    });
+    },
+    async categories() {
+      raw.categories = (await getChannels())
+        .filter(c => c.type === ChannelType.GuildCategory)
+        .sort((a, b) => pos(a) - pos(b))
+        .map(c => ({ name: c.name, position: pos(c), permissionOverwrites: serializeOverwrites(c) }));
+    },
+    async roles() {
+      try { await guild.roles.fetch(); } catch {}
+      raw.roles = [...guild.roles.cache.values()]
+        .filter(r => validRole(r) && r.id !== guild.id && !r.managed)
+        .sort((a, b) => (Number(a.position) || 0) - (Number(b.position) || 0))
+        .map(r => ({
+          name: r.name,
+          color: Number.isInteger(r.color) ? r.color : 0,
+          hoist: !!r.hoist,
+          mentionable: !!r.mentionable,
+          permissions: bitfieldString(r.permissions?.bitfield ?? r.permissions ?? 0),
+          position: Number(r.position) || 0
+        }));
+    },
+    // Liste via l'API REST : demande l'option « Server Members Intent » activée dans le Developer Portal
+    async members() {
+      const list = await guild.members.list({ limit: MAX_MEMBERS });
+      raw.members = [...list.values()]
+        .filter(m => !m.user?.bot)
+        .map(m => ({
+          id: m.id,
+          roles: [...m.roles.cache.values()].filter(r => r.id !== guild.id && !r.managed).map(r => r.name)
+        }))
+        .filter(m => m.roles.length);
+    },
+    async bans() {
+      const list = await guild.bans.fetch({ limit: MAX_BANS });
+      raw.bans = [...list.values()].map(b => ({ id: b.user.id, reason: b.reason || null }));
+    },
+    async emojis() {
+      const list = await guild.emojis.fetch();
+      raw.emojis = [...list.values()]
+        .slice(0, MAX_EMOJIS)
+        .map(e => ({ name: e.name, animated: !!e.animated, url: e.imageURL ? e.imageURL() : e.url }));
+    },
+    async stickers() {
+      const list = await guild.stickers.fetch();
+      raw.stickers = [...list.values()]
+        .filter(s => s.format !== 3) // les stickers Lottie ne peuvent pas être recréés par un bot
+        .slice(0, MAX_STICKERS)
+        .map(s => ({ name: s.name, description: s.description || '', tags: s.tags || s.name, url: s.url }));
+    }
+  };
 
-  return validateBackup({ roles, categories, channels });
+  const kept = [];
+  for (const key of KEYS) {
+    if (!wanted.has(key)) continue;
+    try {
+      await capture[key]();
+      status[key] = true;
+      kept.push(key);
+    } catch (e) {
+      status[key] = false;
+      errors[key] = e?.message || 'erreur inconnue';
+    }
+    if (onProgress) await onProgress(key, status[key]);
+  }
+
+  raw.modules = kept;
+  return { data: validateBackup(raw), status, errors };
 }
 
 function sanitizeOverwrites(list) {
@@ -219,7 +381,8 @@ function validateBackup(raw) {
   }
   channels.sort((a, b) => a.position - b.position);
 
-  return { roles, categories, channels };
+  const modules = Array.isArray(raw.modules) ? KEYS.filter(k => raw.modules.includes(k)) : [...DEFAULT_LEGACY];
+  return { modules, roles, categories, channels, ...validateExtras(raw) };
 }
 
 // Le bot n'a que l'intent Guilds : les membres ne sont pas en cache, on les verifie via l'API.
@@ -279,10 +442,21 @@ async function restoreGuild(guild, rawBackup) {
     channelsPositioned: 0,
     permissionsUpdated: 0,
     overwritesSkipped: 0,
+    membersRestored: 0,
+    bansAdded: 0,
+    emojisDeleted: 0,
+    emojisCreated: 0,
+    stickersDeleted: 0,
+    stickersCreated: 0,
+    settingsApplied: false,
     errors: []
   };
   const addError = msg => { if (report.errors.length < 25) report.errors.push(msg); };
   const reason = 'Restauration Ghost backup JS';
+  const has = k => backup.modules.includes(k);
+  const doRoles = has('roles');
+  const doCategories = has('categories');
+  const doChannels = has('channels');
 
   async function syncOverwrites(channel, resolved) {
     if (!channel || typeof channel.permissionOverwrites?.set !== 'function') return;
@@ -330,10 +504,10 @@ async function restoreGuild(guild, rawBackup) {
   };
   const nonCategories = channels.filter(ch => ch.type !== ChannelType.GuildCategory);
   const categoryList = channels.filter(ch => ch.type === ChannelType.GuildCategory);
-  await runPool(nonCategories, DELETE_POOL, async ch => {
+  await runPool(doChannels ? nonCategories : [], DELETE_POOL, async ch => {
     if (await deleteChannel(ch)) report.channelsDeleted++;
   });
-  await runPool(categoryList, DELETE_POOL, async ch => {
+  await runPool(doCategories ? categoryList : [], DELETE_POOL, async ch => {
     if (await deleteChannel(ch)) report.categoriesDeleted++;
   });
 
@@ -345,7 +519,7 @@ async function restoreGuild(guild, rawBackup) {
   const botTop = me?.roles?.highest?.position ?? null;
   const deletedRoleIds = new Set();
   const roleTargets = [];
-  for (const r of roles) {
+  for (const r of (doRoles ? roles : [])) {
     if (r.id === guild.id || r.managed) continue;
     if (botTop !== null && Number(r.position) >= botTop) {
       addError(`Rôle ${r.name} : au-dessus du bot, non supprimé.`);
@@ -464,6 +638,11 @@ async function restoreGuild(guild, rawBackup) {
     const category = createdCategories[idx];
     if (category && !categoryByName.has(norm(c.name))) categoryByName.set(norm(c.name), category);
   });
+  if (!doCategories) {
+    for (const ch of guild.channels.cache.values()) {
+      if (ch?.type === ChannelType.GuildCategory && !categoryByName.has(norm(ch.name))) categoryByName.set(norm(ch.name), ch);
+    }
+  }
 
   // 7. Recree les salons en parallele avec leurs proprietes et permissions.
   const categoryRank = new Map(backup.categories.map((c, i) => [norm(c.name), i]));
@@ -591,6 +770,119 @@ async function restoreGuild(guild, rawBackup) {
         addError(`Ordre du salon ${c.name} : ${e.message}`);
       }
     });
+  }
+
+  // 9. Modules supplémentaires : membres, bannis, émojis, stickers, paramètres.
+  if (has('members') && backup.members.length) {
+    await runPool(backup.members, 5, async m => {
+      try {
+        const ids = [...new Set(m.roles.map(n => roleMap.get(norm(n))?.id).filter(Boolean))];
+        if (!ids.length) return;
+        const member = await guild.members.fetch(m.id).catch(() => null);
+        if (!member) return;
+        await member.roles.add(ids, reason);
+        report.membersRestored++;
+      } catch (e) {
+        addError(`Membre ${m.id} : ${e.message}`);
+      }
+    });
+  }
+
+  if (has('bans') && backup.bans.length) {
+    await runPool(backup.bans, 5, async b => {
+      try {
+        await guild.bans.create(b.id, { reason: b.reason || reason });
+        report.bansAdded++;
+      } catch (e) {
+        addError(`Bannissement ${b.id} : ${e.message}`);
+      }
+    });
+  }
+
+  if (has('emojis')) {
+    // On télécharge les images avant de supprimer quoi que ce soit.
+    const files = (await runPool(backup.emojis, 5, async e => {
+      const buf = await downloadImage(e.url);
+      return buf ? { e, buf } : null;
+    })).filter(Boolean);
+    if (!backup.emojis.length || files.length) {
+      try { await guild.emojis.fetch(); } catch {}
+      await runPool([...guild.emojis.cache.values()], 5, async e => {
+        try { await e.delete(reason); report.emojisDeleted++; } catch (err) { addError(`Suppression de l'émoji ${e.name} : ${err.message}`); }
+      });
+      await runPool(files, 3, async ({ e, buf }) => {
+        try {
+          await guild.emojis.create({ attachment: buf, name: e.name, reason });
+          report.emojisCreated++;
+        } catch (err) {
+          addError(`Émoji ${e.name} : ${err.message}`);
+        }
+      });
+    } else {
+      addError('Émojis : images introuvables, émojis actuels conservés.');
+    }
+  }
+
+  if (has('stickers')) {
+    const files = (await runPool(backup.stickers, 3, async s => {
+      const buf = await downloadImage(s.url);
+      return buf ? { s, buf } : null;
+    })).filter(Boolean);
+    if (!backup.stickers.length || files.length) {
+      try { await guild.stickers.fetch(); } catch {}
+      await runPool([...guild.stickers.cache.values()], 3, async s => {
+        try { await s.delete(reason); report.stickersDeleted++; } catch (err) { addError(`Suppression du sticker ${s.name} : ${err.message}`); }
+      });
+      await runPool(files, 2, async ({ s, buf }) => {
+        try {
+          const ext = /\.(gif|png)(\?|$)/i.exec(s.url)?.[1]?.toLowerCase() || 'png';
+          await guild.stickers.create({
+            file: new AttachmentBuilder(buf, { name: `sticker.${ext}` }),
+            name: s.name,
+            tags: s.tags || s.name,
+            description: s.description || undefined,
+            reason
+          });
+          report.stickersCreated++;
+        } catch (err) {
+          addError(`Sticker ${s.name} : ${err.message}`);
+        }
+      });
+    } else {
+      addError('Stickers : images introuvables, stickers actuels conservés.');
+    }
+  }
+
+  if (has('settings') && backup.settings) {
+    const s = backup.settings;
+    const find = (name, types) => (name
+      ? [...guild.channels.cache.values()].find(c => c && types.has(c.type) && norm(c.name) === norm(name))
+      : null);
+    const afk = find(s.afkChannelName, VOICE_GROUP);
+    const sys = find(s.systemChannelName, TEXT_TYPES);
+    const icon = s.iconURL ? await downloadImage(s.iconURL) : null;
+    const core = {
+      verificationLevel: s.verificationLevel,
+      defaultMessageNotifications: s.defaultMessageNotifications,
+      explicitContentFilter: s.explicitContentFilter,
+      afkTimeout: s.afkTimeout,
+      afkChannel: s.afkChannelName ? (afk?.id ?? undefined) : null,
+      systemChannel: s.systemChannelName ? (sys?.id ?? undefined) : null,
+      reason
+    };
+    if (s.name) core.name = s.name;
+    if (icon) core.icon = icon;
+    try {
+      await guild.edit({ ...core, ...(s.description ? { description: s.description } : {}), ...(s.preferredLocale ? { preferredLocale: s.preferredLocale } : {}) });
+      report.settingsApplied = true;
+    } catch (e) {
+      try {
+        await guild.edit(core);
+        report.settingsApplied = true;
+      } catch (e2) {
+        addError(`Paramètres du serveur : ${e2.message}`);
+      }
+    }
   }
 
   return report;

@@ -5,9 +5,29 @@ const {
 const store = require('../src/store');
 const backupLib = require('../src/backup');
 const ui = require('../src/ui');
+const panel = require('../src/panel');
+const { MODULES, labelOf } = require('../src/modules');
+const { helpPayload } = require('./help');
 
 const { LOADING, CHECK, TITLE, TRASH, WARN, ERROR } = ui;
-const MODULES = ['Rôles', 'Catégories', 'Salons'];
+const ALL_KEYS = MODULES.map(m => m.key);
+
+// Lignes de contenu d'une sauvegarde (seulement les modules présents)
+function contentLines(s) {
+  const has = k => s.modules.includes(k);
+  const out = [`**Modules :** ${MODULES.filter(m => has(m.key)).map(m => m.label).join(', ') || 'Aucun'}`];
+  const counts = [];
+  if (has('roles')) counts.push(`${s.roles} rôle(s)`);
+  if (has('categories')) counts.push(`${s.categories} catégorie(s)`);
+  if (has('channels')) counts.push(`${s.channels} salon(s)`);
+  if (has('members')) counts.push(`${s.members} membre(s) avec rôles`);
+  if (has('bans')) counts.push(`${s.bans} banni(s)`);
+  if (has('emojis')) counts.push(`${s.emojis} émoji(s)`);
+  if (has('stickers')) counts.push(`${s.stickers} sticker(s)`);
+  if (counts.length) out.push(`**Contenu :** ${counts.join(', ')}`);
+  return out;
+}
+const fmtSize = bytes => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(2)} Mo` : `${(bytes / 1024).toFixed(2)} Ko`);
 
 // Ligne de boutons désactivée (pagination + recherche) affichée quand il n'y a aucune sauvegarde
 const emptyListRow = () => new ActionRowBuilder().addComponents(
@@ -69,35 +89,95 @@ const backupCommand = {
     const sub = i.options.getSubcommand();
 
     if (sub === 'creer') {
-      await i.deferReply({ flags: MessageFlags.Ephemeral });
-      try {
-        await i.editReply(ui.payload({
-          title: `${LOADING} Sauvegarde en cours`,
-          body: `Merci de patienter pendant la création de ta sauvegarde.\n\n**Modules :**\n${MODULES.map(m => `- ${m} : ${LOADING}`).join('\n')}`,
-          edit: true
-        }));
-      } catch {}
-      try {
-        const data = backupLib.captureGuild(i.guild);
-        const name = store.cleanName(i.options.getString('nom'), defaultName());
-        const rec = store.create(i.guild.id, { name, createdBy: i.user.id, data, guildName: i.guild.name });
-        const body = [
-          `**Modules :**`,
-          ...MODULES.map(m => `- ${m} : ${CHECK}`),
-          '',
-          `**ID :** ${rec.id}`,
-          `**Nom :** ${rec.name}`,
-          `**Rôles :** ${data.roles.length}`,
-          `**Catégories :** ${data.categories.length}`,
-          `**Salons :** ${data.channels.length}`,
-          `**Date :** ${fmtDate(rec.createdAt)}`,
-          '',
-          `Restauration : \`/backup restaurer id:${rec.id} confirmer:true\``
-        ].join('\n');
-        return i.editReply(ui.payload({ title: `${CHECK} Sauvegarde terminée`, body, edit: true }));
-      } catch (e) {
-        return i.editReply(ui.payload({ title: `${ERROR} Erreur`, body: e.message || 'Impossible de créer la sauvegarde.', edit: true }));
-      }
+      const name = store.cleanName(i.options.getString('nom'), defaultName());
+      let selected = [...ALL_KEYS];
+      const cooldownMin = Math.round(store.COOLDOWN_MS / 60000);
+      await i.reply(panel.panelPayload(selected, { ephemeral: true, cooldownMin }));
+      let msg;
+      try { msg = await i.fetchReply(); } catch { return; }
+
+      const collector = msg.createMessageComponentCollector({
+        time: 10 * 60 * 1000,
+        filter: ci => ci.user.id === i.user.id
+      });
+
+      collector.on('collect', async ci => {
+        try {
+          if (ci.customId === 'backup_modules' && ci.isStringSelectMenu()) {
+            selected = ALL_KEYS.filter(k => ci.values.includes(k));
+            return await ci.update(panel.panelPayload(selected, { edit: true, cooldownMin }));
+          }
+
+          if (ci.customId === 'backup_back') {
+            collector.stop('back');
+            return await ci.update(helpPayload({ edit: true }));
+          }
+
+          if (ci.customId === 'backup_create') {
+            if (!selected.length) return await ci.deferUpdate();
+            const left = store.cooldownLeft(i.guild.id);
+            if (left > 0) {
+              return await ci.reply(ui.payload({
+                title: `${WARN} Patiente un peu`,
+                body: `Une sauvegarde a été créée récemment. Tu pourras en créer une nouvelle <t:${Math.ceil((Date.now() + left) / 1000)}:R>.`,
+                ephemeral: true
+              }));
+            }
+            collector.stop('create');
+            const started = Date.now();
+            const done = new Map();
+            await ci.update(panel.progressPayload(selected, done));
+            try {
+              const res = await backupLib.captureGuild(i.guild, selected, async (key, ok) => {
+                done.set(key, ok);
+                try { await ci.editReply(panel.progressPayload(selected, done)); } catch {}
+              });
+              if (!res.data.modules.length) {
+                const why = Object.entries(res.errors).map(([k, m]) => `- ${labelOf(k)} : ${m}`).join('\n');
+                return await ci.editReply(ui.payload({
+                  title: `${ERROR} Sauvegarde impossible`,
+                  body: `Aucun module n'a pu être sauvegardé.\n\n${why}`.slice(0, 3900),
+                  edit: true
+                }));
+              }
+              const rec = store.create(i.guild.id, { name, createdBy: i.user.id, data: res.data, guildName: i.guild.name, cooldown: true });
+              const size = Buffer.byteLength(JSON.stringify(res.data));
+              const lines = MODULES
+                .filter(m => selected.includes(m.key))
+                .map(m => `- ${m.label} : ${res.status[m.key] ? CHECK : WARN}`);
+              const body = [
+                '**Modules actifs :**',
+                ...lines,
+                '',
+                '### Données de la sauvegarde',
+                `- **ID :** ${rec.id}`,
+                `- **Nom :** ${rec.name}`,
+                `- **Date de création :** ${fmtDate(rec.createdAt)}`,
+                `- **Taille :** ${fmtSize(size)}`,
+                `- **Durée :** ${((Date.now() - started) / 1000).toFixed(2)}s`
+              ];
+              const failed = Object.entries(res.errors);
+              if (failed.length) {
+                body.push('', `**Modules non sauvegardés (${failed.length}) :**`, ...failed.map(([k, m]) => `- ${labelOf(k)} : ${m}`));
+              }
+              body.push('', `Restauration : \`/backup restaurer id:${rec.id} confirmer:true\``);
+              return await ci.editReply(ui.payload({
+                title: `${CHECK} Sauvegarde terminée`,
+                body: body.join('\n').slice(0, 3900),
+                edit: true
+              }));
+            } catch (e) {
+              return await ci.editReply(ui.payload({ title: `${ERROR} Erreur`, body: e.message || 'Impossible de créer la sauvegarde.', edit: true }));
+            }
+          }
+        } catch {}
+      });
+
+      collector.on('end', async (_c, reason) => {
+        if (reason !== 'time') return;
+        try { await i.editReply(panel.panelPayload(selected, { edit: true, disabled: true, cooldownMin })); } catch {}
+      });
+      return;
     }
 
     if (sub === 'lister') {
@@ -128,7 +208,7 @@ const backupCommand = {
         `**Serveur :** ${s.guildName || i.guild.name}`,
         `**Créée par :** ${s.createdBy ? `<@${s.createdBy}>` : 'Inconnu'}`,
         `**Date :** ${fmtDate(s.createdAt)}`,
-        `**Contenu :** ${s.roles} rôle(s), ${s.categories} catégorie(s), ${s.channels} salon(s)`
+        ...contentLines(s)
       ].join('\n');
       return i.reply(ui.payload({ title: `${TITLE} Sauvegarde #${s.id}`, body, ephemeral: true }));
     }
@@ -148,7 +228,7 @@ const backupCommand = {
       if (!rec) return i.editReply(ui.payload({ title: `${WARN} Introuvable`, body: 'Sauvegarde introuvable.', edit: true }));
       try { await i.editReply(ui.payload({
         title: `${LOADING} Restauration en cours`,
-        body: `**Sauvegarde :** #${rec.id} · ${rec.name}\nSuppression des rôles et salons, puis recréation complète...`,
+        body: `**Sauvegarde :** #${rec.id} · ${rec.name}\nSuppression de l'existant pour chaque module, puis recréation complète...`,
         edit: true
       })); } catch {}
       try {
@@ -162,6 +242,12 @@ const backupCommand = {
           `**Hiérarchie :** ${r.rolesPositioned || 0} rôle(s), ${r.categoriesPositioned || 0} catégorie(s), ${r.channelsPositioned || 0} salon(s) positionné(s)`,
           `**Permissions :** ${r.permissionsUpdated || 0} salon(s)/catégorie(s) appliquée(s)`
         ];
+        const m = store.summarize(rec).modules;
+        if (m.includes('members')) lines.push(`**Membres :** ${r.membersRestored || 0} membre(s) retrouvé(s) avec leurs rôles`);
+        if (m.includes('bans')) lines.push(`**Bannis :** ${r.bansAdded || 0} bannissement(s) appliqué(s)`);
+        if (m.includes('emojis')) lines.push(`**Émojis :** ${r.emojisDeleted || 0} supprimé(s), ${r.emojisCreated || 0} recréé(s)`);
+        if (m.includes('stickers')) lines.push(`**Stickers :** ${r.stickersDeleted || 0} supprimé(s), ${r.stickersCreated || 0} recréé(s)`);
+        if (m.includes('settings')) lines.push(`**Paramètres :** ${r.settingsApplied ? 'appliqués' : 'non appliqués'}`);
         if (r.overwritesSkipped) {
           lines.push(`**Permissions ignorées :** ${r.overwritesSkipped} (membre ou rôle absent du serveur)`);
         }
@@ -229,9 +315,7 @@ const backupCommand = {
         const body = [
           `**ID :** ${rec.id}`,
           `**Nom :** ${rec.name}`,
-          `**Rôles :** ${data.roles.length}`,
-          `**Catégories :** ${data.categories.length}`,
-          `**Salons :** ${data.channels.length}`,
+          ...contentLines(store.summarize(rec)),
           '',
           `Restauration : \`/backup restaurer id:${rec.id} confirmer:true\``
         ].join('\n');
