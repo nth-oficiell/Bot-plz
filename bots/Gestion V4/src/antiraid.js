@@ -2,7 +2,7 @@ const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, AuditLogEvent, PermissionFlagsBits: P, ChannelType,
 } = require('discord.js');
 const store = require('./store');
-const botconfig = require('./botconfig');
+const settings = require('./settings');
 const logs = require('./logs');
 const { td, sep, V2, GRAY, ContainerBuilder } = require('./ui');
 const { payload } = require('./core');
@@ -10,7 +10,7 @@ const { payload } = require('./core');
 const KEY = 'raid';
 const DEFAULTS = { punition: 'derank', locked: false, whitelist: [], flags: {} };
 const NO_MENTIONS = { parse: [] };
-const settings = (guildId) => store.get(guildId, KEY, DEFAULTS);
+const raidSettings = (guildId) => store.get(guildId, KEY, DEFAULTS);
 
 // Protections du panneau (antilink est piloté par l'automod)
 const FLAGS = [
@@ -31,7 +31,7 @@ const FLAGS = [
 
 const isOn = (guildId, key) => !!store.peek(guildId, KEY)?.flags?.[key];
 function setFlag(guildId, key, value) {
-  const s = settings(guildId);
+  const s = raidSettings(guildId);
   s.flags = { ...(s.flags || {}), [key]: !!value };
   store.save();
 }
@@ -74,7 +74,7 @@ async function raidLog(guild, text) {
 
 async function punish(guild, userId, reason) {
   if (!userId || isTrusted(guild, userId)) return;
-  const s = settings(guild.id);
+  const s = raidSettings(guild.id);
   const member = await guild.members.fetch(userId).catch(() => null);
   let result = s.punition;
   try {
@@ -325,7 +325,7 @@ function setAll(guildId, value) {
 }
 
 function renderPunition(guild, userId) {
-  const s = settings(guild.id);
+  const s = raidSettings(guild.id);
   const btn = (key, label) => new ButtonBuilder().setCustomId(`ar_pun${key}:${userId}`).setLabel(label).setStyle(ButtonStyle.Secondary).setDisabled(s.punition === key);
   return plainPanel(
     ['## Punition raid', `Punition actuelle : \`${s.punition}\``],
@@ -340,12 +340,12 @@ async function onInteraction(interaction) {
   const action = head.slice(3);
   if (action === 'secon' || action === 'secoff') {
     setAll(guild.id, action === 'secon');
-    return interaction.update(renderSecur(guild, ownerId, botconfig.get().prefix || '+'));
+    return interaction.update(renderSecur(guild, ownerId, settings.getPrefix(guild.id)));
   }
   if (action.startsWith('pun')) {
     const value = action.slice(3);
     if (!['derank', 'kick', 'ban'].includes(value)) return;
-    const s = settings(guild.id);
+    const s = raidSettings(guild.id);
     s.punition = value;
     store.save();
     return interaction.update(renderPunition(guild, ownerId));
@@ -353,7 +353,7 @@ async function onInteraction(interaction) {
 }
 
 module.exports = {
-  KEY, FLAGS, settings, isOn, setFlag, setFlags, setAll, antilinkMode, setAntilink, isTrusted,
+  KEY, FLAGS, settings: raidSettings, isOn, setFlag, setFlags, setAll, antilinkMode, setAntilink, isTrusted,
   renderSecur, renderPunition, onInteraction, onMessage, onJoin, onMemberUpdate,
   onChannelCreate, onChannelDelete, onChannelUpdate, onRoleCreate, onRoleDelete, onRoleUpdate,
   onGuildUpdate, onBanAdd, onWebhooksUpdate,
