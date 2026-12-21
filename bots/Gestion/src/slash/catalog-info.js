@@ -81,17 +81,22 @@ defs.search = {
 
     if (found) {
       const list = aliases.of(found.name);
-      const lines = found.entries.map(e => `\`${prefix}${found.name}${e.usage ? ' ' + e.usage : ''}\`\n${e.desc}`);
+      const lines = found.entries.map(e => `${prefix}${found.name}${e.usage ? ' ' + e.usage : ''}\n${e.desc}`);
+      const level = i.guild ? require('../store').peek(i.guild.id, 'perms')?.levels?.[found.name] : undefined;
+      const info = [
+        `Catégorie  : ${found.category}`,
+        `Alias      : ${list.length ? list.map(a => `${prefix}${a}`).join(', ') : 'aucun'}`
+      ];
+      if (level !== undefined) info.push(`Permission : ${level === 0 ? 'public' : `niveau ${level}`}`);
       const body = [
-        ...lines,
+        '```',
+        lines.join('\n\n'),
         '',
-        `**Catégorie :** ${found.category}`,
-        `**Alias :** ${list.length ? list.map(a => `\`${prefix}${a}\``).join(', ') : 'aucun'}`
+        ...info,
+        '```'
       ];
       if (name !== query) body.push(`-# \`${prefix}${query}\` est un alias de \`${prefix}${found.name}\``);
-      const level = i.guild ? require('../store').peek(i.guild.id, 'perms')?.levels?.[found.name] : undefined;
-      if (level !== undefined) body.push(`**Permission requise :** ${level === 0 ? 'public' : `niveau ${level}`}`);
-      body.push('', '-# `<x>` obligatoire · `[x]` facultatif');
+      body.push('-# `<x>` obligatoire · `[x]` facultatif');
       return respond(i, { title: `Commande : ${prefix}${found.name}`, body: body.join('\n'), color: COLORS.blue, ephemeral: false });
     }
 
@@ -110,13 +115,7 @@ defs.search = {
     hits.sort((a, b) => b.score - a.score || a.c.name.localeCompare(b.c.name));
     if (!hits.length) return fail(i, `Aucune commande trouvée pour \`${query}\`.\nUtilise \`${prefix}help\` pour voir la liste des commandes.`, 'Introuvable');
     const top = hits.slice(0, 10);
-    const width = Math.min(Math.max(...top.map(({ c }) => prefix.length + c.name.length)), 22);
-    const MAX = 50; // largeur max d'une ligne (tient sur mobile)
-    const line = ({ c }) => {
-      const l = `${(prefix + c.name).padEnd(width + 2)}${c.entries[0].desc}`;
-      return l.length > MAX ? `${l.slice(0, MAX - 1).trimEnd()}…` : l;
-    };
-    const body = '```\n' + top.map(line).join('\n') + '\n```';
+    const body = '```\n' + top.map(({ c }) => `${prefix}${c.name}`).join('\n') + '\n```';
     const more = hits.length > top.length ? `\n-# ${hits.length - top.length} autre(s) résultat(s), précise ta recherche` : '';
     return respond(i, {
       title: `Résultats pour « ${query} »`,
