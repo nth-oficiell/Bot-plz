@@ -460,7 +460,7 @@ function renderHelp(userId, key = 'home', ctx = {}) {
   const cat = HELP_CATEGORIES[key] || HELP_CATEGORIES.home;
   const prefix = ownerMod.guildPrefix(ctx.guild?.id) || config.prefix;
   const list = cat.home ? '' : cat.commands.length
-    ? cat.commands.map((c) => `· **\`${String(c.name).startsWith('+') ? prefix + String(c.name).slice(1) : c.name}\`**\n-# └ **${c.desc}**`).join('\n')
+    ? cat.commands.map((c) => `${String(c.name).startsWith('+') ? prefix + String(c.name).slice(1) : c.name}\n${c.desc}`).join('\n')
     : 'Aucune commande pour le moment.';
 
   const sep = () => new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true);
@@ -477,9 +477,8 @@ function renderHelp(userId, key = 'home', ctx = {}) {
   const container = cat.home
     ? homeContainer(userId, ctx, accent, sep)
     : new ContainerBuilder().setAccentColor(accent)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${cat.label}`))
-      .addSeparatorComponents(sep())
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(list.slice(0, 3900)))
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${cat.label} (${cat.commands.length})`))
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(cat.commands.length ? `\`\`\`\nListe des commandes\n\n${list.length > 3800 ? list.slice(0, list.lastIndexOf('\n', list.lastIndexOf('\n', 3800) - 1)) : list}\n\`\`\`` : list))
       .addSeparatorComponents(sep())
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# Préfixe actuel : ${prefix}  ·  © NexStudio`));
 
