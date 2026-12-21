@@ -4,7 +4,10 @@ const botconfig = require('./botconfig');
 // Serveurs Lavalink publics (v4) utilises si aucun serveur perso n'est configure
 // (lavalinkHost vide dans Buyer/<numero>/config.js).
 const DEFAULT_NODES = [
-  { id: 'serenetia', host: 'lavalinkv4.serenetia.com', port: 443, authorization: 'https://seretia.link/discord', secure: true, retryAmount: 100, retryDelay: 10000 },
+  // MilloHost : premier choix (serveur public v4 qui accepte la connexion WebSocket).
+  { id: 'millohost', host: 'lava-v4.millohost.my.id', port: 443, authorization: 'https://discord.gg/mjS5J2K3ep', secure: true, retryAmount: 100, retryDelay: 10000 },
+  // Serenetia : secours ; le serveur public limite les connexions (code 4000), on reessaie moins souvent.
+  { id: 'serenetia', host: 'lavalinkv4.serenetia.com', port: 443, authorization: 'https://seretia.link/discord', secure: true, retryAmount: 100, retryDelay: 60000 },
 ];
 
 const NO_NODE = 'Aucun serveur Lavalink connecte pour le moment. Reessaie dans quelques secondes.';
@@ -30,7 +33,9 @@ function nodeErrorText(error) {
   if (/ENOTFOUND|EAI_AGAIN/i.test(raw)) return 'adresse introuvable';
   if (/ECONNREFUSED/i.test(raw)) return 'connexion refusee';
   if (/ETIMEDOUT|timeout/i.test(raw)) return 'delai depasse';
+  if (/disconnected before secure TLS|secure TLS|\bTLS\b|SSL/i.test(raw)) return 'connexion TLS interrompue';
   if (/ECONNRESET|socket hang up/i.test(raw)) return 'connexion interrompue';
+  if (/Too many websocket connections|websocket connections attempt|\b4000\b/i.test(raw)) return 'limite de connexions du serveur public (4000)';
   if (/Unable to connect after (\d+) attempts/i.test(raw)) return `connexion impossible apres ${raw.match(/(\d+)/)?.[1] || ''} essais`;
   return raw.slice(0, 120) || 'erreur inconnue';
 }
@@ -39,7 +44,7 @@ function disconnectText(txt) {
   const raw = String(txt || '').trim();
   if (raw === '1000') return 'fermeture par le serveur (1000)';
   if (raw === '1006') return 'connexion perdue (1006)';
-  if (raw === '4000') return 'limite de connexions du serveur public (4000)';
+  if (raw === '4000' || /Too many websocket connections/i.test(raw)) return 'limite de connexions du serveur public (4000)';
   return raw ? raw.slice(0, 120) : 'connexion perdue';
 }
 
@@ -96,12 +101,22 @@ function attach(client) {
   m.nodeManager.on('error', (node, error) => {
     logThrottled('error', `error:${node?.id || ''}`, `[musique] Lavalink ${node?.id || ''} : ${nodeErrorText(error)}`);
   });
-  m.nodeManager.on('connect', (node) => {
-    logThrottled('warn', `connect:${node?.id || ''}`, `[musique] Lavalink connecte : ${node?.id || ''}`);
+  // "connect" est emis des que /v4/info repond, avant la session WebSocket : on attend le message "ready".
+  m.nodeManager.on('raw', (node, payload) => {
+    if (payload?.op !== 'ready') return;
+    const host = node?.options?.host || node?.host || '';
+    logThrottled('warn', `ready:${node?.id || ''}`, `[musique] Lavalink pret : ${node?.id || ''}${host ? ` (${host})` : ''}`);
   });
   m.nodeManager.on('disconnect', (node, reason) => {
-    const txt = typeof reason === 'string' ? reason : (reason?.message || reason?.code || '');
-    logThrottled('warn', `disconnect:${node?.id || ''}`, `[musique] Lavalink deconnecte (${node?.id || ''}) : ${disconnectText(txt)} - reconnexion automatique`);
+    const code = Number(reason?.code);
+    const rawReason = typeof reason === 'string' ? reason : String(reason?.reason || reason?.message || '');
+    const isLimit = code === 4000 || /Too many websocket connections/i.test(rawReason);
+    const txt = isLimit ? '4000' : (rawReason || (code ? String(code) : ''));
+    const nodeId = node?.options?.id || node?.id || '';
+    const others = connectedNodes().filter((n) => (n.options?.id || n.id) !== nodeId).length;
+    const action = isLimit && others ? 'bascule sur un autre serveur' : 'reconnexion automatique';
+    const key = isLimit ? `disconnect:${node?.id || ''}:4000` : `disconnect:${node?.id || ''}`;
+    logThrottled('warn', key, `[musique] Lavalink deconnecte (${node?.id || ''}) : ${disconnectText(txt)} - ${action}`);
   });
   try {
     Promise.resolve(m.init({ id: String(client.user.id), username: String(client.user.username || 'Musique') }))
@@ -116,14 +131,18 @@ function getManager() {
   return manager;
 }
 
-function getNode() {
-  if (!manager) return null;
+// Nodes vraiment prets (connectes, /v4/info recu et session WebSocket "ready").
+function connectedNodes() {
+  if (!manager) return [];
   try {
-    // Un node n'est vraiment pret qu'apres /v4/info (info) et le message "ready" (sessionId).
-    return manager.nodeManager.leastUsedNodes().find((n) => n.connected && !!n.info && !!n.sessionId) || null;
+    return (manager.nodeManager.leastUsedNodes() || []).filter((n) => n && n.connected && !!n.info && !!n.sessionId);
   } catch {
-    return null;
+    return [];
   }
+}
+
+function getNode() {
+  return connectedNodes()[0] || null;
 }
 
 function isReady() {
@@ -175,23 +194,32 @@ async function search(query, requester) {
   const q = String(query ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
   if (!q) throw new Error('Indique un titre, un artiste ou un lien.');
   if (!manager) throw new Error("Le bot musique n'est pas encore prêt. Réessaie dans un instant.");
-  const node = getNode();
-  if (!node) throw new Error(NO_NODE);
+  const nodes = connectedNodes();
+  if (!nodes.length) throw new Error(NO_NODE);
   let res = null;
   let firstError = null;
-  try {
-    res = await node.search(manager.utils.transformQuery({ query: q }), requester);
-  } catch (e) {
-    firstError = e;
+  let used = null;
+  for (const node of nodes) {
+    try {
+      res = await node.search(manager.utils.transformQuery({ query: q }), requester);
+      used = node;
+      firstError = null;
+      break;
+    } catch (e) {
+      firstError = e;
+    }
   }
   const firstRes = res;
   let raw = pickTrack(res);
   if (!raw && !firstError && !looksLikeUrl(q)) {
-    // Deuxieme essai sur SoundCloud si la recherche YouTube ne donne rien.
-    try {
-      res = await node.search(manager.utils.transformQuery({ query: q, source: 'soundcloud' }), requester);
-      raw = pickTrack(res);
-    } catch {}
+    // Deuxieme essai sur SoundCloud (sur chaque node pret) si la recherche YouTube ne donne rien.
+    for (const node of [used, ...nodes].filter((n, i, arr) => n && arr.indexOf(n) === i)) {
+      try {
+        res = await node.search(manager.utils.transformQuery({ query: q, source: 'soundcloud' }), requester);
+        raw = pickTrack(res);
+        if (raw) break;
+      } catch {}
+    }
   }
   if (!raw) {
     if (firstError) throw new Error(explainError(firstError));
@@ -216,6 +244,7 @@ module.exports = {
   NO_NODE,
   attach,
   getManager,
+  connectedNodes,
   getNode,
   isReady,
   toDisplay,
