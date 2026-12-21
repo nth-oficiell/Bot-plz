@@ -203,6 +203,8 @@ function mergeConfigBuffer(localBuffer, remoteBuffer) {
     return localBuffer;
   }
   const merged = { ...remote, ...local };
+  // La marque affichee suit toujours celle du depot, meme si l'installation locale a encore l'ancienne valeur.
+  if (typeof remote.brand === 'string' && remote.brand) merged.brand = remote.brand;
   const remotePrices = remote.prices && typeof remote.prices === 'object' ? remote.prices : {};
   const localPrices = local.prices && typeof local.prices === 'object' ? local.prices : {};
   merged.prices = { ...remotePrices, ...localPrices };
