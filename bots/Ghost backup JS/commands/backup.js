@@ -115,7 +115,7 @@ const backupCommand = {
 
           if (ci.customId === 'backup_create') {
             if (!selected.length) return await ci.deferUpdate();
-            const left = store.cooldownLeft(i.guild.id);
+            const left = store.cooldownLeft(i.user.id);
             if (left > 0) {
               return await ci.reply(ui.payload({
                 title: `${WARN} Patiente un peu`,
@@ -140,7 +140,7 @@ const backupCommand = {
                   edit: true
                 }));
               }
-              const rec = store.create(i.guild.id, { name, createdBy: i.user.id, data: res.data, guildName: i.guild.name, cooldown: true });
+              const rec = store.create(i.user.id, { name, createdBy: i.user.id, data: res.data, guildName: i.guild.name, cooldown: true });
               const size = Buffer.byteLength(JSON.stringify(res.data));
               const lines = MODULES
                 .filter(m => selected.includes(m.key))
@@ -181,7 +181,7 @@ const backupCommand = {
     }
 
     if (sub === 'lister') {
-      const list = store.list(i.guild.id);
+      const list = store.list(i.user.id);
       if (!list.length) {
         return i.reply(ui.payload({
           title: `${TITLE} Tes sauvegardes (0/${store.MAX_BACKUPS})`,
@@ -199,13 +199,13 @@ const backupCommand = {
     }
 
     if (sub === 'info') {
-      const rec = store.get(i.guild.id, i.options.getString('id', true));
-      if (!rec) return i.reply(ui.payload({ title: `${WARN} Introuvable`, body: 'Sauvegarde introuvable.', ephemeral: true }));
+      const rec = store.get(i.user.id, i.options.getString('id', true));
+      if (!rec) return i.reply(ui.payload({ title: `${WARN} Introuvable`, body: 'Sauvegarde introuvable dans tes sauvegardes.', ephemeral: true }));
       const s = store.summarize(rec);
       const body = [
         `**ID :** ${s.id}`,
         `**Nom :** ${s.name}`,
-        `**Serveur :** ${s.guildName || i.guild.name}`,
+        `**Serveur d'origine :** ${s.guildName || 'Inconnu'}`,
         `**Créée par :** ${s.createdBy ? `<@${s.createdBy}>` : 'Inconnu'}`,
         `**Date :** ${fmtDate(s.createdAt)}`,
         ...contentLines(s)
@@ -224,8 +224,8 @@ const backupCommand = {
         }));
       }
       await i.deferReply({ flags: MessageFlags.Ephemeral });
-      const rec = store.get(i.guild.id, id);
-      if (!rec) return i.editReply(ui.payload({ title: `${WARN} Introuvable`, body: 'Sauvegarde introuvable.', edit: true }));
+      const rec = store.get(i.user.id, id);
+      if (!rec) return i.editReply(ui.payload({ title: `${WARN} Introuvable`, body: 'Sauvegarde introuvable dans tes sauvegardes.', edit: true }));
       try { await i.editReply(ui.payload({
         title: `${LOADING} Restauration en cours`,
         body: `**Sauvegarde :** #${rec.id} · ${rec.name}\nSuppression de l'existant pour chaque module, puis recréation complète...`,
@@ -266,8 +266,8 @@ const backupCommand = {
     }
 
     if (sub === 'supprimer') {
-      const rec = store.remove(i.guild.id, i.options.getString('id', true));
-      if (!rec) return i.reply(ui.payload({ title: `${WARN} Introuvable`, body: 'Sauvegarde introuvable.', ephemeral: true }));
+      const rec = store.remove(i.user.id, i.options.getString('id', true));
+      if (!rec) return i.reply(ui.payload({ title: `${WARN} Introuvable`, body: 'Sauvegarde introuvable dans tes sauvegardes.', ephemeral: true }));
       return i.reply(ui.payload({
         title: `${TRASH} Sauvegarde supprimée`,
         body: `La sauvegarde **#${rec.id}** · ${rec.name} a été supprimée.`,
@@ -276,8 +276,8 @@ const backupCommand = {
     }
 
     if (sub === 'exporter') {
-      const rec = store.get(i.guild.id, i.options.getString('id', true));
-      if (!rec) return i.reply(ui.payload({ title: `${WARN} Introuvable`, body: 'Sauvegarde introuvable.', ephemeral: true }));
+      const rec = store.get(i.user.id, i.options.getString('id', true));
+      if (!rec) return i.reply(ui.payload({ title: `${WARN} Introuvable`, body: 'Sauvegarde introuvable dans tes sauvegardes.', ephemeral: true }));
       const exported = {
         format: 'ghost-backup-js',
         version: 1,
@@ -311,7 +311,7 @@ const backupCommand = {
         const data = backupLib.validateBackup(rawData);
         const fallback = String(att.name || '').replace(/\.json$/i, '') || defaultName();
         const name = store.cleanName(i.options.getString('nom') || parsed?.name || fallback, defaultName());
-        const rec = store.create(i.guild.id, { name, createdBy: i.user.id, data, guildName: i.guild.name });
+        const rec = store.create(i.user.id, { name, createdBy: i.user.id, data, guildName: i.guild.name });
         const body = [
           `**ID :** ${rec.id}`,
           `**Nom :** ${rec.name}`,
@@ -332,7 +332,7 @@ const backupCommand = {
     try {
       if (!i.guildId || !canManage(i)) return i.respond([]);
       const query = String(i.options.getFocused() || '').toLowerCase();
-      const choices = store.list(i.guildId)
+      const choices = store.list(i.user.id)
         .filter(b => String(b.id) === query || b.name.toLowerCase().includes(query))
         .slice(0, 25)
         .map(b => ({ name: `#${b.id} · ${b.name}`.slice(0, 100), value: String(b.id) }));

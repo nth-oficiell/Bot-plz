@@ -16,6 +16,7 @@ function helpPayload(opts = {}) {
       '',
       '**Sauvegarde :** au choix, salons, paramètres, catégories, rôles, membres, bannis, émojis et stickers.',
       '**Restauration :** pour chaque module sauvegardé, supprime l\'existant puis le recrée à l\'identique.',
+      '**Tes sauvegardes sont liées à ton compte :** crée-les sur un serveur, restaure-les sur n\'importe quel autre.',
       '**Permission requise :** Gérer le serveur ou Administrateur.'
     ].join('\n');
   return ui.payload({ title: `${ui.TITLE} Ghost backup JS`, body, ...opts });
