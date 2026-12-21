@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const {
   ActionRowBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder,
-  SectionBuilder, ThumbnailBuilder,
+  SectionBuilder, ThumbnailBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder,
   ModalBuilder, LabelBuilder, TextInputBuilder, TextInputStyle, MessageFlags, PermissionFlagsBits,
 } = require('discord.js');
 const botconfig = require('./botconfig');
@@ -105,13 +105,46 @@ function liveInfo(panel) {
   return bits.join(' · ');
 }
 
+function httpUrl(url) {
+  return /^https?:\/\//i.test(String(url || '')) ? String(url) : '';
+}
+
+// Banniere du serveur choisi (affichee en grand dans l'en-tete).
+function headerBanner(selected) {
+  return httpUrl(selected?.banner);
+}
+
 // Image d'en-tete : icone du serveur choisi, sinon avatar du bot Dmall.
 function headerThumb(panel, selected) {
   let url = selected?.icon || '';
   if (!url) {
     try { url = panel.client?.user?.displayAvatarURL?.({ size: 128 }) || ''; } catch { url = ''; }
   }
-  return /^https?:\/\//i.test(String(url)) ? String(url) : '';
+  return httpUrl(url);
+}
+
+// Avatar d'un bot emetteur actif du membre (icone du bloc Reglages).
+function senderThumb(panel) {
+  const first = senders.list(panel.userId).find(s => s.active !== false && s.state === 'online' && s.client?.user);
+  if (!first) return '';
+  try {
+    return httpUrl(first.client.user.displayAvatarURL?.({ size: 128 }));
+  } catch {
+    return '';
+  }
+}
+
+// Ajoute un bloc de texte, avec une petite icone a droite si une URL est fournie.
+function addBlock(c, url, content) {
+  if (url) {
+    try {
+      c.addSectionComponents(new SectionBuilder()
+        .addTextDisplayComponents(td(content))
+        .setThumbnailAccessory(new ThumbnailBuilder().setURL(url)));
+      return;
+    } catch {}
+  }
+  c.addTextDisplayComponents(td(content));
 }
 
 function delayLabel(panel) {
@@ -157,15 +190,17 @@ function senderNames(panel) {
   const list = senders.list(panel.userId);
   if (!list.length) return '';
   const shown = list.slice(0, 8);
-  const tag = (s) => {
-    const name = String(s.name || 'bot').slice(0, 32);
-    if (s.active === false) return `\`${name}\` (désactivé)`;
-    if (s.state === 'online') return `\`${name}\``;
-    if (s.state === 'connecting') return `\`${name}\` (connexion)`;
-    return `\`${name}\` (hors ligne)`;
-  };
+  const tag = (s) => `${stateDot(s)} \`${String(s.name || 'bot').slice(0, 32)}\``;
   const more = list.length > shown.length ? ` · +${list.length - shown.length}` : '';
   return `${shown.map(tag).join(' · ')}${more}`;
+}
+
+// Point de statut : ● en ligne, ◐ connexion, ○ hors ligne, ◌ désactivé.
+function stateDot(s) {
+  if (s.active === false) return '◌';
+  if (s.state === 'online') return '●';
+  if (s.state === 'connecting') return '◐';
+  return '○';
 }
 
 function botOptionDesc(s) {
@@ -206,15 +241,19 @@ function progressLines(panel) {
   }
   if (panel.warning) lines.push(`-# Attention · ${String(panel.warning).slice(0, 200)}`);
 
-  // Statistiques cumulees du membre et derniers envois.
+  // Statistiques cumulees du membre (bloc de code en colonnes) et derniers envois.
   const st = memberStats.get(panel.userId);
   if (st.runs || st.sent || st.failed || st.stopped || st.history.length) {
-    const sb = [];
-    if (st.runs) sb.push(plural(st.runs, 'envoi', 'envois'));
-    sb.push(plural(st.sent, 'envoyé', 'envoyés'));
-    sb.push(plural(st.failed, 'échoué', 'échoués'));
-    if (st.stopped) sb.push(plural(st.stopped, 'arrêté', 'arrêtés'));
-    lines.push(`-# Tes stats · ${sb.join(' · ')}`);
+    const row = (label, n) => `${label.padEnd(8)}${fmtNum(n)}`;
+    lines.push('-# Tes stats');
+    lines.push([
+      '```',
+      row('Envois', st.runs),
+      row('Envoyés', st.sent),
+      row('Échoués', st.failed),
+      row('Arrêtés', st.stopped),
+      '```',
+    ].join('\n'));
     const hist = st.history.slice(0, memberStats.HISTORY_SHOW);
     if (hist.length) {
       lines.push('-# Derniers envois');
@@ -234,11 +273,11 @@ function renderPayload(panel) {
   const text = String(panel.text || '');
   const clean = text.trim();
   const rawLines = clean ? clean.split('\n') : [];
-  const cut = rawLines.slice(0, PREVIEW_LINES).map(l => l.slice(0, PREVIEW_LINE_CHARS));
+  const cut = rawLines.slice(0, PREVIEW_LINES).map(l => l.slice(0, PREVIEW_LINE_CHARS).replace(/`{3,}/g, m => m.split('').join('\u200B')));
   const truncated = rawLines.length > PREVIEW_LINES || rawLines.slice(0, PREVIEW_LINES).some(l => l.length > PREVIEW_LINE_CHARS);
-  const shownLines = cut.map(l => `> ${l}`);
-  if (clean && truncated) shownLines.push('> …');
-  const preview = shownLines.length ? shownLines.join('\n') : '*Aucun texte défini*';
+  const preview = clean
+    ? ['```', ...cut, ...(truncated ? ['…'] : []), '```'].join('\n')
+    : '*Aucun texte défini*';
 
   const allSenders = senders.list(panel.userId);
   const connecting = allSenders.some(s => s.state === 'connecting');
@@ -259,7 +298,7 @@ function renderPayload(panel) {
   const messageLines = [
     '-# MESSAGE',
     clean ? preview : '*Aucun texte défini*',
-    clean ? `-# \`${text.length}\` / \`2000\` caractères` : '-# Menu Actions › Écrire le message',
+    clean ? `-# \`${text.length}\` / \`2000\` caractères` : '-# Utilise le menu ci-dessous pour écrire le message.',
   ];
 
   // Section Réglages (les bots emetteurs affiches sont ceux du membre qui a ouvert le panel)
@@ -271,16 +310,23 @@ function renderPayload(panel) {
   const names = senderNames(panel);
   if (names) settingLines.push(`-# ${names}`);
   settingLines.push(`**Exclus (.dm off)** · ${optout.count()}`);
-  if (!allSenders.length && !connecting) settingLines.push('-# Ajoute tes propres tokens de bots dans le menu Actions.');
+  if (!allSenders.length && !connecting) settingLines.push('-# Ajoute tes propres tokens de bots avec le menu ci-dessous.');
   if (allSenders.length > 25) settingLines.push('-# Seuls les 25 premiers bots sont dans la liste des bots actifs.');
 
   const c = new ContainerBuilder().setAccentColor(ACCENT);
+  const banner = headerBanner(selected);
   const thumb = headerThumb(panel, selected);
   const title = [
     td('# Dmall'),
     td(panel.userName ? `-# Panel de **${String(panel.userName).slice(0, 40)}** · messages privés` : '-# Messages privés · envoi groupé'),
   ];
-  if (thumb) {
+  if (banner) {
+    // Banniere du serveur en grand dans l'en-tete.
+    c.addTextDisplayComponents(...title);
+    try {
+      c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(banner)));
+    } catch {}
+  } else if (thumb) {
     try {
       c.addSectionComponents(new SectionBuilder().addTextDisplayComponents(...title).setThumbnailAccessory(new ThumbnailBuilder().setURL(thumb)));
     } catch {
@@ -291,8 +337,8 @@ function renderPayload(panel) {
   }
   c.addSeparatorComponents(sep());
 
-  // Serveur + choix du serveur
-  c.addTextDisplayComponents(td(serverLines.join('\n')));
+  // Serveur + choix du serveur (icone du serveur dans le bloc si la banniere occupe deja l'en-tete)
+  addBlock(c, banner ? httpUrl(selected?.icon) : '', serverLines.join('\n'));
   const options = guilds.slice(0, 25).map((g) => {
     const opt = new StringSelectMenuOptionBuilder()
       .setLabel((g.name || 'Serveur').slice(0, 100))
@@ -319,13 +365,25 @@ function renderPayload(panel) {
     ));
   }
 
-  // Message
+  // Message + menu pour écrire ou modifier le texte
   c.addSeparatorComponents(sep());
   c.addTextDisplayComponents(td(messageLines.join('\n')));
+  c.addActionRowComponents(new ActionRowBuilder().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId(`dm_edit:${panel.pid}`)
+      .setPlaceholder(clean ? 'Modifier le message' : 'Écrire le message')
+      .setDisabled(panel.sending)
+      .addOptions(
+        new StringSelectMenuOptionBuilder()
+          .setLabel(clean ? 'Modifier le message' : 'Écrire le message')
+          .setValue('text')
+          .setDescription((clean ? `Texte actuel · ${text.length} caractères` : 'Aucun texte défini').slice(0, 100)),
+      ),
+  ));
 
-  // Réglages + vitesse
+  // Réglages + vitesse (avatar d'un bot emetteur dans le bloc)
   c.addSeparatorComponents(sep());
-  c.addTextDisplayComponents(td(settingLines.join('\n')));
+  addBlock(c, senderThumb(panel), settingLines.join('\n'));
   const curSec = isAutoDelay(panel) ? 0 : delaySeconds(panel);
   const delayOptions = DELAYS.map((sec) => {
     const opt = new StringSelectMenuOptionBuilder()
@@ -347,7 +405,7 @@ function renderPayload(panel) {
   if (allSenders.length) {
     const botOptions = allSenders.slice(0, 25).map((s, i) => {
       const opt = new StringSelectMenuOptionBuilder()
-        .setLabel(String(s.name || 'bot').slice(0, 100))
+        .setLabel(`${stateDot(s)} ${String(s.name || 'bot').slice(0, 90)}`)
         .setValue(String(i))
         .setDescription(botOptionDesc(s).slice(0, 100));
       if (s.active !== false) opt.setDefault(true);
@@ -371,8 +429,21 @@ function renderPayload(panel) {
         .addOptions({ label: 'Aucun bot', value: 'none' }),
     ));
   }
+  // Gestion des tokens (ajouter ou retirer ses bots emetteurs)
+  c.addActionRowComponents(new ActionRowBuilder().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId(`dm_tokens:${panel.pid}`)
+      .setPlaceholder(allSenders.length ? 'Gérer mes bots émetteurs' : 'Ajouter mes bots émetteurs')
+      .setDisabled(panel.sending)
+      .addOptions(
+        new StringSelectMenuOptionBuilder()
+          .setLabel(allSenders.length ? 'Modifier mes bots émetteurs' : 'Ajouter mes bots émetteurs')
+          .setValue('senders')
+          .setDescription((allSenders.length ? senderSummary(panel) : 'Coller les tokens de tes propres bots').slice(0, 100)),
+      ),
+  ));
 
-  // Progression + actions
+  // Progression + lancement / arrêt
   c.addSeparatorComponents(sep());
   c.addTextDisplayComponents(td(progressLines(panel).join('\n')));
   const startDesc = panel.sending
@@ -380,28 +451,30 @@ function renderPayload(panel) {
     : selected
       ? `Envoyer à ${fmtNum(memberCount(selected))} membres`
       : 'Choisis un serveur et écris le message';
-  const actionSelect = new StringSelectMenuBuilder()
-    .setCustomId(`dm_action:${panel.pid}`)
-    .setPlaceholder(panel.sending ? 'Envoi en cours...' : 'Choisir une action')
-    .addOptions(
-      new StringSelectMenuOptionBuilder()
-        .setLabel('Écrire le message')
-        .setValue('text')
-        .setDescription((clean ? `Texte actuel · ${text.length} caractères` : 'Aucun texte défini').slice(0, 100)),
-      new StringSelectMenuOptionBuilder()
-        .setLabel('Tes bots émetteurs')
-        .setValue('senders')
-        .setDescription((allSenders.length ? senderSummary(panel) : 'Ajouter tes propres tokens de bots').slice(0, 100)),
-      new StringSelectMenuOptionBuilder()
-        .setLabel("Lancer l'envoi")
-        .setValue('start')
-        .setDescription(startDesc.slice(0, 100)),
-      new StringSelectMenuOptionBuilder()
-        .setLabel("Arrêter l'envoi")
-        .setValue('stop')
-        .setDescription(panel.sending ? "Stopper l'envoi en cours" : 'Aucun envoi en cours'),
-    );
-  c.addActionRowComponents(new ActionRowBuilder().addComponents(actionSelect));
+  c.addActionRowComponents(new ActionRowBuilder().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId(`dm_start:${panel.pid}`)
+      .setPlaceholder(panel.sending ? 'Envoi en cours...' : "Lancer l'envoi")
+      .setDisabled(panel.sending)
+      .addOptions(
+        new StringSelectMenuOptionBuilder()
+          .setLabel("Lancer l'envoi")
+          .setValue('start')
+          .setDescription(startDesc.slice(0, 100)),
+      ),
+  ));
+  c.addActionRowComponents(new ActionRowBuilder().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId(`dm_stop:${panel.pid}`)
+      .setPlaceholder(panel.sending ? "Arrêter l'envoi" : 'Aucun envoi en cours')
+      .setDisabled(!panel.sending)
+      .addOptions(
+        new StringSelectMenuOptionBuilder()
+          .setLabel("Arrêter l'envoi")
+          .setValue('stop')
+          .setDescription(panel.sending ? "Stopper l'envoi en cours" : 'Aucun envoi en cours'),
+      ),
+  ));
 
   c.addSeparatorComponents(sep()).addTextDisplayComponents(td('-# © NexStudio'));
 
@@ -698,8 +771,7 @@ async function onInteraction(interaction) {
     return interaction.reply(ephemeral('Ce panel a expiré. Relance `.dmall`.')).catch(() => {});
   }
   if (interaction.user.id !== panel.userId) {
-    const who = panel.userName ? ` de **${String(panel.userName).slice(0, 40)}**` : '';
-    return interaction.reply(ephemeral(`Ce panel${who} n'est pas le tien. Ouvre le tien avec \`.dmall\` pour utiliser tes propres bots émetteurs.`)).catch(() => {});
+    return interaction.reply(ephemeral('Ce panneau appartient à un autre membre. Utilisez `/buybot` ou `/mybots` pour ouvrir le vôtre.')).catch(() => {});
   }
 
   if (interaction.isModalSubmit() && id.startsWith('dm_text:')) {
@@ -736,25 +808,30 @@ async function onInteraction(interaction) {
     return;
   }
 
-  if (interaction.isStringSelectMenu() && id.startsWith('dm_action:')) {
-    const action = String(interaction.values?.[0] || '');
-    if (action === 'stop') {
-      if (!panel.sending) return interaction.reply(ephemeral("Aucun envoi n'est en cours.")).catch(() => {});
-      panel.stopped = true;
-      wakeAll(panel);
-      return interaction.reply(ephemeral("Arrêt de l'envoi demandé.")).catch(() => {});
-    }
+  if (interaction.isStringSelectMenu() && id.startsWith('dm_edit:')) {
     if (panel.sending) return interaction.reply(ephemeral('Un envoi est déjà en cours.')).catch(() => {});
-    if (action === 'text') return interaction.showModal(textModal(panel));
-    if (action === 'senders') return interaction.showModal(sendersModal(panel));
-    if (action === 'start') {
-      if (!panel.text) return interaction.reply(ephemeral("Modifie d'abord le texte du message.")).catch(() => {});
-      if (!panel.serverId) return interaction.reply(ephemeral("Choisis d'abord un serveur dans la liste.")).catch(() => {});
-      await interaction.deferUpdate().catch(() => {});
-      launch(panel).catch(e => console.error('[dmall]', e));
-      return;
-    }
-    return interaction.reply(ephemeral('Action inconnue.')).catch(() => {});
+    return interaction.showModal(textModal(panel));
+  }
+
+  if (interaction.isStringSelectMenu() && id.startsWith('dm_tokens:')) {
+    if (panel.sending) return interaction.reply(ephemeral('Un envoi est déjà en cours.')).catch(() => {});
+    return interaction.showModal(sendersModal(panel));
+  }
+
+  if (interaction.isStringSelectMenu() && id.startsWith('dm_start:')) {
+    if (panel.sending) return interaction.reply(ephemeral('Un envoi est déjà en cours.')).catch(() => {});
+    if (!panel.text) return interaction.reply(ephemeral("Modifie d'abord le texte du message.")).catch(() => {});
+    if (!panel.serverId) return interaction.reply(ephemeral("Choisis d'abord un serveur dans la liste.")).catch(() => {});
+    await interaction.deferUpdate().catch(() => {});
+    launch(panel).catch(e => console.error('[dmall]', e));
+    return;
+  }
+
+  if (interaction.isStringSelectMenu() && id.startsWith('dm_stop:')) {
+    if (!panel.sending) return interaction.reply(ephemeral("Aucun envoi n'est en cours.")).catch(() => {});
+    panel.stopped = true;
+    wakeAll(panel);
+    return interaction.reply(ephemeral("Arrêt de l'envoi demandé.")).catch(() => {});
   }
 
   // Choix des bots emetteurs actifs : seuls les bots coches envoient les MP.
@@ -809,5 +886,5 @@ async function onInteraction(interaction) {
 module.exports = {
   SEND_DELAY_MS, MIN_DELAY_MS, DELAYS, AUTO_CONCURRENCY, panels, canUse, isOwner, renderPayload, openPanel, launch, editPanel, onInteraction, memberCount,
   refreshGuilds, isAutoDelay, delayLabel, delayOptionLabel, sendDm, progressLines, senderSummary, senderNames, scheduleEdit, sleepPanel, wakeAll,
-  fmtDuration, fmtRate, fmtWhen, liveInfo, botOptionDesc,
+  fmtDuration, fmtRate, fmtWhen, liveInfo, botOptionDesc, headerBanner, headerThumb, senderThumb, stateDot,
 };

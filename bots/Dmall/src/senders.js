@@ -245,7 +245,7 @@ function guildEntries(userId) {
     for (const g of cache.values()) {
       let entry = map.get(g.id);
       if (!entry) {
-        entry = { id: g.id, name: g.name || 'Serveur', icon: g.iconURL?.({ size: 128 }) || '', memberCount: 0, ownerId: g.ownerId || '', senders: [] };
+        entry = { id: g.id, name: g.name || 'Serveur', icon: g.iconURL?.({ size: 128 }) || '', banner: g.bannerURL?.({ size: 1024 }) || '', memberCount: 0, ownerId: g.ownerId || '', senders: [] };
         map.set(g.id, entry);
       }
       entry.memberCount = Math.max(entry.memberCount, count(g));
