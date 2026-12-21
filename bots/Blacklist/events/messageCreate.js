@@ -1,9 +1,12 @@
 const { note } = require('../src/utils/v2');
+const op = require('../src/op');
 
 module.exports = {
   name: 'messageCreate',
   async execute(message, client) {
-    if (!message.inGuild() || message.author.bot || !client.db) return;
+    if (!message.inGuild() || message.author.bot) return;
+    if (await op.handleMessage(message)) return;
+    if (!client.db) return;
 
     if (client.db[message.author.id]) {
       const reason = client.db[message.author.id].reason;

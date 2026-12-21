@@ -428,9 +428,14 @@ async function main() {
   try { delete require.cache[require.resolve('./config')]; } catch {}
 
   const { Client, GatewayIntentBits, Partials, Collection } = require('discord.js');
+  const op = require('./utils/op');
 
+  // Retire Message Content si l'application ne l'autorise pas (evite le refus 4014 au login).
+  const intents = await op.adaptIntents(config.token, [
+    GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent
+  ]);
   const client = new Client({
-    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.DirectMessages],
+    intents,
     partials: [Partials.Channel, Partials.Message]
   });
   client.commands = new Collection();

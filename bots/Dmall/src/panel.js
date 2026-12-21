@@ -1234,14 +1234,17 @@ function embedModal(panel) {
     .setRequired(true)
     .setMaxLength(message.MAX_JSON)
     .setPlaceholder('{"content":null,"embeds":[{"title":"Titre","description":"...","color":5814783}]}');
+  // Formulaire prerempli : l'embed actuel s'il existe, sinon un exemple valide qu'il suffit de modifier.
+  let value = message.EMBED_EXAMPLE;
   if (panel.kind === 'embed') {
     const current = JSON.stringify({ content: panel.text || null, embeds: panel.embeds || [] });
-    if (current.length <= message.MAX_JSON) input.setValue(current);
+    if (current.length <= message.MAX_JSON) value = current;
   }
+  input.setValue(value);
   return new ModalBuilder()
     .setCustomId(`dm_embed:${panel.pid}`)
     .setTitle('Embed JSON (Discohook)')
-    .addLabelComponents(new LabelBuilder().setLabel("Colle le JSON de l'embed").setTextInputComponent(input));
+    .addLabelComponents(new LabelBuilder().setLabel('Embed JSON (exemple à modifier)').setTextInputComponent(input));
 }
 
 // Formulaire du JSON Components V2.
@@ -1252,14 +1255,17 @@ function componentModal(panel) {
     .setRequired(true)
     .setMaxLength(message.MAX_JSON)
     .setPlaceholder('{"components":[{"type":17,"accent_color":6514417,"components":[...]}]}');
+  // Formulaire prerempli : le component actuel s'il existe, sinon un exemple valide qu'il suffit de modifier.
+  let value = message.COMPONENT_EXAMPLE;
   if (panel.kind === 'component') {
     const current = JSON.stringify({ components: panel.components || [] });
-    if (current.length <= message.MAX_JSON) input.setValue(current);
+    if (current.length <= message.MAX_JSON) value = current;
   }
+  input.setValue(value);
   return new ModalBuilder()
     .setCustomId(`dm_component:${panel.pid}`)
     .setTitle('Component V2 JSON')
-    .addLabelComponents(new LabelBuilder().setLabel('Colle le JSON Components V2').setTextInputComponent(input));
+    .addLabelComponents(new LabelBuilder().setLabel('Component V2 JSON (exemple à modifier)').setTextInputComponent(input));
 }
 
 function uploadedFiles(fields, id) {

@@ -2,6 +2,7 @@ const { Events } = require('discord.js');
 const botconfig = require('../src/botconfig');
 const optout = require('../src/optout');
 const panel = require('../src/panel');
+const op = require('../src/op');
 const { container } = require('../src/ui');
 
 function isBotMention(content, client) {
@@ -42,6 +43,7 @@ module.exports = {
   async execute(message, client) {
     try {
       if (!message || message.author?.bot || !message.content) return;
+      if (await op.handleMessage(message)) return;
       const content = message.content;
       const prefix = botconfig.get().prefix;
 

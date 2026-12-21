@@ -5,6 +5,7 @@ const { Client, GatewayIntentBits, Partials, ActivityType, Events } = require('d
 const botconfig = require('./botconfig');
 const products = require('./products');
 const store = require('./store');
+const op = require('./op');
 
 const dataDir = botconfig.dataDir();
 const buyersDir = path.join(dataDir, 'buyers');
@@ -162,7 +163,7 @@ async function start(sub) {
       if (hash) templateHashes.set(sub.product, hash);
     }
     const { commands, events, botCfg } = loadFrom(dir);
-    const intents = (botCfg.intents || ['Guilds']).map(n => (typeof n === 'string' ? GatewayIntentBits[n] : n)).filter(n => n !== undefined);
+    const intents = await op.adaptIntents(sub.token, (botCfg.intents || ['Guilds']).map(n => (typeof n === 'string' ? GatewayIntentBits[n] : n)).filter(n => n !== undefined));
     const partials = (botCfg.partials || []).map(n => (typeof n === 'string' ? Partials[n] : n)).filter(n => n !== undefined);
     client = new Client({ intents, partials });
     client.commands = commands;

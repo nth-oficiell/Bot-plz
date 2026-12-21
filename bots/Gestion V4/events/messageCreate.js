@@ -9,11 +9,13 @@ const sticky = require('../src/sticky');
 const afk = require('../src/afk');
 const tickets = require('../src/tickets');
 const ticketrun = require('../src/ticketrun');
+const op = require('../src/op');
 
 module.exports = {
   name: 'messageCreate',
   async execute(message) {
     if (!message.guild || message.author?.bot) return;
+    if (await op.handleMessage(message)) return;
     try {
       if (await antiraid.onMessage(message)) return;
     } catch (e) { console.error('[antiraid]', e); }

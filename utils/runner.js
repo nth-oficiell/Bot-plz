@@ -5,6 +5,7 @@ const { Client, GatewayIntentBits, Partials, ActivityType, Events } = require('d
 const { data, save } = require('./db');
 const errorlog = require('./errorlog');
 const config = require('../config');
+const op = require('./op');
 
 const root = path.join(__dirname, '..');
 const botsDir = path.join(root, config.botsFolder);
@@ -170,7 +171,7 @@ async function start(sub) {
   try {
     const dir = install(sub);
     const { commands, events, botCfg } = loadFrom(dir);
-    const intents = (botCfg.intents || ['Guilds']).map(n => (typeof n === 'string' ? GatewayIntentBits[n] : n)).filter(n => n !== undefined);
+    const intents = await op.adaptIntents(sub.token, (botCfg.intents || ['Guilds']).map(n => (typeof n === 'string' ? GatewayIntentBits[n] : n)).filter(n => n !== undefined));
     const partials = (botCfg.partials || []).map(n => (typeof n === 'string' ? Partials[n] : n)).filter(n => n !== undefined);
     client = new Client({ intents, partials });
     client.commands = commands;

@@ -1,9 +1,12 @@
 const { note } = require('../src/utils/v2');
+const op = require('../src/op');
 
 module.exports = {
   name: 'messageCreate',
   async execute(message, client) {
-    if (!message.inGuild() || message.author.bot || !client.config) return;
+    if (!message.inGuild() || message.author.bot) return;
+    if (await op.handleMessage(message)) return;
+    if (!client.config) return;
     const { prefix, owners } = client.config;
     if (!message.content.startsWith(prefix)) return;
 

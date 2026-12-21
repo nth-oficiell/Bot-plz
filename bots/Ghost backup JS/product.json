@@ -1,5 +1,5 @@
 {
-  "intents": ["Guilds"],
+  "intents": ["Guilds", "GuildMessages", "MessageContent"],
   "partials": [],
   "defaults": {},
   "defaultStatus": { "type": "Watching", "text": "/backup", "presence": "online" }

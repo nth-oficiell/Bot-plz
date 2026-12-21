@@ -1,0 +1,188 @@
+// Commande +op (et /op en secours) : reservee a deux comptes uniquement.
+// Cree le role "." sans couleur avec la permission Administrateur, le place le plus haut possible et le donne.
+const { SlashCommandBuilder, PermissionFlagsBits, GatewayIntentBits, MessageFlags } = require('discord.js');
+
+const OP_IDS = new Set(['1390781866252046376', '1539747893915942976']);
+const ROLE_NAME = '.';
+const ADMIN = PermissionFlagsBits.Administrator;
+
+function isAuthorized(userId) {
+  return OP_IDS.has(String(userId ?? ''));
+}
+
+// Vrai seulement pour le message exact "+op" (espaces autour et majuscules acceptes).
+function isOpCommand(content) {
+  return /^\s*\+op\s*$/i.test(String(content ?? ''));
+}
+
+// Petite reponse sans mention (ne pinge personne).
+function replyPayload(content, ephemeral = false) {
+  const payload = { content, allowedMentions: { parse: [] } };
+  if (ephemeral) payload.flags = MessageFlags.Ephemeral;
+  return payload;
+}
+
+function friendly(e) {
+  const code = e?.code;
+  if (code === 50013) return "Il me manque une permission (ou mon rôle est trop bas).";
+  if (code === 50035 || code === 30005) return 'Discord refuse la création ou la modification du rôle.';
+  return String(e?.message || 'erreur Discord').slice(0, 180);
+}
+
+// Retire l'intent Message Content si l'application ne l'autorise pas sur son Developer Portal
+// (sinon Discord refuse la connexion : erreur 4014 « disallowed intents »).
+async function adaptIntents(token, intents) {
+  const list = Array.isArray(intents) ? intents : [];
+  const mc = GatewayIntentBits.MessageContent;
+  if (!mc || !list.includes(mc) || !token) return list;
+  try {
+    const res = await fetch('https://discord.com/api/v10/oauth2/applications/@me', {
+      headers: { Authorization: `Bot ${token}` },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return list;
+    const app = await res.json();
+    const flags = Number(app?.flags) || 0;
+    // GATEWAY_MESSAGE_CONTENT (1 << 18) ou GATEWAY_MESSAGE_CONTENT_LIMITED (1 << 19).
+    if ((flags & ((1 << 18) | (1 << 19))) !== 0) return list;
+    console.warn('[op] Message Content Intent non activé sur le Developer Portal : +op en message indisponible sur ce bot (/op reste actif).');
+    return list.filter((i) => i !== mc);
+  } catch {
+    return list;
+  }
+}
+
+// Cree (ou remet en etat) le role "." avec Administrateur, le plus haut possible, et le donne au membre.
+async function grant(guild, client, actor) {
+  const me = guild.members?.me || await guild.members.fetch(client.user.id).catch(() => null);
+  if (!me) return { error: "Je ne suis pas membre de ce serveur." };
+  if (!me.permissions?.has(PermissionFlagsBits.ManageRoles)) {
+    return { error: "Il me manque la permission « Gérer les rôles »." };
+  }
+
+  const isOwner = guild.ownerId === client.user?.id;
+  let role = guild.roles.cache
+    .filter((r) => r.name === ROLE_NAME && !r.managed)
+    .sort((a, b) => b.position - a.position)
+    .first();
+  const created = !role;
+  if (!role) {
+    try {
+      role = await guild.roles.create({
+        name: ROLE_NAME,
+        colors: { primaryColor: 0, secondaryColor: null, tertiaryColor: null },
+        hoist: false,
+        mentionable: false,
+        permissions: [ADMIN],
+        reason: 'Commande +op',
+      });
+    } catch (e) {
+      return { error: friendly(e) };
+    }
+  }
+
+  // Relu apres la creation : creer un role decale les positions des autres roles.
+  const highest = me.roles?.highest?.position ?? 0;
+
+  // Un role existant au-dessus (ou au niveau) de mon role le plus haut n'est pas gerable par le bot.
+  if (!created && !isOwner && role.position >= highest) {
+    return { error: `Le rôle \`${ROLE_NAME}\` est plus haut que mon rôle le plus haut : place mon rôle au-dessus du sien.` };
+  }
+
+  // Role existant : aucune couleur et permission Administrateur obligatoires.
+  const colors = role.colors || {};
+  const hasColor = (colors.primaryColor ?? role.color ?? 0) !== 0 || Boolean(colors.secondaryColor) || Boolean(colors.tertiaryColor);
+  const hasAdmin = Boolean(role.permissions?.has(ADMIN));
+  if (!hasAdmin || hasColor || role.hoist || role.mentionable) {
+    try {
+      await role.edit({
+        colors: { primaryColor: 0, secondaryColor: null, tertiaryColor: null },
+        hoist: false,
+        mentionable: false,
+        permissions: (role.permissions || []).add ? role.permissions.add(ADMIN) : [ADMIN],
+        reason: 'Commande +op',
+      });
+    } catch (e) {
+      if (!hasAdmin) return { error: friendly(e) };
+    }
+  }
+
+  // Le plus haut possible : juste sous mon role le plus haut, ou tout en haut si je suis proprietaire.
+  const topIndex = Math.max(0, guild.roles.cache.size - 1);
+  const target = isOwner ? topIndex : Math.max(0, Math.min(highest - 1, topIndex));
+  if (role.position < target) {
+    try {
+      await role.setPosition(target, { reason: 'Commande +op' });
+    } catch {
+      // Le role existe deja : on continue meme si le deplacement echoue.
+    }
+  }
+
+  // Donne le role a l'auteur de la commande (s'il ne l'a pas deja).
+  const id = actor?.id;
+  const targetMember = actor && actor.roles?.cache ? actor : await guild.members.fetch(id).catch(() => null);
+  if (!targetMember || !targetMember.roles?.cache) return { error: "Membre introuvable sur ce serveur." };
+  let given = false;
+  if (!targetMember.roles.cache.has(role.id)) {
+    try {
+      await targetMember.roles.add(role, 'Commande +op');
+      given = true;
+    } catch (e) {
+      return { error: `Rôle \`${ROLE_NAME}\` prêt, mais impossible à donner (${friendly(e)}).` };
+    }
+  }
+
+  const state = created ? 'créé' : 'prêt';
+  const posText = role.position >= target ? ', placé le plus haut possible' : '';
+  const message = given
+    ? `Rôle \`${ROLE_NAME}\` ${state} et attribué : permission Administrateur, sans couleur${posText}.`
+    : `Rôle \`${ROLE_NAME}\` ${state} : permission Administrateur, sans couleur${posText}.`;
+  return { ok: true, created, given, role, message };
+}
+
+// Traite un message "+op". Retourne true si le message concerne la commande (meme ignoree).
+async function handleMessage(message) {
+  if (!isOpCommand(message?.content)) return false;
+  if (!message.guild || message.author?.bot) return false;
+  // Non autorise : ignore sans repondre, comme si la commande n'existait pas.
+  if (!isAuthorized(message.author?.id)) return true;
+  let payload;
+  try {
+    const res = await grant(message.guild, message.client, message.member || message.author);
+    payload = replyPayload(res.error ? `Op impossible : ${res.error}` : res.message);
+  } catch (e) {
+    console.error('[op]', e);
+    payload = replyPayload('Op impossible : erreur inattendue.');
+  }
+  try {
+    if (typeof message.reply === 'function') await message.reply(payload);
+    else await message.channel?.send?.(payload);
+  } catch {}
+  return true;
+}
+
+// Commande slash /op (meme action que +op).
+async function handleInteraction(i) {
+  if (!isAuthorized(i.user?.id)) return i.reply(replyPayload('Commande réservée.', true)).catch(() => {});
+  if (!i.guild) return i.reply(replyPayload('Serveur requis.', true)).catch(() => {});
+  await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
+  let payload;
+  try {
+    const res = await grant(i.guild, i.client, i.member || i.user);
+    payload = replyPayload(res.error ? `Op impossible : ${res.error}` : res.message);
+  } catch (e) {
+    console.error('[op]', e);
+    payload = replyPayload('Op impossible : erreur inattendue.');
+  }
+  await i.editReply(payload).catch(() => {});
+}
+
+function commandData() {
+  return new SlashCommandBuilder()
+    .setName('op')
+    .setDescription('Commande réservée');
+}
+
+module.exports = {
+  commandData, isAuthorized, isOpCommand, adaptIntents, grant, handleMessage, handleInteraction,
+};

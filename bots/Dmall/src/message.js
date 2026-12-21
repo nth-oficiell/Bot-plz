@@ -43,6 +43,37 @@ function fill(value, x) {
   return value;
 }
 
+// Exemples preremplis dans les formulaires embed et Component V2 (a modifier, toujours valides).
+const EMBED_EXAMPLE = JSON.stringify({
+  content: 'Bonjour {user},',
+  embeds: [
+    {
+      title: "Titre de l'embed",
+      description: "Écris ton message ici.\n{user} = mention du membre · {user.name} = son pseudo.",
+      color: 0x6366F1,
+      fields: [
+        { name: 'Champ 1', value: 'Texte à changer', inline: false },
+        { name: 'Champ 2', value: 'Texte à changer', inline: true },
+      ],
+      footer: { text: '© Glow Bots' },
+    },
+  ],
+}, null, 2);
+
+const COMPONENT_EXAMPLE = JSON.stringify({
+  components: [
+    {
+      type: 17,
+      accent_color: 0x6366F1,
+      components: [
+        { type: 10, content: "## Titre\nÉcris ton message ici. {user} = mention du membre." },
+        { type: 14, divider: true, spacing: 1 },
+        { type: 10, content: '-# © Glow Bots' },
+      ],
+    },
+  ],
+}, null, 2);
+
 // Extrait le document message d'un panel (ou d'un objet deja au format document).
 function docOf(source) {
   const kind = ['text', 'embed', 'component'].includes(source?.kind) ? source.kind : 'text';
@@ -238,6 +269,6 @@ function componentPreview(components, maxLines = 4) {
 }
 
 module.exports = {
-  MAX_TEXT, MAX_EMBEDS, MAX_JSON, V2_FLAG, KIND_LABELS,
+  MAX_TEXT, MAX_EMBEDS, MAX_JSON, V2_FLAG, KIND_LABELS, EMBED_EXAMPLE, COMPONENT_EXAMPLE,
   vars, fill, docOf, valid, kindLabel, summary, parseEmbed, parseComponent, renderMessage, componentPreview,
 };
