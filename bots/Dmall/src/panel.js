@@ -211,39 +211,74 @@ function botOptionDesc(s) {
   return `${st} · ${s.active === false ? 'désactivé' : "utilisé pour l'envoi"}`;
 }
 
-const STEPS_TOTAL = 4;
+const STEPS_TOTAL = 5;
+const STEP_TITLES = { 1: 'Bots émetteurs', 2: 'Serveurs', 3: 'Message', 4: 'Vitesse', 5: 'Envoi' };
 
 // Etape a faire maintenant (guide affiche en haut du panel).
 function nextStep(panel, ctx) {
   const { allSenders, active, online, connectingActive, selectedGuilds, guilds, clean } = ctx;
   if (panel.sending) {
-    return { title: 'Envoi en cours', hint: "Suis la progression dans la section 04. Pour arrêter, utilise le menu « Lancer ou arrêter l'envoi »." };
+    return { n: 5, title: 'Envoi en cours', hint: "Suis la progression ci-dessous. Pour arrêter, utilise le menu « Lancer ou arrêter l'envoi »." };
   }
   if (!allSenders.length) {
-    return { n: 1, title: 'Ajoute tes bots émetteurs', hint: 'Utilise le menu « Ajouter mes bots émetteurs » dans la section 01.' };
+    return { n: 1, title: 'Ajoute tes bots émetteurs', hint: 'Utilise le menu « Ajouter mes bots émetteurs » ci-dessous.' };
   }
   if (!active.length) {
-    return { n: 1, title: 'Coche au moins un bot émetteur', hint: 'Utilise le menu « Coche un ou plusieurs bots » dans la section 01.' };
+    return { n: 1, title: 'Coche au moins un bot émetteur', hint: 'Utilise le menu « Coche un ou plusieurs bots » ci-dessous.' };
   }
   if (!online.length && connectingActive.length) {
     return { n: 1, title: 'Attends la connexion de tes bots', hint: 'La connexion se fait toute seule. Le panel se met à jour.' };
   }
   if (!online.length) {
-    return { n: 1, title: 'Vérifie tes bots émetteurs', hint: 'Aucun bot en ligne. Ouvre « Gérer mes bots émetteurs » dans la section 01 et vérifie tes tokens.' };
+    return { n: 1, title: 'Vérifie tes bots émetteurs', hint: 'Aucun bot en ligne. Ouvre « Gérer mes bots (tokens) » ci-dessous et vérifie tes tokens.' };
   }
   if (!selectedGuilds.length) {
     if (!guilds.length) {
       return { n: 2, title: 'Ajoute un bot sur un serveur', hint: 'Aucun serveur disponible : tes bots émetteurs doivent être sur le serveur à cibler.' };
     }
-    return { n: 2, title: 'Choisis un ou plusieurs serveurs', hint: 'Utilise le menu « Choisir un ou plusieurs serveurs » dans la section 02.' };
+    return { n: 2, title: 'Choisis un ou plusieurs serveurs', hint: 'Utilise le menu « Choisir un ou plusieurs serveurs » ci-dessous.' };
   }
   if (!clean) {
-    return { n: 3, title: 'Écris ton message', hint: 'Utilise le menu « Écrire le message » dans la section 03.' };
+    return { n: 3, title: 'Écris ton message', hint: 'Utilise le menu « Écrire le message » ci-dessous.' };
   }
-  return { n: 4, title: "Lance l'envoi", hint: "Utilise le menu « Lancer ou arrêter l'envoi » dans la section 04." };
+  if (!panel.speedReady) {
+    return { n: 4, title: 'Choisis la vitesse', hint: 'Utilise le menu « Choisir une vitesse » ci-dessous.' };
+  }
+  return { n: 5, title: "Lance l'envoi", hint: "Utilise le menu « Lancer ou arrêter l'envoi » ci-dessous." };
 }
 
-// Statuts des 4 sections (OK, A FAIRE, ...).
+// Aide affichee quand le membre regarde une autre etape que l'etape a faire.
+function stepHint(step, ctx) {
+  const { allSenders, active, online, connectingActive, selectedGuilds, guilds, clean } = ctx;
+  if (step === 1) {
+    if (!allSenders.length) return 'Ajoute les tokens de tes propres bots avec le menu ci-dessous.';
+    if (!active.length) return 'Coche au moins un bot avec le menu ci-dessous.';
+    if (!online.length && connectingActive.length) return 'Connexion de tes bots en cours...';
+    if (!online.length) return 'Aucun bot en ligne : ouvre « Gérer mes bots (tokens) » ci-dessous.';
+    return "Bots prêts. Passe à l'étape suivante avec le menu des étapes ci-dessous.";
+  }
+  if (step === 2) {
+    if (selectedGuilds.length) return 'Serveurs enregistrés. Tu peux en ajouter ou en retirer avec le menu ci-dessous.';
+    if (!guilds.length && connectingActive.length) return 'Connexion de tes bots en cours...';
+    if (!guilds.length) return online.length ? 'Aucun serveur disponible : ajoute tes bots émetteurs sur le serveur à cibler.' : "Ajoute d'abord tes bots émetteurs (étape 1).";
+    return 'Choisis un ou plusieurs serveurs avec le menu ci-dessous.';
+  }
+  if (step === 3) return clean ? 'Message enregistré. Tu peux le modifier avec le menu ci-dessous.' : 'Écris ton message avec le menu ci-dessous.';
+  if (step === 4) return "Choisis la vitesse d'envoi avec le menu ci-dessous.";
+  return "Termine d'abord les étapes précédentes (menu des étapes ci-dessous).";
+}
+
+// Description d'une etape dans le menu des etapes.
+function stepDesc(n, states, ctx) {
+  const status = states[n - 1];
+  if (n === 1) return `${status} · ${ctx.active.length} bot(s) actif(s)`;
+  if (n === 2) return `${status} · ${ctx.selectedGuilds.length} serveur(s)`;
+  if (n === 3) return `${status} · ${ctx.clean ? `${ctx.clean.length} caractère(s)` : 'aucun message'}`;
+  if (n === 4) return `${status} · ${ctx.speed}`;
+  return status;
+}
+
+// Statuts des 5 etapes (OK, A FAIRE, ...).
 function stepStates(panel, ctx) {
   const { allSenders, active, online, connectingActive, selectedGuilds, guilds, clean } = ctx;
   let s1;
@@ -257,14 +292,16 @@ function stepStates(panel, ctx) {
   else if (guilds.length || online.length) s2 = 'À FAIRE';
   else s2 = 'EN ATTENTE';
   const s3 = clean ? 'OK' : 'À FAIRE';
-  let s4;
-  if (panel.sending) s4 = 'EN COURS';
-  else if (panel.finished && panel.lastError) s4 = 'ERREUR';
-  else if (panel.finished && panel.stopped) s4 = 'ARRÊTÉ';
-  else if (panel.finished) s4 = 'TERMINÉ';
-  else if (s1 === 'OK' && s2 === 'OK' && clean) s4 = 'PRÊT';
-  else s4 = 'EN ATTENTE';
-  return [s1, s2, s3, s4];
+  const ready = s1 === 'OK' && s2 === 'OK' && clean;
+  const s4 = ready ? (panel.speedReady ? 'OK' : 'À FAIRE') : 'EN ATTENTE';
+  let s5;
+  if (panel.sending) s5 = 'EN COURS';
+  else if (panel.finished && panel.lastError) s5 = 'ERREUR';
+  else if (panel.finished && panel.stopped) s5 = 'ARRÊTÉ';
+  else if (panel.finished) s5 = 'TERMINÉ';
+  else if (ready && panel.speedReady) s5 = 'PRÊT';
+  else s5 = 'EN ATTENTE';
+  return [s1, s2, s3, s4, s5];
 }
 
 function progressLines(panel) {
@@ -296,6 +333,8 @@ function progressLines(panel) {
     lines.push('**En attente** · écris le message.');
   } else if (!(Array.isArray(panel.serverIds) && panel.serverIds.length)) {
     lines.push('**En attente** · choisis un ou plusieurs serveurs.');
+  } else if (!panel.speedReady) {
+    lines.push('**En attente** · choisis la vitesse.');
   } else {
     lines.push("**Prêt** · lance l'envoi avec le menu ci-dessous.");
   }
@@ -346,9 +385,14 @@ function renderPayload(panel) {
   const online = active.filter(s => s.state === 'online');
   const connectingActive = active.filter(s => s.state === 'connecting');
   const connecting = allSenders.some(s => s.state === 'connecting');
-  const ctx = { allSenders, active, online, connectingActive, selectedGuilds, guilds, clean };
+  const speed = isAutoDelay(panel) ? 'Automatique' : `${fmtSec(delaySeconds(panel))} s`;
+  const ctx = { allSenders, active, online, connectingActive, selectedGuilds, guilds, clean, speed };
   const states = stepStates(panel, ctx);
   const guide = nextStep(panel, ctx);
+  const manualStep = Number.isInteger(panel.viewStep) && panel.viewStep >= 1 && panel.viewStep <= STEPS_TOTAL ? panel.viewStep : 0;
+  const currentStep = panel.sending ? 5 : (manualStep || Math.min(STEPS_TOTAL, Math.max(1, guide.n || 1)));
+  const stepTitle = currentStep === guide.n ? guide.title : STEP_TITLES[currentStep];
+  const stepText = currentStep === guide.n ? guide.hint : stepHint(currentStep, ctx);
 
   // Section 01 : bots emetteurs (tokens + choix des bots)
   const botLines = [
@@ -358,7 +402,7 @@ function renderPayload(panel) {
   if (!allSenders.length) {
     botLines.push(connecting ? '-# Connexion de tes bots émetteurs...' : '-# Ajoute les tokens de tes propres bots avec le menu ci-dessous.');
   }
-  if (allSenders.length > 25) botLines.push('-# Seuls les 25 premiers bots sont dans la liste des bots émetteurs.');
+  if (allSenders.length > 24) botLines.push('-# Seuls les 24 premiers bots sont dans le menu ci-dessous.');
 
   // Section 02 : serveurs (selection multiple)
   let serverDetail;
@@ -369,7 +413,7 @@ function renderPayload(panel) {
         ? '-# Connexion de tes bots émetteurs...'
         : allSenders.length
           ? '-# Aucun serveur disponible avec tes bots.'
-          : '-# Ajoute d\'abord tes bots émetteurs (section 01).';
+          : '-# Ajoute d\'abord tes bots émetteurs (étape 1).';
     serverDetail = ['*Aucun serveur sélectionné*', hint];
   } else if (selectedGuilds.length === 1) {
     const g = selectedGuilds[0];
@@ -398,7 +442,7 @@ function renderPayload(panel) {
 
   // Section 04 : envoi (vitesse, progression, lancer / arrêter)
   const envoiLines = [
-    `-# 04 · ENVOI · ${states[3]}`,
+    `-# 05 · ENVOI · ${states[4]}`,
     `**Vitesse** · ${delayLabel(panel)}`,
   ];
 
@@ -426,47 +470,54 @@ function renderPayload(panel) {
   }
   c.addSeparatorComponents(sep());
 
-  // Etape a faire maintenant, juste en haut du panel.
-  const guideHead = guide.n ? `**Étape ${guide.n} sur ${STEPS_TOTAL}** · ${guide.title}` : `**${guide.title}**`;
-  c.addTextDisplayComponents(td(`${guideHead}\n-# ${guide.hint}`));
+  // Etape en cours : une seule etape affichee a la fois.
+  c.addTextDisplayComponents(td(`**Étape ${currentStep} sur ${STEPS_TOTAL}** · ${stepTitle}\n-# ${stepText}`));
   c.addSeparatorComponents(sep());
 
-  // Section 01 : bots emetteurs (avatar d'un bot emetteur a droite)
-  addBlock(c, senderThumb(panel), botLines.join('\n'));
-  const activeCount = active.length;
-  if (allSenders.length) {
-    const botOptions = allSenders.slice(0, 25).map((s, i) => {
-      const opt = new StringSelectMenuOptionBuilder()
-        .setLabel(`${stateDot(s)} ${String(s.name || 'bot').slice(0, 90)}`)
-        .setValue(String(i))
-        .setDescription(botOptionDesc(s).slice(0, 100));
-      if (s.active !== false) opt.setDefault(true);
-      return opt;
-    });
-    c.addActionRowComponents(new ActionRowBuilder().addComponents(
-      new StringSelectMenuBuilder()
-        .setCustomId(`dm_bots:${panel.pid}`)
-        .setPlaceholder(activeCount ? 'Coche un ou plusieurs bots' : 'Aucun bot actif')
-        .setMinValues(0)
-        .setMaxValues(Math.min(25, botOptions.length))
-        .setDisabled(panel.sending)
-        .addOptions(botOptions),
-    ));
+  // Etape 1 : bots emetteurs (avatar d'un bot emetteur a droite)
+  if (currentStep === 1) {
+    addBlock(c, senderThumb(panel), botLines.join('\n'));
+    const activeCount = active.length;
+    if (allSenders.length) {
+      const botOptions = allSenders.slice(0, 24).map((s, i) => {
+        const opt = new StringSelectMenuOptionBuilder()
+          .setLabel(`${stateDot(s)} ${String(s.name || 'bot').slice(0, 90)}`)
+          .setValue(String(i))
+          .setDescription(botOptionDesc(s).slice(0, 100));
+        if (s.active !== false) opt.setDefault(true);
+        return opt;
+      });
+      botOptions.push(new StringSelectMenuOptionBuilder()
+        .setLabel('Gérer mes bots (tokens)')
+        .setValue('manage')
+        .setDescription('Ajouter ou retirer les tokens de mes bots'));
+      c.addActionRowComponents(new ActionRowBuilder().addComponents(
+        new StringSelectMenuBuilder()
+          .setCustomId(`dm_bots:${panel.pid}`)
+          .setPlaceholder(activeCount ? 'Coche un ou plusieurs bots' : 'Aucun bot actif')
+          .setMinValues(0)
+          .setMaxValues(Math.min(25, botOptions.length))
+          .setDisabled(panel.sending)
+          .addOptions(botOptions),
+      ));
+    } else {
+      c.addActionRowComponents(new ActionRowBuilder().addComponents(
+        new StringSelectMenuBuilder()
+          .setCustomId(`dm_tokens:${panel.pid}`)
+          .setPlaceholder('Ajouter mes bots émetteurs')
+          .setDisabled(panel.sending)
+          .addOptions(
+            new StringSelectMenuOptionBuilder()
+              .setLabel('Ajouter mes bots émetteurs')
+              .setValue('senders')
+              .setDescription('Coller les tokens de tes propres bots'),
+          ),
+      ));
+    }
   }
-  c.addActionRowComponents(new ActionRowBuilder().addComponents(
-    new StringSelectMenuBuilder()
-      .setCustomId(`dm_tokens:${panel.pid}`)
-      .setPlaceholder(allSenders.length ? 'Gérer mes bots émetteurs' : 'Ajouter mes bots émetteurs')
-      .setDisabled(panel.sending)
-      .addOptions(
-        new StringSelectMenuOptionBuilder()
-          .setLabel(allSenders.length ? 'Modifier mes bots émetteurs' : 'Ajouter mes bots émetteurs')
-          .setValue('senders')
-          .setDescription((allSenders.length ? senderSummary(panel) : 'Coller les tokens de tes propres bots').slice(0, 100)),
-      ),
-  ));
 
-  // Section 02 : serveurs (icone du serveur si la banniere occupe deja l'en-tete)
+  // Etape 2 : serveurs (icone du serveur si la banniere occupe deja l'en-tete)
+  if (currentStep === 2) {
   c.addSeparatorComponents(sep());
   addBlock(c, banner ? httpUrl(primary?.icon) : '', serverLines.join('\n'));
   const options = guilds.slice(0, 25).map((g) => {
@@ -497,7 +548,10 @@ function renderPayload(panel) {
     ));
   }
 
-  // Section 03 : message + menu pour écrire ou modifier le texte
+  }
+
+  // Etape 3 : message + menu pour écrire ou modifier le texte
+  if (currentStep === 3) {
   c.addSeparatorComponents(sep());
   c.addTextDisplayComponents(td(messageLines.join('\n')));
   c.addActionRowComponents(new ActionRowBuilder().addComponents(
@@ -513,48 +567,75 @@ function renderPayload(panel) {
       ),
   ));
 
-  // Section 04 : envoi (vitesse, progression, lancer / arrêter)
+  }
+
+  // Etape 4 : vitesse d'envoi (un seul selecteur)
+  if (currentStep === 4) {
+    c.addSeparatorComponents(sep());
+    c.addTextDisplayComponents(td(`-# 04 · VITESSE · ${states[3]}\n**Vitesse** · ${delayLabel(panel)}\n-# Automatique = le plus rapide (limite Discord). Sinon un MP à la fois avec ce délai.`));
+    const curSec = isAutoDelay(panel) ? 0 : delaySeconds(panel);
+    const delayOptions = DELAYS.map((sec) => {
+      const opt = new StringSelectMenuOptionBuilder()
+        .setLabel(delayOptionLabel(sec))
+        .setValue(sec === 0 ? 'auto' : String(sec));
+      if (sec === curSec) opt.setDefault(true);
+      return opt;
+    });
+    c.addActionRowComponents(new ActionRowBuilder().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId(`dm_delay:${panel.pid}`)
+        .setPlaceholder('Choisir une vitesse')
+        .setDisabled(panel.sending)
+        .addOptions(delayOptions),
+    ));
+  }
+
+  // Etape 5 : envoi (progression, lancer / arrêter)
+  if (currentStep === 5) {
+    c.addSeparatorComponents(sep());
+    c.addTextDisplayComponents(td(envoiLines.join('\n')));
+    c.addTextDisplayComponents(td(progressLines(panel).join('\n')));
+    const startDesc = panel.sending
+      ? 'Un envoi est déjà en cours'
+      : selectedGuilds.length > 1
+        ? `Envoyer sur ${fmtNum(selectedGuilds.length)} serveurs`
+        : selectedGuilds.length === 1
+          ? `Envoyer à ${fmtNum(memberCount(primary))} membres`
+          : 'Choisis un serveur et écris le message';
+    c.addActionRowComponents(new ActionRowBuilder().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId(`dm_run:${panel.pid}`)
+        .setPlaceholder(panel.sending ? 'Envoi en cours...' : "Lancer ou arrêter l'envoi")
+        .addOptions(
+          new StringSelectMenuOptionBuilder()
+            .setLabel("Lancer l'envoi")
+            .setValue('start')
+            .setDescription(startDesc.slice(0, 100)),
+          new StringSelectMenuOptionBuilder()
+            .setLabel("Arrêter l'envoi")
+            .setValue('stop')
+            .setDescription(panel.sending ? "Stopper l'envoi en cours" : 'Aucun envoi en cours'),
+        ),
+    ));
+  }
+
+  // Menu des etapes (revenir a une etape ou en changer)
   c.addSeparatorComponents(sep());
-  c.addTextDisplayComponents(td(envoiLines.join('\n')));
-  const curSec = isAutoDelay(panel) ? 0 : delaySeconds(panel);
-  const delayOptions = DELAYS.map((sec) => {
+  const stepOptions = [1, 2, 3, 4, 5].map(n => {
     const opt = new StringSelectMenuOptionBuilder()
-      .setLabel(delayOptionLabel(sec))
-      .setValue(sec === 0 ? 'auto' : String(sec));
-    if (sec === curSec) opt.setDefault(true);
+      .setLabel(`Étape ${n} · ${STEP_TITLES[n]}`)
+      .setValue(String(n))
+      .setDescription(stepDesc(n, states, ctx).slice(0, 100));
+    if (n === currentStep) opt.setDefault(true);
     return opt;
   });
   c.addActionRowComponents(new ActionRowBuilder().addComponents(
     new StringSelectMenuBuilder()
-      .setCustomId(`dm_delay:${panel.pid}`)
-      .setPlaceholder('Choisir une vitesse')
+      .setCustomId(`dm_step:${panel.pid}`)
+      .setPlaceholder(`Changer d'étape · ${currentStep}/${STEPS_TOTAL}`)
       .setDisabled(panel.sending)
-      .addOptions(delayOptions),
+      .addOptions(stepOptions),
   ));
-  c.addTextDisplayComponents(td(progressLines(panel).join('\n')));
-  const startDesc = panel.sending
-    ? 'Un envoi est déjà en cours'
-    : selectedGuilds.length > 1
-      ? `Envoyer sur ${fmtNum(selectedGuilds.length)} serveurs`
-      : selectedGuilds.length === 1
-        ? `Envoyer à ${fmtNum(memberCount(primary))} membres`
-        : 'Choisis un serveur et écris le message';
-  c.addActionRowComponents(new ActionRowBuilder().addComponents(
-    new StringSelectMenuBuilder()
-      .setCustomId(`dm_run:${panel.pid}`)
-      .setPlaceholder(panel.sending ? 'Envoi en cours...' : "Lancer ou arrêter l'envoi")
-      .addOptions(
-        new StringSelectMenuOptionBuilder()
-          .setLabel("Lancer l'envoi")
-          .setValue('start')
-          .setDescription(startDesc.slice(0, 100)),
-        new StringSelectMenuOptionBuilder()
-          .setLabel("Arrêter l'envoi")
-          .setValue('stop')
-          .setDescription(panel.sending ? "Stopper l'envoi en cours" : 'Aucun envoi en cours'),
-      ),
-  ));
-
   c.addSeparatorComponents(sep()).addTextDisplayComponents(td(`-# Exclus (.dm off) · ${optout.count()}\n-# © NexStudio`));
 
   return { components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
@@ -626,6 +707,8 @@ async function openPanel(message, client) {
     message: null,
     text: saved.text || '',
     serverIds: Array.isArray(saved.serverIds) ? saved.serverIds : [],
+    viewStep: null,
+    speedReady: false,
     sending: false,
     stopped: false,
     finished: false,
@@ -705,6 +788,8 @@ async function sendDm(user, panel) {
 async function launch(panel) {
   if (panel.editTimer) { clearTimeout(panel.editTimer); panel.editTimer = null; }
   if (panel.tick) { clearInterval(panel.tick); panel.tick = null; }
+  panel.viewStep = null;
+  panel.speedReady = true;
   let ran = false;
   panel.sending = true;
   panel.stopped = false;
@@ -866,6 +951,7 @@ async function onInteraction(interaction) {
     const value = String(interaction.fields.getTextInputValue('text') || '').trim().slice(0, 2000);
     if (!value) return interaction.reply(ephemeral('Le texte est vide.')).catch(() => {});
     panel.text = value;
+    panel.viewStep = null;
     prefs.update(panel.userId, { text: value });
     try {
       await interaction.deferUpdate();
@@ -883,9 +969,11 @@ async function onInteraction(interaction) {
       await interaction.reply(ephemeral('Tes bots émetteurs sont enregistrés.')).catch(() => {});
     }
     const res = await senders.setTokens(panel.userId, raw);
+    panel.viewStep = null;
     // Les tokens sont propres a chaque membre : seuls ses propres panels se mettent a jour.
     for (const other of panels.values()) {
       if (other.userId !== panel.userId) continue;
+      other.viewStep = null;
       await refreshGuilds(other).catch(() => {});
       await editPanel(other);
     }
@@ -926,19 +1014,30 @@ async function onInteraction(interaction) {
   // Choix des bots emetteurs actifs : seuls les bots coches envoient les MP.
   if (interaction.isStringSelectMenu() && id.startsWith('dm_bots:')) {
     if (panel.sending) return interaction.reply(ephemeral('Un envoi est déjà en cours.')).catch(() => {});
+    const values = interaction.values || [];
+    if (values.includes('manage')) return interaction.showModal(sendersModal(panel));
     const tokens = senders.rawTokens(panel.userId);
     const chosen = new Set();
-    for (const raw of interaction.values || []) {
+    for (const raw of values) {
       const idx = Number(raw);
       if (Number.isInteger(idx) && idx >= 0 && idx < tokens.length) chosen.add(tokens[idx]);
     }
+    panel.viewStep = null;
     await senders.setActiveTokens(panel.userId, [...chosen]);
     await refreshGuilds(panel).catch(() => {});
     for (const other of panels.values()) {
       if (other === panel || other.userId !== panel.userId) continue;
+      other.viewStep = null;
       await refreshGuilds(other).catch(() => {});
       await editPanel(other);
     }
+    return interaction.update(renderPayload(panel)).catch(() => {});
+  }
+
+  if (interaction.isStringSelectMenu() && id.startsWith('dm_step:')) {
+    if (panel.sending) return interaction.reply(ephemeral('Un envoi est déjà en cours.')).catch(() => {});
+    const n = Number(interaction.values?.[0]);
+    panel.viewStep = (Number.isInteger(n) && n >= 1 && n <= STEPS_TOTAL) ? n : null;
     return interaction.update(renderPayload(panel)).catch(() => {});
   }
 
@@ -953,6 +1052,8 @@ async function onInteraction(interaction) {
       panel.delayMs = Math.max(MIN_DELAY_MS, Math.min(MAX_DELAY_SECONDS * 1000, ms));
     }
     prefs.update(panel.userId, { delayMs: panel.delayMs });
+    panel.speedReady = true;
+    panel.viewStep = null;
     return interaction.update(renderPayload(panel)).catch(() => {});
   }
 
@@ -961,6 +1062,7 @@ async function onInteraction(interaction) {
     const allowed = new Set((panel.guilds || []).map(g => g.id));
     const ids = [...new Set((interaction.values || []).filter(v => allowed.has(v)))];
     panel.serverIds = ids;
+    panel.viewStep = null;
     prefs.update(panel.userId, { serverIds: ids });
     return interaction.update(renderPayload(panel)).catch(() => {});
   }
@@ -971,5 +1073,5 @@ async function onInteraction(interaction) {
 module.exports = {
   SEND_DELAY_MS, MIN_DELAY_MS, DELAYS, AUTO_CONCURRENCY, panels, canUse, isOwner, renderPayload, openPanel, launch, editPanel, onInteraction, memberCount,
   refreshGuilds, isAutoDelay, delayLabel, delayOptionLabel, sendDm, progressLines, senderSummary, senderNames, scheduleEdit, sleepPanel, wakeAll,
-  fmtDuration, fmtRate, fmtWhen, liveInfo, botOptionDesc, headerBanner, headerThumb, senderThumb, stateDot, nextStep, stepStates, STEPS_TOTAL,
+  fmtDuration, fmtRate, fmtWhen, liveInfo, botOptionDesc, headerBanner, headerThumb, senderThumb, stateDot, nextStep, stepStates, stepHint, stepDesc, STEPS_TOTAL,
 };

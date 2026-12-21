@@ -7,7 +7,8 @@ const MODULES = [
   { key: 'members', label: 'Membres', description: 'Rôles de chaque membre' },
   { key: 'bans', label: 'Bannis', description: 'Liste des membres bannis' },
   { key: 'emojis', label: 'Émojis', description: 'Émojis personnalisés du serveur' },
-  { key: 'stickers', label: 'Stickers', description: 'Stickers personnalisés du serveur' }
+  { key: 'stickers', label: 'Stickers', description: 'Stickers personnalisés du serveur' },
+  { key: 'messages', label: 'Messages', description: 'Messages des salons et posts de forum' }
 ];
 
 const KEYS = MODULES.map(m => m.key);

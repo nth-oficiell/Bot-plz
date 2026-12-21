@@ -72,6 +72,8 @@ function guildEntry(d, ownerId, create = false) {
 
 function summarize(rec) {
   const data = rec.data && typeof rec.data === 'object' ? rec.data : {};
+  const conversations = Array.isArray(data.messages) ? data.messages : [];
+  const messageCount = conversations.reduce((n, c) => n + (Array.isArray(c?.messages) ? c.messages.length : 0), 0);
   return {
     id: String(rec.id),
     name: rec.name || 'Sauvegarde',
@@ -85,6 +87,8 @@ function summarize(rec) {
     bans: Array.isArray(data.bans) ? data.bans.length : 0,
     emojis: Array.isArray(data.emojis) ? data.emojis.length : 0,
     stickers: Array.isArray(data.stickers) ? data.stickers.length : 0,
+    messages: messageCount,
+    posts: conversations.filter(c => c?.kind === 'post').length,
     modules: Array.isArray(data.modules) ? data.modules : ['roles', 'categories', 'channels']
   };
 }

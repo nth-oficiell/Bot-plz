@@ -22,6 +22,13 @@ const MAX_MEMBERS = 1000;
 const MAX_BANS = 1000;
 const MAX_EMOJIS = 250;
 const MAX_STICKERS = 60;
+const MAX_MESSAGES_TOTAL = 500;
+const MAX_MESSAGES_PER_CHANNEL = 200;
+const MAX_MESSAGES_PER_POST = 100;
+const MAX_FORUM_POSTS = 50;
+const MAX_MESSAGE_FILES = 5;
+const MAX_MESSAGE_CHARS = 2000;
+const MAX_AUTHOR_CHARS = 80;
 const MAX_IMAGE_BYTES = 2_000_000;
 const ID_RE = /^\d{17,20}$/;
 const CDN_HOSTS = new Set(['cdn.discordapp.com', 'media.discordapp.net']);
@@ -111,6 +118,51 @@ async function downloadImage(url) {
   } catch {
     return null;
   }
+}
+
+const fileSafeName = name => String(name || 'fichier').replace(/[\\/:*?"<>|\r\n]/g, '_').trim().slice(0, 100) || 'fichier';
+const cleanAuthor = name => String(name || 'Membre').replace(/[\r\n\t]+/g, ' ').trim().slice(0, MAX_AUTHOR_CHARS) || 'Membre';
+// Les webhooks refusent les noms contenant « discord » ou « clyde »
+const hookName = name => cleanAuthor(name).replace(/discord|clyde/gi, '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Membre';
+
+function sanitizeMessages(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  let total = 0;
+  for (const conv of raw) {
+    if (total >= MAX_MESSAGES_TOTAL) break;
+    if (!conv || typeof conv !== 'object') continue;
+    const kind = conv.kind === 'post' ? 'post' : 'channel';
+    const name = String(conv.name || '').trim().slice(0, 100);
+    if (!name) continue;
+    const type = kind === 'post'
+      ? ChannelType.GuildForum
+      : (TEXT_TYPES.has(Number(conv.type)) ? Number(conv.type) : ChannelType.GuildText);
+    const parentName = conv.parentName ? String(conv.parentName).trim().slice(0, 100) : null;
+    if (kind === 'post' && !parentName) continue;
+    const items = [];
+    const rawItems = Array.isArray(conv.messages) ? conv.messages.slice(0, MAX_MESSAGES_PER_CHANNEL) : [];
+    for (const m of rawItems) {
+      if (total + items.length >= MAX_MESSAGES_TOTAL) break;
+      if (!m || typeof m !== 'object') continue;
+      const content = String(m.content || '').slice(0, MAX_MESSAGE_CHARS);
+      const files = (Array.isArray(m.files) ? m.files : []).slice(0, MAX_MESSAGE_FILES)
+        .map(f => ({ name: fileSafeName(f?.name), url: safeUrl(f?.url) }))
+        .filter(f => f.url);
+      if (!content.trim() && !files.length) continue;
+      items.push({
+        author: cleanAuthor(m.author),
+        avatar: safeUrl(m.avatar),
+        content,
+        files,
+        at: Number.isFinite(Number(m.at)) ? Number(m.at) : 0
+      });
+    }
+    if (!items.length) continue;
+    out.push({ kind, name, type, parentName, messages: items });
+    total += items.length;
+  }
+  return out;
 }
 
 const clampInt = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.trunc(Number(v)) || 0));
@@ -268,6 +320,103 @@ async function captureGuild(guild, modules = DEFAULT_LEGACY, onProgress = null) 
         .filter(s => s.format !== 3) // les stickers Lottie ne peuvent pas être recréés par un bot
         .slice(0, MAX_STICKERS)
         .map(s => ({ name: s.name, description: s.description || '', tags: s.tags || s.name, url: s.url }));
+    },
+    // Messages des salons texte/annonces et posts de forum via l'API REST.
+    // Le contenu demande l'option « Message Content Intent » activée dans le Developer Portal.
+    async messages() {
+      const channels = (await getChannels()).sort((a, b) => pos(a) - pos(b));
+      const textChannels = channels.filter(c => TEXT_TYPES.has(c.type));
+      const forums = channels.filter(c => c.type === ChannelType.GuildForum);
+      const out = [];
+      let total = 0;
+      let sawMessages = false;
+      let readable = false;
+
+      const filesOf = m => (m.attachments ? [...m.attachments.values()] : [])
+        .slice(0, MAX_MESSAGE_FILES)
+        .map(a => ({ name: fileSafeName(a.name), url: safeUrl(a.url || a.proxyURL) }))
+        .filter(a => a.url);
+      const itemOf = m => {
+        if (!m || m.system) return null;
+        const content = String(m.content || '').slice(0, MAX_MESSAGE_CHARS);
+        const files = filesOf(m);
+        const embeds = Array.isArray(m.embeds) ? m.embeds : [];
+        if (!content.trim() && !files.length && !embeds.length) return null;
+        readable = true;
+        let author = 'Membre';
+        let avatar = null;
+        try { author = cleanAuthor(m.author?.globalName || m.author?.username || m.member?.displayName || 'Membre'); } catch {}
+        try { avatar = safeUrl(m.author?.displayAvatarURL?.({ size: 128 }) || ''); } catch {}
+        const text = content.trim() || (!files.length && embeds.length ? `*(embed${embeds.length > 1 ? 's' : ''})*` : '');
+        return { author, avatar, content: text, files, at: Number(m.createdTimestamp) || Date.now() };
+      };
+      const fetchMessages = async (channel, limit) => {
+        const list = [];
+        let before = null;
+        while (list.length < limit) {
+          const batch = await channel.messages.fetch({ limit: Math.min(100, limit - list.length), ...(before ? { before } : {}) });
+          const arr = batch ? [...batch.values()] : [];
+          if (!arr.length) break;
+          list.push(...arr);
+          if (arr.length < 100) break;
+          before = arr[arr.length - 1]?.id;
+          if (!before) break;
+        }
+        return list.sort((a, b) => (Number(a?.createdTimestamp) || 0) - (Number(b?.createdTimestamp) || 0));
+      };
+      const addConversation = (kind, name, type, parentName, rawMsgs, max) => {
+        if (!rawMsgs.length) return 0;
+        sawMessages = true;
+        const items = rawMsgs.slice(0, max).map(itemOf).filter(Boolean);
+        if (!items.length) return 0;
+        out.push({
+          kind,
+          name: String(name || '').slice(0, 100),
+          type,
+          parentName: parentName ? String(parentName).slice(0, 100) : null,
+          messages: items
+        });
+        total += items.length;
+        return items.length;
+      };
+
+      for (const ch of textChannels) {
+        if (total >= MAX_MESSAGES_TOTAL) break;
+        const limit = Math.min(MAX_MESSAGES_PER_CHANNEL, MAX_MESSAGES_TOTAL - total);
+        let msgs = [];
+        try { msgs = await fetchMessages(ch, limit); } catch { continue; }
+        addConversation('channel', ch.name, ch.type, ch.parent?.name || null, msgs, limit);
+      }
+
+      let postCount = 0;
+      for (const forum of forums) {
+        if (total >= MAX_MESSAGES_TOTAL || postCount >= MAX_FORUM_POSTS) break;
+        const threads = [];
+        try {
+          const active = await forum.threads?.fetchActive?.();
+          if (active?.threads) threads.push(...active.threads.values());
+        } catch {}
+        try {
+          const archived = await forum.threads?.fetchArchived?.({ type: 'public', limit: 100 });
+          if (archived?.threads) threads.push(...archived.threads.values());
+        } catch {}
+        const seen = new Set();
+        for (const th of threads) {
+          if (total >= MAX_MESSAGES_TOTAL || postCount >= MAX_FORUM_POSTS) break;
+          if (!th || seen.has(th.id)) continue;
+          seen.add(th.id);
+          const limit = Math.min(MAX_MESSAGES_PER_POST, MAX_MESSAGES_TOTAL - total);
+          let msgs = [];
+          try { msgs = await fetchMessages(th, limit); } catch { continue; }
+          const added = addConversation('post', th.name, ChannelType.GuildForum, forum.name, msgs, limit);
+          if (added) postCount++;
+        }
+      }
+
+      if (sawMessages && !readable) {
+        throw new Error("Contenu vide : active l'option « Message Content Intent » dans le Developer Portal du bot.");
+      }
+      raw.messages = out;
     }
   };
 
@@ -382,7 +531,7 @@ function validateBackup(raw) {
   channels.sort((a, b) => a.position - b.position);
 
   const modules = Array.isArray(raw.modules) ? KEYS.filter(k => raw.modules.includes(k)) : [...DEFAULT_LEGACY];
-  return { modules, roles, categories, channels, ...validateExtras(raw) };
+  return { modules, roles, categories, channels, ...validateExtras(raw), messages: sanitizeMessages(raw.messages) };
 }
 
 // Le bot n'a que l'intent Guilds : les membres ne sont pas en cache, on les verifie via l'API.
@@ -428,6 +577,115 @@ async function resolveOverwrites(list, guild, roleMap, memberCache = new Map()) 
   return { list: [...map.values()], skipped };
 }
 
+function findConversationTarget(guild, channelResults, name, type, parentName, useParentName) {
+  const n = norm(name);
+  const p = norm(parentName);
+  const match = ch => validChannel(ch) && ch.type === type && norm(ch.name) === n;
+  for (const entry of channelResults) {
+    const ch = entry?.ch;
+    if (!match(ch)) continue;
+    if (!useParentName || norm(ch.parent?.name) === p || norm(entry.c?.parentName) === p) return ch;
+  }
+  const list = guild?.channels?.cache?.values?.();
+  if (!list) return null;
+  for (const ch of list) {
+    if (!match(ch)) continue;
+    if (!useParentName || norm(ch.parent?.name) === p) return ch;
+  }
+  return null;
+}
+
+// Envoie les messages via un webhook temporaire (garde pseudo et avatar), repli en message du bot.
+async function deliverMessages(target, items, { webhookChannel, threadId, reason }, report, addError) {
+  const hookChannel = webhookChannel || target;
+  let webhook = null;
+  if (typeof hookChannel?.createWebhook === 'function') {
+    try { webhook = await hookChannel.createWebhook({ name: 'Ghost Backup', reason }); } catch { webhook = null; }
+  }
+  try {
+    for (const it of items) {
+      const files = [];
+      for (const f of it.files || []) {
+        const buf = await downloadImage(f.url);
+        if (buf) files.push(new AttachmentBuilder(buf, { name: f.name }));
+      }
+      let ok = false;
+      if (webhook && typeof webhook.send === 'function') {
+        const base = { username: hookName(it.author), allowedMentions: { parse: [] } };
+        if (it.content) base.content = it.content;
+        if (files.length) base.files = files;
+        if (threadId) base.threadId = threadId;
+        const attempts = [];
+        const avatar = safeUrl(it.avatar);
+        if (avatar) attempts.push({ ...base, avatarURL: avatar });
+        attempts.push(base);
+        for (const payload of attempts) {
+          try { await webhook.send(payload); ok = true; break; } catch {}
+        }
+      }
+      if (!ok && typeof target?.send === 'function') {
+        const content = it.content ? `**${it.author}** : ${it.content}`.slice(0, 2000) : `**${it.author}**`;
+        const payload = { content, allowedMentions: { parse: [] } };
+        if (files.length) payload.files = files;
+        try { await target.send(payload); ok = true; } catch (e) { addError(`Message dans ${target.name || 'salon'} : ${e.message}`); }
+      }
+      if (ok) report.messagesRestored++;
+    }
+  } finally {
+    if (webhook && typeof webhook.delete === 'function') {
+      try { await webhook.delete(reason); } catch {}
+    }
+  }
+}
+
+// Recrée un post de forum : premier message = post, messages suivants = réponses du post.
+async function restorePost(forum, conv, report, addError, reason) {
+  const items = conv.messages;
+  if (!items.length) return;
+  const [starter, ...rest] = items;
+  const files = [];
+  for (const f of starter.files || []) {
+    const buf = await downloadImage(f.url);
+    if (buf) files.push(new AttachmentBuilder(buf, { name: f.name }));
+  }
+  let content = String(starter.content || '').slice(0, 2000);
+  if (!content && !files.length) content = `*(message de ${starter.author}, fichier non disponible)*`;
+  let thread = null;
+  try {
+    const message = { allowedMentions: { parse: [] } };
+    if (content) message.content = content;
+    if (files.length) message.files = files;
+    thread = await forum.threads.create({ name: conv.name, message, reason });
+    if (!thread) throw new Error('création du post impossible');
+    report.postsRestored++;
+  } catch (e) {
+    addError(`Post ${conv.name} : ${e.message}`);
+    return;
+  }
+  report.messagesRestored++;
+  if (rest.length) await deliverMessages(thread, rest, { webhookChannel: forum, threadId: thread.id, reason }, report, addError);
+}
+
+async function restoreConversations(guild, conversations, channelResults, report, addError, reason) {
+  for (const conv of conversations) {
+    if (conv.kind === 'post') {
+      const forum = findConversationTarget(guild, channelResults, conv.parentName, ChannelType.GuildForum, null, false);
+      if (!forum || typeof forum.threads?.create !== 'function') {
+        addError(`Post ${conv.name} : salon forum ${conv.parentName} introuvable.`);
+        continue;
+      }
+      await restorePost(forum, conv, report, addError, reason);
+      continue;
+    }
+    const ch = findConversationTarget(guild, channelResults, conv.name, conv.type, conv.parentName, true);
+    if (!ch || (typeof ch.send !== 'function' && typeof ch.createWebhook !== 'function')) {
+      addError(`Messages ${conv.name} : salon introuvable.`);
+      continue;
+    }
+    await deliverMessages(ch, conv.messages, { reason }, report, addError);
+  }
+}
+
 async function restoreGuild(guild, rawBackup) {
   const backup = validateBackup(rawBackup);
   const report = {
@@ -449,6 +707,8 @@ async function restoreGuild(guild, rawBackup) {
     stickersDeleted: 0,
     stickersCreated: 0,
     settingsApplied: false,
+    messagesRestored: 0,
+    postsRestored: 0,
     errors: []
   };
   const addError = msg => { if (report.errors.length < 25) report.errors.push(msg); };
@@ -787,7 +1047,12 @@ async function restoreGuild(guild, rawBackup) {
     });
   }
 
-  // 9. Modules supplémentaires : membres, bannis, émojis, stickers, paramètres.
+  // 9. Messages : salons texte/annonces et posts de forum.
+  if (has('messages') && backup.messages.length) {
+    await restoreConversations(guild, backup.messages, channelResults.filter(Boolean), report, addError, reason);
+  }
+
+  // 10. Modules supplémentaires : membres, bannis, émojis, stickers, paramètres.
   if (has('members') && backup.members.length) {
     await runPool(backup.members, 5, async m => {
       try {
@@ -908,6 +1173,7 @@ module.exports = {
   MAX_ROLES,
   MAX_CATEGORIES,
   MAX_CHANNELS,
+  MAX_MESSAGES_TOTAL,
   captureGuild,
   validateBackup,
   restoreGuild

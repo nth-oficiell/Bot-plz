@@ -24,6 +24,7 @@ function contentLines(s) {
   if (has('bans')) counts.push(`${s.bans} banni(s)`);
   if (has('emojis')) counts.push(`${s.emojis} émoji(s)`);
   if (has('stickers')) counts.push(`${s.stickers} sticker(s)`);
+  if (has('messages')) counts.push(`${s.messages} message(s) · ${s.posts} post(s) de forum`);
   if (counts.length) out.push(`**Contenu :** ${counts.join(', ')}`);
   return out;
 }
@@ -190,7 +191,7 @@ const backupCommand = {
           ephemeral: true
         }));
       }
-      const lines = list.map(b => `**#${b.id}** · ${b.name}\n-# ${fmtDate(b.createdAt)} · ${b.roles} rôle(s) · ${b.categories} catégorie(s) · ${b.channels} salon(s)`);
+      const lines = list.map(b => `**#${b.id}** · ${b.name}\n-# ${fmtDate(b.createdAt)} · ${b.roles} rôle(s) · ${b.categories} catégorie(s) · ${b.channels} salon(s)${b.modules?.includes('messages') ? ` · ${b.messages} message(s)` : ''}`);
       return i.reply(ui.payload({
         title: `${TITLE} Sauvegardes (${list.length}/${store.MAX_BACKUPS})`,
         body: lines.join('\n').slice(0, 3900),
@@ -247,6 +248,7 @@ const backupCommand = {
         if (m.includes('bans')) lines.push(`**Bannis :** ${r.bansAdded || 0} bannissement(s) appliqué(s)`);
         if (m.includes('emojis')) lines.push(`**Émojis :** ${r.emojisDeleted || 0} supprimé(s), ${r.emojisCreated || 0} recréé(s)`);
         if (m.includes('stickers')) lines.push(`**Stickers :** ${r.stickersDeleted || 0} supprimé(s), ${r.stickersCreated || 0} recréé(s)`);
+        if (m.includes('messages')) lines.push(`**Messages :** ${r.messagesRestored || 0} message(s) restauré(s)${r.postsRestored ? `, ${r.postsRestored} post(s) de forum recréé(s)` : ''}`);
         if (m.includes('settings')) lines.push(`**Paramètres :** ${r.settingsApplied ? 'appliqués' : 'non appliqués'}`);
         if (r.overwritesSkipped) {
           lines.push(`**Permissions ignorées :** ${r.overwritesSkipped} (membre ou rôle absent du serveur)`);

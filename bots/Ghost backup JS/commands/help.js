@@ -14,7 +14,8 @@ function helpPayload(opts = {}) {
       '`/support` — afficher le serveur support',
       '`/ping` — afficher la latence du bot',
       '',
-      '**Sauvegarde :** au choix, salons, paramètres, catégories, rôles, membres, bannis, émojis et stickers.',
+      '**Sauvegarde :** au choix, salons, paramètres, catégories, rôles, membres, bannis, émojis, stickers et messages (messages des salons et posts de forum).',
+      '**Messages :** active l\'option « Message Content Intent » dans le Developer Portal du bot pour sauvegarder leur contenu.',
       '**Restauration :** pour chaque module sauvegardé, supprime l\'existant puis le recrée à l\'identique.',
       '**Tes sauvegardes sont liées à ton compte :** crée-les sur un serveur, restaure-les sur n\'importe quel autre.',
       '**Permission requise :** Gérer le serveur ou Administrateur.'
