@@ -14,7 +14,7 @@ const NO_MENTIONS = { parse: [] };
 const PAGE_SIZE = 12;
 // Commandes toujours accessibles (consultation des permissions)
 const EXEMPT = new Set(['help', 'helpall', 'perm']);
-const EXTRA_COMMANDS = ['prison', 'jail', 'unjail', 'ticket', 'claim', 'unclaim', 'close', 'reopen', 'rename', 'transcript', 'stars', 'ticketadd', 'ticketremove'];
+const EXTRA_COMMANDS = ['prison', 'jail', 'unjail', 'ticket', 'claim', 'unclaim', 'close', 'reopen', 'rename', 'transcript', 'stars', 'ticketadd', 'ticketremove', 'modmail', 'reply', 'closemail'];
 const DEFAULT_MESSAGE = "Tu n'as pas la permission d'utiliser cette commande.";
 
 function state(guildId) {
