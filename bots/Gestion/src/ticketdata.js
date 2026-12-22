@@ -45,8 +45,12 @@ function isStaff(member, option) {
 }
 
 const isCustomEmoji = (e) => /^<a?:\w{2,32}:\d{17,20}>$/.test(e);
-const isUnicodeEmoji = (e) => /^\p{Extended_Pictographic}(\uFE0F|\u200D\p{Extended_Pictographic}|\p{Emoji_Modifier})*$/u.test(e) || /^[0-9#*]\uFE0F?\u20E3$/.test(e);
-const validEmoji = (e) => isCustomEmoji(e) || isUnicodeEmoji(e);
+// Liste officielle des emojis (Node 20+), sinon ancien contrôle
+let RGI = null;
+try { RGI = new RegExp('^\\p{RGI_Emoji}$', 'v'); } catch { RGI = /^\p{Extended_Pictographic}(\uFE0F|\u200D\p{Extended_Pictographic}|\p{Emoji_Modifier})*$/u; }
+const validEmoji = (e) => isCustomEmoji(e) || RGI.test(e);
+// Renvoie l'emoji accepté par Discord (ajoute le sélecteur manquant, ex : ❤ -> ❤️) ou null
+const fixEmoji = (e) => [e, `${e}\uFE0F`].find(validEmoji) || null;
 
 const channelName = (tpl, member) =>
   tpl.replace(/\(memberName\)/gi, member.user.username).replace(/\(memberId\)/gi, member.id).replace(/\(memberTag\)/gi, member.user.tag).slice(0, 100);
@@ -88,5 +92,5 @@ async function buildTranscript(channel) {
 }
 
 module.exports = {
-  KEY, SETTINGS, newOption, COLORS, get, peek, save, isStaff, ADMIN, validEmoji, channelName, buildTranscript, ChannelType,
+  KEY, SETTINGS, newOption, COLORS, get, peek, save, isStaff, ADMIN, validEmoji, fixEmoji, channelName, buildTranscript, ChannelType,
 };

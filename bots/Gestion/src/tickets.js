@@ -412,8 +412,8 @@ async function onInteraction(interaction) {
       case 'm_placeholder': d.settings.placeholder = txt('text'); return done();
       case 'm_oemoji': {
         const e = txt('emoji');
-        if (e && !T.validEmoji(e)) return err('Emoji invalide. Utilise un emoji classique ou personnalisé du serveur (<:nom:id>).');
-        sess.draft.emoji = e || null;
+        if (e && !T.fixEmoji(e)) return err('Emoji invalide. Utilise un emoji classique ou personnalisé du serveur (<:nom:id>).');
+        sess.draft.emoji = e ? T.fixEmoji(e) : null;
         return refresh();
       }
       case 'm_otext': sess.draft.text = txt('text'); return refresh();

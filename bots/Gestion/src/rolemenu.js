@@ -20,6 +20,8 @@ function data(guildId) {
   const d = store.get(guildId, KEY, { draft: blank(), menus: {} });
   d.draft = Object.assign(blank(), d.draft);
   d.menus = d.menus || {};
+  // Répare les emojis déjà enregistrés que Discord refuse
+  for (const m of [d.draft, ...Object.values(d.menus)]) for (const o of m.options) if (o.emoji) o.emoji = T.fixEmoji(o.emoji);
   return d;
 }
 
@@ -216,7 +218,17 @@ async function onBuilder(i) {
   const guild = i.guild;
   const d = data(guild.id);
   const m = d.draft;
-  const refresh = () => { store.save(); return i.update(render(guild, uid, s)); };
+  // Si Discord refuse quand même un emoji (ex : emoji d'un serveur inaccessible), on le retire au lieu de planter
+  const refresh = async () => {
+    store.save();
+    try { return await i.update(render(guild, uid, s)); } catch (e) {
+      if (!String(e.message).includes('INVALID_EMOJI')) throw e;
+      for (const o of [...d.draft.options, s.opt]) if (o) o.emoji = null;
+      store.save();
+      await i.update(render(guild, uid, s));
+      return i.followUp(ephemeral('Discord a refusé un emoji : les emojis des options ont été retirés, remets-les.'));
+    }
+  };
   const err = (t) => i.reply(ephemeral(t));
   const show = (md) => i.showModal(md.setCustomId(`${md.data.custom_id}:${uid}`));
   if (!s.opt && s.view === 'option') s.view = 'main';
@@ -245,8 +257,8 @@ async function onBuilder(i) {
       case 'm_otext': s.opt.text = v(); return refresh();
       case 'm_odesc': s.opt.description = v(); return refresh();
       case 'm_oemoji':
-        if (v() && !T.validEmoji(v())) return err('Emoji invalide.');
-        s.opt.emoji = v() || null; return refresh();
+        if (v() && !T.fixEmoji(v())) return err('Emoji invalide.');
+        s.opt.emoji = v() ? T.fixEmoji(v()) : null; return refresh();
       case 'm_ocolor': s.opt.color = f.getRadioGroup('v'); return refresh();
       case 'm_ctext': return addItem({ t: 'text', content: v('text') });
       case 'm_csep': return addItem({ t: 'sep', large: f.getRadioGroup('size') === 'large', divider: f.getRadioGroup('line') !== 'invisible' });
