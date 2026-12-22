@@ -53,7 +53,7 @@ defs.help = {
       .join('\n');
     return respond(i, {
       title: 'Aide',
-      body: `Toutes les commandes s'utilisent avec le préfixe \`${prefix}\` (ex. \`${prefix}help onepage\`), sauf \`/mybot\`.\n\n${groups}\n\n**Total : ${all.length} commandes préfixe + \`/mybot\`**`,
+      body: `Toutes les commandes s'utilisent avec le préfixe \`${prefix}\` (ex. \`${prefix}help onepage\`), sauf \`/mybot\`.\n\n${groups}\n\n**Total : ${prefixTotal()} commandes préfixe + \`/mybot\`**`,
       color: COLORS.blue,
       ephemeral: true,
       footer: 'Glow Bots • Gestion'
@@ -125,53 +125,59 @@ defs.search = {
   }
 };
 
+// Toutes les commandes préfixe du bot, groupées par thème (noms sans le préfixe)
+function prefixGroups() {
+  const slash = require('./index');
+  const ownerMod = require('../owner');
+  const salonsroles = require('../salonsroles');
+  const utility = require('../utility');
+  const all = slash.all(true);
+  const labels = { ...slash.LABELS, giveaway: 'Giveaway' };
+  const groups = [];
+  const seen = new Set();
+  const add = (label, names) => {
+    const list = [];
+    for (const n of names) {
+      if (!n || seen.has(n)) continue;
+      seen.add(n);
+      list.push(n);
+    }
+    if (list.length) groups.push({ label, names: list });
+  };
+  for (const [key, label] of Object.entries(labels)) add(label, all.filter(c => c.category === key).map(c => c.name));
+  add('Autres', all.filter(c => !labels[c.category]).map(c => c.name));
+  const tickets = ['ticket', 'claim', 'unclaim', 'close', 'reopen', 'rename', 'transcript', 'stars', 'ticketadd', 'ticketremove', 'modmail', 'reply', 'closemail'];
+  add('Gestion des tickets', tickets);
+  add('Salons et rôles', [...salonsroles.COMMANDS, 'rolemenu', 'compteur']);
+  add('Prison', ['prison', 'jail', 'unjail']);
+  add('Owner et Buyer', ['owner', 'buyer', 'buyeradd', 'buyerremove', 'buyerinfo', 'buyerclear']);
+  add('Owner (staff)', [...ownerMod.OWNER_COMMANDS]);
+  add('Configuration (staff)', [...ownerMod.CONFIG_COMMANDS]);
+  add('Utilitaires (messages et émojis)', [...utility.COMMANDS]);
+  return groups;
+}
+
+function prefixTotal(groups = prefixGroups()) {
+  return groups.reduce((n, g) => n + g.names.length, 0);
+}
+
 defs.onepage = {
   name: 'onepage',
   description: 'Afficher toutes les commandes du bot sur une seule page',
   category: 'info',
   execute: i => {
-    const slash = require('./index');
-    const all = slash.all(true);
     const prefix = botconfig.get().prefix || '+';
-    const tickets = ['ticket', 'claim', 'unclaim', 'close', 'reopen', 'rename', 'transcript', 'stars', 'ticketadd', 'ticketremove', 'modmail', 'reply', 'closemail'];
-    const prison = ['prison', 'jail', 'unjail'];
-    const owner = ['owner', 'owner add', 'owner remove', 'owner clear'];
-    const buyer = ['buyer', 'buyeradd', 'buyerremove', 'buyerinfo', 'buyerclear'];
-    const labels = { ...slash.LABELS, giveaway: 'Giveaway' };
-    const groups = Object.entries(labels).map(([key, label]) => {
-      const list = all.filter(c => c.category === key);
-      if (!list.length) return null;
-      return `**${label} (${list.length})**\n${list.map(c => `\`${prefix}${c.name}\``).join(', ')}`;
-    }).filter(Boolean);
-    const known = new Set(Object.keys(labels));
-    const extra = all.filter(c => !known.has(c.category));
-    if (extra.length) groups.push(`**Autres (${extra.length})**\n${extra.map(c => `\`${prefix}${c.name}\``).join(', ')}`);
-    const added = require('../salonsroles').COMMANDS;
-    const total = all.length + added.length + tickets.length + prison.length + owner.length + buyer.length + 1;
+    const groups = prefixGroups();
+    const total = prefixTotal(groups) + 1;
     const body = [
-      `**Commandes :** ${total} (${total - 1} en préfixe \`${prefix}\` · 1 slash : \`/mybot\`)`,
+      `**Commandes :** ${total} (${total - 1} en préfixe · 1 slash : \`/mybot\`)`,
       '',
-      groups.join('\n\n'),
-      '',
-      `**Salons et rôles (préfixe) (${added.length})**`,
-      added.map(t => `\`${prefix}${t}\``).join(', '),
-      '',
-      `**Gestion des tickets (préfixe) (${tickets.length})**`,
-      tickets.map(t => `\`${prefix}${t}\``).join(', '),
-      '',
-      `**Prison (préfixe) (${prison.length})**`,
-      prison.map(t => `\`${prefix}${t}\``).join(', '),
-      '',
-      `**Owner (préfixe) (${owner.length})**`,
-      owner.map(t => `\`${prefix}${t}\``).join(', '),
-      '',
-      `**Buyer (préfixe) (${buyer.length})**`,
-      buyer.map(t => `\`${prefix}${t}\``).join(', '),
+      groups.map(g => `**${g.label} (${g.names.length})**\n${g.names.map(n => `\`${n}\``).join(', ')}`).join('\n\n'),
       '',
       `**Slash (1)**`,
       `\`/mybot\` : informations du bot et de l'abonnement`,
       '',
-      `-# Préfixe actuel : \`${prefix}\``
+      `-# Ajoute le préfixe \`${prefix}\` devant une commande.`
     ].join('\n');
     return respond(i, { title: 'Toutes les commandes', body, color: COLORS.blue, footer: 'Glow Bots • Gestion', ephemeral: false });
   }
@@ -190,8 +196,7 @@ defs.botinfo = {
   category: 'info',
   execute: i => {
     const cfg = botconfig.get();
-    const slash = require('./index');
-    const prefixCount = slash.all(true).length + 10 + 3 + 4 + 5;
+    const prefixCount = prefixTotal();
     return note(i, 'Informations du bot', [
       `**Nom :** ${i.client.user.tag}`,
       `**ID :** \`${i.client.user.id}\``,
