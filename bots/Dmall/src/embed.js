@@ -32,12 +32,16 @@ function messagePreview(msg) {
 
 function config(tokens, msg, count, footer, selected = 0, opts = {}) {
   const list = Array.isArray(tokens) ? tokens : [];
-  const botCount = list.length > 0 ? `\`${list.length}\` token(s)` : 'Aucun token ajouté';
+  const flagged = Array.isArray(opts.flagged) ? opts.flagged.length : 0;
+  const botCount = list.length > 0
+    ? `\`${list.length}\` token(s)${flagged ? ` · \`${flagged}\` signalé(s) spam` : ''}`
+    : 'Aucun token ajouté';
   const kind = messageKind(msg);
   const preview = messagePreview(msg);
 
   const missing = [];
   if (!list.length) missing.push('tokens');
+  else if (flagged >= list.length) missing.push('bots signalés spam');
   if (!msg) missing.push('message');
   if (!count) missing.push('membres');
   const status = missing.length ? `À compléter : ${missing.join(' · ')}` : 'Prêt à lancer';
@@ -58,7 +62,7 @@ function config(tokens, msg, count, footer, selected = 0, opts = {}) {
     sep(),
     tb(`**État**\n\`${status}\``),
     sep(),
-    buttons(),
+    buttons(flagged),
     tb(`-# ${footer}`),
   ];
 }
@@ -68,13 +72,16 @@ function configPanel(tokens, msg, count, footer, selected = 0, opts = {}) {
 }
 
 // Tous les boutons du panneau sont gris (ButtonStyle.Secondary, style par defaut de button()).
-function buttons() {
-  return row(
+// Le bouton « Bots signalés » n'apparait que si un bot emetteur est signale spam.
+function buttons(flagged = 0) {
+  const list = [
     button('addtokens', 'Ajouter des tokens'),
     button('setmessage', 'Définir le message'),
     button('optionsdm', 'Options de DM'),
-    button('startdmall', 'Lancer le DMall'),
-  );
+  ];
+  if (flagged > 0) list.push(button('flaggedbots', `Bots signalés (${flagged})`));
+  list.push(button('startdmall', 'Lancer le DMall'));
+  return row(...list);
 }
 
 function tokenCheck(footer = '') {

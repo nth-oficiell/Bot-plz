@@ -232,10 +232,17 @@ async function ping(message, _args, client) {
 async function sessions(message) {
   await senders.ensureLoaded().catch(() => {});
   const list = senders.onlineSenders(message.author.id).filter((s) => s.client);
+  const flagged = senders.flaggedList(message.author.id);
+  const flaggedNote = flagged.length
+    ? `\n**Signalés spam (désactivés)** : \`${flagged.length}\` — ${flagged
+        .slice(0, 5)
+        .map((f) => `${clean(f.name || 'bot', 30)} (${clean(f.reason || 'signalé comme spam', 50)})`)
+        .join(' · ')}${flagged.length > 5 ? ` +${flagged.length - 5}` : ''}`
+    : '';
   if (!list.length) {
     return sendPanel(
       message,
-      [ui.tb('## Sessions'), ui.tb('Aucun bot connecté pour le moment.'), ui.sep(), ui.tb(`-# ${FOOTER}`)],
+      [ui.tb('## Sessions'), ui.tb('Aucun bot connecté pour le moment.' + flaggedNote), ui.sep(), ui.tb(`-# ${FOOTER}`)],
       ui.gold
     );
   }
@@ -248,11 +255,11 @@ async function sessions(message) {
     .join('\n');
   const blocks = [
     ui.tb(`## Sessions (${list.length})`),
-    ui.tb(lines + (list.length > 20 ? `\n-# … et ${list.length - 20} autre(s)` : '')),
+    ui.tb(lines + (list.length > 20 ? `\n-# … et ${list.length - 20} autre(s)` : '') + flaggedNote),
     ui.sep(),
     ui.tb(`-# ${FOOTER}`),
   ];
-  return sendPanel(message, blocks, ui.green);
+  return sendPanel(message, blocks, flagged.length ? ui.gold : ui.green);
 }
 
 async function prefixCommand(message, args, _client, prefix) {

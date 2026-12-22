@@ -43,6 +43,8 @@ const extra = new Map();
 let byUser = new Map();
 // userId -> Set(tokens desactives)
 let offByUser = new Map();
+// token -> { at, reason, code, name } : bots signales spam / bloques par Discord, exclus de l'envoi.
+let flagged = new Map();
 let loading = null;
 // File d'attente des connexions (3 bots a la fois maximum, en arriere-plan).
 const queue = [];
@@ -77,9 +79,25 @@ function cleanList(list) {
   return [...new Set((Array.isArray(list) ? list : []).map(String).map(s => s.trim()).filter(s => TOKEN_RE.test(s) && s !== own))];
 }
 
+function readFlagged(rawFlagged) {
+  const map = new Map();
+  if (!rawFlagged || typeof rawFlagged !== 'object') return map;
+  for (const [token, info] of Object.entries(rawFlagged)) {
+    if (!TOKEN_RE.test(token)) continue;
+    map.set(token, {
+      at: Math.round(Number(info?.at) || 0),
+      reason: String(info?.reason || 'signalé comme spam').slice(0, 120),
+      code: info?.code ?? null,
+      name: String(info?.name || 'bot').slice(0, 80),
+    });
+  }
+  return map;
+}
+
 function readState() {
   const users = new Map();
   const off = new Map();
+  let flaggedMap = new Map();
   try {
     const raw = JSON.parse(fs.readFileSync(FILE, 'utf8'));
     if (raw && typeof raw === 'object' && raw.users && typeof raw.users === 'object') {
@@ -94,15 +112,16 @@ function readState() {
           if (set.size) off.set(String(uid), set);
         }
       }
-      return { users, off };
+      flaggedMap = readFlagged(raw.flagged);
+      return { users, off, flagged: flaggedMap };
     }
     // Ancien format { tokens: [...] } : attribue au proprietaire du bot.
     const legacy = cleanList(Array.isArray(raw) ? raw : (raw?.tokens || []));
     const owner = botconfig.get().ownerId || '';
     if (legacy.length && owner) users.set(String(owner), legacy);
-    return { users, off };
+    return { users, off, flagged: flaggedMap };
   } catch {
-    return { users, off };
+    return { users, off, flagged: flaggedMap };
   }
 }
 
@@ -116,6 +135,7 @@ function save() {
     const tmp = `${FILE}.tmp-${process.pid}`;
     const users = {};
     const off = {};
+    const flaggedOut = {};
     for (const [uid, tokens] of byUser) {
       if (!tokens.length) continue;
       users[uid] = tokens;
@@ -125,7 +145,8 @@ function save() {
         if (list.length) off[uid] = list;
       }
     }
-    fs.writeFileSync(tmp, JSON.stringify({ users, off }));
+    for (const [token, info] of flagged) flaggedOut[token] = info;
+    fs.writeFileSync(tmp, JSON.stringify({ users, off, flagged: flaggedOut }));
     fs.renameSync(tmp, FILE);
   } catch (e) {
     console.error('[dmall] sauvegarde des bots emetteurs impossible :', e.message);
@@ -194,7 +215,7 @@ function usedByOther(userId, token) {
 // Ajoute un bot a la file de connexion (sans attendre). Retourne true s'il vient d'etre mis en attente.
 function scheduleConnect(token) {
   const t = String(token || '');
-  if (!t) return false;
+  if (!t || flagged.has(t)) return false;
   const prev = extra.get(t);
   if (prev && prev.state === 'online') return false;
   const active = connecting.get(t);
@@ -216,6 +237,7 @@ function pumpQueue() {
       if (e && e.state !== 'online') extra.delete(token);
       continue;
     }
+    if (flagged.has(token)) continue;
     const entry = extra.get(token);
     if (!entry || entry.state === 'online') continue;
     connecting.set(token, entry);
@@ -315,7 +337,7 @@ async function connectNow(token, entry) {
     try {
       await Promise.race([loginTask, cancelled, timeout]);
       if (timer) clearTimeout(timer);
-      if (entry.cancelled || !tokenUsed(token) || extra.get(token) !== entry) throw new Error('connexion annulée');
+      if (entry.cancelled || !tokenUsed(token) || flagged.has(token) || extra.get(token) !== entry) throw new Error('connexion annulée');
       entry.name = client.user?.username || 'bot';
       entry.state = 'online';
       entry.error = '';
@@ -345,9 +367,10 @@ async function connectNow(token, entry) {
   entry.cancel = null;
   entry.client = null;
   entry.presences = false;
-  entry.state = 'error';
-  entry.error = entry.cancelled ? 'connexion annulée' : loginError(lastError);
-  if (!entry.cancelled && extra.get(token) === entry && tokenUsed(token)) {
+  const flag = flagged.get(token);
+  entry.state = flag ? 'flagged' : 'error';
+  entry.error = flag ? flag.reason : (entry.cancelled ? 'connexion annulée' : loginError(lastError));
+  if (!entry.cancelled && !flag && extra.get(token) === entry && tokenUsed(token)) {
     if (isNetworkError(lastError)) {
       consecutiveNetworkFailures++;
       if (consecutiveNetworkFailures >= NETWORK_FAILURE_LIMIT) tripQueue();
@@ -384,15 +407,17 @@ function ensureLoaded() {
     const state = readState();
     byUser = state.users;
     offByUser = state.off;
+    flagged = state.flagged;
     const all = new Set();
     for (const list of byUser.values()) list.forEach(t => all.add(t));
-    for (const token of all) scheduleConnect(token);
+    for (const token of all) if (!flagged.has(token)) scheduleConnect(token);
     loading = Promise.resolve();
   }
   return loading;
 }
 
 function isActive(userId, token) {
+  if (flagged.has(String(token || ''))) return false;
   const set = offByUser.get(String(userId));
   return !set || !set.has(token);
 }
@@ -451,10 +476,99 @@ function entryInfo(entry) {
     : { client: null, state: 'connecting', name: 'bot', error: '', presences: false };
 }
 
-// Tous les bots emetteurs d'un membre, avec active = true/false selon le menu.
+function isFlagged(token) {
+  return flagged.has(String(token || ''));
+}
+
+function flagInfo(token) {
+  return flagged.get(String(token || '')) || null;
+}
+
+// Bots signales spam d'un membre (sans exposer les tokens), avec leur index dans rawTokens.
+function flaggedList(userId) {
+  const out = [];
+  rawTokens(userId).forEach((token, index) => {
+    const info = flagged.get(token);
+    if (info) out.push({ index, name: info.name || 'bot', reason: info.reason || 'signalé comme spam', at: info.at || 0 });
+  });
+  return out;
+}
+
+// Retire le bot de la file et ferme sa connexion (client detruit, reconnexion annulee).
+function stopEntry(token) {
+  const qi = queue.indexOf(token);
+  if (qi !== -1) {
+    queue.splice(qi, 1);
+    queued.delete(token);
+  }
+  const entry = extra.get(token);
+  if (!entry) return;
+  entry.cancelled = true;
+  clearEntryTimers(entry);
+  try { entry.cancel?.(new Error('bot signalé spam')); } catch {}
+  destroyClient(entry.client);
+}
+
+// Marque un bot comme signale spam / bloque : il ne se reconnecte plus et n'envoie plus.
+// Le token reste enregistre ; seul l'utilisateur peut le reactiver depuis le panneau.
+function flag(token, reason = 'signalé comme spam', code = null, name = '') {
+  const t = String(token || '');
+  if (!TOKEN_RE.test(t)) return null;
+  const existing = flagged.get(t);
+  const entry = extra.get(t);
+  const info = existing || {
+    at: Date.now(),
+    reason: String(reason || 'signalé comme spam').slice(0, 120),
+    code: code ?? null,
+    name: String(name || entry?.client?.user?.username || entry?.name || 'bot').slice(0, 80),
+  };
+  if (!existing) flagged.set(t, info);
+  stopEntry(t);
+  extra.set(t, {
+    client: null, state: 'flagged', name: info.name, error: info.reason, token: t,
+    cancelled: true, cancel: null, onlineOnce: false, presences: false, reconnectTimer: null,
+  });
+  save();
+  if (!existing) {
+    console.error(`[dmall] bot émetteur signalé spam (${info.reason}) : désactivé pour l'envoi.`);
+    notifyChange(t);
+  }
+  return info;
+}
+
+// Reactive un bot signale (apres verification du token) : il se reconnecte et peut renvoyer.
+function unflag(token) {
+  const t = String(token || '');
+  if (!flagged.delete(t)) return false;
+  const entry = extra.get(t);
+  if (entry && entry.state === 'flagged') extra.delete(t);
+  save();
+  if (tokenUsed(t)) scheduleConnect(t);
+  notifyChange(t);
+  return true;
+}
+
+// Tous les bots emetteurs d'un membre, avec active = true/false et flagged = signale spam.
 function list(userId) {
   const uid = String(userId);
-  return rawTokens(uid).map(t => ({ ...entryInfo(extra.get(t)), active: isActive(uid, t) }));
+  return rawTokens(uid).map(t => {
+    const info = flagged.get(t);
+    if (info) {
+      const entry = extra.get(t);
+      return {
+        client: null,
+        state: 'flagged',
+        name: info.name || entry?.name || 'bot',
+        error: info.reason || 'signalé comme spam',
+        presences: false,
+        active: false,
+        flagged: true,
+        flagReason: info.reason || 'signalé comme spam',
+        flagAt: info.at || 0,
+      };
+    }
+    return { ...entryInfo(extra.get(t)), active: isActive(uid, t), flagged: false, flagReason: '' };
+  });
 }
 
 // Bots emetteurs actifs et en ligne d'un membre.
@@ -510,6 +624,12 @@ module.exports = {
   isActive,
   activeTokens,
   rawTokens,
+  isFlagged,
+  flagInfo,
+  flaggedList,
+  flag,
+  unflag,
+  readState,
   list,
   onlineSenders,
   guildEntries,

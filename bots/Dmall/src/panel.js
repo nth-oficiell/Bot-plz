@@ -121,7 +121,10 @@ async function updateMsg(interaction, client) {
     if (!main) return false;
     const c = configOf(interaction.user.id);
     await main.edit({
-      components: embed.configPanel(senders.rawTokens(c.userId), c.message, c.members.length, FOOTER, c.guilds.size, { avatar: avatarOf(client) }),
+      components: embed.configPanel(senders.rawTokens(c.userId), c.message, c.members.length, FOOTER, c.guilds.size, {
+        avatar: avatarOf(client),
+        flagged: senders.flaggedList(c.userId),
+      }),
       flags: flags_v2,
     });
     return true;
@@ -142,7 +145,10 @@ async function openPanel(message, client) {
   } catch {}
   try {
     const msg = await message.reply({
-      components: embed.configPanel(senders.rawTokens(c.userId), c.message, c.members.length, FOOTER, c.guilds.size, { avatar: avatarOf(client) }),
+      components: embed.configPanel(senders.rawTokens(c.userId), c.message, c.members.length, FOOTER, c.guilds.size, {
+        avatar: avatarOf(client),
+        flagged: senders.flaggedList(c.userId),
+      }),
       flags: flags_v2,
       allowedMentions: { parse: [] },
     });
@@ -421,12 +427,14 @@ async function handleStartDmall(interaction, client) {
 
   const c = configOf(userId);
   const tokens = senders.rawTokens(userId);
+  const flaggedCount = senders.flaggedList(userId).length;
   const doc = c.message;
   const members = c.members || [];
 
   const errors = [];
   if (!message.valid(doc)) errors.push(`**Message** : ${doc ? 'invalide' : 'aucun message défini'}`);
   if (!tokens.length) errors.push('**Tokens** : aucun token');
+  else if (flaggedCount >= tokens.length) errors.push('**Tokens** : tous les bots sont signalés spam (désactivés)');
   if (!members.length) errors.push('**Membres** : aucun membre');
   if (errors.length) {
     return interaction
@@ -557,12 +565,19 @@ async function handleBotSelection(interaction, client) {
   const options = [];
   for (let i = 0; i < tokens.length && options.length < 25; i++) {
     const info = infos[i];
-    if (!info) continue;
+    if (!info || info.flagged || info.state === 'flagged') continue;
     options.push({ label: cut(info.name || 'bot', 100), value: String(i), description: 'Bot Discord' });
   }
 
   if (options.length === 0) {
-    return interaction.reply(ephemeralNotice('***〃 Aucun bot valide trouvé***', 'Réajoute tes tokens.', red));
+    const flagged = senders.flaggedList(interaction.user.id).length;
+    return interaction.reply(
+      ephemeralNotice(
+        '***〃 Aucun bot valide trouvé***',
+        flagged ? 'Tous tes bots sont signalés spam : ouvre **Bots signalés** dans ton panneau pour les réactiver.' : 'Réajoute tes tokens.',
+        red,
+      ),
+    );
   }
 
   const type = interaction.customId === 'online_members' ? 'en ligne' : 'tous';
@@ -574,6 +589,90 @@ async function handleBotSelection(interaction, client) {
     tb(`-# ${FOOTER}`),
   ];
   await interaction.reply({ components: [panel(blocks, gold)], flags: flags_ephemeral });
+}
+
+// ----- Bots signales spam -----
+
+async function handleFlaggedBots(interaction) {
+  const list = senders.flaggedList(interaction.user.id);
+  if (!list.length) {
+    return interaction.reply(
+      ephemeralNotice('***〃 Aucun bot signalé***', "Aucun de tes bots émetteurs n'est signalé spam.", green),
+    );
+  }
+  const shown = list.slice(0, 25);
+  const options = shown.map((f) => ({
+    label: cut(f.name || 'bot', 100),
+    value: String(f.index),
+    description: cut(f.reason || 'signalé comme spam', 100),
+  }));
+  const lines = list
+    .slice(0, 10)
+    .map((f) => `**${cut(f.name || 'bot', 40)}** — ${cut(f.reason || 'signalé comme spam', 80)}${f.at ? ` · <t:${Math.floor(f.at / 1000)}:R>` : ''}`)
+    .join('\n');
+  const blocks = [
+    tb('## 〃 Bots signalés spam'),
+    sep(),
+    tb(
+      "Ces bots sont désactivés : ils ne se connectent plus et n'envoient plus aucun MP.\n" +
+        '-# Les envois en cours sont repris par tes autres bots.\n\n' +
+        lines +
+        (list.length > 10 ? `\n-# … et ${list.length - 10} autre(s)` : ''),
+    ),
+    sep(),
+    tb('Sélectionne un ou plusieurs bots vérifiés pour les réactiver.'),
+    row(
+      sel({
+        customId: 'select_unflag',
+        placeholder: 'Réactiver des bots',
+        minValues: 1,
+        maxValues: Math.min(options.length, 25),
+        options,
+      })
+    ),
+    tb(`-# ${FOOTER}`),
+  ];
+  await interaction.reply({ components: [panel(blocks, red)], flags: flags_ephemeral });
+}
+
+async function handleUnflag(interaction, client) {
+  try {
+    await interaction.deferUpdate();
+    const uid = interaction.user.id;
+    const tokens = senders.rawTokens(uid);
+    let restored = 0;
+    let invalid = 0;
+    for (const raw of interaction.values || []) {
+      const idx = Number(raw);
+      const token = Number.isInteger(idx) && idx >= 0 && idx < tokens.length ? tokens[idx] : null;
+      if (!token || !senders.isFlagged(token)) continue;
+      const check = await verify(token).catch(() => ({ ok: false }));
+      if (!check.ok) {
+        invalid++;
+        continue;
+      }
+      if (senders.unflag(token)) restored++;
+    }
+    await updateMsg(interaction, client);
+    const remaining = senders.flaggedList(uid).length;
+    const blocks = [
+      tb('## ***Bots réactivés***'),
+      sep(),
+      tb(
+        `**Réactivés** : \`${restored}\`\n` +
+          `**Refusés (token invalide ou vérification impossible)** : \`${invalid}\`\n` +
+          `**Encore signalés** : \`${remaining}\``
+      ),
+      sep(),
+      tb(`-# ${FOOTER}`),
+    ];
+    await interaction.editReply({ components: [panel(blocks, restored ? green : gold)], flags: flags_v2 });
+  } catch (err) {
+    console.error('Erreur réactivation bots:', err);
+    await interaction
+      .editReply({ components: [embed.notice('***〃 Une erreur est survenue***', err.message, FOOTER, red)], flags: flags_v2 })
+      .catch(() => {});
+  }
 }
 
 // ----- Menus -----
@@ -625,13 +724,14 @@ async function waitSender(userId, token, timeoutMs = 15000) {
     const idx = tokens.indexOf(token);
     return idx >= 0 ? senders.list(userId)[idx] : null;
   };
+  const done = (s) => !s || s.flagged || s.state === 'online' || s.state === 'error' || s.state === 'flagged';
   let cur = info();
-  if (!cur || cur.state === 'online' || cur.state === 'error') return cur;
+  if (done(cur)) return cur;
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     await sleep(250);
     cur = info();
-    if (!cur || cur.state === 'online' || cur.state === 'error') return cur;
+    if (done(cur)) return cur;
   }
   return cur;
 }
@@ -907,11 +1007,12 @@ const BUTTONS = {
   writecomponent: handleWriteComponent,
   optionsdm: handleOptionsDm,
   startdmall: handleStartDmall,
+  flaggedbots: handleFlaggedBots,
   online_members: handleBotSelection,
   all_members: handleBotSelection,
 };
 
-const MAIN_PANEL_BUTTONS = new Set(['addtokens', 'setmessage', 'optionsdm', 'startdmall']);
+const MAIN_PANEL_BUTTONS = new Set(['addtokens', 'setmessage', 'optionsdm', 'startdmall', 'flaggedbots']);
 
 const MODALS = {
   tokensmodal: handleTokensModal,
@@ -943,6 +1044,7 @@ async function onInteraction(interaction, client) {
     if (interaction.isStringSelectMenu()) {
       if (id.startsWith('select_bot_')) return await handleSelectBot(interaction, client);
       if (id === 'select_guilds') return await handleSelectGuilds(interaction, client);
+      if (id === 'select_unflag') return await handleUnflag(interaction, client);
     }
 
     if (interaction.isModalSubmit()) {
@@ -986,6 +1088,8 @@ module.exports = {
   handleWriteComponent,
   handleOptionsDm,
   handleStartDmall,
+  handleFlaggedBots,
+  handleUnflag,
   handleBotSelection,
   handleSelectBot,
   handleSelectGuilds,

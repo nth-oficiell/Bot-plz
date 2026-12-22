@@ -1,6 +1,7 @@
 const { Routes } = require('discord.js');
 const senders = require('./senders');
 const optout = require('./optout');
+const spam = require('./spam');
 const message = require('./message');
 const { tb, sep, panel, bar, green, red, gold } = require('./ui');
 
@@ -108,7 +109,8 @@ function classify(err) {
   const code = err?.code ?? err?.rawError?.code;
   const status = err?.status ?? err?.rawError?.httpStatus;
   if (status === 429 || code === 429) return 'RATE_LIMIT';
-  if (code === 50007 || /Cannot send messages to this user/i.test(String(err?.message || ''))) return 'CLOSED';
+  if (spam.signal(err)) return 'SPAM';
+  if (code === 50007 || Number(code) === 50278 || /Cannot send messages to this user/i.test(String(err?.message || ''))) return 'CLOSED';
   if (code === 50013 || status === 403) return 'BLOCKED';
   if (code === 10013 || code === 10003 || code === 50035 || status === 404 || status === 400) return 'INVALID';
   return 'ERROR';
@@ -176,6 +178,18 @@ async function sendOne(client, id, doc, state) {
     } catch (err) {
       const httpStatus = Number(err?.status ?? err?.rawError?.httpStatus ?? 0);
       const code = Number(err?.code ?? err?.rawError?.code);
+      // Bot signale spam / bloque par Discord : on arrete ses envois tout de suite.
+      const flag = spam.signal(err);
+      if (flag) {
+        return {
+          ok: false,
+          reason: 'SPAM',
+          spam: true,
+          code: Number.isFinite(code) && code ? code : (flag.code ?? httpStatus),
+          flagReason: flag.reason,
+          message: String(err?.message ?? '').slice(0, 120),
+        };
+      }
       const rateLimited =
         httpStatus === 429 || code === 429 || String(err?.name || '').startsWith('RateLimitError') || rateLimitDelay(err) > 0;
       if (rateLimited && !state?.aborted) {
@@ -213,8 +227,10 @@ function emptyStats(total) {
     failed: 0,
     processed: 0,
     skipped: 0,
-    errors: { CLOSED: 0, BLOCKED: 0, INVALID: 0, RATE_LIMIT: 0, ERROR: 0 },
+    errors: { CLOSED: 0, BLOCKED: 0, INVALID: 0, RATE_LIMIT: 0, SPAM: 0, ERROR: 0 },
     failures: [],
+    spam: [],
+    stoppedBySpam: false,
     aborted: false,
     startedAt: Date.now(),
   };
@@ -227,7 +243,7 @@ function onlineBots(userId) {
   const out = [];
   for (let i = 0; i < tokens.length; i++) {
     const info = infos[i];
-    if (info && info.state === 'online' && info.client) out.push({ token: tokens[i], client: info.client, name: info.name });
+    if (info && !info.flagged && info.state === 'online' && info.client) out.push({ token: tokens[i], client: info.client, name: info.name });
   }
   return out;
 }
@@ -266,20 +282,44 @@ async function run({ userId, doc, members, state, onTick }) {
   const groups = bots.map(() => []);
   shuffled.forEach((id, i) => groups[i % bots.length].push(id));
 
+  const cursors = bots.map(() => 0);
+  const disabled = bots.map(() => false);
+  // Cibles d'un bot signale spam : reprises par les autres bots connectes.
+  const backup = [];
+  let backupCursor = 0;
+  const nextBackup = () => (backupCursor < backup.length ? backup[backupCursor++] : null);
+
+  const flagBot = (b, res) => {
+    if (disabled[b]) return;
+    disabled[b] = true;
+    const bot = bots[b];
+    const rest = groups[b].slice(cursors[b]);
+    if (rest.length) backup.push(...rest);
+    const reason = res.flagReason || 'signalé comme spam';
+    stats.spam.push({ name: bot.name || 'bot', reason });
+    try {
+      senders.flag(bot.token, reason, res.code ?? null, bot.name);
+    } catch (e) {
+      console.error('[dmall] signalement spam impossible :', e.message);
+    }
+  };
+
   const perBot = Math.max(1, Math.min(Number(concurrency), 32));
   const tasks = bots.map(async (bot, b) => {
     const list = groups[b];
     const workers = Math.max(1, Math.min(perBot, list.length || 1));
-    let cursor = 0;
     const worker = async () => {
       while (true) {
         if (state?.aborted) {
           stats.aborted = true;
           return;
         }
-        const index = cursor++;
-        if (index >= list.length) return;
-        const id = list[index];
+        // Bot signale spam : il n'envoie plus rien, ses cibles passent aux autres bots.
+        if (disabled[b]) return;
+        let id = null;
+        if (cursors[b] < list.length) id = list[cursors[b]++];
+        else id = nextBackup();
+        if (!id) return;
         const res = await sendOne(bot.client, id, doc, state);
         if (res.aborted) {
           stats.aborted = true;
@@ -294,9 +334,10 @@ async function run({ userId, doc, members, state, onTick }) {
           if (stats.failures.length < 50) {
             stats.failures.push({ id, reason: res.reason, code: res.code ?? null, message: res.message ?? '' });
           }
+          if (res.spam) flagBot(b, res);
         }
         onTick?.(stats);
-        if (delay > 0 && index < list.length - 1 && !state?.aborted) await sleep(delay);
+        if (delay > 0 && !state?.aborted && !disabled[b]) await sleep(delay);
       }
     };
     await Promise.all(Array.from({ length: workers }, () => worker()));
@@ -305,6 +346,8 @@ async function run({ userId, doc, members, state, onTick }) {
 
   if (state?.aborted) stats.aborted = true;
   stats.skipped = Math.max(0, targets.length - stats.sent - stats.failed);
+  // Tous les bots ont ete signales spam : les cibles restantes ne seront pas envoyees.
+  stats.stoppedBySpam = disabled.length > 0 && disabled.every(Boolean) && stats.skipped > 0;
   stats.duration = (Date.now() - stats.startedAt) / 1000;
   return {
     ...stats,
@@ -332,7 +375,8 @@ function progressPanel(stats, footer) {
       tb(
         `**Envoyés** : \`${stats.sent}\`\n` +
           `**Échoués** : \`${stats.failed}\`\n` +
-          `**Restants** : \`${rest}\``
+          `**Restants** : \`${rest}\`` +
+          (stats.spam?.length ? `\n**Bots signalés spam** : \`${stats.spam.length}\`` : '')
       ),
       sep(),
       tb(
@@ -350,12 +394,17 @@ function progressPanel(stats, footer) {
 function resultPanel(r, footer) {
   const done = r.sent + r.failed;
   const rate = done > 0 ? ((r.sent / done) * 100).toFixed(2) : '0.00';
-  const col = r.sent >= r.failed ? green : red;
+  const col = r.stoppedBySpam ? red : (r.sent >= r.failed ? green : red);
   const duration = Number(r.duration ?? 0);
   const speed = duration > 0 ? (r.sent / duration).toFixed(1) : '0.0';
+  const title = r.stoppedBySpam
+    ? '## ***〃 DMall Arrêté (spam)***'
+    : r.aborted
+      ? '## ***〃 DMall Annulé***'
+      : '## ***〃 DMall Terminé***';
 
   const blocks = [
-    tb(r.aborted ? '## ***〃 DMall Annulé***' : '## ***〃 DMall Terminé***'),
+    tb(title),
     sep(),
     tb(
       `**Envoyés** : \`${r.sent}\`\n` +
@@ -373,9 +422,16 @@ function resultPanel(r, footer) {
     if (r.errors.BLOCKED) parts.push(`${r.errors.BLOCKED} bloqués`);
     if (r.errors.INVALID) parts.push(`${r.errors.INVALID} inconnus`);
     if (r.errors.RATE_LIMIT) parts.push(`${r.errors.RATE_LIMIT} rate-limit`);
+    if (r.errors.SPAM) parts.push(`${r.errors.SPAM} signalé(s) spam`);
     if (r.errors.ERROR) parts.push(`${r.errors.ERROR} erreurs`);
     if (parts.length) extra.push(`**Détail** : ${parts.join(' · ')}`);
   }
+  if (Array.isArray(r.spam) && r.spam.length) {
+    const names = r.spam.slice(0, 5).map((s) => `${String(s.name || 'bot').slice(0, 40)} (${String(s.reason || 'signalé comme spam').slice(0, 80)})`).join(' · ');
+    const more = r.spam.length > 5 ? ` +${r.spam.length - 5}` : '';
+    extra.push(`**Bots signalés spam** : ${names}${more}\n-# Désactivés : ils ne peuvent plus envoyer. Réactive-les dans le panneau une fois le problème réglé.`);
+  }
+  if (r.stoppedBySpam) extra.push('**Tous les bots sont signalés spam** : envoi arrêté.');
   if (extra.length) blocks.push(sep(), tb(extra.join('\n')));
 
   blocks.push(sep());
