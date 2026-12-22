@@ -1,4 +1,4 @@
-const { GatewayIntentBits, Routes, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require('discord.js');
+const { GatewayIntentBits, Routes, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, LabelBuilder, FileUploadBuilder } = require('discord.js');
 const prefixes = require('./prefixes');
 const senders = require('./senders');
 const optout = require('./optout');
@@ -16,7 +16,6 @@ const {
 
 const FOOTER = '© Glow Bots';
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
-const FILE_TIMEOUT_MS = 60000;
 const VERIFY_CONCURRENCY = 6;
 
 // userId -> configuration DMall en cours (message, bots choisis, serveurs, membres).
@@ -234,59 +233,74 @@ async function handleTokenForm(interaction) {
   await interaction.showModal(modal);
 }
 
-async function handleTokenFile(interaction, client) {
-  await interaction.reply({ components: [embed.filePrompt(FOOTER)], flags: flags_ephemeral });
-
-  const filter = (m) => m.author.id === interaction.user.id && m.attachments.size > 0;
-  const collector = interaction.channel.createMessageCollector({ filter, time: FILE_TIMEOUT_MS, max: 1 });
-  let handled = false;
-
-  collector.on('collect', async (message) => {
-    handled = true;
-    try {
-      const file = message.attachments.first();
-      const ok = file && file.name.toLowerCase().endsWith('.txt') && file.size <= MAX_FILE_BYTES;
-      await message.delete().catch(() => {});
-
-      if (!ok) {
-        await interaction
-          .editReply(notice('***〃 Fichier refusé***', 'Le fichier doit être un `.txt` de moins de 2 Mo.', red))
-          .catch(() => {});
-        return;
-      }
-
-      const response = await fetch(file.url);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const text = await response.text();
-      const tokens = text.split(/\r?\n|,/).map((t) => t.trim()).filter(Boolean);
-
-      if (!tokens.length) {
-        await interaction
-          .editReply(notice('***〃 Aucun token trouvé***', 'Le fichier est vide.', red))
-          .catch(() => {});
-        return;
-      }
-
-      const result = await verifyAll(tokens, interaction.user.id);
-      await updateMsg(interaction, client);
-      await interaction
-        .editReply({ components: [embed.tokenResult(result.valid, result.invalid, result.total, FOOTER)], flags: flags_v2 })
-        .catch(() => {});
-    } catch (err) {
-      console.error('Erreur fichier tokens:', err.message);
-      await interaction
-        .editReply(notice('***〃 Erreur***', 'Impossible de lire le fichier.', red))
-        .catch(() => {});
+// Extrait les tokens d'un fichier texte : un par ligne, separes par des espaces ou des virgules,
+// avec ou sans guillemets, BOM Windows ou libelle devant ("Token 1 : ...").
+function extractTokens(text) {
+  const raw = String(text ?? '')
+    .replace(/^\uFEFF/, '')
+    .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '');
+  const found = new Set();
+  const standard = /[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{15,}/g;
+  for (const m of raw.matchAll(standard)) if (senders.TOKEN_RE.test(m[0])) found.add(m[0]);
+  for (const line of raw.split(/\r?\n/)) {
+    for (const part of line.split(/[\s,;]+/)) {
+      const t = part.replace(/^[`"'([{<]+|[`"')\]}>]+$/g, '').replace(/\.+$/, '');
+      if (senders.TOKEN_RE.test(t)) found.add(t);
     }
-  });
+  }
+  return [...found];
+}
 
-  collector.on('end', (collected) => {
-    if (!handled && collected.size === 0) {
-      interaction
-        .followUp(ephemeralNotice('***〃 Délai dépassé***', 'Aucun fichier reçu. Réessaie avec **Par fichier**.', gold))
-        .catch(() => {});
+// Bouton "Par fichier" : ouvre un formulaire avec un champ d'upload .txt.
+async function handleTokenFile(interaction) {
+  const modal = new ModalBuilder().setCustomId('tokensfilemodal').setTitle('Ajouter des Tokens');
+  modal.addLabelComponents(
+    new LabelBuilder()
+      .setLabel('Fichier texte des tokens')
+      .setDescription('Fichier .txt (2 Mo max), un ou plusieurs tokens.')
+      .setFileUploadComponent(
+        new FileUploadBuilder()
+          .setCustomId('tokensfile')
+          .setMinValues(1)
+          .setMaxValues(1)
+          .setRequired(true)
+          .setFileTypes('.txt'),
+      ),
+  );
+  await interaction.showModal(modal);
+}
+
+async function handleTokensFileModal(interaction, client) {
+  await interaction.reply({ components: [embed.tokenCheck(FOOTER)], flags: flags_ephemeral });
+  const fail = (title, body) => interaction
+    .editReply(notice(title, body, red))
+    .catch((e) => console.error('Erreur réponse fichier tokens:', e.message));
+
+  try {
+    const file = interaction.fields.getUploadedFiles('tokensfile')?.first();
+    const textFile = file && (/\.(txt|text)$/i.test(file.name || '') || String(file.contentType || '').startsWith('text/plain'));
+    if (!file || !textFile || file.size > MAX_FILE_BYTES) {
+      return await fail('***〃 Fichier refusé***', 'Le fichier doit être un `.txt` de moins de 2 Mo.');
     }
-  });
+
+    const opts = {};
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') opts.signal = AbortSignal.timeout(20000);
+    const response = await fetch(file.url, opts);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const tokens = extractTokens(await response.text());
+    if (!tokens.length) {
+      return await fail('***〃 Aucun token trouvé***', 'Le fichier ne contient aucun token lisible. Mets un token par ligne.');
+    }
+
+    const result = await verifyAll(tokens, interaction.user.id);
+    await updateMsg(interaction, client);
+    await interaction
+      .editReply({ components: [embed.tokenResult(result.valid, result.invalid, result.total, FOOTER)], flags: flags_v2 })
+      .catch((e) => console.error('Erreur réponse résultat tokens:', e.message));
+  } catch (err) {
+    console.error('Erreur fichier tokens:', err.message);
+    await fail('***〃 Erreur***', 'Impossible de lire le fichier.');
+  }
 }
 
 async function handleSetMessage(interaction, client) {
@@ -901,6 +915,7 @@ const MAIN_PANEL_BUTTONS = new Set(['addtokens', 'setmessage', 'optionsdm', 'sta
 
 const MODALS = {
   tokensmodal: handleTokensModal,
+  tokensfilemodal: handleTokensFileModal,
   messagemodal: handleMessageModal,
   embedmodal: handleEmbedModal,
   componentmodal: handleComponentModal,
@@ -963,6 +978,8 @@ module.exports = {
   handleAddTokens,
   handleTokenForm,
   handleTokenFile,
+  handleTokensFileModal,
+  extractTokens,
   handleSetMessage,
   handleWriteMessage,
   handleWriteEmbed,

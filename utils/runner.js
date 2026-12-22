@@ -238,11 +238,11 @@ async function start(sub) {
           if (c?.autocomplete) await c.autocomplete(i, client, sub);
         }
       } catch (e) {
-        if (e?.code === 10062) console.error(`[bot ${sub.id}] interaction expirée (10062)`);
-        else console.error(`[bot ${sub.id}]`, e);
+        // Interaction expiree (10062) : rien a repondre, on ne pollue pas le journal d'erreurs.
+        if (e?.code === 10062) return console.error(`[bot ${sub.id}] interaction expirée (10062)`);
+        console.error(`[bot ${sub.id}]`, e);
         errorlog.record(sub, e, i.isChatInputCommand?.() ? `commande /${i.commandName}` : 'interaction');
-        // Ne pas retenter de repondre si l'interaction a deja expire (10062).
-        if (e?.code !== 10062 && i.isRepliable() && !i.replied && !i.deferred) {
+        if (i.isRepliable() && !i.replied && !i.deferred) {
           i.reply({ content: 'Une erreur est survenue.' }).catch(() => {});
         }
       }
@@ -250,6 +250,8 @@ async function start(sub) {
     for (const e of events) {
       client[e.once ? 'once' : 'on'](e.name, (...a) => {
         Promise.resolve().then(() => e.execute(...a, client, sub)).catch(err => {
+          // Meme chose pour un composant (menu, bouton, formulaire) clique trop tard.
+          if (err?.code === 10062) return console.error(`[bot ${sub.id}] interaction expirée (10062)`);
           console.error(`[bot ${sub.id}] ${e.name} :`, err);
           errorlog.record(sub, err, `event ${e.name}`);
         });

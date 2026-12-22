@@ -4,6 +4,12 @@ module.exports = {
   name: 'interactionCreate',
   async execute(interaction) {
     if (interaction.isChatInputCommand() || interaction.isAutocomplete()) return;
-    await onInteraction(interaction);
+    try {
+      await onInteraction(interaction);
+    } catch (err) {
+      // Interaction expiree (10062) : Discord refuse toute reponse, rien a faire.
+      if (err?.code === 10062) return;
+      throw err;
+    }
   },
 };

@@ -106,16 +106,6 @@ function tokenResult(valid, invalid, total, footer) {
   );
 }
 
-function filePrompt(footer) {
-  return panel([
-    tb('## ***〃 Ajout par fichier***'),
-    sep(),
-    tb('〃 Envoyez un fichier `.txt` contenant les tokens des bots dans ce chat (un par ligne, 60 s).'),
-    sep(),
-    tb(`-# ${footer}`),
-  ], gold);
-}
-
 // Panneau de notification (succes, erreur, info) au meme style que les autres panneaux.
 function notice(title, body, footer, col = green) {
   const blocks = [tb(`## ${title}`)];
@@ -125,6 +115,6 @@ function notice(title, body, footer, col = green) {
 }
 
 module.exports = {
-  config, configPanel, buttons, tokenCheck, tokenResult, filePrompt, notice,
+  config, configPanel, buttons, tokenCheck, tokenResult, notice,
   messageKind, messagePreview,
 };

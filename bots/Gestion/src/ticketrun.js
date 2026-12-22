@@ -246,15 +246,19 @@ async function onInteraction(interaction) {
   if (head === 'tk_rate' && interaction.isStringSelectMenu()) {
     const [guildId, claimer, optionId] = args;
     const n = Number(interaction.values[0]);
+    const stars = Number.isInteger(n) && n >= 1 && n <= 5;
+    // Repondre au menu tout de suite : l'envoi du log Discord peut etre lent (limite de debit)
+    // et l'interaction expirerait (10062 Unknown interaction).
+    await interaction.update(box(`## Notation\nMerci pour votre avis : ${'⭐'.repeat(stars ? n : 0)} (${n}/5)`)).catch((e) => {
+      if (e?.code !== 10062) console.error('[ticket]', e.message || e);
+    });
     const guild = interaction.client.guilds.cache.get(guildId);
-    if (guild) {
-      const d = T.get(guildId);
-      if (claimer !== '0') (d.stars[claimer] ??= []).push(n);
-      T.save();
-      const o = d.options.find((x) => x.id === optionId);
-      await sendLog(guild, o, box(`## Notation\n**Auteur :** <@${interaction.user.id}>\n**Note :** ${'⭐'.repeat(n)} (${n}/5)${claimer !== '0' ? `\n**Staff :** <@${claimer}>` : ''}`));
-    }
-    return interaction.update(box(`## Notation\nMerci pour votre avis : ${'⭐'.repeat(n)} (${n}/5)`));
+    if (!guild || !stars) return;
+    const d = T.get(guildId);
+    if (claimer !== '0') (d.stars[claimer] ??= []).push(n);
+    T.save();
+    const o = d.options.find((x) => x.id === optionId);
+    return sendLog(guild, o, box(`## Notation\n**Auteur :** <@${interaction.user.id}>\n**Note :** ${'⭐'.repeat(n)} (${n}/5)${claimer !== '0' ? `\n**Staff :** <@${claimer}>` : ''}`)).catch((e) => console.error('[ticket]', e));
   }
 
   if (!interaction.guild) return;

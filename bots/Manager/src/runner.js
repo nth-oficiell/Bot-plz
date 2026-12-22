@@ -220,6 +220,8 @@ async function start(sub) {
           if (c?.autocomplete) await c.autocomplete(i, client, sub);
         }
       } catch (e) {
+        // Interaction expiree (10062) : rien a repondre.
+        if (e?.code === 10062) return console.error(`[manager][bot ${sub.id}] interaction expirée (10062)`);
         console.error(`[manager][bot ${sub.id}]`, e);
         if (i.isRepliable() && !i.replied && !i.deferred) i.reply({ content: 'Une erreur est survenue.' }).catch(() => {});
       }
@@ -228,6 +230,7 @@ async function start(sub) {
     for (const e of events) {
       client[e.once ? 'once' : 'on'](e.name, (...a) => {
         Promise.resolve().then(() => e.execute(...a, client, sub)).catch(err => {
+          if (err?.code === 10062) return console.error(`[manager][bot ${sub.id}] interaction expirée (10062)`);
           console.error(`[manager][bot ${sub.id}] ${e.name} :`, err);
         });
       });
