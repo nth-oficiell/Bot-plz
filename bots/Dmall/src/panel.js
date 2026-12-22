@@ -541,6 +541,7 @@ async function handleStartDmall(interaction, client) {
       userId,
       doc,
       members: targets,
+      guilds: c.guilds,
       state,
       onTick: (stats) => {
         latest = stats;

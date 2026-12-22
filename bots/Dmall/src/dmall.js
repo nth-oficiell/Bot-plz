@@ -262,7 +262,8 @@ function classify(err) {
   if (status === 429 || code === 429) return 'RATE_LIMIT';
   if (spam.throttle(err)) return 'RATE_LIMIT';
   if (spam.signal(err)) return 'SPAM';
-  if (code === 50007 || Number(code) === 50278 || /Cannot send messages to this user/i.test(String(err?.message || ''))) return 'CLOSED';
+  if (Number(code) === 50278) return 'NO_GUILD';
+  if (code === 50007 || /Cannot send messages to this user/i.test(String(err?.message || ''))) return 'CLOSED';
   if (code === 50013 || status === 403) return 'BLOCKED';
   if (code === 10013 || code === 10003 || code === 50035 || status === 404 || status === 400) return 'INVALID';
   return 'ERROR';
@@ -455,7 +456,8 @@ function emptyStats(total) {
     failed: 0,
     processed: 0,
     skipped: 0,
-    errors: { CLOSED: 0, BLOCKED: 0, INVALID: 0, RATE_LIMIT: 0, SPAM: 0, ERROR: 0 },
+    errors: { CLOSED: 0, NO_GUILD: 0, BLOCKED: 0, INVALID: 0, RATE_LIMIT: 0, SPAM: 0, ERROR: 0 },
+    noBot: 0,
     failures: [],
     spam: [],
     paused: [],
@@ -468,6 +470,7 @@ function emptyStats(total) {
 
 const REASON_LABELS = {
   CLOSED: 'MP fermés ou bot bloqué',
+  NO_GUILD: 'pas de serveur en commun avec le bot',
   BLOCKED: 'refusé par Discord (403)',
   INVALID: 'message invalide ou destinataire inconnu',
   RATE_LIMIT: 'limite de débit Discord',
@@ -529,7 +532,7 @@ async function waitOnlineBots(userId) {
 
 // Envoie doc a tous les membres : melange puis repartition equitable entre les bots connectes.
 // Les membres qui ont fait .dm off sont exclus avant le comptage (ils ne comptent pas comme non traites).
-async function run({ userId, doc, members, state, onTick }) {
+async function run({ userId, doc, members, state, onTick, guilds }) {
   const targets = (Array.isArray(members) ? members : []).filter((id) => !optout.isOptedOut(id));
   const stats = emptyStats(targets.length);
   const t0 = Date.now();
@@ -546,23 +549,65 @@ async function run({ userId, doc, members, state, onTick }) {
     const j = Math.floor(Math.random() * (i + 1));
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
-  // Cibles deja en cache chez un bot (MP deja ouverts) : il les envoie en priorite, sans ouvrir de nouveau MP.
-  // Les autres cibles vont dans une file partagee : chaque bot y prend la suivante (ouverture du MP).
-  const owns = bots.map(() => []);
-  const shared = [];
-  for (const id of shuffled) {
-    const owners = [];
-    bots.forEach((bot, b) => { if (cacheOf(bot.client).has(id)) owners.push(b); });
-    if (owners.length) {
-      let pick = owners[0];
-      for (const b of owners) if (owns[b].length < owns[pick].length) pick = b;
-      owns[pick].push(id);
-    } else {
-      shared.push(id);
+  // Un bot ne peut ouvrir un MP qu'avec un membre avec qui il partage un serveur.
+  // Si le panel fournit les serveurs cibles, chaque cible n'est confiee qu'aux bots presents dans un de ces
+  // serveurs : les autres bots ne perdent pas d'envois en 50007/50278 (MP fermes / pas de serveur en commun).
+  const guildMap = guilds instanceof Map ? guilds : (guilds && typeof guilds === 'object' ? new Map(Object.entries(guilds)) : null);
+  let eligibleOf = null;
+  if (guildMap && guildMap.size) {
+    eligibleOf = new Map();
+    const targetSet = new Set(shuffled);
+    for (const [gid, g] of guildMap) {
+      const ids = Array.isArray(g?.ids) ? g.ids : [];
+      if (!ids.length) continue;
+      const present = [];
+      bots.forEach((bot, b) => {
+        const cache = bot.client?.guilds?.cache;
+        if (cache && typeof cache.has === 'function' && cache.has(gid)) present.push(b);
+      });
+      if (!present.length) continue;
+      for (const id of ids) {
+        if (!targetSet.has(id)) continue;
+        let set = eligibleOf.get(id);
+        if (!set) { set = new Set(); eligibleOf.set(id, set); }
+        for (const b of present) set.add(b);
+      }
     }
   }
+
+  // Cibles deja en cache chez un bot eligible (MP deja ouverts) : il les envoie en priorite, sans ouvrir de nouveau MP.
+  // Les autres cibles vont dans une file partagee : chaque bot y prend la premiere cible qu'il a le droit d'ouvrir.
+  // item = { id, owners } ; owners = Set des index de bots autorises (null = tous les bots).
+  const owns = bots.map(() => []);
+  const shared = [];
+  const sharedHint = bots.map(() => 0);
+  const hasTarget = bots.map(() => false);
+  for (const id of shuffled) {
+    const eligible = eligibleOf ? eligibleOf.get(id) : null;
+    if (eligibleOf && (!eligible || !eligible.size)) {
+      stats.noBot++;
+      continue;
+    }
+    const owners = eligible ? new Set(eligible) : null;
+    const item = { id, owners };
+    const cachedOwners = [];
+    bots.forEach((bot, b) => {
+      if (owners && !owners.has(b)) return;
+      if (cacheOf(bot.client).has(id)) cachedOwners.push(b);
+    });
+    if (cachedOwners.length) {
+      let pick = cachedOwners[0];
+      for (const b of cachedOwners) if (owns[b].length < owns[pick].length) pick = b;
+      owns[pick].push(item);
+      hasTarget[pick] = true;
+    } else {
+      shared.push(item);
+      if (owners) for (const b of owners) hasTarget[b] = true;
+      else bots.forEach((_, i) => { hasTarget[i] = true; });
+    }
+  }
+  const usableBots = hasTarget.filter(Boolean).length;
   const ownCursor = bots.map(() => 0);
-  let sharedCursor = 0;
   let inFlight = 0;
   const waiters = new Set();
   const wakeWorkers = () => {
@@ -583,10 +628,22 @@ async function run({ userId, doc, members, state, onTick }) {
     control?.wakes?.add(done);
     state?.wakes?.add(done);
   });
-  const claimShared = () => (sharedCursor < shared.length ? shared[sharedCursor++] : null);
-  const requeue = (id) => {
-    if (!id) return;
-    shared.push(id);
+  // Chaque bot avance son propre curseur : il prend la premiere cible libre qu'il a le droit d'ouvrir.
+  const claimShared = (b) => {
+    while (sharedHint[b] < shared.length) {
+      const i = sharedHint[b]++;
+      const item = shared[i];
+      if (!item) continue;
+      if (!item.owners || item.owners.has(b)) {
+        shared[i] = null;
+        return item;
+      }
+    }
+    return null;
+  };
+  const requeue = (item) => {
+    if (!item) return;
+    shared.push({ id: item.id, owners: item.owners });
     wakeWorkers();
   };
 
@@ -639,8 +696,9 @@ async function run({ userId, doc, members, state, onTick }) {
   };
 
   const perBot = Math.max(1, Math.min(Number(concurrency), 32));
-  const workersPerBot = Math.max(1, Math.min(perBot, Math.ceil(targets.length / Math.max(1, bots.length)) || 1));
+  const workersPerBot = Math.max(1, Math.min(perBot, Math.ceil(targets.length / Math.max(1, usableBots || bots.length)) || 1));
   const tasks = bots.map(async (bot, b) => {
+    if (!hasTarget[b]) return;
     const control = controls[b];
     const worker = async () => {
       // try/finally : au depart du worker, reveille les autres s'il ne reste aucun envoi en cours.
@@ -655,17 +713,18 @@ async function run({ userId, doc, members, state, onTick }) {
         if (disabled[b]) return;
         // Priorite aux cibles dont ce bot a deja le salon MP en cache (aucune ouverture necessaire).
         const own = owns[b];
-        let id = ownCursor[b] < own.length ? own[ownCursor[b]++] : null;
-        if (!id) {
+        let item = ownCursor[b] < own.length ? own[ownCursor[b]++] : null;
+        if (!item) {
           if (pacerOf(bot.client).openBlocked) return;
-          id = claimShared();
+          item = claimShared(b);
         }
-        if (!id) {
+        if (!item) {
           // File vide : on attend qu'un autre bot remette une cible ou termine ses envois en cours.
           if (activeBots === 0 || inFlight === 0) return;
           await waitWork(control);
           continue;
         }
+        const id = item.id;
         inFlight++;
         let res;
         try {
@@ -683,25 +742,25 @@ async function run({ userId, doc, members, state, onTick }) {
         }
         if (res.stopped) {
           // Bot arrete pendant l'envoi : la cible n'est pas perdue, un autre bot la reprend.
-          requeue(id);
+          requeue(item);
           return;
         }
         if (res.spam) {
           stopBot(b, 'spam', res);
-          requeue(id);
+          requeue(item);
           onTick?.(stats);
           return;
         }
         if (res.pauseOpen) {
           // Ouvertures coupees pour ce bot : la cible repart vers un autre bot, ce bot finit ses MP en cache.
           markOpenPaused(b, res);
-          requeue(id);
+          requeue(item);
           onTick?.(stats);
           continue;
         }
         if (res.pauseBot) {
           stopBot(b, 'pause', res);
-          requeue(id);
+          requeue(item);
           onTick?.(stats);
           return;
         }
@@ -738,9 +797,9 @@ async function run({ userId, doc, members, state, onTick }) {
   await Promise.all(tasks);
 
   if (state?.aborted) stats.aborted = true;
-  stats.skipped = Math.max(0, targets.length - stats.sent - stats.failed);
-  // Tous les bots ont ete signales spam : les cibles restantes ne seront pas envoyees.
-  stats.stoppedBySpam = bots.length > 0 && stopKinds.every((k) => k === 'spam') && stats.skipped > 0;
+  stats.skipped = Math.max(0, targets.length - stats.sent - stats.failed - stats.noBot);
+  // Tous les bots utiles ont ete signales spam : les cibles restantes ne seront pas envoyees.
+  stats.stoppedBySpam = stats.spam.length > 0 && stopKinds.every((k, b) => !hasTarget[b] || k === 'spam') && stats.skipped > 0;
   stats.duration = (Date.now() - stats.startedAt) / 1000;
   try {
     saveCache(bots);
@@ -749,20 +808,21 @@ async function run({ userId, doc, members, state, onTick }) {
   }
 
   // Journal des echecs : utile pour comprendre un envoi bloque.
-  if (stats.failed || stats.spam.length || stats.paused.length || stats.openPaused.length) {
+  if (stats.failed || stats.spam.length || stats.paused.length || stats.openPaused.length || stats.noBot) {
     const counts = Object.entries(stats.errors).filter(([, n]) => n > 0).map(([k, n]) => `${k}=${n}`).join(' ');
     console.error(
       `[dmall] fin : ${stats.sent} envoyé(s), ${stats.failed} échec(s) [${counts || 'aucun'}]` +
         (stats.spam.length ? ` · signalés spam : ${stats.spam.map((s) => s.name).join(', ')}` : '') +
         (stats.paused.length ? ` · en pause : ${stats.paused.map((s) => s.name).join(', ')}` : '') +
-        (stats.openPaused.length ? ` · ouvertures en pause : ${stats.openPaused.map((s) => s.name).join(', ')}` : '')
+        (stats.openPaused.length ? ` · ouvertures en pause : ${stats.openPaused.map((s) => s.name).join(', ')}` : '') +
+        (stats.noBot ? ` · sans bot dans le serveur : ${stats.noBot}` : '')
     );
     for (const f of stats.failures.slice(0, 3)) {
       console.error(`[dmall] exemple d'échec : ${f.reason} ${f.code ?? ''} ${f.message || ''}`.trim());
     }
   }
 
-  const out = { ...stats, connect, send: Math.max(0, stats.duration - connect), duration: stats.duration, bots: bots.length };
+  const out = { ...stats, connect, send: Math.max(0, stats.duration - connect), duration: stats.duration, bots: usableBots };
   // Aucun envoi reussi : on affiche la cause au lieu d'un bilan muet a 0 envoye.
   if (stats.sent === 0 && !stats.aborted && stats.spam.length === 0) {
     if (stats.failed > 0) return { ...out, error: failureSummary(stats) };
@@ -773,6 +833,9 @@ async function run({ userId, doc, members, state, onTick }) {
     if (stats.openPaused.length > 0) {
       const names = stats.openPaused.map((p) => `${p.name} (${p.reason})`).join(' · ');
       return { ...out, error: `Aucun message n'a pu être envoyé.\n**Ouvertures en pause** : ${names}` };
+    }
+    if (stats.noBot > 0) {
+      return { ...out, error: `Aucun bot connecté n'est membre des serveurs sélectionnés (${stats.noBot} cible(s) inaccessible(s)).\n-# Ajoute au moins un bot dans ces serveurs puis relance.` };
     }
   }
   return out;
@@ -838,9 +901,11 @@ function resultPanel(r, footer) {
 
   const extra = [];
   if (r.skipped > 0) extra.push(`**Non traités${r.aborted ? ' (arrêt)' : ''}** : \`${r.skipped}\``);
+  if (r.noBot > 0) extra.push(`**Sans bot dans le serveur** : \`${r.noBot}\`\n-# Ces membres n'ont aucun bot connecté en commun avec leur serveur : ajoute un bot dans ce serveur.`);
   if (r.failed > 0) {
     const parts = [];
     if (r.errors.CLOSED) parts.push(`${r.errors.CLOSED} MP fermés`);
+    if (r.errors.NO_GUILD) parts.push(`${r.errors.NO_GUILD} sans serveur commun`);
     if (r.errors.BLOCKED) parts.push(`${r.errors.BLOCKED} bloqués`);
     if (r.errors.INVALID) parts.push(`${r.errors.INVALID} inconnus`);
     if (r.errors.RATE_LIMIT) parts.push(`${r.errors.RATE_LIMIT} rate-limit`);
@@ -850,7 +915,7 @@ function resultPanel(r, footer) {
   if (Array.isArray(r.spam) && r.spam.length) {
     const names = r.spam.slice(0, 5).map((s) => `${String(s.name || 'bot').slice(0, 40)} (${String(s.reason || 'signalé comme spam').slice(0, 80)})`).join(' · ');
     const more = r.spam.length > 5 ? ` +${r.spam.length - 5}` : '';
-    extra.push(`**Bots signalés spam** : ${names}${more}\n-# Désactivés : ils ne peuvent plus envoyer. Réactive-les dans le panneau une fois le problème réglé.`);
+    extra.push(`**Bots signalés spam** : ${names}${more}\n-# Désactivés : Discord les a bloqués (quarantaine anti-spam d'un bot, token...). Vérifie le bot dans le portail développeur Discord, puis réactive-le dans le panneau.`);
   }
   if (Array.isArray(r.paused) && r.paused.length) {
     const names = r.paused.slice(0, 5).map((s) => `${String(s.name || 'bot').slice(0, 40)} (${String(s.reason || 'erreur').slice(0, 80)})`).join(' · ');

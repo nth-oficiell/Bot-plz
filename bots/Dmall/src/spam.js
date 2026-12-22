@@ -4,7 +4,7 @@
 
 // Codes d'erreur JSON Discord : le bot est signale/restreint, il ne doit plus envoyer.
 const SPAM_CODES = new Map([
-  [20026, 'quarantaine anti-spam Discord : vérifie le compte (accès limité)'],
+  [20026, 'bot en quarantaine anti-spam Discord (portail développeur)'],
   [20013, 'compte désactivé par Discord'],
   [40002, 'compte à vérifier (restriction spam)'],
   [40001, 'token invalide ou compte désactivé'],
@@ -25,7 +25,7 @@ const TEXT_SIGNALS = [
   [/cloudflare is blocking|internal network error/i, 'requêtes bloquées par Cloudflare'],
   [/captcha/i, 'captcha demandé (restriction spam)'],
   [/flagged (?:as|for) spam|signalé comme spam|spam detection/i, 'compte signalé comme spam par Discord'],
-  [/quarantined|flagged by our anti-spam/i, 'quarantaine anti-spam Discord : vérifie le compte (accès limité)'],
+  [/quarantined|flagged by our anti-spam/i, 'bot en quarantaine anti-spam Discord (portail développeur)'],
   [/(?:account|token|application)\b[^.\n]{0,80}\b(?:suspended|disabled|terminated|revoked|invalid)/i, 'token invalide ou compte désactivé'],
   [/invalid token|tokeninvalid/i, 'token invalide ou compte désactivé'],
 ];
