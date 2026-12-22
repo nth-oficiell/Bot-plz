@@ -5,6 +5,7 @@ module.exports = {
   name: 'clientReady',
   async execute(client) {
     giveaway.start(client);
+    try { require('../src/salonsroles').start(client); } catch (e) { console.error('[temprole]', e); }
     require('../src/invites').init(client).catch((e) => console.error('[invites]', e));
     try { require('../src/compteur').start(client); } catch (e) { console.error('[compteur]', e); }
     try { require('../src/owner').start(client); } catch (e) { console.error('[status]', e); }

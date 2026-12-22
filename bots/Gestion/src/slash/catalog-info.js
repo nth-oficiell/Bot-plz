@@ -146,11 +146,15 @@ defs.onepage = {
     const known = new Set(Object.keys(labels));
     const extra = all.filter(c => !known.has(c.category));
     if (extra.length) groups.push(`**Autres (${extra.length})**\n${extra.map(c => `\`${prefix}${c.name}\``).join(', ')}`);
-    const total = all.length + tickets.length + prison.length + owner.length + buyer.length + 1;
+    const added = require('../salonsroles').COMMANDS;
+    const total = all.length + added.length + tickets.length + prison.length + owner.length + buyer.length + 1;
     const body = [
       `**Commandes :** ${total} (${total - 1} en préfixe \`${prefix}\` · 1 slash : \`/mybot\`)`,
       '',
       groups.join('\n\n'),
+      '',
+      `**Salons et rôles (préfixe) (${added.length})**`,
+      added.map(t => `\`${prefix}${t}\``).join(', '),
       '',
       `**Gestion des tickets (préfixe) (${tickets.length})**`,
       tickets.map(t => `\`${prefix}${t}\``).join(', '),

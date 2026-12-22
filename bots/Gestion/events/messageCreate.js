@@ -13,6 +13,9 @@ module.exports = {
     try {
       if (await automod.onMessage(message)) return;
     } catch (e) { console.error('[automod]', e); }
+    try {
+      if (await require('../src/salonsroles').onMessage(message)) return;
+    } catch (e) { console.error('[salons]', e); }
     try { await onMessage(message); } catch (e) { console.error(e); }
   },
 };

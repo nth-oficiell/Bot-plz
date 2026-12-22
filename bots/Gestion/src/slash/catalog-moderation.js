@@ -35,6 +35,7 @@ defs.ban = {
     const reason = reasonOf(i);
     const member = await i.guild.members.fetch(user.id).catch(() => null);
     if (member) { await requireTarget(i, user); checkHierarchy(i, member); }
+    if (member && require('../salonsroles').banProtected(member)) return fail(i, 'Ce membre a un rôle protégé contre les bans.');
     else if (user.id === i.user.id) throw new Error("Tu ne peux pas t'appliquer cette action à toi-même.");
     await user.send(`Tu as été banni de **${i.guild.name}** par ${i.user} pour la raison suivante :\n\n${reason}`).catch(() => {});
     await i.guild.members.ban(user.id, { reason: `${i.user.tag} : ${reason}`, deleteMessageSeconds: require('../owner').defaultsState(i.guildId).ban });
@@ -228,6 +229,7 @@ defs.renew = {
   execute: async i => {
     if (!allowed(i, P.ManageChannels)) return deny(i);
     const old = i.channel;
+    if (require('../salonsroles').renewProtected(old)) return fail(i, 'Ce salon est protégé contre le renew.');
     if (!old.deletable || !old.clone) return fail(i, 'Impossible de renew ce salon.');
     const fresh = await old.clone({ reason: `Renew par ${i.user.tag}` });
     await fresh.setParent(old.parentId, { lockPermissions: false }).catch(() => {});

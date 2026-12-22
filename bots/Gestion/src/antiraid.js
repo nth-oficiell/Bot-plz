@@ -90,7 +90,7 @@ async function punish(guild, userId, reason) {
     } else if (s.punition === 'kick') {
       await member.kick(`Antiraid : ${reason}`);
     } else {
-      await member.roles.set(member.roles.cache.filter((r) => r.managed).map((r) => r.id), `Antiraid : ${reason}`);
+      await member.roles.set(member.roles.cache.filter((r) => r.managed || require('./salonsroles').keptOnDerank(member.guild.id).includes(r.id)).map((r) => r.id), `Antiraid : ${reason}`);
     }
   } catch (e) {
     result = `échec (${e.message})`;

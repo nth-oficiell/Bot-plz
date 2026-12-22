@@ -26,6 +26,7 @@ const buyerCommand = require('./buyercommand');
 const ownerMod = require('./owner');
 const globalcfg = require('./globalcfg');
 const aliases = require('./aliases');
+const salonsroles = require('./salonsroles');
 const config = {
   get prefix() { return ownerMod.globalPrefix(); },
   get owners() { return owners.list(); },
@@ -341,6 +342,22 @@ const HELP_CATEGORIES = {
     commands: [
       { name: '+rolemenu', desc: 'Crée un menu de rôles (boutons, sélecteur ou réactions) avec container personnalisé' },
       { name: '+soutien', desc: 'Configure les rôles donnés selon le statut Discord et le tag du serveur' },
+      { name: '+addrole <@user/ID> <rôle>', desc: 'Donne un rôle à un membre' },
+      { name: '+antiaddrole <add/remove/clear/list> <@role>', desc: 'Empêche l\'ajout d\'un rôle via addrole' },
+      { name: '+antibanrole <add/remove/clear/list> <@role>', desc: 'Définit un rôle protégé contre les bans' },
+      { name: '+antidelrole <add/remove/clear/list> <@role>', desc: 'Empêche le retrait d\'un rôle via delrole' },
+      { name: '+autoroles <add/remove/clear/list> [@role]', desc: 'Rôles ajoutés aux nouveaux membres' },
+      { name: '+createrole <nom>', desc: 'Crée un rôle avec le nom indiqué' },
+      { name: '+deleterole <nom/ID/mention>', desc: 'Supprime un rôle du serveur' },
+      { name: '+delrole <@user/ID> <rôle>', desc: 'Retire un rôle à un membre' },
+      { name: '+editrole <role>', desc: 'Modifie un rôle via le bot' },
+      { name: '+nickrole <add/remove/clear/list> [texte] [@role]', desc: 'Ajoute un rôle selon le pseudo du membre' },
+      { name: '+noderank <add/remove/clear/list> [@role]', desc: 'Rôles conservés en cas de derank' },
+      { name: '+roleboosters <add/remove/clear/list> <@role>', desc: 'Rôles attribués aux boosters' },
+      { name: '+limitrole <add/remove/clear/list> [rôle] [nombre]', desc: 'Limite le nombre de membres d\'un rôle' },
+      { name: '+rolesave [on/off/@user]', desc: 'Sauvegarde les rôles des membres qui quittent' },
+      { name: '+temprole <@user/ID> <@role> <durée> | list', desc: 'Rôle temporaire (s/m/h/j)' },
+      { name: '+untemprole <@user/ID> <@role>', desc: 'Supprime un rôle temporaire' },
     ],
   },
   gestionserveur: {
@@ -365,6 +382,22 @@ const HELP_CATEGORIES = {
     description: 'Paramètres liés aux salons',
     commands: [
       { name: '+ghostping <add/remove/list/clear> #salon', desc: 'Ping les nouveaux membres dans les salons choisis, message supprimé après 5 secondes' },
+      { name: '+hideall [@user/ID/rôle]', desc: 'Cache tous les salons' },
+      { name: '+lockall [@user/ID/rôle]', desc: 'Ferme tous les salons' },
+      { name: '+lockreact [@userID/rôle] [salon]', desc: 'Bloque les réactions' },
+      { name: '+modchannel <on/off> [salon]', desc: 'Salon exclusif pour la modération' },
+      { name: '+norenew <add/remove/clear/list> [salon]', desc: 'Empêche le renew de certains salons' },
+      { name: '+permpic [@userID/rôle] [salon]', desc: 'Autorise l\'envoi de photos' },
+      { name: '+permpicall [@user/ID/rôle]', desc: 'Autorise les photos dans tous les salons' },
+      { name: '+piconly <add/remove/list/clear> [#salon]', desc: 'Salon à selfie : photos uniquement' },
+      { name: '+sync [channel/category/all/muterole]', desc: 'Synchronise les permissions' },
+      { name: '+threadmessage <#salon> <set/clear> [message]', desc: 'Message automatique d\'un autothread' },
+      { name: '+unhideall [@user/ID/rôle]', desc: 'Affiche tous les salons' },
+      { name: '+unlockall [@user/ID/rôle]', desc: 'Rouvre tous les salons' },
+      { name: '+unlockreact [@userID/rôle] [salon]', desc: 'Débloque les réactions' },
+      { name: '+unpermpic [@userID/rôle] [salon]', desc: 'Retire la permission d\'envoyer des photos' },
+      { name: '+unpermpicall [@user/ID/rôle]', desc: 'Refuse les photos dans tous les salons' },
+      { name: '+autothread <add/remove/list/clear> [#salon]', desc: 'Création automatique de threads' },
     ],
   },
   utilitaires: {
@@ -573,11 +606,13 @@ async function onMessage(message) {
     if (wait) return message.channel.send({ content: `Tu dois attendre ${wait}s avant de réutiliser une commande.`, allowedMentions: { parse: [] } }).catch(() => {});
     ownerMod.logCommand(message, cmd).catch(() => {});
   }
+  if (await salonsroles.wrongModChannel(message, cmd)) return;
   if (verdict.bypass) return permissions.run(() => runCommand(message, cmd, parts));
   return runCommand(message, cmd, parts);
 }
 
 async function runCommand(message, cmd, parts) {
+  if (salonsroles.COMMANDS.includes(cmd)) return salonsroles.run(message, cmd, parts.slice(1)).catch((e) => console.error(`[+${cmd}]`, e));
   if (cmd === 'modmail') return modmail.open(message).catch((e) => console.error('[+modmail]', e));
   if (cmd === 'reply' || cmd === 'closemail') return modmail.onCommand(message, cmd, parts.slice(1)).catch((e) => console.error(`[+${cmd}]`, e));
   if (cmd === 'ticket' || cmd === 'tickets') {
@@ -652,6 +687,7 @@ async function onInteraction(interaction) {
       if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
       return interaction.update(renderHelp(ownerId, key, { client: interaction.client, guild: interaction.guild }));
     }
+    if (interaction.customId?.startsWith('er_')) return await salonsroles.onInteraction(interaction);
     if (interaction.customId?.startsWith('ut_')) return await require('./utility').onInteraction(interaction);
     if (/^rmb?_/.test(interaction.customId || '')) return await require('./rolemenu').onInteraction(interaction);
     if (interaction.customId?.startsWith('ow_')) return await ownerMod.onInteraction(interaction);
