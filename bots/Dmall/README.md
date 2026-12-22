@@ -17,22 +17,32 @@ Multibot **reprend la commande et les panneaux du fichier d'origine** (`remaders
 
 ## Le panneau `.dmall`
 
-Panneau en containers Discord (Components V2), dans le style du fichier d'origine, sans émoji :
+Panneau en containers Discord (Components V2), dans le style du fichier d'origine, sans émoji, avec une mise en page soignée (séparateurs, vignette de l'avatar du bot dans l'en-tête, aperçu du message, ligne d'état) :
 
 ```
 ## ***〃 Configuration du MultiDmall***
 *Utilisez les boutons ci-dessous pour configurer votre Dmall.*
 ────────────
 **Tokens**
-2 token(s)
-**Message** *(Message)*
-Aucun message défini
+`2` token(s)
+────────────
+**Message** *(Embed)*
+1 embed(s) + texte
+-# Titre de l'embed
+────────────
 **User IDs**
-Total : 0 IDs
+Total : 120 IDs
+**Serveurs sélectionnés** : 2
+────────────
+**État**
+`Prêt à lancer`
 ────────────
 [Ajouter des tokens] [Définir le message] [Options de DM] [Lancer le DMall]
 -# © Glow Bots
 ```
+
+- **Aperçu du message** : pour un texte, ses 50 premiers caractères ; pour un embed, le nombre d'embeds (+ texte) et le titre ou le début de la description ; pour un Component V2, le nombre de composants et le premier texte trouvé. La ligne **État** indique `Prêt à lancer` ou ce qu'il reste à compléter (`tokens`, `message`, `membres`).
+- **Sous-panneaux et confirmations** : tous les panneaux (ajout de tokens, choix du message, options de DM, sélection du bot et des serveurs, vérification des tokens, progression, résultat) utilisent le même style avec séparateurs et pied de page ; les succès s'affichent en vert, les erreurs en rouge et les informations en or/gris, dans des containers au lieu de simples messages.
 
 - **Ajouter des tokens** : choisir **Par formulaire** (un formulaire où coller les tokens, séparés par des espaces ou des retours à la ligne) ou **Par fichier** (envoyer un fichier `.txt` de moins de 2 Mo dans le salon, 60 secondes ; un ou plusieurs tokens par ligne). Chaque token est vérifié auprès de Discord (`GET https://discord.com/api/v10/users/@me`) ; le panneau affiche ensuite Tokens Valides, Tokens Invalides, Taux de réussite, Total analysé et Tokens enregistrés. Les tokens valides sont fusionnés avec ceux déjà enregistrés. Un token déjà enregistré par un autre membre est refusé (un bot émetteur appartient à un seul membre).
 - **Définir le message** : choisir **Message** (texte simple, 2000 caractères maximum), **Embed** (JSON d'embed façon Discohook, formulaire prérempli avec un exemple valide à modifier) ou **Component** (JSON Components V2, formulaire prérempli avec un exemple valide à modifier). Texte + embed sont possibles ensemble ; un Component V2 n'accepte ni texte ni embed.

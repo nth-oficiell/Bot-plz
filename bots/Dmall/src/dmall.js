@@ -2,7 +2,7 @@ const { Routes } = require('discord.js');
 const senders = require('./senders');
 const optout = require('./optout');
 const message = require('./message');
-const { tb, panel, bar, green, red, gold } = require('./ui');
+const { tb, sep, panel, bar, green, red, gold } = require('./ui');
 
 // Moteur d'envoi et panneaux de progression / resultat du Multibot (fichier d'origine, sans emoji).
 const concurrency = 8;           // envois en parallele par bot
@@ -271,21 +271,28 @@ function progressPanel(stats, footer) {
   const elapsed = Math.max(0.001, (Date.now() - stats.startedAt) / 1000);
   const rest = Math.max(0, total - done);
   const speed = done > 0 ? (done / elapsed).toFixed(1) : '0.0';
+  const eta = done > 0 && rest > 0 ? `\n**Restant estimé** : \`~${(rest / (done / elapsed)).toFixed(1)}s\`` : '';
 
   return panel(
     [
       tb('## ***〃 Progression du DMall***'),
       tb(`\`${bar(done, total)}\` **${percent}%**`),
+      sep(),
       tb(
         `**Envoyés** : \`${stats.sent}\`\n` +
           `**Échoués** : \`${stats.failed}\`\n` +
-          `**Restants** : \`${rest}\`\n` +
-          `**Vitesse** : \`${speed} MP/s\`\n` +
-          `**Écoulé** : \`${elapsed.toFixed(1)}s\``
+          `**Restants** : \`${rest}\``
       ),
+      sep(),
+      tb(
+        `**Vitesse** : \`${speed} MP/s\`\n` +
+          `**Écoulé** : \`${elapsed.toFixed(1)}s\`` +
+          eta
+      ),
+      sep(),
       tb(`-# ${footer}`),
     ],
-    gold
+    gold,
   );
 }
 
@@ -298,16 +305,17 @@ function resultPanel(r, footer) {
 
   const blocks = [
     tb(r.aborted ? '## ***〃 DMall Annulé***' : '## ***〃 DMall Terminé***'),
+    sep(),
     tb(
-      `**Envoyés** : ${r.sent}\n` +
-        `**Échoués** : ${r.failed}\n` +
-        `**Réussite** : ${rate}%\n` +
-        `**Vitesse moyenne** : ${speed} MP/s`
+      `**Envoyés** : \`${r.sent}\`\n` +
+        `**Échoués** : \`${r.failed}\`\n` +
+        `**Réussite** : \`${rate}%\`\n` +
+        `**Vitesse moyenne** : \`${speed} MP/s\``
     ),
   ];
 
-  if (r.skipped > 0) blocks.push(tb(`**Non traités (arrêt)** : ${r.skipped}`));
-
+  const extra = [];
+  if (r.skipped > 0) extra.push(`**Non traités (arrêt)** : \`${r.skipped}\``);
   if (r.failed > 0) {
     const parts = [];
     if (r.errors.CLOSED) parts.push(`${r.errors.CLOSED} MP fermés`);
@@ -315,20 +323,26 @@ function resultPanel(r, footer) {
     if (r.errors.INVALID) parts.push(`${r.errors.INVALID} inconnus`);
     if (r.errors.RATE_LIMIT) parts.push(`${r.errors.RATE_LIMIT} rate-limit`);
     if (r.errors.ERROR) parts.push(`${r.errors.ERROR} erreurs`);
-    if (parts.length) blocks.push(tb(`**Détail** : ${parts.join(' · ')}`));
+    if (parts.length) extra.push(`**Détail** : ${parts.join(' · ')}`);
   }
+  if (extra.length) blocks.push(sep(), tb(extra.join('\n')));
 
-  const connect = `**Connexion** : ${Number(r.connect ?? 0).toFixed(2)}s`;
-  const send = `**Envoi** : ${Number(r.send ?? 0).toFixed(2)}s`;
-  blocks.push(tb(`**Débit** : ${Number(r.bots ?? 0)} bot(s) · ${concurrency} worker(s)/bot`));
-  blocks.push(tb(`**Total** : ${duration.toFixed(2)}s\n${connect}\n${send}`));
-  blocks.push(tb(`-# ${footer}`));
+  blocks.push(sep());
+  blocks.push(tb(`**Débit** : \`${Number(r.bots ?? 0)}\` bot(s) · \`${concurrency}\` worker(s)/bot`));
+  blocks.push(
+    tb(
+      `**Total** : \`${duration.toFixed(2)}s\`\n` +
+        `**Connexion** : \`${Number(r.connect ?? 0).toFixed(2)}s\`\n` +
+        `**Envoi** : \`${Number(r.send ?? 0).toFixed(2)}s\``
+    )
+  );
+  blocks.push(sep(), tb(`-# ${footer}`));
 
   return panel(blocks, col);
 }
 
 function errorPanel(messageText, footer) {
-  return panel([tb(`## ***〃 Erreur***\n${messageText}`), tb(`-# ${footer}`)], red);
+  return panel([tb('## ***〃 Erreur***'), sep(), tb(String(messageText)), sep(), tb(`-# ${footer}`)], red);
 }
 
 module.exports = {

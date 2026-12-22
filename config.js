@@ -20,6 +20,9 @@ module.exports = {
     ticketLogs: '',
     // Salon du journal d'erreurs des bots clients et du manager (optionnel).
     errors: '',
+    // Salon des logs GitHub : pulls (/sync et demarrage), push, pull requests, branches, issues, releases.
+    // Mettre une chaine vide pour desactiver.
+    github: '1583892425305358366',
   },
 
   // Durees proposees dans la boutique (en mois)

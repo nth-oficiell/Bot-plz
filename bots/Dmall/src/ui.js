@@ -20,6 +20,15 @@ function sep(divider = true, spacing = 1) {
   return { type: 14, divider, spacing };
 }
 
+// Section (texte + vignette optionnelle) pour un en-tete de panneau plus soigne.
+function section(content, thumbnailUrl) {
+  const s = { type: 9, components: [tb(content)] };
+  if (typeof thumbnailUrl === 'string' && /^https?:\/\/\S+$/i.test(thumbnailUrl)) {
+    s.accessory = { type: 11, media: { url: thumbnailUrl } };
+  }
+  return s;
+}
+
 function row(...components) {
   return { type: 1, components };
 }
@@ -60,18 +69,18 @@ function bar(done, total, size = 16) {
   return `${'█'.repeat(filled)}${'░'.repeat(size - filled)}`;
 }
 
-// Reponse simple en container (messages .dm on/off).
-function container(title, body) {
+// Reponse simple en container (messages .dm on/off, serveur requis).
+function container(title, body, col = accent) {
   const blocks = [];
   if (title) blocks.push(tb(`## ${title}`));
   if (title && body) blocks.push(sep());
   if (body) blocks.push(tb(body));
   blocks.push(sep(), tb('-# © Glow Bots'));
-  return { components: [panel(blocks)], flags: flags_v2, allowedMentions: { parse: [] } };
+  return { components: [panel(blocks, col)], flags: flags_v2, allowedMentions: { parse: [] } };
 }
 
 module.exports = {
   accent, gold, green, red, ACCENT,
   flag_v2, flags_v2, flags_ephemeral, flags_plain,
-  tb, sep, row, panel, mp, button, sel, bar, container,
+  tb, sep, section, row, panel, mp, button, sel, bar, container,
 };

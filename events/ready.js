@@ -40,6 +40,9 @@ module.exports = {
   async execute(c, client) {
     console.log(`Manager connecté : ${client.user.tag}`);
     errorlog.setClient(client);
+    try {
+      require('../utils/githublog').start(client).catch(e => console.error('[githublog]', e.message));
+    } catch (e) { console.error('[githublog]', e.message); }
     const body = [...client.commands.values()].map(x => x.data.toJSON());
     try {
       let cmds = null;

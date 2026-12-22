@@ -63,11 +63,15 @@ module.exports = {
       const lines = [];
       if (res.error) lines.push(`- Synchronisation impossible : ${res.error}`);
       for (const f of res.failed.slice(0, 10)) lines.push(`- ${f.rel} : ${f.error}`);
-      return i.editReply(v2([
+      await i.editReply(v2([
         text('## Synchronisation GitHub'),
         sep(),
         text(lines.join('\n') || 'Erreur inconnue.')
       ]));
+      try {
+        await require('../utils/githublog').logSync(res, { source: '/sync', userId: i.user.id });
+      } catch {}
+      return;
     }
     const subs = data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended);
     const changed = [];
@@ -135,21 +139,34 @@ module.exports = {
     } else {
       footer = 'Aucun fichier du manager modifié : le manager ne redémarre pas.';
     }
-    await i.editReply(v2([
-      text('## Synchronisation GitHub'),
-      sep(),
-      text(
-        `**Commit :** \`${shortSha(res.commitSha)}\`\n` +
-        `**Fichiers téléchargés :** ${updated}${updated ? ` (\`${res.updated.slice(0, 6).join('`, `')}\`${updated > 6 ? ', …' : ''})` : ''}\n` +
-        `**Fichiers supprimés :** ${removed}\n` +
-        `**Bots mis à jour :** ${refreshed}/${subs.length}\n` +
-        `**Bots redémarrés :** ${restarted}${changed.length ? `/${changed.length}` : ''}\n` +
-        `**Bots laissés actifs (déjà à jour) :** ${kept}` +
-        (startedIdle ? `\n**Bots relancés (arrêtés, déjà à jour) :** ${startedIdle}` : '') +
-        (errors.length ? `\n\n**Échecs :**\n${errors.slice(0, 15).map(e => `- ${e}`).join('\n')}` : '') +
-        `\n\n-# ${footer}`
-      )
-    ]));
+    const logLines = [
+      `**Bots mis à jour :** ${refreshed}/${subs.length}`,
+      `**Bots redémarrés :** ${restarted}${changed.length ? `/${changed.length}` : ''}`,
+      `**Bots laissés actifs (déjà à jour) :** ${kept}`,
+      startedIdle ? `**Bots relancés (arrêtés, déjà à jour) :** ${startedIdle}` : '',
+      errors.length ? `**Échecs :**\n${errors.slice(0, 10).map(e => `- ${e}`).join('\n')}` : ''
+    ].filter(Boolean);
+    const logTask = Promise.resolve()
+      .then(() => require('../utils/githublog').logSync(res, { source: '/sync', userId: i.user.id, lines: logLines }))
+      .catch(() => {});
+    await Promise.all([
+      i.editReply(v2([
+        text('## Synchronisation GitHub'),
+        sep(),
+        text(
+          `**Commit :** \`${shortSha(res.commitSha)}\`\n` +
+          `**Fichiers téléchargés :** ${updated}${updated ? ` (\`${res.updated.slice(0, 6).join('`, `')}\`${updated > 6 ? ', …' : ''})` : ''}\n` +
+          `**Fichiers supprimés :** ${removed}\n` +
+          `**Bots mis à jour :** ${refreshed}/${subs.length}\n` +
+          `**Bots redémarrés :** ${restarted}${changed.length ? `/${changed.length}` : ''}\n` +
+          `**Bots laissés actifs (déjà à jour) :** ${kept}` +
+          (startedIdle ? `\n**Bots relancés (arrêtés, déjà à jour) :** ${startedIdle}` : '') +
+          (errors.length ? `\n\n**Échecs :**\n${errors.slice(0, 15).map(e => `- ${e}`).join('\n')}` : '') +
+          `\n\n-# ${footer}`
+        )
+      ])),
+      logTask
+    ]);
     if (restart) setTimeout(() => process.exit(RESTART_CODE), 700);
   }
 };

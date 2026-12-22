@@ -275,16 +275,22 @@ async function syncFromGithub(options = {}) {
 
   progress('Vérification de la dernière version sur GitHub...');
   let commitSha;
+  let commitMeta = null;
   try {
     const ref = JSON.parse((await request(apiUrl(`/branches/${encodeURIComponent(GITHUB_BRANCH)}`), apiHeaders())).toString('utf8'));
     commitSha = ref && ref.commit && ref.commit.sha;
     if (typeof commitSha !== 'string' || !/^[0-9a-f]{40}$/i.test(commitSha)) throw new Error('reponse GitHub invalide');
+    commitMeta = {
+      message: String(ref.commit?.commit?.message || '').split('\n')[0].slice(0, 200),
+      author: String(ref.commit?.commit?.author?.name || ref.commit?.author?.login || '').slice(0, 80)
+    };
   } catch (e) {
     warn(`Verification GitHub impossible (${e.message}). Demarrage avec les fichiers locaux.`);
     summary.error = e.message;
     return summary;
   }
   summary.commitSha = commitSha;
+  summary.commit = commitMeta;
   progress(`Version GitHub ${shortSha(commitSha)} récupérée, analyse des fichiers...`);
 
   const state = readState();
@@ -423,9 +429,11 @@ async function main() {
     process.exit(0);
   }
   process.on('exit', releaseManagerLock);
-  await syncFromGithub();
-  // La fusion de config.js a pu ajouter des prix : on vide le cache pour que le manager lise le fichier a jour.
+  const startupSync = await syncFromGithub();
+  // La fusion de config.js a pu ajouter des prix ou le salon GitHub : on vide le cache avant de charger la suite.
   try { delete require.cache[require.resolve('./config')]; } catch {}
+  // Journal GitHub : le resultat du pull de demarrage est envoye des que le client Discord est pret.
+  try { require('./utils/githublog').setPendingSync(startupSync); } catch (e) { console.warn('[githublog]', e.message); }
 
   const { Client, GatewayIntentBits, Partials, Collection } = require('discord.js');
   const op = require('./utils/op');
