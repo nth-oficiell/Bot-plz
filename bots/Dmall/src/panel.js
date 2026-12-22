@@ -473,6 +473,28 @@ async function handleStartDmall(interaction, client) {
   }
 
   let timer = null;
+  let progressMsg = null;
+
+  // Mise a jour du panneau de progression avec 3 essais (et journalisation si Discord refuse).
+  const editProgress = async (payload) => {
+    if (!progressMsg) return false;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await progressMsg.edit(payload);
+        return true;
+      } catch (err) {
+        console.error(`[dmall] mise à jour du panneau (essai ${attempt + 1}/3) :`, err?.message || err);
+        if (attempt < 2) await dmall.sleep(1000 + attempt * 1500);
+      }
+    }
+    return false;
+  };
+  const sendPanel = async (payload) => {
+    const id = interaction.channel?.send?.({ ...payload, flags: flags_v2 });
+    if (!id || typeof id.catch !== 'function') return;
+    await id.catch((e) => console.error('[dmall] envoi du panneau :', e?.message || e));
+  };
+
   try {
     await interaction
       .editReply(
@@ -484,7 +506,6 @@ async function handleStartDmall(interaction, client) {
       )
       .catch(() => {});
 
-    let progressMsg = null;
     try {
       progressMsg = await interaction.channel.send({
         components: [dmall.progressPanel(dmall.emptyStats(targets.length), FOOTER)],
@@ -496,12 +517,18 @@ async function handleStartDmall(interaction, client) {
 
     let latest = dmall.emptyStats(targets.length);
     let editing = false;
+    let editingSince = 0;
     const rerender = async () => {
-      if (!progressMsg || editing) return;
+      if (!progressMsg) return;
+      // Si une edition reste bloquee plus de 8 s, on laisse repartir le rafraichissement.
+      if (editing && Date.now() - editingSince < 8000) return;
       editing = true;
+      editingSince = Date.now();
       try {
         await progressMsg.edit({ components: [dmall.progressPanel(latest, FOOTER)], flags: flags_v2 });
-      } catch {} finally {
+      } catch (err) {
+        if (err?.code !== 10008) console.error('[dmall] progression :', err?.message || err);
+      } finally {
         editing = false;
       }
     };
@@ -524,11 +551,14 @@ async function handleStartDmall(interaction, client) {
     timer = null;
 
     if (result.error) {
-      if (progressMsg) await progressMsg.edit({ components: [dmall.errorPanel(result.error, FOOTER)], flags: flags_v2 }).catch(() => {});
+      const shown = await editProgress({ components: [dmall.errorPanel(result.error, FOOTER)], flags: flags_v2 });
+      if (!shown) await sendPanel({ components: [dmall.errorPanel(result.error, FOOTER)] });
       return;
     }
 
-    if (progressMsg) await progressMsg.edit({ components: [dmall.resultPanel(result, FOOTER)], flags: flags_v2 }).catch(() => {});
+    const shown = await editProgress({ components: [dmall.resultPanel(result, FOOTER)], flags: flags_v2 });
+    // Panneau de progression impossible a modifier : le bilan part dans un nouveau message.
+    if (!shown) await sendPanel({ components: [dmall.resultPanel(result, FOOTER)] });
     try {
       const firstGuild = c.guilds.values().next().value;
       memberStats.record(userId, {
@@ -536,7 +566,7 @@ async function handleStartDmall(interaction, client) {
         server: firstGuild?.name || 'Serveur',
         sent: result.sent,
         failed: result.failed,
-        stopped: !!result.aborted,
+        stopped: !!(result.aborted || result.stoppedBySpam),
       });
     } catch {}
 
@@ -550,6 +580,8 @@ async function handleStartDmall(interaction, client) {
   } catch (err) {
     if (timer) clearInterval(timer);
     console.error('Erreur DMall:', err);
+    // Le panneau de progression ne doit jamais rester fige sur une ancienne etape.
+    await editProgress({ components: [dmall.errorPanel(err?.message || 'Erreur inconnue', FOOTER)], flags: flags_v2 });
     await interaction
       .editReply(notice('***〃 Erreur***', err.message, red))
       .catch(() => {});

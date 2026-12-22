@@ -1,24 +1,25 @@
 // Detection des reponses Discord qui signalent un bot emetteur comme spam
 // ou qui bloquent ses envois (compte restreint, token revoque, Cloudflare).
-// Fonction pure : testable hors ligne.
+// Fonctions pures : testables hors ligne.
 
-// Codes d'erreur JSON Discord : le bot ne doit plus envoyer.
+// Codes d'erreur JSON Discord : le bot est signale/restreint, il ne doit plus envoyer.
 const SPAM_CODES = new Map([
   [40002, 'compte à vérifier (restriction spam)'],
-  [40003, 'ouverture de MP trop rapide (restriction spam)'],
-  [40004, 'envoi temporairement désactivé par Discord'],
   [40001, 'token invalide ou compte désactivé'],
   [50014, 'token invalide ou compte désactivé'],
   [40333, 'requêtes bloquées par Cloudflare'],
+]);
+
+// Limites temporaires liees au spam : pause + ralentissement, pas de blocage permanent.
+const THROTTLE_CODES = new Map([
+  [40003, 'ouverture de MP trop rapide (limite temporaire)'],
+  [40004, 'envoi temporairement désactivé par Discord'],
 ]);
 
 // Erreurs propres au destinataire ou a la requete : le bot n'est pas en cause.
 const TARGET_CODES = new Set([40007, 50007, 50278, 50013, 10013, 10003, 50035, 50001, 40005, 50006, 40060]);
 
 const TEXT_SIGNALS = [
-  [/opening direct messages too fast/i, 'ouverture de MP trop rapide (restriction spam)'],
-  [/send messages has been temporarily disabled/i, 'envoi temporairement désactivé par Discord'],
-  [/verify your account in order to perform/i, 'compte à vérifier (restriction spam)'],
   [/cloudflare is blocking|internal network error/i, 'requêtes bloquées par Cloudflare'],
   [/captcha/i, 'captcha demandé (restriction spam)'],
   [/flagged (?:as|for) spam|signalé comme spam|spam detection/i, 'compte signalé comme spam par Discord'],
@@ -26,21 +27,23 @@ const TEXT_SIGNALS = [
   [/invalid token|tokeninvalid/i, 'token invalide ou compte désactivé'],
 ];
 
-function textOf(err) {
+function fieldsOf(err) {
   const raw = err?.rawError && typeof err.rawError === 'object' ? err.rawError : {};
-  return [err?.message, raw.message, err?.name].filter(Boolean).map(String).join(' ');
+  const code = Number(err?.code ?? raw.code ?? 0) || 0;
+  const status = Number(err?.status ?? raw.httpStatus ?? 0) || 0;
+  const text = [err?.message, raw.message, err?.name].filter(Boolean).map(String).join(' ');
+  return { raw, code, status, text };
 }
 
-// Retourne { code, reason } si l'erreur indique un bot signale ou restreint, sinon null.
+// Retourne { code, reason } si l'erreur indique un bot signale ou restreint durablement, sinon null.
 function signal(err) {
   if (!err || typeof err !== 'object') return null;
-  const raw = err.rawError && typeof err.rawError === 'object' ? err.rawError : {};
-  const code = Number(err.code ?? raw.code ?? 0) || 0;
-  const status = Number(err.status ?? raw.httpStatus ?? 0) || 0;
-  const text = textOf(err);
+  const { code, status, text } = fieldsOf(err);
 
   // Limite de debit classique (429) : ce n'est pas un signalement spam.
   if (status === 429 || code === 429) return null;
+  // Limites temporaires (40003/40004) : traitees par throttle(), pas ici.
+  if (THROTTLE_CODES.has(code)) return null;
   // Erreurs liees au destinataire (MP fermes, bot bloque, serveur...) : le bot reste utilisable.
   if (TARGET_CODES.has(code) || /Cannot send messages to this user/i.test(text)) return null;
 
@@ -53,4 +56,18 @@ function signal(err) {
   return null;
 }
 
-module.exports = { SPAM_CODES, TARGET_CODES, TEXT_SIGNALS, signal };
+// Retourne { code, reason } si Discord limite temporairement ce bot (ouverture de MP trop rapide, envoi desactive).
+function throttle(err) {
+  if (!err || typeof err !== 'object') return null;
+  const { code, text } = fieldsOf(err);
+  if (code === 40003 || /opening direct messages too fast/i.test(text)) return { code: 40003, reason: THROTTLE_CODES.get(40003) };
+  if (code === 40004 || /send messages has been temporarily disabled/i.test(text)) return { code: 40004, reason: THROTTLE_CODES.get(40004) };
+  // RateLimitError de discord.js sur l'ouverture de MP : limitation spam de Discord (sans code JSON).
+  const route = String(err.route || '');
+  if (String(err.name || '').startsWith('RateLimitError') && route === '/users/@me/channels') {
+    return { code: 40003, reason: THROTTLE_CODES.get(40003) };
+  }
+  return null;
+}
+
+module.exports = { SPAM_CODES, THROTTLE_CODES, TARGET_CODES, TEXT_SIGNALS, signal, throttle };

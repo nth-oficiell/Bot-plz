@@ -9,8 +9,12 @@ const { tb, sep, panel, bar, green, red, gold } = require('./ui');
 const concurrency = 12;          // envois en parallele par bot (garde la cadence saturee malgre la latence)
 const delay = 0;                 // delai (ms) entre deux MP pour un meme bot (0 = turbo)
 const requestsPerSecond = 45;    // debit max de requetes REST par bot (Discord : 50/s global)
+const openRequestsPerSecond = 8; // ouverture de nouveaux MP par bot (limite anti-spam Discord 40003)
 const retries = 3;               // tentatives supplementaires sur 5xx / reseau
 const MAX_429_RETRIES = 12;      // essais sur 429 avant d'abandonner un MP
+const MAX_THROTTLE_RETRIES = 3;  // essais apres une limitation spam (40003/40004) avant pause du bot
+const FAILURE_STREAK_LIMIT = 20; // echecs d'affilee sans succes : bot mis en pause pour ce DMall
+const REQUEST_TIMEOUT_MS = Math.max(5000, Number(process.env.DMALL_REQUEST_TIMEOUT_MS) || 45000);
 const progressInterval = 2000;   // rafraichissement du panneau de progression (ms)
 const DM_CACHE_LIMIT = 50000;
 
@@ -31,27 +35,31 @@ function cacheOf(client) {
 
 // Cadenceur par bot : chaque requete REST (ouverture du MP + envoi) reserve sa place.
 // Une pause partagee (until) est posee quand Discord repond 429 : tous les workers du bot attendent ensemble.
+// L'ouverture de nouveaux MP a sa propre cadence (openRps), plus lente que les messages.
 function pacerOf(client) {
   let state = pacers.get(client);
   if (!state) {
-    state = { next: 0, until: 0 };
+    state = { next: 0, until: 0, rps: requestsPerSecond, openNext: 0, openRps: openRequestsPerSecond };
     pacers.set(client, state);
   }
   return state;
 }
 
-// Reserve un creneau de requete pour ce bot. Retourne false si le DMall est arrete pendant l'attente.
-async function reserve(client, state) {
-  const pacer = pacerOf(client);
+// Reserve un creneau (message ou ouverture de MP). Retourne false si le DMall ou le bot est arrete pendant l'attente.
+async function reserveSlot(pacer, state, kind = 'msg', control) {
+  const key = kind === 'open' ? 'openNext' : 'next';
+  const rpsKey = kind === 'open' ? 'openRps' : 'rps';
   while (true) {
     const now = Date.now();
-    const at = Math.max(now, pacer.next, pacer.until);
-    pacer.next = requestsPerSecond > 0 ? at + 1000 / requestsPerSecond : at;
+    const at = Math.max(now, pacer[key], pacer.until);
+    const rps = pacer[rpsKey];
+    pacer[key] = rps > 0 ? at + 1000 / rps : at;
     const waitMs = at - now;
-    if (waitMs > 0) await wait(state, waitMs);
+    if (waitMs > 0) await wait(state, waitMs, control);
+    if (control?.stopped) return false;
     if (state?.aborted) {
       // Libere les creneaux non utilises pour un prochain DMall (la pause 429, elle, reste due).
-      if (pacer.next > Date.now()) pacer.next = Date.now();
+      if (pacer[key] > Date.now()) pacer[key] = Date.now();
       return false;
     }
     // Un 429 peut avoir pose une pause pendant l'attente : on attend sa fin avant d'envoyer.
@@ -59,9 +67,24 @@ async function reserve(client, state) {
   }
 }
 
+function reserve(client, state, control) {
+  return reserveSlot(pacerOf(client), state, 'msg', control);
+}
+
+function reserveOpen(client, state, control) {
+  return reserveSlot(pacerOf(client), state, 'open', control);
+}
+
 function coolDown(client, ms) {
   const state = pacerOf(client);
   state.until = Math.max(state.until, Date.now() + ms);
+}
+
+// Limitation spam (40003/40004) : on ralentit ce bot pour le reste de l'envoi.
+function slowDown(client) {
+  const p = pacerOf(client);
+  p.openRps = Math.max(1, Math.round(p.openRps / 2));
+  p.rps = Math.max(5, Math.round(p.rps / 2));
 }
 
 // Delai demande par Discord en millisecondes (0 si absent) :
@@ -85,8 +108,8 @@ function retryAfterMs(err) {
   return Math.min(60000, Math.max(250, Math.ceil(ms) + 150));
 }
 
-// Attente annulable par .stop (reveille toutes les attentes du DMall en cours).
-function wait(state, ms) {
+// Attente annulable par .stop (state) ou par l'arret d'un bot (control).
+function wait(state, ms, control) {
   return new Promise((resolve) => {
     let done = false;
     const finish = () => {
@@ -94,10 +117,12 @@ function wait(state, ms) {
       done = true;
       clearTimeout(timer);
       state?.wakes?.delete(finish);
+      control?.wakes?.delete(finish);
       resolve();
     };
     const timer = setTimeout(finish, ms);
     state?.wakes?.add(finish);
+    control?.wakes?.add(finish);
   });
 }
 
@@ -105,10 +130,44 @@ function wake(state) {
   if (state?.wakes) for (const fn of [...state.wakes]) fn();
 }
 
+// Controle d'un bot pendant un DMall : arret immediat (signalement spam ou pause) et attentes reveillees.
+function newControl() {
+  return { stopped: false, wakes: new Set(), abort: new AbortController(), failures: 0 };
+}
+
+function stopControl(control) {
+  if (!control || control.stopped) return;
+  control.stopped = true;
+  try { control.abort?.abort(); } catch {}
+  for (const fn of [...(control.wakes || [])]) {
+    try { fn(); } catch {}
+  }
+}
+
+// Requete REST avec delai max et annulation si le bot est arrete (evite les requetes bloquees indefiniment).
+function post(client, route, body, control) {
+  const ac = new AbortController();
+  const stop = () => { try { ac.abort(); } catch {} };
+  const signal = control?.abort?.signal;
+  if (signal) {
+    if (signal.aborted) stop();
+    else signal.addEventListener?.('abort', stop, { once: true });
+  }
+  const timer = setTimeout(stop, REQUEST_TIMEOUT_MS);
+  if (timer.unref) timer.unref();
+  return Promise.resolve()
+    .then(() => client.rest.post(route, { body, signal: ac.signal }))
+    .finally(() => {
+      clearTimeout(timer);
+      signal?.removeEventListener?.('abort', stop);
+    });
+}
+
 function classify(err) {
   const code = err?.code ?? err?.rawError?.code;
   const status = err?.status ?? err?.rawError?.httpStatus;
   if (status === 429 || code === 429) return 'RATE_LIMIT';
+  if (spam.throttle(err)) return 'RATE_LIMIT';
   if (spam.signal(err)) return 'SPAM';
   if (code === 50007 || Number(code) === 50278 || /Cannot send messages to this user/i.test(String(err?.message || ''))) return 'CLOSED';
   if (code === 50013 || status === 403) return 'BLOCKED';
@@ -129,13 +188,15 @@ function isNetworkError(err) {
     || /ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|UND_ERR/i.test(code);
 }
 
-async function openDM(client, id, state) {
+async function openDM(client, id, state, control) {
   const cache = cacheOf(client);
   const cached = cache.get(id);
   if (cached) return cached;
 
-  if (!(await reserve(client, state))) return null;
-  const data = await client.rest.post(Routes.userChannels(), { body: { recipient_id: id } });
+  if (!(await reserveOpen(client, state, control))) return null;
+  if (!(await reserve(client, state, control))) return null;
+  if (control?.stopped) return null;
+  const data = await post(client, Routes.userChannels(), { recipient_id: id }, control);
   if (!data?.id) throw rawError('Canal DM introuvable', { status: 500 });
   const r = Array.isArray(data.recipients) ? data.recipients[0] : null;
   const entry = { id: data.id, username: r?.username || '', display: r?.global_name || r?.username || '' };
@@ -147,28 +208,44 @@ async function openDM(client, id, state) {
   return entry;
 }
 
-async function sendOne(client, id, doc, state) {
+// Delai avant de retenter apres une limitation spam (40003/40004) : retry_after de Discord ou delai par defaut.
+function throttleWaitMs(err, thr) {
+  const ms = rateLimitDelay(err);
+  const base = ms > 0 ? ms : (thr.code === 40003 ? 15000 : 30000);
+  return Math.min(60000, Math.max(250, Math.ceil(base) + 150));
+}
+
+async function sendOne(client, id, doc, state, control) {
   const maxAttempts = Math.max(1, (Number(retries) || 0) + 1);
   let attempt = 0;
   let hit429 = 0;
+  let hitThrottle = 0;
   let reopened = 0;
   while (true) {
     if (state?.aborted) return { ok: false, aborted: true };
+    if (control?.stopped) return { ok: false, stopped: true };
     try {
-      const channel = await openDM(client, id, state);
-      if (!channel || state?.aborted) return { ok: false, aborted: true };
+      const channel = await openDM(client, id, state, control);
+      if (!channel) {
+        if (control?.stopped) return { ok: false, stopped: true };
+        return { ok: false, aborted: true };
+      }
       const x = message.vars(id, { username: channel.username, displayName: channel.display });
       const rendered = message.renderMessage(doc, x);
       const allowed_mentions = rendered.mention ? { parse: ['users'], users: [x.id] } : { parse: [] };
       try {
-        if (!(await reserve(client, state))) return { ok: false, aborted: true };
-        await client.rest.post(Routes.channelMessages(channel.id), { body: { ...rendered.body, allowed_mentions } });
+        if (!(await reserve(client, state, control))) {
+          if (control?.stopped) return { ok: false, stopped: true };
+          return { ok: false, aborted: true };
+        }
+        if (control?.stopped) return { ok: false, stopped: true };
+        await post(client, Routes.channelMessages(channel.id), { ...rendered.body, allowed_mentions }, control);
         return { ok: true };
       } catch (err) {
         // Salon DM supprime / invalide : on purge le cache et on reouvre une fois.
         if (Number(err?.code) === 10003) {
           cacheOf(client).delete(id);
-          if (reopened < 1 && !state?.aborted) {
+          if (reopened < 1 && !state?.aborted && !control?.stopped) {
             reopened++;
             continue;
           }
@@ -176,8 +253,33 @@ async function sendOne(client, id, doc, state) {
         throw err;
       }
     } catch (err) {
+      if (state?.aborted) return { ok: false, aborted: true };
+      if (control?.stopped) return { ok: false, stopped: true };
       const httpStatus = Number(err?.status ?? err?.rawError?.httpStatus ?? 0);
       const code = Number(err?.code ?? err?.rawError?.code);
+      // Limitation temporaire liee au spam (40003/40004) : pause + ralentissement, pas de signalement.
+      const thr = spam.throttle(err);
+      if (thr) {
+        const waitMs = throttleWaitMs(err, thr);
+        coolDown(client, waitMs);
+        slowDown(client);
+        hitThrottle++;
+        if (hitThrottle <= MAX_THROTTLE_RETRIES) {
+          await wait(state, waitMs, control);
+          if (state?.aborted) return { ok: false, aborted: true };
+          if (control?.stopped) return { ok: false, stopped: true };
+          continue;
+        }
+        // Discord limite encore ce bot : on le met en pause pour ce DMall (pas de blocage permanent).
+        return {
+          ok: false,
+          reason: 'RATE_LIMIT',
+          pauseBot: true,
+          flagReason: `${thr.reason}, bot mis en pause`,
+          code: Number.isFinite(code) && code ? code : thr.code,
+          message: String(err?.message ?? thr.reason).slice(0, 120),
+        };
+      }
       // Bot signale spam / bloque par Discord : on arrete ses envois tout de suite.
       const flag = spam.signal(err);
       if (flag) {
@@ -192,22 +294,24 @@ async function sendOne(client, id, doc, state) {
       }
       const rateLimited =
         httpStatus === 429 || code === 429 || String(err?.name || '').startsWith('RateLimitError') || rateLimitDelay(err) > 0;
-      if (rateLimited && !state?.aborted) {
+      if (rateLimited && !state?.aborted && !control?.stopped) {
         // Pause partagee : les autres workers du bot ne continuent pas a taper la limite.
         const waitMs = retryAfterMs(err);
         coolDown(client, waitMs);
         if (hit429 < MAX_429_RETRIES) {
           hit429++;
-          await wait(state, waitMs);
+          await wait(state, waitMs, control);
           if (state?.aborted) return { ok: false, aborted: true };
+          if (control?.stopped) return { ok: false, stopped: true };
           continue;
         }
       }
       const transient = !rateLimited && (httpStatus >= 500 || isNetworkError(err));
-      if (transient && attempt < maxAttempts - 1 && !state?.aborted) {
+      if (transient && attempt < maxAttempts - 1 && !state?.aborted && !control?.stopped) {
         attempt++;
-        await wait(state, 250 * 2 ** (attempt - 1) + Math.random() * 100);
+        await wait(state, 250 * 2 ** (attempt - 1) + Math.random() * 100, control);
         if (state?.aborted) return { ok: false, aborted: true };
+        if (control?.stopped) return { ok: false, stopped: true };
         continue;
       }
       return {
@@ -230,10 +334,44 @@ function emptyStats(total) {
     errors: { CLOSED: 0, BLOCKED: 0, INVALID: 0, RATE_LIMIT: 0, SPAM: 0, ERROR: 0 },
     failures: [],
     spam: [],
+    paused: [],
     stoppedBySpam: false,
     aborted: false,
     startedAt: Date.now(),
   };
+}
+
+const REASON_LABELS = {
+  CLOSED: 'MP fermés ou bot bloqué',
+  BLOCKED: 'refusé par Discord (403)',
+  INVALID: 'message invalide ou destinataire inconnu',
+  RATE_LIMIT: 'limite de débit Discord',
+  SPAM: 'signalé spam',
+  ERROR: 'erreur Discord',
+};
+
+function failureLabel(reason) {
+  return REASON_LABELS[reason] || String(reason || 'erreur');
+}
+
+// Message clair quand aucun envoi n'a reussi (au lieu d'un bilan muet a 0 envoye).
+function failureSummary(stats) {
+  let topReason = 'ERROR';
+  let topCount = 0;
+  for (const [reason, n] of Object.entries(stats.errors || {})) {
+    if (reason !== 'SPAM' && n > topCount) {
+      topReason = reason;
+      topCount = n;
+    }
+  }
+  const sample = (stats.failures || []).find((f) => f.reason === topReason) || (stats.failures || [])[0] || {};
+  const codeText = sample.code ? ` (code ${sample.code})` : '';
+  const detail = sample.message ? `\n-# ${String(sample.message).slice(0, 120)}` : '';
+  return (
+    `Aucun message n'a pu être envoyé (${stats.failed} échec${stats.failed > 1 ? 's' : ''}).\n` +
+    `**Cause la plus fréquente** : ${failureLabel(topReason)}${codeText} — ${topCount} fois.${detail}\n` +
+    "-# Vérifie le message et l'état des bots avant de relancer."
+  );
 }
 
 // Bots connectes du membre (ses tokens en ligne).
@@ -279,83 +417,175 @@ async function run({ userId, doc, members, state, onTick }) {
     const j = Math.floor(Math.random() * (i + 1));
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
-  const groups = bots.map(() => []);
-  shuffled.forEach((id, i) => groups[i % bots.length].push(id));
+  // File d'attente partagee : chaque bot y prend la cible suivante. Si un bot est signale ou mis en pause,
+  // la cible qu'il traitait est remise en fin de file et reprise par un autre bot connecte.
+  const queue = shuffled;
+  let cursor = 0;
+  let inFlight = 0;
+  const waiters = new Set();
+  const wakeWorkers = () => {
+    for (const fn of [...waiters]) fn();
+  };
+  // Un worker sans cible libre attend qu'une cible soit remise en file ou que les envois en cours finissent.
+  const waitWork = (control) => new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      waiters.delete(done);
+      control?.wakes?.delete(done);
+      state?.wakes?.delete(done);
+      resolve();
+    };
+    waiters.add(done);
+    control?.wakes?.add(done);
+    state?.wakes?.add(done);
+  });
+  const claim = () => (cursor < queue.length ? queue[cursor++] : null);
+  const requeue = (id) => {
+    if (!id) return;
+    queue.push(id);
+    wakeWorkers();
+  };
 
-  const cursors = bots.map(() => 0);
   const disabled = bots.map(() => false);
-  // Cibles d'un bot signale spam : reprises par les autres bots connectes.
-  const backup = [];
-  let backupCursor = 0;
-  const nextBackup = () => (backupCursor < backup.length ? backup[backupCursor++] : null);
+  const stopKinds = bots.map(() => '');
+  const controls = bots.map(() => newControl());
+  let activeBots = bots.length;
 
-  const flagBot = (b, res) => {
+  // kind = 'spam' (bot signale spam, blocage permanent) ou 'pause' (limite/erreurs, pour ce DMall seulement).
+  const stopBot = (b, kind, res) => {
     if (disabled[b]) return;
     disabled[b] = true;
+    stopKinds[b] = kind;
+    activeBots--;
     const bot = bots[b];
-    const rest = groups[b].slice(cursors[b]);
-    if (rest.length) backup.push(...rest);
-    const reason = res.flagReason || 'signalé comme spam';
-    stats.spam.push({ name: bot.name || 'bot', reason });
-    try {
-      senders.flag(bot.token, reason, res.code ?? null, bot.name);
-    } catch (e) {
-      console.error('[dmall] signalement spam impossible :', e.message);
+    stopControl(controls[b]);
+    wakeWorkers();
+    const name = bot.name || 'bot';
+    const reason = res?.flagReason || (kind === 'spam' ? 'signalé comme spam' : 'erreurs répétées');
+    if (kind === 'spam') {
+      stats.spam.push({ name, reason });
+      try {
+        senders.flag(bot.token, reason, res?.code ?? null, bot.name);
+      } catch (e) {
+        console.error('[dmall] signalement spam impossible :', e.message);
+      }
+    } else {
+      stats.paused.push({ name, reason });
     }
   };
 
   const perBot = Math.max(1, Math.min(Number(concurrency), 32));
+  const workersPerBot = Math.max(1, Math.min(perBot, Math.ceil(targets.length / Math.max(1, bots.length)) || 1));
   const tasks = bots.map(async (bot, b) => {
-    const list = groups[b];
-    const workers = Math.max(1, Math.min(perBot, list.length || 1));
+    const control = controls[b];
     const worker = async () => {
       while (true) {
         if (state?.aborted) {
           stats.aborted = true;
+          wakeWorkers();
           return;
         }
-        // Bot signale spam : il n'envoie plus rien, ses cibles passent aux autres bots.
+        // Bot signale ou en pause : il n'envoie plus rien, ses cibles passent aux autres bots.
         if (disabled[b]) return;
-        let id = null;
-        if (cursors[b] < list.length) id = list[cursors[b]++];
-        else id = nextBackup();
-        if (!id) return;
-        const res = await sendOne(bot.client, id, doc, state);
+        const id = claim();
+        if (!id) {
+          // File vide : on attend qu'un autre bot remette une cible ou termine ses envois en cours.
+          if (activeBots === 0 || inFlight === 0) return;
+          await waitWork(control);
+          continue;
+        }
+        inFlight++;
+        let res;
+        try {
+          res = await sendOne(bot.client, id, doc, state, control);
+        } catch (err) {
+          console.error('[dmall] erreur envoi :', err?.message || err);
+          res = { ok: false, reason: classify(err), code: err?.code ?? null, message: String(err?.message || '').slice(0, 120) };
+        } finally {
+          inFlight--;
+          if (inFlight === 0) wakeWorkers();
+        }
         if (res.aborted) {
           stats.aborted = true;
+          wakeWorkers();
+          return;
+        }
+        if (res.stopped) {
+          // Bot arrete pendant l'envoi : la cible n'est pas perdue, un autre bot la reprend.
+          requeue(id);
+          return;
+        }
+        if (res.spam) {
+          stopBot(b, 'spam', res);
+          requeue(id);
+          onTick?.(stats);
+          return;
+        }
+        if (res.pauseBot) {
+          stopBot(b, 'pause', res);
+          requeue(id);
+          onTick?.(stats);
           return;
         }
         stats.processed++;
         if (res.ok) {
           stats.sent++;
+          control.failures = 0;
         } else {
           stats.failed++;
           stats.errors[res.reason] = (stats.errors[res.reason] ?? 0) + 1;
           if (stats.failures.length < 50) {
             stats.failures.push({ id, reason: res.reason, code: res.code ?? null, message: res.message ?? '' });
           }
-          if (res.spam) flagBot(b, res);
+          control.failures++;
+          // Echecs a repetition sans aucun succes : on arrete ce bot au lieu de taper Discord en boucle.
+          if (control.failures >= FAILURE_STREAK_LIMIT) {
+            stopBot(b, 'pause', {
+              flagReason: `échecs répétés : ${failureLabel(res.reason)}${res.code ? ` (code ${res.code})` : ''}`,
+            });
+            onTick?.(stats);
+            return;
+          }
         }
         onTick?.(stats);
         if (delay > 0 && !state?.aborted && !disabled[b]) await sleep(delay);
       }
     };
-    await Promise.all(Array.from({ length: workers }, () => worker()));
+    await Promise.all(Array.from({ length: workersPerBot }, () => worker()));
   });
   await Promise.all(tasks);
 
   if (state?.aborted) stats.aborted = true;
   stats.skipped = Math.max(0, targets.length - stats.sent - stats.failed);
   // Tous les bots ont ete signales spam : les cibles restantes ne seront pas envoyees.
-  stats.stoppedBySpam = disabled.length > 0 && disabled.every(Boolean) && stats.skipped > 0;
+  stats.stoppedBySpam = bots.length > 0 && stopKinds.every((k) => k === 'spam') && stats.skipped > 0;
   stats.duration = (Date.now() - stats.startedAt) / 1000;
-  return {
-    ...stats,
-    connect,
-    send: Math.max(0, stats.duration - connect),
-    duration: stats.duration,
-    bots: bots.length,
-  };
+
+  // Journal des echecs : utile pour comprendre un envoi bloque.
+  if (stats.failed || stats.spam.length || stats.paused.length) {
+    const counts = Object.entries(stats.errors).filter(([, n]) => n > 0).map(([k, n]) => `${k}=${n}`).join(' ');
+    console.error(
+      `[dmall] fin : ${stats.sent} envoyé(s), ${stats.failed} échec(s) [${counts || 'aucun'}]` +
+        (stats.spam.length ? ` · signalés spam : ${stats.spam.map((s) => s.name).join(', ')}` : '') +
+        (stats.paused.length ? ` · en pause : ${stats.paused.map((s) => s.name).join(', ')}` : '')
+    );
+    for (const f of stats.failures.slice(0, 3)) {
+      console.error(`[dmall] exemple d'échec : ${f.reason} ${f.code ?? ''} ${f.message || ''}`.trim());
+    }
+  }
+
+  const out = { ...stats, connect, send: Math.max(0, stats.duration - connect), duration: stats.duration, bots: bots.length };
+  // Aucun envoi reussi : on affiche la cause au lieu d'un bilan muet a 0 envoye.
+  if (stats.sent === 0 && !stats.aborted && stats.spam.length === 0) {
+    if (stats.failed > 0) return { ...out, error: failureSummary(stats) };
+    if (stats.paused.length > 0) {
+      const names = stats.paused.map((p) => `${p.name} (${p.reason})`).join(' · ');
+      return { ...out, error: `Aucun message n'a pu être envoyé.\n**Bots mis en pause** : ${names}` };
+    }
+  }
+  return out;
 }
 
 function progressPanel(stats, footer) {
@@ -376,7 +606,8 @@ function progressPanel(stats, footer) {
         `**Envoyés** : \`${stats.sent}\`\n` +
           `**Échoués** : \`${stats.failed}\`\n` +
           `**Restants** : \`${rest}\`` +
-          (stats.spam?.length ? `\n**Bots signalés spam** : \`${stats.spam.length}\`` : '')
+          (stats.spam?.length ? `\n**Bots signalés spam** : \`${stats.spam.length}\`` : '') +
+          (stats.paused?.length ? `\n**Bots mis en pause** : \`${stats.paused.length}\`` : '')
       ),
       sep(),
       tb(
@@ -422,7 +653,6 @@ function resultPanel(r, footer) {
     if (r.errors.BLOCKED) parts.push(`${r.errors.BLOCKED} bloqués`);
     if (r.errors.INVALID) parts.push(`${r.errors.INVALID} inconnus`);
     if (r.errors.RATE_LIMIT) parts.push(`${r.errors.RATE_LIMIT} rate-limit`);
-    if (r.errors.SPAM) parts.push(`${r.errors.SPAM} signalé(s) spam`);
     if (r.errors.ERROR) parts.push(`${r.errors.ERROR} erreurs`);
     if (parts.length) extra.push(`**Détail** : ${parts.join(' · ')}`);
   }
@@ -430,6 +660,11 @@ function resultPanel(r, footer) {
     const names = r.spam.slice(0, 5).map((s) => `${String(s.name || 'bot').slice(0, 40)} (${String(s.reason || 'signalé comme spam').slice(0, 80)})`).join(' · ');
     const more = r.spam.length > 5 ? ` +${r.spam.length - 5}` : '';
     extra.push(`**Bots signalés spam** : ${names}${more}\n-# Désactivés : ils ne peuvent plus envoyer. Réactive-les dans le panneau une fois le problème réglé.`);
+  }
+  if (Array.isArray(r.paused) && r.paused.length) {
+    const names = r.paused.slice(0, 5).map((s) => `${String(s.name || 'bot').slice(0, 40)} (${String(s.reason || 'erreur').slice(0, 80)})`).join(' · ');
+    const more = r.paused.length > 5 ? ` +${r.paused.length - 5}` : '';
+    extra.push(`**Bots mis en pause** : ${names}${more}\n-# Pause pour ce DMall seulement : ils restent utilisables au prochain envoi.`);
   }
   if (r.stoppedBySpam) extra.push('**Tous les bots sont signalés spam** : envoi arrêté.');
   if (extra.length) blocks.push(sep(), tb(extra.join('\n')));
@@ -456,12 +691,18 @@ module.exports = {
   concurrency,
   delay,
   requestsPerSecond,
+  openRequestsPerSecond,
   retries,
+  MAX_429_RETRIES,
+  MAX_THROTTLE_RETRIES,
+  FAILURE_STREAK_LIMIT,
   progressInterval,
   sleep,
   classify,
   isNetworkError,
   emptyStats,
+  failureLabel,
+  failureSummary,
   onlineBots,
   waitOnlineBots,
   sendOne,

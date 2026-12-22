@@ -84,9 +84,13 @@ function readFlagged(rawFlagged) {
   if (!rawFlagged || typeof rawFlagged !== 'object') return map;
   for (const [token, info] of Object.entries(rawFlagged)) {
     if (!TOKEN_RE.test(token)) continue;
+    const code = Number(info?.code) || 0;
+    const reason = String(info?.reason || 'signalé comme spam').slice(0, 120);
+    // Ancienne version : 40003/40004 (limites temporaires) etaient signales a tort comme spam.
+    if (code === 40003 || code === 40004 || /ouverture de MP trop rapide|envoi temporairement désactivé/i.test(reason)) continue;
     map.set(token, {
       at: Math.round(Number(info?.at) || 0),
-      reason: String(info?.reason || 'signalé comme spam').slice(0, 120),
+      reason,
       code: info?.code ?? null,
       name: String(info?.name || 'bot').slice(0, 80),
     });
@@ -264,6 +268,13 @@ async function connectNow(token, entry) {
         // Caches inutiles desactives : moins de memoire quand beaucoup de bots sont connectes.
         // PresenceManager reste actif pour le filtre « membres en ligne ».
         makeCache: Options.cacheWithLimits({ MessageManager: 0, ReactionManager: 0 }),
+        // Les 429 sur l'ouverture de MP et l'envoi de MP remontent a dmall.js : gestion 40003/429 maitrisee.
+        rest: {
+          rejectOnRateLimit: (data) => {
+            const route = String(data?.route || '');
+            return route === '/users/@me/channels' || route === '/channels/:id/messages';
+          },
+        },
       });
     } catch (e) {
       entry.state = 'error';
