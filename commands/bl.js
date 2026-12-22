@@ -43,7 +43,7 @@ module.exports = {
     }
     lines.push('', was
       ? 'Cet utilisateur était déjà blacklisté : les bans ont été réappliqués.'
-      : "Il sera automatiquement banni s'il rejoint un serveur où un bot est présent. Utilise `/unbl` pour retirer la blacklist.");
+      : "Il sera automatiquement banni s'il rejoint un serveur où un bot est présent. Utilise `/unbl` pour retirer la blacklist et les bans.");
 
     return i.editReply({
       ...v2e([

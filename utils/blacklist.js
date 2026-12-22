@@ -74,11 +74,8 @@ function activeClients(extra = []) {
   return out;
 }
 
-// Bannit un utilisateur dans tous les serveurs uniques de tous les bots.
-// Si plusieurs bots sont dans le meme serveur, essaie chacun jusqu'a un succes.
-async function banEverywhere(userId, options = {}) {
-  const id = String(userId ?? '');
-  const reason = options.reason !== undefined ? String(options.reason).slice(0, 500) : reasonFor(id);
+// Groupe les serveurs de tous les bots connectes par serveur unique (plusieurs bots peuvent etre dans le meme serveur).
+function guildGroups(options = {}) {
   const groups = new Map();
   let botCount = 0;
   for (const client of activeClients(options.extraClients || [])) {
@@ -92,10 +89,18 @@ async function banEverywhere(userId, options = {}) {
       entry.copies.push(guild);
     }
   }
+  return { botCount, items: [...groups.values()] };
+}
+
+// Bannit un utilisateur dans tous les serveurs uniques de tous les bots.
+// Si plusieurs bots sont dans le meme serveur, essaie chacun jusqu'a un succes.
+async function banEverywhere(userId, options = {}) {
+  const id = String(userId ?? '');
+  const reason = options.reason !== undefined ? String(options.reason).slice(0, 500) : reasonFor(id);
+  const { botCount, items } = guildGroups(options);
 
   let banned = 0;
   const failed = [];
-  const items = [...groups.values()];
   let next = 0;
   const worker = async () => {
     while (true) {
@@ -121,6 +126,51 @@ async function banEverywhere(userId, options = {}) {
     bots: botCount,
     guilds: items.length,
     banned,
+    failed: failed.length,
+    failedNames: failed.slice(0, 5)
+  };
+}
+
+// Debannit un utilisateur dans tous les serveurs uniques de tous les bots.
+// Si plusieurs bots sont dans le meme serveur, essaie chacun jusqu'a un succes.
+async function unbanEverywhere(userId, options = {}) {
+  const id = String(userId ?? '');
+  const reason = options.reason !== undefined ? String(options.reason).slice(0, 500) : 'Retire de la blacklist globale';
+  const { botCount, items } = guildGroups(options);
+
+  let unbanned = 0;
+  let absent = 0;
+  const failed = [];
+  let next = 0;
+  const worker = async () => {
+    while (true) {
+      const idx = next++;
+      if (idx >= items.length) return;
+      const entry = items[idx];
+      let ok = false;
+      let already = false;
+      for (const guild of entry.copies) {
+        try {
+          await guild.bans.remove(id, reason ? { reason } : undefined);
+          ok = true;
+          break;
+        } catch (e) {
+          const msg = String(e?.message || '');
+          if (e?.code === 10026 || /unknown ban/i.test(msg)) { ok = true; already = true; break; }
+        }
+      }
+      if (ok) {
+        if (already) absent++;
+        else unbanned++;
+      } else failed.push(entry.name);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(8, items.length) }, worker));
+  return {
+    bots: botCount,
+    guilds: items.length,
+    unbanned,
+    absent,
     failed: failed.length,
     failedNames: failed.slice(0, 5)
   };
@@ -153,6 +203,6 @@ globalThis.__glowBlacklist = { isBlacklisted, attach, handleMemberAdd, reasonFor
 
 module.exports = {
   isBlacklisted, add, remove, list, reasonFor,
-  register, unregister, activeClients, banEverywhere, handleMemberAdd, attach,
+  register, unregister, activeClients, banEverywhere, unbanEverywhere, handleMemberAdd, attach,
   clients
 };
