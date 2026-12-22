@@ -55,13 +55,17 @@ module.exports = {
         return;
       }
 
-      if (isBotMention(content, client) || content.toLowerCase() === `${prefix}dmall`.toLowerCase()) {
+      const first = content.trim().split(/\s+/)[0]?.toLowerCase();
+      if (isBotMention(content, client) || first === `${prefix}dmall`.toLowerCase()) {
         await panel.openPanel(message, client);
         return;
       }
       if (!content.startsWith(prefix)) return;
       const parts = content.slice(prefix.length).trim().split(/\s+/);
-      if (parts[0]?.toLowerCase() === 'dm') await dmSetting(message, parts[1]);
+      const cmd = parts[0]?.toLowerCase();
+      if (cmd === 'dm') await dmSetting(message, parts[1]);
+      else if (cmd === 'stop') await panel.stopCommand(message);
+      else if (cmd === 'reset') await panel.resetCommand(message);
     } catch (e) {
       console.error('[dmall]', e);
     }

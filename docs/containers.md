@@ -81,21 +81,18 @@ Variantes existantes :
 - **Shield** : accent Gestion `0x6366F1`, helpers chaînables `text(c, s)`, `sep(c)`, `payload(c)`, `ephemeral(p)`, `errorPayload`, `okPayload`, `btn(...)`, `moduleSelect(...)` ; émojis via `settings/emojis`.
 - **Sanction** : style historique `flags: 1 << 15` avec `ContainerBuilder` + lignes d'action au niveau racine (`components: [container, row]`). Préférer `MessageFlags.IsComponentsV2` et les lignes dans le container pour le code neuf.
 
-### Multibot (dossier `Dmall`) — panneau pas à pas (`src/panel.js`, `src/message.js`)
+### Multibot (dossier `Dmall`) — panneaux repris du fichier d'origine (`src/panel.js`, `src/embed.js`, `src/dmall.js`, `src/message.js`)
 
-- Container gris accent `0x6366F1`, **aucun bouton**, **aucun émoji**, uniquement des menus déroulants. Titre `# Multibot` ; remplace l'ancien bot Dmall (même dossier `bots/Dmall`, même commande `.dmall`, mêmes données).
-- Une seule étape affichée à la fois, **un seul menu d'action** par étape + le menu **Changer d'étape** en bas.
-- En-tête : bannière du serveur en `MediaGalleryBuilder` sinon icône en `SectionBuilder` avec `ThumbnailAccessory` (avec `try/catch`), sinon texte seul.
-- Menus : `dm_bots:<pid>`, `dm_tokens:<pid>`, `dm_servers:<pid>`, `dm_edit:<pid>`, `dm_delay:<pid>`, `dm_run:<pid>`, `dm_step:<pid>`. Tous contiennent le `pid` du panneau ; le handler vérifie que `panel.userId === interaction.user.id`, sinon réponse éphémère « Ce panneau appartient à un autre membre… » (commande `/buybot` ou `/mybots` selon le bot).
-- Étape 3 (message) : le menu `dm_edit:<pid>` a 3 options (`text`, `embed`, `component`) qui ouvrent chacune un formulaire : `dm_text:<pid>` (2000 caractères), `dm_embed:<pid>` et `dm_component:<pid>` (JSON, 4000 caractères maximum, limite d'un modal Discord ; préremplis avec le message actuel s'il existe, sinon avec `EMBED_EXAMPLE` / `COMPONENT_EXAMPLE` de `src/message.js`, des exemples valides qu'il suffit de modifier). `src/message.js` valide le JSON (`parseEmbed`, `parseComponent`), calcule l'aperçu (`kindLabel`, `summary`) et construit le corps du MP (`renderMessage` : texte `content`, embed `embeds`, Component V2 `components` + `flags: 1 << 15`) avec les variables `{user}`, `{user.id}`, `{user.name}`, `{user.display}`, `{username}`, `{display}`.
-- Étape 5 (envoi) : le menu `dm_run:<pid>` a 4 options : lancer, arrêter, basculer **Nouveaux membres seulement** (`new_on` / `new_off`), basculer **Membres en ligne seulement** (`online_on` / `online_off`). Le filtre en ligne utilise `guild.members.fetch({ withPresences: true })` quand le bot émetteur a l'intent Presence (`senders.hasPresences(client)`), sinon il est ignoré avec un avertissement.
-- Contrôles désactivés pendant l'envoi (`setDisabled(panel.sending)`).
-- Options : `setMinValues(0)` / `setMaxValues(...)`, `setDefault(true)` pour les bots/serveurs/types déjà choisis, option désactivée « Aucun serveur » si la liste est vide.
-- Les réponses simples d'erreur/action utilisent `{ content, flags: MessageFlags.Ephemeral }`.
-- Re-rendu par `renderPayload(panel)` + `editPanel(panel)` limité (throttle ~700 ms) et `scheduleEdit` pour ne pas ralentir les envois.
-- Le panneau est réservé à son créateur ; il s'ouvre dans un serveur (pas en MP). Le bot Multibot n'exige aucune permission Discord pour ouvrir/utiliser le panneau.
-- Envoi par REST direct (`POST /users/@me/channels` puis `POST /channels/<id>/messages`) avec cache des salons MP ; `allowed_mentions` n'autorise que le destinataire quand `{user}` est utilisé.
-- Pied de page dans le modèle source : `-# © Glow Bots` ; dans les copies données par un manager revendeur, le nettoyage remplace la marque par le nom du produit.
+- Reprend la commande `.dmall` et les panneaux du fichier `remaders-multibot-js` fourni par le client, **sans aucun émoji** : accent `0x36373e` (gris foncé), couleurs `gold` `0xfcb614` (progression), `green` `0x59c231` / `red` `0xed4337` (résultat). Pied de page `-# © Glow Bots`. Remplace l'ancien bot Dmall (même dossier `bots/Dmall`, même commande `.dmall`, mêmes données).
+- Panneau de configuration public envoyé par `.dmall` (ou mention seule) : titre `## ***〃 Configuration du MultiDmall***`, blocs **Tokens**, **Message** *(Message / Embed / Component V2 / Aucun)*, **User IDs** (+ **Serveurs sélectionnés**), puis une ligne de 4 boutons : `Ajouter des tokens` (Primary), `Définir le message` (Success), `Options de DM` (Secondary), `Lancer le DMall` (Danger).
+- Sous-panneaux éphémères et composants repris à l'identique (sans émoji) : `addtokens` → `tokenform` / `tokenfile` ; `setmessage` → `writemessage` / `writeembed` / `writecomponent` ; `optionsdm` → `online_members` / `all_members` ; formulaires `tokensmodal`, `messagemodal`, `embedmodal`, `componentmodal` ; menus `select_bot_online_members`, `select_bot_all_members`, `select_guilds`.
+- Formulaires embed et Component V2 **préremplis** avec le message actuel s'il existe, sinon avec `EMBED_EXAMPLE` / `COMPONENT_EXAMPLE` de `src/message.js` (exemples valides à modifier). `src/message.js` valide le JSON (`parseEmbed`, `parseComponent`) et construit le corps du MP (`renderMessage` : texte `content`, embed `embeds`, Component V2 `components` + `flags: 1 << 15`) avec les variables `{user}`, `{user.id}`, `{user.name}`, `{user.display}`, `{username}`, `{display}`.
+- Ajout de tokens : vérification de chaque token (`GET https://discord.com/api/v10/users/@me`, 6 en parallèle) puis fusion avec les tokens du membre (`src/senders.js`, un bot émetteur par membre) ; panneaux `tokenCheck` et `tokenResult`. Import par fichier `.txt` via un collecteur de message (60 s, 2 Mo max).
+- Options de DM : type de membres (en ligne / tous) → sélection d'un bot émetteur → sélection d'un ou plusieurs serveurs (25 max) → récupération immédiate des membres (`guild.members.fetch({ withPresences: true })` si l'intent Presence existe, sinon `guild.members.fetch()` ou repli REST `GET /guilds/<id>/members`). Récapitulatif éphémère des serveurs traités et du total ciblé.
+- Lancer le DMall : vérifie message + tokens + membres, envoie le panneau **Progression du DMall** (barre `█`/`░`, envoyés, échoués, restants, vitesse, écoulé, rafraîchi toutes les 2 s), puis le remplace par le panneau résultat **DMall Terminé** / **DMall Annulé** (envoyés, échoués, réussite, vitesse moyenne, non traités, détail des échecs, débit, total). Configuration temporaire nettoyée après l'envoi (tokens conservés). `.stop` annule l'envoi en cours (`beginRun` / `stopRun`), `.reset` vide la configuration.
+- Répartition des membres (mélangés) entre les bots connectés du membre ; 8 envois en parallèle par bot, cadence ~45 requêtes/s par bot, jusqu'à 12 essais sur 429, 3 nouvelles tentatives sur 5xx/réseau, cache des salons MP et `allowed_mentions` limité au destinataire quand `{user}` est utilisé (`src/dmall.js`). Les membres `.dm off` sont exclus avant le comptage.
+- Les panneaux principaux sont réservés à leur auteur (`panelOwners`) ; les sous-panneaux sont éphémères (`flags_ephemeral = 1 << 15 | MessageFlags.Ephemeral`) et les réponses simples utilisent `{ content, flags: MessageFlags.Ephemeral }`.
+- Le bot Multibot n'exige aucune permission Discord pour ouvrir/utiliser le panneau (hors envoyer des messages, gérer les messages pour supprimer le `.txt` et lire l'historique).
 
 ### Gestion / Gestion V4 — builder de containers
 
@@ -108,7 +105,7 @@ Variantes existantes :
 
 | Bot | Accent | Émojis | Pied de page (modèle source) | À retenir |
 |---|---|---|---|---|
-| Multibot (Dmall) | `0x6366F1` | Non | `-# © Glow Bots` | Uniquement menus déroulants, aucun bouton, une étape à la fois, panneau personnel, pas de permission pour l'ouvrir. Message texte, embed JSON ou Component V2 ; filtre membres en ligne. |
+| Multibot (Dmall) | `0x36373e` (gris) + gold/green/red | Non | `-# © Glow Bots` | Reprise exacte de la commande et des panneaux du fichier d'origine sans émoji : panneau de configuration à 4 boutons, sous-panneaux éphémères, formulaires, sélection bot/serveurs, progression et résultat. Texte, embed JSON ou Component V2 ; filtre membres en ligne. |
 | Manager | `0x6366F1` | Non | Aucun | Réponses éphémères, menus + formulaires de token ; copies des bots données nettoyées des pubs Glow Bots. |
 | Everyone (`/mybot`) | `0x6366F1` | Oui (📨) | `-# © Glow Bots` | Container minimal : titre `## Mon bot`, séparateur, infos, bouton lien « Inviter le bot », pied. Fichier identique sur tous les bots (md5 `3667f84191511d2de0edeae5339da102`) — ne pas modifier les modèles. |
 | Gestion | `0x6366F1` | Oui dans le builder | `© Glow Bots` | Container dynamique, aide, tickets, logs ; style de référence pour tous les bots. |
@@ -125,19 +122,19 @@ Variantes existantes :
 ## 5. Règles pour les prochains projets
 
 1. Créer un helper unique dans `src/ui.js` (ou `src/lib/v2.js`) avec `td`, `sep`, `payload` et, si besoin, `row`, `linkButton`, `modal`, `radio`. Ne pas recopier les builders dans chaque commande.
-2. Toujours couper les textes longs et ne jamais envoyer de texte vide. Échapper les triples backticks dans les aperçus de code (Multibot remplace `` ``` `` par des zéro-width).
+2. Toujours couper les textes longs et ne jamais envoyer de texte vide.
 3. Envelopper les URLs d'images/bannières dans `try/catch` et gérer l'absence d'image (fallback texte ou section).
 4. Nommer les `customId` avec un préfixe clair et un identifiant de contexte (`prefix_action:<userId|pid>`), et vérifier dans le handler que l'auteur correspond (panneau personnel) et que les valeurs choisies sont autorisées.
 5. Désactiver les contrôles pendant un traitement long, puis réactiver en éditant le panneau. Pour les mises à jour fréquentes, limiter les éditions (throttle) pour ne pas ralentir le bot.
 6. Réponses : éphémère pour les erreurs/infos personnelles et les panneaux de gestion ; public pour les panneaux destinés au serveur (OAuth2 Restore, tickets, aide) selon le style du bot. `edit: true` ne met jamais `Ephemeral`.
-7. Ne pas mettre d'emoji ni de bouton dans Multibot ; ne pas mettre d'emoji dans Gestion V4 / OAuth2 Restore ; ne pas ajouter de couleur d'accent à Shield ; garder `/mybot` strictement identique (md5) dans les modèles.
+7. Ne pas mettre d'emoji dans Multibot (ses boutons, menus et formulaires reprennent ceux du fichier d'origine, sans émoji) ; ne pas mettre d'emoji dans Gestion V4 / OAuth2 Restore ; ne pas ajouter de couleur d'accent à Shield ; garder `/mybot` strictement identique (md5) dans les modèles.
 8. Les copies vendues par le produit `Manager` sont nettoyées automatiquement : marque `Glow Bots` remplacée par le nom du produit et lien support Glow Bots retiré. Ne pas mettre de pub externe dans les modèles de bots.
 9. Tester sans vrai Discord : construire les payloads et vérifier `toJSON()`, les flags (`IsComponentsV2`, `Ephemeral`), les `customId` et les refus (mauvais membre, valeur invalide). Nettoyer `.tmp` et les dossiers `data/` de test après.
 
 ## 6. Fichiers de référence
 
 - `utils/ui.js`, `utils/ticket.js`, `utils/status.js` — containers du manager principal.
-- `bots/Dmall/src/ui.js`, `bots/Dmall/src/panel.js`, `bots/Dmall/src/message.js` — panneau pas à pas Multibot, menus uniquement, messages texte / embed / Component V2.
+- `bots/Dmall/src/ui.js`, `bots/Dmall/src/embed.js`, `bots/Dmall/src/panel.js`, `bots/Dmall/src/dmall.js`, `bots/Dmall/src/message.js` — panneaux et envoi Multibot (reprise du fichier d'origine sans émoji), messages texte / embed / Component V2.
 - `bots/Manager/src/ui.js`, `bots/Manager/commands/*.js`, `bots/Manager/events/interactionCreate.js` — manager revendeur.
 - `bots/Gestion/src/ui.js`, `bots/Gestion/src/container.js` — builder dynamique, aide, formulaires.
 - `bots/Gestion V4/src/ui.js`, `bots/Gestion V4/src/core.js`, `bots/Gestion V4/src/container.js` — style tout gris, aide/builder.

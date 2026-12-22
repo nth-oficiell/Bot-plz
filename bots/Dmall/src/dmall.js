@@ -1,0 +1,352 @@
+const { Routes } = require('discord.js');
+const senders = require('./senders');
+const optout = require('./optout');
+const message = require('./message');
+const { tb, panel, bar, green, red, gold } = require('./ui');
+
+// Moteur d'envoi et panneaux de progression / resultat du Multibot (fichier d'origine, sans emoji).
+const concurrency = 8;           // envois en parallele par bot
+const delay = 0;                 // delai (ms) entre deux MP pour un meme bot (0 = turbo)
+const requestsPerSecond = 45;    // debit max de requetes REST par bot
+const retries = 3;               // tentatives supplementaires sur 429 / reseau
+const progressInterval = 2000;   // rafraichissement du panneau de progression (ms)
+const DM_CACHE_LIMIT = 50000;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Cache des salons MP par client + cadenceur (pacing) par client.
+const dmCaches = new WeakMap();
+const pacers = new WeakMap();
+
+function cacheOf(client) {
+  let cache = dmCaches.get(client);
+  if (!cache) {
+    cache = new Map();
+    dmCaches.set(client, cache);
+  }
+  return cache;
+}
+
+async function reserve(client) {
+  if (!(requestsPerSecond > 0)) return;
+  const now = Date.now();
+  const state = pacers.get(client) ?? { next: 0 };
+  const at = Math.max(now, state.next);
+  state.next = at + 1000 / requestsPerSecond;
+  pacers.set(client, state);
+  const waitMs = at - now;
+  if (waitMs > 0) await sleep(waitMs);
+}
+
+// Attente annulable par .stop (reveille toutes les attentes du DMall en cours).
+function wait(state, ms) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      state?.wakes?.delete(finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    state?.wakes?.add(finish);
+  });
+}
+
+function wake(state) {
+  if (state?.wakes) for (const fn of [...state.wakes]) fn();
+}
+
+function classify(err) {
+  const code = err?.code ?? err?.rawError?.code;
+  const status = err?.status ?? err?.rawError?.httpStatus;
+  if (status === 429 || code === 429) return 'RATE_LIMIT';
+  if (code === 50007 || /Cannot send messages to this user/i.test(String(err?.message || ''))) return 'CLOSED';
+  if (code === 50013 || status === 403) return 'BLOCKED';
+  if (code === 10013 || code === 10003 || code === 50035 || status === 404 || status === 400) return 'INVALID';
+  return 'ERROR';
+}
+
+function rawError(messageText, extra = {}) {
+  const err = new Error(messageText);
+  Object.assign(err, extra);
+  return err;
+}
+
+function isNetworkError(err) {
+  const msg = String(err?.message || err || '');
+  const code = [err?.code, err?.rawError?.code, err?.cause?.code].filter(Boolean).join(' ');
+  return /fetch failed|network|ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|UND_ERR|socket hang up|timeout|aborted/i.test(msg)
+    || /ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|UND_ERR/i.test(code);
+}
+
+async function openDM(client, id) {
+  const cache = cacheOf(client);
+  const cached = cache.get(id);
+  if (cached) return cached;
+
+  const data = await client.rest.post(Routes.userChannels(), { body: { recipient_id: id } });
+  if (!data?.id) throw rawError('Canal DM introuvable', { status: 500 });
+  const r = Array.isArray(data.recipients) ? data.recipients[0] : null;
+  const entry = { id: data.id, username: r?.username || '', display: r?.global_name || r?.username || '' };
+  if (cache.size >= DM_CACHE_LIMIT) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(id, entry);
+  return entry;
+}
+
+async function sendOne(client, id, doc, state) {
+  const maxAttempts = Math.max(1, (Number(retries) || 0) + 1);
+  let attempt = 0;
+  let hit429 = 0;
+  let reopened = 0;
+  while (true) {
+    if (state?.aborted) return { ok: false, aborted: true };
+    try {
+      await reserve(client);
+      if (state?.aborted) return { ok: false, aborted: true };
+      const channel = await openDM(client, id);
+      const x = message.vars(id, { username: channel.username, displayName: channel.display });
+      const rendered = message.renderMessage(doc, x);
+      const allowed_mentions = rendered.mention ? { parse: ['users'], users: [x.id] } : { parse: [] };
+      try {
+        await client.rest.post(Routes.channelMessages(channel.id), { body: { ...rendered.body, allowed_mentions } });
+        return { ok: true };
+      } catch (err) {
+        // Salon DM supprime / invalide : on purge le cache et on reouvre une fois.
+        if (Number(err?.code) === 10003) {
+          cacheOf(client).delete(id);
+          if (reopened < 1 && !state?.aborted) {
+            reopened++;
+            continue;
+          }
+        }
+        throw err;
+      }
+    } catch (err) {
+      const httpStatus = Number(err?.status ?? err?.rawError?.httpStatus ?? 0);
+      const code = Number(err?.code ?? err?.rawError?.code);
+      const rawRetry = Number(err?.retryAfter ?? err?.rawError?.retry_after ?? 0);
+      const rateLimited = httpStatus === 429 || code === 429 || err?.name === 'RateLimitError' || rawRetry > 0;
+      if (rateLimited && hit429 < 12 && !state?.aborted) {
+        hit429++;
+        const waitMs = Math.min(60000, Math.max(1000, Math.ceil(rawRetry > 1000 ? rawRetry : rawRetry * 1000)));
+        await wait(state, waitMs);
+        if (state?.aborted) return { ok: false, aborted: true };
+        continue;
+      }
+      const transient = !rateLimited && (httpStatus >= 500 || isNetworkError(err));
+      if (transient && attempt < maxAttempts - 1 && !state?.aborted) {
+        attempt++;
+        await wait(state, 250 * 2 ** (attempt - 1) + Math.random() * 100);
+        if (state?.aborted) return { ok: false, aborted: true };
+        continue;
+      }
+      return {
+        ok: false,
+        reason: classify(err),
+        code: err?.code ?? err?.status ?? null,
+        message: String(err?.message ?? '').slice(0, 120),
+      };
+    }
+  }
+}
+
+function emptyStats(total) {
+  return {
+    total,
+    sent: 0,
+    failed: 0,
+    processed: 0,
+    skipped: 0,
+    errors: { CLOSED: 0, BLOCKED: 0, INVALID: 0, RATE_LIMIT: 0, ERROR: 0 },
+    failures: [],
+    aborted: false,
+    startedAt: Date.now(),
+  };
+}
+
+// Bots connectes du membre (ses tokens en ligne).
+function onlineBots(userId) {
+  const tokens = senders.rawTokens(userId);
+  const infos = senders.list(userId);
+  const out = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const info = infos[i];
+    if (info && info.state === 'online' && info.client) out.push({ token: tokens[i], client: info.client, name: info.name });
+  }
+  return out;
+}
+
+// Attend qu'au moins un bot soit connecte si des connexions sont en cours (max 15 s).
+async function waitOnlineBots(userId) {
+  let bots = onlineBots(userId);
+  if (bots.length) return bots;
+  const pending = () => senders.list(userId).some((info) => info && info.state === 'connecting');
+  if (!pending()) return bots;
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    await sleep(250);
+    bots = onlineBots(userId);
+    if (bots.length) return bots;
+    if (!pending()) break;
+  }
+  return bots;
+}
+
+// Envoie doc a tous les membres : melange puis repartition equitable entre les bots connectes.
+// Les membres qui ont fait .dm off sont exclus avant le comptage (ils ne comptent pas comme non traites).
+async function run({ userId, doc, members, state, onTick }) {
+  const targets = (Array.isArray(members) ? members : []).filter((id) => !optout.isOptedOut(id));
+  const stats = emptyStats(targets.length);
+  const t0 = Date.now();
+  const bots = await waitOnlineBots(userId);
+  if (!bots.length) return { error: 'Aucun bot connecté.' };
+  const connect = (Date.now() - t0) / 1000;
+
+  const shuffled = [...targets];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  const groups = bots.map(() => []);
+  shuffled.forEach((id, i) => groups[i % bots.length].push(id));
+
+  const perBot = Math.max(1, Math.min(Number(concurrency), 32));
+  const tasks = bots.map(async (bot, b) => {
+    const list = groups[b];
+    const workers = Math.max(1, Math.min(perBot, list.length || 1));
+    let cursor = 0;
+    const worker = async () => {
+      while (true) {
+        if (state?.aborted) {
+          stats.aborted = true;
+          return;
+        }
+        const index = cursor++;
+        if (index >= list.length) return;
+        const id = list[index];
+        const res = await sendOne(bot.client, id, doc, state);
+        if (res.aborted) {
+          stats.aborted = true;
+          return;
+        }
+        stats.processed++;
+        if (res.ok) {
+          stats.sent++;
+        } else {
+          stats.failed++;
+          stats.errors[res.reason] = (stats.errors[res.reason] ?? 0) + 1;
+          if (stats.failures.length < 50) {
+            stats.failures.push({ id, reason: res.reason, code: res.code ?? null, message: res.message ?? '' });
+          }
+        }
+        onTick?.(stats);
+        if (delay > 0 && index < list.length - 1 && !state?.aborted) await sleep(delay);
+      }
+    };
+    await Promise.all(Array.from({ length: workers }, () => worker()));
+  });
+  await Promise.all(tasks);
+
+  if (state?.aborted) stats.aborted = true;
+  stats.skipped = Math.max(0, targets.length - stats.sent - stats.failed);
+  stats.duration = (Date.now() - stats.startedAt) / 1000;
+  return {
+    ...stats,
+    connect,
+    send: Math.max(0, stats.duration - connect),
+    duration: stats.duration,
+    bots: bots.length,
+  };
+}
+
+function progressPanel(stats, footer) {
+  const done = stats.sent + stats.failed;
+  const total = stats.total;
+  const percent = total > 0 ? ((done / total) * 100).toFixed(1) : '0.0';
+  const elapsed = Math.max(0.001, (Date.now() - stats.startedAt) / 1000);
+  const rest = Math.max(0, total - done);
+  const speed = done > 0 ? (done / elapsed).toFixed(1) : '0.0';
+
+  return panel(
+    [
+      tb('## ***〃 Progression du DMall***'),
+      tb(`\`${bar(done, total)}\` **${percent}%**`),
+      tb(
+        `**Envoyés** : \`${stats.sent}\`\n` +
+          `**Échoués** : \`${stats.failed}\`\n` +
+          `**Restants** : \`${rest}\`\n` +
+          `**Vitesse** : \`${speed} MP/s\`\n` +
+          `**Écoulé** : \`${elapsed.toFixed(1)}s\``
+      ),
+      tb(`-# ${footer}`),
+    ],
+    gold
+  );
+}
+
+function resultPanel(r, footer) {
+  const done = r.sent + r.failed;
+  const rate = done > 0 ? ((r.sent / done) * 100).toFixed(2) : '0.00';
+  const col = r.sent >= r.failed ? green : red;
+  const duration = Number(r.duration ?? 0);
+  const speed = duration > 0 ? (r.sent / duration).toFixed(1) : '0.0';
+
+  const blocks = [
+    tb(r.aborted ? '## ***〃 DMall Annulé***' : '## ***〃 DMall Terminé***'),
+    tb(
+      `**Envoyés** : ${r.sent}\n` +
+        `**Échoués** : ${r.failed}\n` +
+        `**Réussite** : ${rate}%\n` +
+        `**Vitesse moyenne** : ${speed} MP/s`
+    ),
+  ];
+
+  if (r.skipped > 0) blocks.push(tb(`**Non traités (arrêt)** : ${r.skipped}`));
+
+  if (r.failed > 0) {
+    const parts = [];
+    if (r.errors.CLOSED) parts.push(`${r.errors.CLOSED} MP fermés`);
+    if (r.errors.BLOCKED) parts.push(`${r.errors.BLOCKED} bloqués`);
+    if (r.errors.INVALID) parts.push(`${r.errors.INVALID} inconnus`);
+    if (r.errors.RATE_LIMIT) parts.push(`${r.errors.RATE_LIMIT} rate-limit`);
+    if (r.errors.ERROR) parts.push(`${r.errors.ERROR} erreurs`);
+    if (parts.length) blocks.push(tb(`**Détail** : ${parts.join(' · ')}`));
+  }
+
+  const connect = `**Connexion** : ${Number(r.connect ?? 0).toFixed(2)}s`;
+  const send = `**Envoi** : ${Number(r.send ?? 0).toFixed(2)}s`;
+  blocks.push(tb(`**Débit** : ${Number(r.bots ?? 0)} bot(s) · ${concurrency} worker(s)/bot`));
+  blocks.push(tb(`**Total** : ${duration.toFixed(2)}s\n${connect}\n${send}`));
+  blocks.push(tb(`-# ${footer}`));
+
+  return panel(blocks, col);
+}
+
+function errorPanel(messageText, footer) {
+  return panel([tb(`## ***〃 Erreur***\n${messageText}`), tb(`-# ${footer}`)], red);
+}
+
+module.exports = {
+  concurrency,
+  delay,
+  requestsPerSecond,
+  retries,
+  progressInterval,
+  sleep,
+  classify,
+  isNetworkError,
+  emptyStats,
+  onlineBots,
+  waitOnlineBots,
+  sendOne,
+  run,
+  progressPanel,
+  resultPanel,
+  errorPanel,
+  wake,
+};
