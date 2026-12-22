@@ -1,5 +1,6 @@
 const { SlashCommandBuilder } = require('discord.js');
-const { data, track } = require('../utils/db');
+const { track } = require('../utils/db');
+const prevnames = require('../utils/prevnames');
 const { text, sep, ts, v2e } = require('../utils/ui');
 
 module.exports = {
@@ -10,7 +11,7 @@ module.exports = {
   execute: i => {
     const user = i.options.getUser('utilisateur') ?? i.user;
     track(user);
-    const h = (data.prevnames[user.id] ?? []).slice(-25).reverse();
+    const h = prevnames.get(user.id).slice().reverse();
     const lines = h.map((x, k) => `- \`${x.name}\` : <t:${ts(x.at)}:R>${k === 0 ? ' *(actuel)*' : ''}`).join('\n');
     return i.reply(v2e([text(`## Pseudos de ${user.username}`), sep(), text(lines || '*Aucun historique.*')]));
   }

@@ -1,25 +1,83 @@
 // Journal des erreurs des bots clients et du manager.
-// Conserve les 200 dernieres erreurs dans data/db.json (data.errors) et les envoie
+// Conserve les 200 dernieres erreurs dans data/errors.json (separe de data/db.json) et les envoie
 // dans le salon config.channels.errors si ce salon est renseigne.
+const fs = require('fs');
+const path = require('path');
 const config = require('../config');
 const { data, save } = require('./db');
 const { text, sep, v2 } = require('./ui');
 
 const MAX_ENTRIES = 200;
 const THROTTLE_MS = 60 * 1000;
+const FILE = path.join(__dirname, '..', 'data', 'errors.json');
 
 let clientRef = null;
 const lastSent = new Map();
+let list = null;
+let dirty = false;
+let timer = null;
 
 function setClient(client) {
   clientRef = client;
 }
 
+function writeNow() {
+  if (!dirty) return;
+  dirty = false;
+  if (timer) { clearTimeout(timer); timer = null; }
+  try {
+    fs.mkdirSync(path.dirname(FILE), { recursive: true });
+    const tmp = `${FILE}.tmp-${process.pid}`;
+    fs.writeFileSync(tmp, JSON.stringify({ errors: list || [] }));
+    fs.renameSync(tmp, FILE);
+  } catch (e) {
+    dirty = true;
+    console.error('[errorlog] sauvegarde impossible :', e.message);
+  }
+}
+
+function saveLog() {
+  dirty = true;
+  if (timer) return;
+  timer = setTimeout(writeNow, 300);
+}
+
+function flush() {
+  if (timer) { clearTimeout(timer); timer = null; }
+  writeNow();
+}
+
+process.on('exit', flush);
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => { flush(); process.exit(0); });
+}
+
+function load() {
+  if (list) return list;
+  list = [];
+  try {
+    const raw = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+    const arr = Array.isArray(raw) ? raw : raw?.errors;
+    if (Array.isArray(arr)) list = arr.slice(-MAX_ENTRIES);
+  } catch {}
+  // Reprend les erreurs de l'ancienne base db.json (data.errors) puis les retire de db.json.
+  if (Array.isArray(data.errors)) {
+    if (data.errors.length) {
+      list = [...data.errors, ...list].slice(-MAX_ENTRIES);
+      dirty = true;
+      writeNow();
+    }
+    delete data.errors;
+    save();
+  }
+  return list;
+}
+
 function add(entry) {
-  if (!Array.isArray(data.errors)) data.errors = [];
-  data.errors.push(entry);
-  if (data.errors.length > MAX_ENTRIES) data.errors.splice(0, data.errors.length - MAX_ENTRIES);
-  save();
+  const items = load();
+  items.push(entry);
+  if (items.length > MAX_ENTRIES) items.splice(0, items.length - MAX_ENTRIES);
+  saveLog();
 }
 
 function clean(value, max) {
@@ -71,13 +129,18 @@ function record(sub, err, source = '') {
 }
 
 function recent(limit = 10, filter = null) {
-  const list = (data.errors || []).filter(e => !filter || e.subId === filter);
-  return list.slice(-limit).reverse();
+  const items = load();
+  const out = [];
+  for (let i = items.length - 1; i >= 0 && out.length < limit; i--) {
+    const e = items[i];
+    if (!filter || e.subId === filter) out.push(e);
+  }
+  return out;
 }
 
 function clear() {
-  data.errors = [];
-  save();
+  list = [];
+  saveLog();
 }
 
-module.exports = { setClient, record, recent, clear };
+module.exports = { FILE, MAX_ENTRIES, setClient, record, recent, clear, flush };

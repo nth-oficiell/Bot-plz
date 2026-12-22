@@ -5,11 +5,12 @@ const crypto = require('crypto');
 const file = path.join(__dirname, '..', 'data', 'db.json');
 fs.mkdirSync(path.dirname(file), { recursive: true });
 
+const prevnames = require('./prevnames');
+
 let data = {
   counter: 1000,
   subs: [],
   orders: [],
-  prevnames: {},
   settings: {},
   tickets: {},
   ticketCounter: 0,
@@ -61,12 +62,18 @@ for (const sig of ['SIGINT', 'SIGTERM']) {
 const genCode = () => crypto.randomBytes(6).toString('hex').toUpperCase().match(/.{4}/g).join('-');
 
 function track(user) {
-  const h = (data.prevnames[user.id] ??= []);
-  const last = h[h.length - 1];
-  if (!last || last.name !== user.username) {
-    h.push({ name: user.username, at: Date.now() });
-    save();
+  prevnames.track(user);
+}
+
+// Migration : l'historique des pseudos vit maintenant dans data/prevnames.json.
+if (data.prevnames !== undefined) {
+  try {
+    if (data.prevnames && typeof data.prevnames === 'object') prevnames.importLegacy(data.prevnames);
+  } catch (e) {
+    console.error('[db] migration des pseudos impossible :', e.message);
   }
+  delete data.prevnames;
+  save();
 }
 
 module.exports = { data, save, flush, genCode, track };
