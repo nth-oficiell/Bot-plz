@@ -10,6 +10,23 @@ const op = require('./op');
 const dataDir = botconfig.dataDir();
 const buyersDir = path.join(dataDir, 'buyers');
 const running = new Map();
+// Registre partage du manager principal : les bots perso sont bannis par /bl et re-bannis a la reconnexion.
+const clientRegistry = (globalThis.__glowBotClients ??= new Map());
+function clientKey(id) {
+  return `mgr:${botconfig.get().subId || '0'}:${Number(id)}`;
+}
+function registerClient(sub, client) {
+  try {
+    clientRegistry.set(clientKey(sub.id), client);
+    globalThis.__glowBlacklist?.attach?.(client);
+  } catch {}
+}
+function unregisterClient(id, client) {
+  try {
+    const key = clientKey(id);
+    if (!client || clientRegistry.get(key) === client) clientRegistry.delete(key);
+  } catch {}
+}
 // Numero de demarrage par bot : un stop() ou un demarrage plus recent invalide les demarrages en cours
 // (evite deux clients connectes pour le meme bot, donc des reponses en double).
 const generations = new Map();
@@ -192,6 +209,7 @@ async function start(sub) {
   let readyTimer = null;
   const drop = () => {
     if (running.get(id) === client) running.delete(id);
+    unregisterClient(id, client);
     killClient(client);
   };
   try {
@@ -207,6 +225,7 @@ async function start(sub) {
     client = new Client({ intents, partials });
     // Suivi immediat : un stop() ou un nouveau start() peut l'arreter pendant la connexion.
     running.set(id, client);
+    registerClient(sub, client);
     client.commands = commands;
     client.on(Events.Error, e => console.error(`[manager][bot ${sub.id}] erreur client :`, e));
 
@@ -304,6 +323,7 @@ function stop(id) {
   cancelPending(key);
   const c = running.get(key);
   if (c) {
+    unregisterClient(key, c);
     killClient(c);
     running.delete(key);
   }

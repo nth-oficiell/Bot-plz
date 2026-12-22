@@ -6,6 +6,7 @@ const { data, save } = require('./db');
 const errorlog = require('./errorlog');
 const config = require('../config');
 const op = require('./op');
+const blacklist = require('./blacklist');
 
 const root = path.join(__dirname, '..');
 const botsDir = path.join(root, config.botsFolder);
@@ -207,6 +208,7 @@ async function start(sub) {
   let client;
   const drop = () => {
     if (running.get(id) === client) running.delete(id);
+    blacklist.unregister(`sub:${id}`, client);
     killClient(client);
   };
   try {
@@ -218,6 +220,8 @@ async function start(sub) {
     client = new Client({ intents, partials });
     // Suivi immediat : un stop() ou un nouveau start() peut l'arreter pendant la connexion.
     running.set(id, client);
+    blacklist.register(`sub:${id}`, client);
+    blacklist.attach(client);
     client.commands = commands;
     client.supportNotice = (user, channel) => sendSupportOnce(sub, user, channel);
     client.on(Events.Error, e => {
@@ -326,7 +330,7 @@ function stop(id) {
   nextGen(id);
   cancelPending(id);
   const c = running.get(id);
-  if (c) { killClient(c); running.delete(id); }
+  if (c) { blacklist.unregister(`sub:${id}`, c); killClient(c); running.delete(id); }
 }
 
 async function startAll() {

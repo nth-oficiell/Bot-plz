@@ -14,7 +14,8 @@ let data = {
   tickets: {},
   ticketCounter: 0,
   maintenance: { enabled: false, message: '' },
-  coupons: {}
+  coupons: {},
+  blacklist: {}
 };
 const hadFile = fs.existsSync(file);
 if (hadFile) data = { ...data, ...JSON.parse(fs.readFileSync(file, 'utf8')) };

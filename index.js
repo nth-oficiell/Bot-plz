@@ -440,7 +440,7 @@ async function main() {
 
   // Retire Message Content si l'application ne l'autorise pas (evite le refus 4014 au login).
   const intents = await op.adaptIntents(config.token, [
-    GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent
+    GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent
   ]);
   const client = new Client({
     intents,

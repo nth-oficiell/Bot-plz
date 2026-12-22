@@ -1,5 +1,5 @@
 {
-  "intents": ["Guilds", "GuildMessages", "MessageContent"],
+  "intents": ["Guilds", "GuildMembers", "GuildMessages", "MessageContent"],
   "partials": [],
   "defaults": { "allowedProducts": [] },
   "defaultStatus": { "type": "Watching", "text": "/donner", "presence": "online" }

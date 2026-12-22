@@ -29,12 +29,17 @@ function friendly(e) {
   return String(e?.message || 'erreur Discord').slice(0, 180);
 }
 
-// Retire l'intent Message Content si l'application ne l'autorise pas sur son Developer Portal
+// Retire les intents non autorises sur le Developer Portal de l'application
 // (sinon Discord refuse la connexion : erreur 4014 « disallowed intents »).
+// - Message Content : +op en message.
+// - Server Members : re-ban automatique des blacklistes a la reconnexion.
 async function adaptIntents(token, intents) {
   const list = Array.isArray(intents) ? intents : [];
   const mc = GatewayIntentBits.MessageContent;
-  if (!mc || !list.includes(mc) || !token) return list;
+  const gm = GatewayIntentBits.GuildMembers;
+  const wantMc = Boolean(mc) && list.includes(mc);
+  const wantGm = Boolean(gm) && list.includes(gm);
+  if ((!wantMc && !wantGm) || !token) return list;
   try {
     const res = await fetch('https://discord.com/api/v10/oauth2/applications/@me', {
       headers: { Authorization: `Bot ${token}` },
@@ -43,10 +48,18 @@ async function adaptIntents(token, intents) {
     if (!res.ok) return list;
     const app = await res.json();
     const flags = Number(app?.flags) || 0;
+    let out = list;
     // GATEWAY_MESSAGE_CONTENT (1 << 18) ou GATEWAY_MESSAGE_CONTENT_LIMITED (1 << 19).
-    if ((flags & ((1 << 18) | (1 << 19))) !== 0) return list;
-    console.warn('[op] Message Content Intent non activé sur le Developer Portal : +op en message indisponible sur ce bot (/op reste actif).');
-    return list.filter((i) => i !== mc);
+    if (wantMc && (flags & ((1 << 18) | (1 << 19))) === 0) {
+      console.warn('[op] Message Content Intent non activé sur le Developer Portal : +op en message indisponible sur ce bot (/op reste actif).');
+      out = out.filter((i) => i !== mc);
+    }
+    // GATEWAY_GUILD_MEMBERS (1 << 14) ou GATEWAY_GUILD_MEMBERS_LIMITED (1 << 15).
+    if (wantGm && (flags & ((1 << 14) | (1 << 15))) === 0) {
+      console.warn('[op] Server Members Intent non activé sur le Developer Portal : re-ban des blacklistés à la reconnexion indisponible sur ce bot.');
+      out = out.filter((i) => i !== gm);
+    }
+    return out;
   } catch {
     return list;
   }

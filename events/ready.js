@@ -5,6 +5,7 @@ const { text, sep, v2 } = require('../utils/ui');
 const runner = require('../utils/runner');
 const clientRole = require('../utils/clientrole');
 const errorlog = require('../utils/errorlog');
+const blacklist = require('../utils/blacklist');
 
 const stream = config.stream ?? { enabled: true, url: 'https://www.twitch.tv/airoytb' };
 let lastPresence = null;
@@ -40,6 +41,8 @@ module.exports = {
   async execute(c, client) {
     console.log(`Manager connecté : ${client.user.tag}`);
     errorlog.setClient(client);
+    blacklist.register('manager', client);
+    blacklist.attach(client);
     try {
       require('../utils/githublog').start(client).catch(e => console.error('[githublog]', e.message));
     } catch (e) { console.error('[githublog]', e.message); }
