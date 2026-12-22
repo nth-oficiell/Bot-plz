@@ -1,0 +1,31 @@
+name: update-gestion-rolemenu
+on:
+  push:
+    paths:
+      - '.github/workflows/update-gestion-rolemenu.yml'
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Telecharger et appliquer
+        run: |
+          set -e
+          URL=$(curl -sL 'https://tmpfiles.org/wxA9kqDDdfRh/rolemenu_upload.zip' | grep -oE 'https://tmpfiles.org/dl/[^"'\'' <>]+' | head -1)
+          echo "lien: $URL"
+          curl -sL "$URL" -o /tmp/zip.zip
+          echo '0bf6b5b4d25f40bca467aa3cdcaa8855  /tmp/zip.zip' | md5sum -c -
+          find bots/Gestion -mindepth 1 -delete
+          unzip -oq /tmp/zip.zip -d bots/Gestion
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A bots/Gestion
+          git commit -m 'Gestion : remplacer le contenu par le ZIP (rolemenu)' || true
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin main && git push origin HEAD:main && break || sleep 3
+          done
