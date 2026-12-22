@@ -41,6 +41,7 @@ Total : 120 IDs
 -# © Glow Bots
 ```
 
+- **Boutons gris** : tous les boutons du panneau et des sous-panneaux utilisent le style gris Discord (`Secondary`), sans émoji.
 - **Aperçu du message** : pour un texte, ses 50 premiers caractères ; pour un embed, le nombre d'embeds (+ texte) et le titre ou le début de la description ; pour un Component V2, le nombre de composants et le premier texte trouvé. La ligne **État** indique `Prêt à lancer` ou ce qu'il reste à compléter (`tokens`, `message`, `membres`).
 - **Sous-panneaux et confirmations** : tous les panneaux (ajout de tokens, choix du message, options de DM, sélection du bot et des serveurs, vérification des tokens, progression, résultat) utilisent le même style avec séparateurs et pied de page ; les succès s'affichent en vert, les erreurs en rouge et les informations en or/gris, dans des containers au lieu de simples messages.
 
@@ -60,9 +61,9 @@ Chaque panneau est réservé à son auteur : les boutons et menus d'un panneau o
 
 ## Envoi
 
-- Envois en parallèle : 8 envois à la fois par bot émetteur, cadence maximale d'environ 45 requêtes par seconde et par bot (limite globale Discord). Les membres sont répartis équitablement entre les bots connectés du membre après mélange.
-- Envoi par REST direct (`POST /users/@me/channels` puis `POST /channels/<id>/messages`) avec cache des salons MP (50 000 entrées) : un seul appel par MP quand le salon est déjà connu. Le salon est rouvert si Discord indique qu'il est invalide.
-- En cas de limite de débit (429), Multibot attend le délai demandé par Discord puis réessaie (jusqu'à 12 essais). Les erreurs 5xx et réseau sont retentées jusqu'à 3 fois avec un court délai (250 ms, 500 ms, 1 s).
+- Envois en parallèle : 12 envois à la fois par bot émetteur. Chaque bot est plafonné à 45 requêtes REST par seconde (la limite globale Discord est de 50 par seconde) : l'ouverture d'un nouveau salon MP et l'envoi du message comptent tous les deux, donc la cadence reste sous la limite sans rafale. En pratique, un bot envoie jusqu'à environ 45 MP/s vers des salons déjà connus et environ 22 MP/s quand il doit d'abord ouvrir le salon ; chaque bot connecté ajoute son propre débit. Les membres sont répartis équitablement entre les bots connectés du membre après mélange.
+- Envoi par REST direct (`POST /users/@me/channels` puis `POST /channels/<id>/messages`) avec cache des salons MP (50 000 entrées, conservé d'un envoi à l'autre) : un seul appel par MP quand le salon est déjà connu. Le salon est rouvert si Discord indique qu'il est invalide.
+- En cas de limite de débit (429), Multibot met en pause partagée tous les envois du bot concerné pendant le délai demandé par Discord (plus une petite marge), puis réessaie (1 essai + jusqu'à 12 nouvelles tentatives). `.stop` réveille aussi cette attente. Les erreurs 5xx et réseau sont retentées jusqu'à 3 fois avec un court délai (250 ms, 500 ms, 1 s).
 - Un MP échoue si Discord refuse le message (MP fermés, bot bloqué, embed ou component invalide...). Le bilan classe les échecs : MP fermés, bloqués, inconnus, rate-limit, erreurs.
 
 ## Permissions et intents
@@ -86,4 +87,4 @@ Chaque panneau est réservé à son auteur : les boutons et menus d'un panneau o
 - Les bots ne reçoivent pas de message privé.
 - Les formulaires Discord sont limités à 4000 caractères : un embed ou un Component V2 plus long est refusé à la saisie. Les limites Discord courantes d'un embed sont vérifiées à la saisie (titre 256 caractères, description 4096, 25 champs maximum, pied de page 2048, auteur 256, couleur entière, URL http(s), 6000 caractères au total).
 - Le panneau est gardé en mémoire : après un redémarrage du bot, il faut relancer `.dmall` pour en ouvrir un nouveau (les tokens enregistrés et les exclusions `.dm off` restent enregistrés).
-- Un DMall en masse peut entraîner des limites de débit voire un bannissement des tokens utilisés : utilise plusieurs bots et respecte les délais.
+- Le plafond de 45 requêtes/s et la pause sur 429 évitent les erreurs de limite de débit, mais un DMall en masse reste risqué pour les tokens utilisés (bannissement possible par Discord) : utilise plusieurs bots.

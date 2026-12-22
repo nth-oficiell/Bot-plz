@@ -1,4 +1,4 @@
-const { GatewayIntentBits, Routes, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, ButtonStyle } = require('discord.js');
+const { GatewayIntentBits, Routes, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require('discord.js');
 const botconfig = require('./botconfig');
 const senders = require('./senders');
 const optout = require('./optout');
@@ -214,8 +214,8 @@ async function handleAddTokens(interaction, client) {
     ),
     sep(),
     row(
-      button('tokenform', 'Par formulaire', ButtonStyle.Primary),
-      button('tokenfile', 'Par fichier', ButtonStyle.Primary)
+      button('tokenform', 'Par formulaire'),
+      button('tokenfile', 'Par fichier')
     ),
     tb(`-# ${FOOTER}`),
   ];
@@ -302,9 +302,9 @@ async function handleSetMessage(interaction, client) {
     tb('`Texte + embed` : possible ensemble.\n`Component V2` : incompatible avec un texte ou un embed.'),
     sep(),
     row(
-      button('writemessage', 'Message', ButtonStyle.Primary),
-      button('writeembed', 'Embed', ButtonStyle.Primary),
-      button('writecomponent', 'Component', ButtonStyle.Primary)
+      button('writemessage', 'Message'),
+      button('writeembed', 'Embed'),
+      button('writecomponent', 'Component')
     ),
     tb(`-# ${FOOTER}`),
   ];
@@ -382,8 +382,8 @@ async function handleOptionsDm(interaction, client) {
     ),
     sep(),
     row(
-      button('online_members', 'Membres en ligne', ButtonStyle.Primary),
-      button('all_members', 'Tous les membres', ButtonStyle.Primary)
+      button('online_members', 'Membres en ligne'),
+      button('all_members', 'Tous les membres')
     ),
     tb(`-# ${FOOTER}`),
   ];

@@ -1,4 +1,3 @@
-const { ButtonStyle } = require('discord.js');
 const { button, section, panel, row, sep, tb, gold, green, red } = require('./ui');
 const { componentPreview } = require('./message');
 
@@ -68,12 +67,13 @@ function configPanel(tokens, msg, count, footer, selected = 0, opts = {}) {
   return [panel(config(tokens, msg, count, footer, selected, opts))];
 }
 
+// Tous les boutons du panneau sont gris (ButtonStyle.Secondary, style par defaut de button()).
 function buttons() {
   return row(
-    button('addtokens', 'Ajouter des tokens', ButtonStyle.Primary),
-    button('setmessage', 'Définir le message', ButtonStyle.Success),
-    button('optionsdm', 'Options de DM', ButtonStyle.Secondary),
-    button('startdmall', 'Lancer le DMall', ButtonStyle.Danger),
+    button('addtokens', 'Ajouter des tokens'),
+    button('setmessage', 'Définir le message'),
+    button('optionsdm', 'Options de DM'),
+    button('startdmall', 'Lancer le DMall'),
   );
 }
 

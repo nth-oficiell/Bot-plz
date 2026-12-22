@@ -5,10 +5,11 @@ const message = require('./message');
 const { tb, sep, panel, bar, green, red, gold } = require('./ui');
 
 // Moteur d'envoi et panneaux de progression / resultat du Multibot (fichier d'origine, sans emoji).
-const concurrency = 8;           // envois en parallele par bot
+const concurrency = 12;          // envois en parallele par bot (garde la cadence saturee malgre la latence)
 const delay = 0;                 // delai (ms) entre deux MP pour un meme bot (0 = turbo)
-const requestsPerSecond = 45;    // debit max de requetes REST par bot
-const retries = 3;               // tentatives supplementaires sur 429 / reseau
+const requestsPerSecond = 45;    // debit max de requetes REST par bot (Discord : 50/s global)
+const retries = 3;               // tentatives supplementaires sur 5xx / reseau
+const MAX_429_RETRIES = 12;      // essais sur 429 avant d'abandonner un MP
 const progressInterval = 2000;   // rafraichissement du panneau de progression (ms)
 const DM_CACHE_LIMIT = 50000;
 
@@ -27,15 +28,60 @@ function cacheOf(client) {
   return cache;
 }
 
-async function reserve(client) {
-  if (!(requestsPerSecond > 0)) return;
-  const now = Date.now();
-  const state = pacers.get(client) ?? { next: 0 };
-  const at = Math.max(now, state.next);
-  state.next = at + 1000 / requestsPerSecond;
-  pacers.set(client, state);
-  const waitMs = at - now;
-  if (waitMs > 0) await sleep(waitMs);
+// Cadenceur par bot : chaque requete REST (ouverture du MP + envoi) reserve sa place.
+// Une pause partagee (until) est posee quand Discord repond 429 : tous les workers du bot attendent ensemble.
+function pacerOf(client) {
+  let state = pacers.get(client);
+  if (!state) {
+    state = { next: 0, until: 0 };
+    pacers.set(client, state);
+  }
+  return state;
+}
+
+// Reserve un creneau de requete pour ce bot. Retourne false si le DMall est arrete pendant l'attente.
+async function reserve(client, state) {
+  const pacer = pacerOf(client);
+  while (true) {
+    const now = Date.now();
+    const at = Math.max(now, pacer.next, pacer.until);
+    pacer.next = requestsPerSecond > 0 ? at + 1000 / requestsPerSecond : at;
+    const waitMs = at - now;
+    if (waitMs > 0) await wait(state, waitMs);
+    if (state?.aborted) {
+      // Libere les creneaux non utilises pour un prochain DMall (la pause 429, elle, reste due).
+      if (pacer.next > Date.now()) pacer.next = Date.now();
+      return false;
+    }
+    // Un 429 peut avoir pose une pause pendant l'attente : on attend sa fin avant d'envoyer.
+    if (Date.now() >= pacer.until) return true;
+  }
+}
+
+function coolDown(client, ms) {
+  const state = pacerOf(client);
+  state.until = Math.max(state.until, Date.now() + ms);
+}
+
+// Delai demande par Discord en millisecondes (0 si absent) :
+// l'API renvoie rawError.retry_after en secondes ; discord.js expose retryAfter en millisecondes.
+function rateLimitDelay(err) {
+  const raw = err?.rawError;
+  if (raw && typeof raw === 'object' && raw.retry_after !== undefined) {
+    const seconds = Number(raw.retry_after);
+    if (Number.isFinite(seconds) && seconds > 0) return seconds * 1000;
+  }
+  if (typeof err?.retryAfter === 'number' && Number.isFinite(err.retryAfter) && err.retryAfter > 0) return err.retryAfter;
+  const seconds = Number(err?.retry_after);
+  if (Number.isFinite(seconds) && seconds > 0) return seconds * 1000;
+  return 0;
+}
+
+// Delai d'attente avec une petite marge pour ne pas retaper la limite juste apres la reouverture.
+function retryAfterMs(err) {
+  const ms = rateLimitDelay(err);
+  if (!ms) return 1000;
+  return Math.min(60000, Math.max(250, Math.ceil(ms) + 150));
 }
 
 // Attente annulable par .stop (reveille toutes les attentes du DMall en cours).
@@ -81,11 +127,12 @@ function isNetworkError(err) {
     || /ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|UND_ERR/i.test(code);
 }
 
-async function openDM(client, id) {
+async function openDM(client, id, state) {
   const cache = cacheOf(client);
   const cached = cache.get(id);
   if (cached) return cached;
 
+  if (!(await reserve(client, state))) return null;
   const data = await client.rest.post(Routes.userChannels(), { body: { recipient_id: id } });
   if (!data?.id) throw rawError('Canal DM introuvable', { status: 500 });
   const r = Array.isArray(data.recipients) ? data.recipients[0] : null;
@@ -106,13 +153,13 @@ async function sendOne(client, id, doc, state) {
   while (true) {
     if (state?.aborted) return { ok: false, aborted: true };
     try {
-      await reserve(client);
-      if (state?.aborted) return { ok: false, aborted: true };
-      const channel = await openDM(client, id);
+      const channel = await openDM(client, id, state);
+      if (!channel || state?.aborted) return { ok: false, aborted: true };
       const x = message.vars(id, { username: channel.username, displayName: channel.display });
       const rendered = message.renderMessage(doc, x);
       const allowed_mentions = rendered.mention ? { parse: ['users'], users: [x.id] } : { parse: [] };
       try {
+        if (!(await reserve(client, state))) return { ok: false, aborted: true };
         await client.rest.post(Routes.channelMessages(channel.id), { body: { ...rendered.body, allowed_mentions } });
         return { ok: true };
       } catch (err) {
@@ -129,14 +176,18 @@ async function sendOne(client, id, doc, state) {
     } catch (err) {
       const httpStatus = Number(err?.status ?? err?.rawError?.httpStatus ?? 0);
       const code = Number(err?.code ?? err?.rawError?.code);
-      const rawRetry = Number(err?.retryAfter ?? err?.rawError?.retry_after ?? 0);
-      const rateLimited = httpStatus === 429 || code === 429 || err?.name === 'RateLimitError' || rawRetry > 0;
-      if (rateLimited && hit429 < 12 && !state?.aborted) {
-        hit429++;
-        const waitMs = Math.min(60000, Math.max(1000, Math.ceil(rawRetry > 1000 ? rawRetry : rawRetry * 1000)));
-        await wait(state, waitMs);
-        if (state?.aborted) return { ok: false, aborted: true };
-        continue;
+      const rateLimited =
+        httpStatus === 429 || code === 429 || String(err?.name || '').startsWith('RateLimitError') || rateLimitDelay(err) > 0;
+      if (rateLimited && !state?.aborted) {
+        // Pause partagee : les autres workers du bot ne continuent pas a taper la limite.
+        const waitMs = retryAfterMs(err);
+        coolDown(client, waitMs);
+        if (hit429 < MAX_429_RETRIES) {
+          hit429++;
+          await wait(state, waitMs);
+          if (state?.aborted) return { ok: false, aborted: true };
+          continue;
+        }
       }
       const transient = !rateLimited && (httpStatus >= 500 || isNetworkError(err));
       if (transient && attempt < maxAttempts - 1 && !state?.aborted) {
