@@ -10,6 +10,10 @@ const op = require('./op');
 const dataDir = botconfig.dataDir();
 const buyersDir = path.join(dataDir, 'buyers');
 const running = new Map();
+// Numero de demarrage par bot : un stop() ou un demarrage plus recent invalide les demarrages en cours
+// (evite deux clients connectes pour le meme bot, donc des reponses en double).
+const generations = new Map();
+const cancels = new Map();
 const metaCache = new Map();
 // Intervalle de verification des modeles du manager principal (copies des bots donnes).
 const TEMPLATE_CHECK_MS = 10000;
@@ -131,6 +135,7 @@ function loadFrom(dir) {
 }
 
 function applyStatus(client, sub) {
+  if (!client?.user) return;
   const st = sub.status || { type: 'Playing', text: '', presence: 'online' };
   client.user.setPresence({
     status: st.presence || 'online',
@@ -146,16 +151,49 @@ function tokenError(sub) {
   return null;
 }
 
+function nextGen(id) {
+  const g = (generations.get(id) || 0) + 1;
+  generations.set(id, g);
+  return g;
+}
+
+function cancelPending(id) {
+  const cancel = cancels.get(id);
+  if (!cancel) return;
+  cancels.delete(id);
+  try { cancel(new Error('demarrage annule')); } catch {}
+}
+
+function killClient(client) {
+  if (!client) return;
+  try {
+    const p = client.destroy?.();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch {}
+}
+
 async function start(sub) {
   if (!sub) return { ok: false, error: 'Bot introuvable.' };
-  stop(sub.id);
+  const id = Number(sub.id);
+  stop(id);
   if (!sub.token) return { ok: false, error: 'Aucun token.' };
   if (Number(sub.expiresAt) && Number(sub.expiresAt) <= Date.now()) return { ok: false, error: 'Abonnement expiré.' };
   if (!products.isAllowed(sub.product)) return { ok: false, error: 'Produit non autorisé par le manager principal.' };
   const conflict = tokenError(sub);
   if (conflict) return { ok: false, error: conflict };
+  const gen = nextGen(id);
+  let cancelStart;
+  const cancelled = new Promise((_, reject) => { cancelStart = reject; });
+  cancelled.catch(() => {});
+  cancels.set(id, cancelStart);
+  const supersededError = { ok: false, superseded: true, error: 'Démarrage remplacé par un autre.' };
+  const isCurrent = () => generations.get(id) === gen;
   let client;
   let readyTimer = null;
+  const drop = () => {
+    if (running.get(id) === client) running.delete(id);
+    killClient(client);
+  };
   try {
     const dir = install(sub);
     if (!templateHashes.has(sub.product)) {
@@ -164,8 +202,11 @@ async function start(sub) {
     }
     const { commands, events, botCfg } = loadFrom(dir);
     const intents = await op.adaptIntents(sub.token, (botCfg.intents || ['Guilds']).map(n => (typeof n === 'string' ? GatewayIntentBits[n] : n)).filter(n => n !== undefined));
+    if (!isCurrent()) return supersededError;
     const partials = (botCfg.partials || []).map(n => (typeof n === 'string' ? Partials[n] : n)).filter(n => n !== undefined);
     client = new Client({ intents, partials });
+    // Suivi immediat : un stop() ou un nouveau start() peut l'arreter pendant la connexion.
+    running.set(id, client);
     client.commands = commands;
     client.on(Events.Error, e => console.error(`[manager][bot ${sub.id}] erreur client :`, e));
 
@@ -198,8 +239,20 @@ async function start(sub) {
       client.once(Events.ClientReady, () => { clearTimeout(readyTimer); res(); });
     });
     ready.catch(() => {});
-    await client.login(sub.token);
-    await ready;
+    const loginTask = (async () => {
+      await client.login(sub.token);
+      if (!client.isReady?.()) await ready;
+    })();
+    loginTask.catch(() => {});
+    try {
+      await Promise.race([loginTask, cancelled]);
+    } finally {
+      clearTimeout(readyTimer);
+    }
+    if (!isCurrent()) {
+      drop();
+      return supersededError;
+    }
 
     const name = client.user.username;
     const appId = client.user.id;
@@ -222,24 +275,34 @@ async function start(sub) {
     } catch (e) {
       console.error(`[manager][bot ${sub.id}] commandes :`, e);
     }
+    if (!isCurrent()) {
+      drop();
+      return supersededError;
+    }
 
-    running.set(sub.id, client);
+    running.set(id, client);
     return { ok: true, name: sub.name };
   } catch (e) {
     try { clearTimeout(readyTimer); } catch {}
-    try { client?.destroy(); } catch {}
+    drop();
+    if (!isCurrent()) return supersededError;
     const msg = /disallowed intents/i.test(e.message)
       ? 'Intents privilégiés non activés : active Server Members Intent et Message Content Intent sur le Developer Portal du bot.'
       : /token/i.test(e.message) ? 'Token invalide.' : e.message;
     return { ok: false, error: msg };
+  } finally {
+    if (cancels.get(id) === cancelStart) cancels.delete(id);
   }
 }
 
 function stop(id) {
-  const c = running.get(Number(id));
+  const key = Number(id);
+  nextGen(key);
+  cancelPending(key);
+  const c = running.get(key);
   if (c) {
-    try { c.destroy(); } catch {}
-    running.delete(Number(id));
+    killClient(c);
+    running.delete(key);
   }
 }
 

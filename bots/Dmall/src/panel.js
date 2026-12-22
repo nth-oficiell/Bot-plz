@@ -1,5 +1,5 @@
 const { GatewayIntentBits, Routes, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require('discord.js');
-const botconfig = require('./botconfig');
+const prefixes = require('./prefixes');
 const senders = require('./senders');
 const optout = require('./optout');
 const memberStats = require('./stats');
@@ -26,8 +26,8 @@ const panelOwners = new Map();
 // userId -> etat du DMall en cours (arret demande).
 const runs = new Map();
 
-function prefix() {
-  return botconfig.get().prefix || '.';
+function prefix(guildId) {
+  return prefixes.current(guildId);
 }
 
 // Reponses V2 au meme style que les panneaux (succes, erreur, info).
@@ -392,7 +392,7 @@ async function handleOptionsDm(interaction, client) {
 
 async function handleStartDmall(interaction, client) {
   const userId = interaction.user.id;
-  const p = prefix();
+  const p = prefix(interaction.guildId);
 
   // Acquittement immediat : le token d'interaction expire au bout de 3 s.
   try {
@@ -915,7 +915,7 @@ async function onInteraction(interaction, client) {
         if (owner && owner !== interaction.user.id) {
           return interaction
             .reply({
-              content: `Ce panneau appartient à un autre membre. Ouvre le tien avec \`${prefix()}dmall\`.`,
+              content: `Ce panneau appartient à un autre membre. Ouvre le tien avec \`${prefix(interaction.guildId)}dmall\`.`,
               flags: flags_plain,
             })
             .catch(() => {});

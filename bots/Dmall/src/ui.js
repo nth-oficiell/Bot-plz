@@ -47,6 +47,11 @@ function button(customId, label, style = ButtonStyle.Secondary, disabled = false
   return b;
 }
 
+// Bouton lien (style gris avec fleche, comme Discord) pour les panneaux d'aide.
+function link(url, label) {
+  return { type: 2, style: ButtonStyle.Link, url, label };
+}
+
 function sel(opts) {
   return {
     type: 3,
@@ -82,5 +87,5 @@ function container(title, body, col = accent) {
 module.exports = {
   accent, gold, green, red, ACCENT,
   flag_v2, flags_v2, flags_ephemeral, flags_plain,
-  tb, sep, section, row, panel, mp, button, sel, bar, container,
+  tb, sep, section, row, panel, mp, button, link, sel, bar, container,
 };

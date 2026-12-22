@@ -114,7 +114,7 @@ module.exports = {
         if (r.ok) {
           if (isChanged) restarted++;
           else startedIdle++;
-        } else {
+        } else if (!r.superseded) {
           errors.push(`n°${s.id} (${s.product}) : ${r.error}`);
         }
       } catch (e) {

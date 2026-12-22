@@ -2,17 +2,26 @@
 
 Bot Discord **public** de DMall multi-tokens : il envoie un même message en message privé à tous les membres d'un ou plusieurs serveurs, réparti sur plusieurs bots pour aller plus vite. Chaque membre ajoute ses propres tokens de bots émetteurs dans son panneau : seuls ses bots envoient les MP. Le bot Multibot lui-même n'envoie aucun MP, il affiche seulement le panneau.
 
-Multibot **reprend la commande et les panneaux du fichier d'origine** (`remaders-multibot-js`), avec les émojis retirés. Il remplace l'ancien bot Dmall : même dossier `bots/Dmall`, même commande `.dmall`, mêmes fichiers de données dans `data/` (aucune migration nécessaire).
+Multibot **reprend la commande, les panneaux et toutes les commandes du fichier d'origine** (`remaders-multibot-js`), avec les émojis retirés. Il remplace l'ancien bot Dmall : même dossier `bots/Dmall`, même commande `.dmall`, mêmes fichiers de données dans `data/` (aucune migration nécessaire).
 
-## Commandes (préfixe `.` par défaut)
+## Commandes (préfixe `.` par défaut, modifiable par serveur avec `.prefix`)
 
 - `.dmall` ou mentionner le bot seul (`@Bot`) : ouvre le panneau de configuration du DMall (aucune permission requise : chaque membre du serveur peut ouvrir le sien).
+- `.help` : liste les commandes disponibles (panneau avec bouton Support).
+- `.setup` : crée la catégorie du bot avec les salons `steps` et `dmall` et leurs panneaux d'explication (permission Gérer le serveur ; la catégorie porte le nom du bot).
+- `.tutoriel` : envoie le tutoriel vidéo (boutons Regarder le tutoriel et Support).
+- `.msg` : liste les variables utilisables dans les messages.
+- `.embed` : explique les formats JSON Embed et Components V2, avec exemples et liens Discohook.
+- `.ping` : latence API, uptime, bots connectés du membre, mémoire et DMall en cours.
+- `.sessions` : liste les bots émetteurs connectés du membre et leur ping.
 - `.stop` : arrête le DMall en cours après les envois déjà en cours.
 - `.reset` : réinitialise la configuration en cours (tokens et bots enregistrés conservés).
+- `.prefix <nouveau>` : change le préfixe du serveur (1 à 5 caractères, permission Gérer le serveur). `.prefix reset` remet le préfixe par défaut du bot.
 - `.dm off` : refuse les messages privés (fonctionne aussi en message privé avec le bot).
 - `.dm on` : accepte de nouveau les messages privés.
 - `.dm` : affiche ton statut.
-- `/mybot` : informations du bot et temps restant de l'abonnement (seule commande slash, identique aux autres bots).
+- `.vouch` : envoie un avis / support (panneau avec le lien du serveur support).
+- `/mybot` : informations du bot et temps restant de l'abonnement (slash, identique aux autres bots).
 - `+op` / `/op` : commande réservée aux owners Glow Bots.
 
 ## Le panneau `.dmall`
@@ -69,7 +78,7 @@ Chaque panneau est réservé à son auteur : les boutons et menus d'un panneau o
 ## Permissions et intents
 
 - **Ouvrir le panneau** : aucune permission Discord requise ; tout membre du serveur peut ouvrir et utiliser son propre panneau.
-- **Bot Multibot** : permission **Envoyer des messages** dans le salon du panneau, **Gérer les messages** pour supprimer le fichier `.txt` envoyé pour l'ajout de tokens, et **Lire l'historique des messages** pour la recherche du panneau.
+- **Bot Multibot** : permission **Envoyer des messages** dans le salon du panneau, **Gérer les messages** pour supprimer le fichier `.txt` envoyé pour l'ajout de tokens, **Lire l'historique des messages** pour la recherche du panneau, et **Gérer le serveur** + **Gérer les salons** pour `.setup` et `.prefix`.
 - **Developer Portal du bot Multibot** : activer **Message Content Intent** et **Server Members Intent**.
 - **Bots émetteurs** : ils doivent être sur le serveur à cibler et avoir l'intent **Server Members Intent** activé (sinon la liste des membres passe par REST). Pour l'option **Membres en ligne seulement**, activer aussi l'intent **Presence Intent** sur leurs portails Developer (sinon l'option est ignorée avec un avertissement). Utilise de préférence tes propres bots.
 
@@ -78,6 +87,7 @@ Chaque panneau est réservé à son auteur : les boutons et menus d'un panneau o
 - `data/dmoptout.json` : liste des membres qui ont refusé les MP (`.dm off`). Conservé lors des mises à jour du bot.
 - `data/senders.json` : tokens des bots émetteurs, rangés par membre (`{ "users": { "<id membre>": ["token", ...] }, "off": { ... } }`). Conservé lors des mises à jour du bot. Ne partage jamais ce fichier.
 - `data/stats.json` : statistiques cumulées par membre (envois, envoyés, échoués, arrêtés) et derniers envois. Conservé lors des mises à jour.
+- `data/prefixes.json` : préfixes choisis par serveur avec `.prefix` (`{ "<id serveur>": "préfixe" }`). Conservé lors des mises à jour.
 - `data/contacted.json` : ancien suivi des membres déjà contactés (plus utilisé par le panneau actuel). Conservé.
 - Ancien format `{ "tokens": [...] }` : repris automatiquement pour le propriétaire du bot (`ownerId`).
 

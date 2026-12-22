@@ -13,7 +13,34 @@ const botsDir = path.join(root, config.botsFolder);
 const LOGIN_TIMEOUT_MS = 30000;
 const buyerDir = path.join(root, config.buyerFolder || 'Buyer');
 const running = new Map();
+// Numero de demarrage par bot : stop() et chaque nouveau start() invalident les demarrages en cours.
+// Sans ca, deux start() simultanes (ex. /restartall pendant le demarrage du manager) laissaient
+// deux clients connectes pour le meme bot : le bot repondait alors deux fois a chaque commande.
+const generations = new Map();
+const cancels = new Map();
 const SUPPORT_MESSAGE = 'Serveur support : https://discord.gg/aHF89FbYR3';
+
+function nextGen(id) {
+  const g = (generations.get(id) || 0) + 1;
+  generations.set(id, g);
+  return g;
+}
+
+function cancelPending(id) {
+  const cancel = cancels.get(id);
+  if (!cancel) return;
+  cancels.delete(id);
+  try { cancel(new Error('demarrage annule')); } catch {}
+}
+
+// Ne jamais attendre destroy() : si la WebSocket est bloquee, ca figerait l'appelant.
+function killClient(client) {
+  if (!client) return;
+  try {
+    const p = client.destroy?.();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch {}
+}
 
 // Envoie le message de support une seule fois par personne et par bot, avant sa premiere commande.
 // Le produit Manager (payant) et les bots qu'il donne n'affichent aucune pub de support.
@@ -156,6 +183,7 @@ function loadFrom(dir) {
 }
 
 function applyStatus(client, sub) {
+  if (!client?.user) return;
   const st = sub.status || { type: 'Playing', text: '', presence: 'online' };
   client.user.setPresence({
     status: st.presence || 'online',
@@ -164,16 +192,32 @@ function applyStatus(client, sub) {
 }
 
 async function start(sub) {
-  stop(sub.id);
+  const id = sub.id;
+  stop(id);
   if (sub.suspended) return { ok: false, error: "Bot suspendu par l'équipe." };
   if (!sub.token) return { ok: false, error: 'Aucun token.' };
+  // Chaque demarrage a son numero : un stop() ou un demarrage plus recent rend celui-ci obsolete.
+  const gen = nextGen(id);
+  let cancelStart;
+  const cancelled = new Promise((_, reject) => { cancelStart = reject; });
+  cancelled.catch(() => {});
+  cancels.set(id, cancelStart);
+  const supersededError = { ok: false, superseded: true, error: 'Démarrage remplacé par un autre.' };
+  const isCurrent = () => generations.get(id) === gen;
   let client;
+  const drop = () => {
+    if (running.get(id) === client) running.delete(id);
+    killClient(client);
+  };
   try {
     const dir = install(sub);
     const { commands, events, botCfg } = loadFrom(dir);
     const intents = await op.adaptIntents(sub.token, (botCfg.intents || ['Guilds']).map(n => (typeof n === 'string' ? GatewayIntentBits[n] : n)).filter(n => n !== undefined));
+    if (!isCurrent()) return supersededError;
     const partials = (botCfg.partials || []).map(n => (typeof n === 'string' ? Partials[n] : n)).filter(n => n !== undefined);
     client = new Client({ intents, partials });
+    // Suivi immediat : un stop() ou un nouveau start() peut l'arreter pendant la connexion.
+    running.set(id, client);
     client.commands = commands;
     client.supportNotice = (user, channel) => sendSupportOnce(sub, user, channel);
     client.on(Events.Error, e => {
@@ -227,9 +271,13 @@ async function start(sub) {
     })();
     loginTask.catch(() => {});
     try {
-      await Promise.race([loginTask, ready]);
+      await Promise.race([loginTask, ready, cancelled]);
     } finally {
       if (loginTimer) clearTimeout(loginTimer);
+    }
+    if (!isCurrent()) {
+      drop();
+      return supersededError;
     }
 
     const name = client.user.username;
@@ -252,25 +300,31 @@ async function start(sub) {
       });
       if (!unchanged) await client.application.commands.set(payload);
     } catch (e) { console.error(e); }
-    running.set(sub.id, client);
+    if (!isCurrent()) {
+      drop();
+      return supersededError;
+    }
+    running.set(id, client);
     return { ok: true, name: sub.name };
   } catch (e) {
-    // Ne pas attendre destroy() : si la WebSocket est bloquee, le demarrage resterait fige.
-    try {
-      const p = client?.destroy?.();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
-    } catch {}
+    drop();
+    if (!isCurrent()) return supersededError;
     const msg = /disallowed intents/i.test(e.message)
       ? 'Intents privilégiés non activés : activez Server Members Intent et Message Content Intent sur le Developer Portal du bot.'
       : /token/i.test(e.message) ? 'Token invalide.' : e.message;
     errorlog.record(sub, new Error(msg), 'demarrage');
     return { ok: false, error: msg };
+  } finally {
+    if (cancels.get(id) === cancelStart) cancels.delete(id);
   }
 }
 
+// Arrete le bot et invalide tout demarrage en cours pour ce bot.
 function stop(id) {
+  nextGen(id);
+  cancelPending(id);
   const c = running.get(id);
-  if (c) { try { c.destroy(); } catch {} running.delete(id); }
+  if (c) { killClient(c); running.delete(id); }
 }
 
 async function startAll() {
