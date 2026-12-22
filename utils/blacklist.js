@@ -203,6 +203,6 @@ globalThis.__glowBlacklist = { isBlacklisted, attach, handleMemberAdd, reasonFor
 
 module.exports = {
   isBlacklisted, add, remove, list, reasonFor,
-  register, unregister, activeClients, banEverywhere, unbanEverywhere, handleMemberAdd, attach,
+  register, unregister, activeClients, guildGroups, banEverywhere, unbanEverywhere, handleMemberAdd, attach,
   clients
 };

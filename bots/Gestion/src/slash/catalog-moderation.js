@@ -1,6 +1,6 @@
 const { ChannelType, PermissionFlagsBits } = require('discord.js');
 const {
-  P, store, fail, respond, hasModAccess, isBotOwner, isBotBuyer, requireTarget, parseDuration
+  P, store, fail, respond, hasModAccess, isBotOwner, isBotBuyer, requireTarget, parseDuration, fmtDuration
 } = require('../slash-core');
 const logs = require('../logs');
 
@@ -39,6 +39,7 @@ defs.ban = {
     else if (user.id === i.user.id) throw new Error("Tu ne peux pas t'appliquer cette action à toi-même.");
     await user.send(`Tu as été banni de **${i.guild.name}** par ${i.user} pour la raison suivante :\n\n${reason}`).catch(() => {});
     await i.guild.members.ban(user.id, { reason: `${i.user.tag} : ${reason}`, deleteMessageSeconds: require('../owner').defaultsState(i.guildId).ban });
+    require('../tempbans').cancel(i.guildId, user.id);
     await say(i, `${user} a été banni du serveur`);
     await logs.record(i.guild, { type: 'ban', userId: user.id, moderatorId: i.user.id, reason });
   }
@@ -56,6 +57,7 @@ defs.unban = {
     const ban = await i.guild.bans.fetch(id).catch(() => null);
     if (!ban) return fail(i, 'ID invalide : cet utilisateur n\'est pas banni.');
     await i.guild.members.unban(id, `Débanni par ${i.user.tag}`);
+    require('../tempbans').cancel(i.guildId, id);
     await say(i, `<@${id}> a été débanni`);
     await logs.record(i.guild, { type: 'unban', userId: id, moderatorId: i.user.id, reason: '' });
   }
@@ -77,6 +79,80 @@ defs.kick = {
     await member.kick(`${i.user.tag} : ${reason}`);
     await say(i, `${user} a été expulsé du serveur`);
     await logs.record(i.guild, { type: 'kick', userId: user.id, moderatorId: i.user.id, reason });
+  }
+};
+
+defs.tempban = {
+  name: 'tempban',
+  description: 'Bannir temporairement un membre (débannissement automatique à la fin)',
+  category: 'moderation',
+  perms: P.BanMembers,
+  options: b => b
+    .addUserOption(o => userOpt(o, 'Membre à bannir'))
+    .addStringOption(o => o.setName('duree').setDescription('Durée (ex: 10m, 2h, 1j)').setRequired(true))
+    .addStringOption(reasonOpt),
+  execute: async i => {
+    if (!allowed(i, P.BanMembers)) return deny(i);
+    const user = i.options.getUser('membre');
+    const raw = (i.options.getString('duree') || '').trim();
+    const ms = parseDuration(raw);
+    if (!ms || ms < 60000) return fail(i, 'Durée invalide. Exemples : `10m`, `2h`, `1j` (minimum 1 minute).');
+    if (ms > 24 * 86400000) return fail(i, "La durée maximale d'un tempban est de 24 jours.");
+    const reason = reasonOf(i);
+    const member = await i.guild.members.fetch(user.id).catch(() => null);
+    if (member) { await requireTarget(i, user); checkHierarchy(i, member); }
+    if (member && require('../salonsroles').banProtected(member)) return fail(i, 'Ce membre a un rôle protégé contre les bans.');
+    else if (user.id === i.user.id) throw new Error("Tu ne peux pas t'appliquer cette action à toi-même.");
+    await user.send(`Tu as été banni temporairement de **${i.guild.name}** par ${i.user} pour la raison suivante :\n\n${reason}`).catch(() => {});
+    await i.guild.members.ban(user.id, { reason: `${i.user.tag} : ${reason}`, deleteMessageSeconds: require('../owner').defaultsState(i.guildId).ban });
+    require('../tempbans').schedule(i.client, i.guildId, user.id, Date.now() + ms, reason);
+    await say(i, `${user} a été banni temporairement pour ${fmtDuration(ms)}`);
+    await logs.record(i.guild, { type: 'tempban', userId: user.id, moderatorId: i.user.id, reason: `${reason} (${fmtDuration(ms)})` });
+  }
+};
+
+defs.softban = {
+  name: 'softban',
+  description: 'Bannir puis débannir immédiatement pour supprimer les messages',
+  category: 'moderation',
+  perms: P.BanMembers,
+  options: b => b.addUserOption(o => userOpt(o, 'Membre à softban')).addStringOption(reasonOpt),
+  execute: async i => {
+    if (!allowed(i, P.BanMembers)) return deny(i);
+    const user = i.options.getUser('membre');
+    const reason = reasonOf(i);
+    const member = await i.guild.members.fetch(user.id).catch(() => null);
+    if (member) { await requireTarget(i, user); checkHierarchy(i, member); }
+    if (member && require('../salonsroles').banProtected(member)) return fail(i, 'Ce membre a un rôle protégé contre les bans.');
+    else if (user.id === i.user.id) throw new Error("Tu ne peux pas t'appliquer cette action à toi-même.");
+    await i.guild.members.ban(user.id, { deleteMessageSeconds: 7 * 86400, reason: `${i.user.tag} : ${reason}` });
+    await i.guild.members.unban(user.id, `Softban : ${reason}`).catch(() => {});
+    require('../tempbans').cancel(i.guildId, user.id);
+    await say(i, `${user} a été softban (messages des 7 derniers jours supprimés)`);
+    await logs.record(i.guild, { type: 'softban', userId: user.id, moderatorId: i.user.id, reason });
+  }
+};
+
+defs.nick = {
+  name: 'nick',
+  description: "Changer le pseudo d'un membre",
+  category: 'moderation',
+  perms: P.ManageNicknames,
+  options: b => b
+    .addUserOption(o => userOpt(o, 'Membre concerné'))
+    .addStringOption(o => o.setName('pseudo').setDescription('Nouveau pseudo').setRequired(true).setMaxLength(32))
+    .addStringOption(reasonOpt),
+  execute: async i => {
+    if (!allowed(i, P.ManageNicknames)) return deny(i);
+    const user = i.options.getUser('membre');
+    const pseudo = (i.options.getString('pseudo') || '').trim();
+    if (!pseudo) return fail(i, 'Utilisation : `nick <@membre> <pseudo> [raison]`');
+    const member = await requireTarget(i, user);
+    checkHierarchy(i, member);
+    const reason = reasonOf(i);
+    await member.setNickname(pseudo.slice(0, 32), `${i.user.tag} : ${reason}`);
+    await say(i, `Le pseudo de ${member} est maintenant **${pseudo.slice(0, 32)}**`);
+    await logs.record(i.guild, { type: 'nick', userId: user.id, moderatorId: i.user.id, reason: `Pseudo : ${pseudo.slice(0, 32)} (${reason})` });
   }
 };
 
@@ -296,6 +372,49 @@ defs.clear = {
     const done = await channel.send({ content: `${deleted} message(s) supprimé(s)${target ? ` de ${target.tag}` : ''}`, allowedMentions: NO_MENTIONS });
     setTimeout(() => done.delete().catch(() => {}), 4000);
     await logs.record(i.guild, { type: 'clear', userId: target?.id || null, moderatorId: i.user.id, body: `${i.user} a \`clear\` ${deleted} message(s) dans <#${channel.id}>${target ? ` de ${target}` : ''}` });
+  }
+};
+
+defs.purgeuser = {
+  name: 'purgeuser',
+  description: "Supprimer les messages d'un membre dans le salon",
+  category: 'moderation',
+  perms: P.ManageMessages,
+  options: b => b
+    .addUserOption(o => userOpt(o, 'Membre concerné'))
+    .addIntegerOption(o => o.setName('nombre').setDescription('Nombre de messages à supprimer (1 à 100, défaut : 50)').setMinValue(1).setMaxValue(100)),
+  execute: async i => {
+    if (!allowed(i, P.ManageMessages)) return deny(i);
+    const user = i.options.getUser('membre');
+    const channel = i.channel;
+    if (typeof channel.bulkDelete !== 'function') return fail(i, 'Cette commande ne fonctionne que dans un salon textuel.');
+    const amount = Math.min(Math.max(i.options.getInteger('nombre') || 50, 1), 100);
+    const invoking = channel.messages.cache.get(i.id);
+    if (invoking) await invoking.delete().catch(() => {});
+    const fetched = await channel.messages.fetch({ limit: 100 });
+    const mine = [...fetched.filter(m => m.author?.id === user.id).values()].slice(0, amount);
+    if (!mine.length) return fail(i, `Aucun message de ${user} à supprimer dans ce salon.`);
+    const deleted = await channel.bulkDelete(mine, true).catch((e) => { fail(i, `Suppression impossible : ${e.message}`); return null; });
+    if (!deleted) return;
+    const done = await channel.send({ content: `${deleted.size} message(s) supprimé(s) de ${user.tag}`, allowedMentions: NO_MENTIONS });
+    setTimeout(() => done.delete().catch(() => {}), 4000);
+    await logs.record(i.guild, { type: 'purgeuser', userId: user.id, moderatorId: i.user.id, body: `${i.user} a \`purgeuser\` ${deleted.size} message(s) de ${user} dans <#${channel.id}>` });
+  }
+};
+
+defs.snipe = {
+  name: 'snipe',
+  description: 'Afficher les derniers messages supprimés du salon',
+  category: 'moderation',
+  perms: P.ManageMessages,
+  options: b => b.addIntegerOption(o => o.setName('nombre').setDescription('Nombre de messages (1 à 10, défaut : 5)').setMinValue(1).setMaxValue(10)),
+  execute: async i => {
+    if (!allowed(i, P.ManageMessages)) return deny(i);
+    const count = Math.min(Math.max(i.options.getInteger('nombre') || 5, 1), 10);
+    const list = require('../snipe').getDeleted(i.channelId).slice(0, count);
+    if (!list.length) return respond(i, { body: '*Aucun message supprimé récemment dans ce salon.*', ephemeral: false });
+    const body = list.map(m => `**${m.authorTag}** · <t:${Math.floor(m.at / 1000)}:R>\n${m.content ? String(m.content).slice(0, 500) : '*Aucun texte*'}${m.attachments?.length ? `\n**Pièces jointes :** ${m.attachments.length}` : ''}`).join('\n\n').slice(0, 3900);
+    return respond(i, { body, ephemeral: false });
   }
 };
 

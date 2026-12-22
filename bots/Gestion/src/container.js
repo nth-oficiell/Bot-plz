@@ -462,7 +462,7 @@ function fillHelp() {
   for (const k of Object.keys(HELP_CATEGORIES)) delete HELP_CATEGORIES[k];
   Object.assign(HELP_CATEGORIES, Object.fromEntries(entries));
   const target = {
-    info: 'informations', protection: 'protection', moderation: 'moderation', logs: 'logs', permission: 'permission', vocal: 'vocal', giveaway: 'giveaway', fun: 'fun', invites: 'invites',
+    info: 'informations', utilitaires: 'utilitaires', protection: 'protection', moderation: 'moderation', logs: 'logs', permission: 'permission', vocal: 'vocal', giveaway: 'giveaway', fun: 'fun', invites: 'invites',
   };
   for (const c of slashCatalog.all(true)) {
     if (prefixCmds.HANDLED_ELSEWHERE.has(c.name)) continue;

@@ -1,6 +1,6 @@
-const { version } = require('discord.js');
+const { version, ChannelType } = require('discord.js');
 const {
-  P, COLORS, botconfig, respond, ok, fail, note, fmtDuration, parseHex
+  P, COLORS, botconfig, respond, ok, fail, note, fmtDuration, parseHex, payload, hasModAccess
 } = require('../slash-core');
 
 const CATEGORIES = [
@@ -442,6 +442,29 @@ defs.botinvite = {
   execute: i => {
     const url = `https://discord.com/oauth2/authorize?client_id=${i.client.user.id}&permissions=8&scope=bot+applications.commands`;
     return note(i, 'Inviter le bot', `[Cliquez ici pour inviter le bot](${url})\n\n\`${url}\``);
+  }
+};
+
+defs.say = {
+  name: 'say',
+  description: 'Envoyer un message du bot dans un salon',
+  category: 'utilitaires',
+  perms: P.ManageMessages,
+  options: b => b
+    .addChannelOption(o => o.setName('salon').setDescription('Salon où envoyer le message (par défaut : le salon actuel)')
+      .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
+    .addStringOption(o => o.setName('message').setDescription('Message à envoyer').setRequired(true).setMaxLength(2000)),
+  greedy: 'message',
+  execute: async i => {
+    if (!hasModAccess(i.member, i.user, i.guildId, [P.ManageMessages])) return fail(i, "Tu n'as pas la permission d'utiliser cette commande.");
+    const channel = i.options.getChannel('salon') || i.channel;
+    if (!channel || typeof channel.send !== 'function' || (typeof channel.isTextBased === 'function' && !channel.isTextBased())) return fail(i, 'Salon textuel introuvable.');
+    const content = (i.options.getString('message') || '').trim();
+    if (!content) return fail(i, 'Utilisation : `say [#salon] <message>`');
+    const sent = await channel.send({ ...payload({ body: content.slice(0, 2000), color: COLORS.blue, footer: `Envoyé par ${i.user.tag}` }), allowedMentions: { parse: [] } })
+      .catch((e) => { fail(i, `Impossible d'envoyer le message : ${e.message}`); return null; });
+    if (!sent) return;
+    if (channel.id !== i.channel.id) return respond(i, { body: `Message envoyé dans <#${channel.id}>`, ephemeral: false });
   }
 };
 
