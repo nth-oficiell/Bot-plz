@@ -9,11 +9,14 @@
     "GuildModeration",
     "GuildVoiceStates",
     "GuildWebhooks",
-    "DirectMessages"
+    "DirectMessages",
+    "GuildMessageReactions"
   ],
   "partials": [
     "Channel",
-    "Message"
+    "Message",
+    "Reaction",
+    "User"
   ],
   "defaults": {
     "prefix": "+",

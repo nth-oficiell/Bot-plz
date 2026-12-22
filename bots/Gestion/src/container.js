@@ -337,8 +337,9 @@ const HELP_CATEGORIES = {
   },
   gestionrole: {
     label: 'Gestion Rôle',
-    description: 'Rôles automatiques (statut, tag du serveur)',
+    description: 'Rolemenu et rôles automatiques',
     commands: [
+      { name: '+rolemenu', desc: 'Crée un menu de rôles (boutons, sélecteur ou réactions) avec container personnalisé' },
       { name: '+soutien', desc: 'Configure les rôles donnés selon le statut Discord et le tag du serveur' },
     ],
   },
@@ -589,6 +590,10 @@ async function runCommand(message, cmd, parts) {
   if (cmd === 'prison') return prison.open(message);
   if (cmd === 'jail') return prison.jail(message, parts.slice(1)).catch((e) => console.error('[+jail]', e));
   if (cmd === 'unjail') return prison.unjail(message, parts.slice(1)).catch((e) => console.error('[+unjail]', e));
+  if (cmd === 'rolemenu') {
+    if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id) && !message.member?.permissions?.has(PermissionFlagsBits.ManageRoles)) return;
+    return require('./rolemenu').open(message).catch((e) => console.error('[+rolemenu]', e));
+  }
   if (cmd === 'soutien') {
     if (!isAllowed(message.member, message.author.id)) return;
     return soutien.open(message);
@@ -634,6 +639,7 @@ async function onInteraction(interaction) {
       if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
       return interaction.update(renderHelp(ownerId, key, { client: interaction.client, guild: interaction.guild }));
     }
+    if (/^rmb?_/.test(interaction.customId || '')) return await require('./rolemenu').onInteraction(interaction);
     if (interaction.customId?.startsWith('ow_')) return await ownerMod.onInteraction(interaction);
     if (interaction.customId?.startsWith('mm_')) return await modmail.onInteraction(interaction);
     if (interaction.customId?.startsWith('gw_')) return await giveaway.onInteraction(interaction);
