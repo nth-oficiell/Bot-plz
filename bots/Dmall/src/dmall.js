@@ -1,4 +1,8 @@
 const { Routes } = require('discord.js');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const botconfig = require('./botconfig');
 const senders = require('./senders');
 const optout = require('./optout');
 const spam = require('./spam');
@@ -9,7 +13,7 @@ const { tb, sep, panel, bar, green, red, gold } = require('./ui');
 const concurrency = 12;          // envois en parallele par bot (garde la cadence saturee malgre la latence)
 const delay = 0;                 // delai (ms) entre deux MP pour un meme bot (0 = turbo)
 const requestsPerSecond = 45;    // debit max de requetes REST par bot (Discord : 50/s global)
-const openRequestsPerSecond = 8; // ouverture de nouveaux MP par bot (limite anti-spam Discord 40003)
+const openRequestsPerSecond = 2; // ouverture de nouveaux MP par bot (trop rapide = 40003 puis quarantaine anti-spam)
 const retries = 3;               // tentatives supplementaires sur 5xx / reseau
 const MAX_429_RETRIES = 12;      // essais sur 429 avant d'abandonner un MP
 const MAX_THROTTLE_RETRIES = 3;  // essais apres une limitation spam (40003/40004) avant pause du bot
@@ -23,14 +27,75 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Cache des salons MP par client + cadenceur (pacing) par client.
 const dmCaches = new WeakMap();
 const pacers = new WeakMap();
+const clientTokens = new WeakMap();
+// Salons MP connus sauvegardes sur disque (par token hashe) : un MP deja ouvert n'est pas rouvert au prochain envoi.
+const CACHE_FILE = path.join(botconfig.dataDir(), 'dmcache.json');
+let persistedCaches = null;
 
-function cacheOf(client) {
+function tokenKey(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex').slice(0, 16);
+}
+
+function readCacheFile() {
+  if (persistedCaches) return persistedCaches;
+  persistedCaches = new Map();
+  try {
+    const raw = JSON.parse(fs.readFileSync(CACHE_FILE, 'utf8'));
+    for (const [key, entries] of Object.entries(raw?.tokens || {})) {
+      if (!entries || typeof entries !== 'object') continue;
+      const map = new Map();
+      for (const [uid, v] of Object.entries(entries)) {
+        if (Array.isArray(v) && typeof v[0] === 'string' && v[0]) {
+          map.set(String(uid), { id: v[0], username: String(v[1] || ''), display: String(v[2] || '') });
+        }
+      }
+      if (map.size) persistedCaches.set(key, map);
+    }
+  } catch {}
+  return persistedCaches;
+}
+
+function cacheOf(client, token) {
+  if (token) clientTokens.set(client, token);
   let cache = dmCaches.get(client);
   if (!cache) {
     cache = new Map();
+    const tk = clientTokens.get(client);
+    if (tk) {
+      const saved = readCacheFile().get(tokenKey(tk));
+      if (saved) for (const [uid, entry] of saved) { if (cache.size >= DM_CACHE_LIMIT) break; cache.set(uid, entry); }
+    }
     dmCaches.set(client, cache);
   }
   return cache;
+}
+
+// Sauvegarde les salons MP des bots de l'envoi (ecriture atomique, sans jamais stocker les tokens en clair).
+function saveCache(bots) {
+  if (!Array.isArray(bots) || !bots.length) return;
+  const all = readCacheFile();
+  let changed = false;
+  for (const bot of bots) {
+    const cache = dmCaches.get(bot.client);
+    if (!bot.token || !cache) continue;
+    const entries = new Map();
+    for (const [uid, e] of cache) {
+      if (entries.size >= DM_CACHE_LIMIT) break;
+      entries.set(uid, e);
+    }
+    all.set(tokenKey(bot.token), entries);
+    changed = true;
+  }
+  if (!changed) return;
+  const tokens = {};
+  for (const [key, map] of all) {
+    const entries = {};
+    for (const [uid, e] of map) entries[uid] = [e.id, e.username || '', e.display || ''];
+    tokens[key] = entries;
+  }
+  const tmp = `${CACHE_FILE}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify({ version: 1, tokens }));
+  fs.renameSync(tmp, CACHE_FILE);
 }
 
 // Cadenceur par bot : chaque requete REST (ouverture du MP + envoi) reserve sa place.
@@ -80,11 +145,12 @@ function coolDown(client, ms) {
   state.until = Math.max(state.until, Date.now() + ms);
 }
 
-// Limitation spam (40003/40004) : on ralentit ce bot pour le reste de l'envoi.
-function slowDown(client) {
+// Limitation spam : on ralentit l'ouverture de nouveaux MP de ce bot (et l'envoi des MP si 40004),
+// sans casser le debit des MP deja ouverts quand seule l'ouverture est en cause (40003).
+function slowDown(client, thr) {
   const p = pacerOf(client);
-  p.openRps = Math.max(1, Math.round(p.openRps / 2));
-  p.rps = Math.max(5, Math.round(p.rps / 2));
+  p.openRps = Math.max(0.5, Math.round((p.openRps / 2) * 100) / 100);
+  if (thr?.code === 40004) p.rps = Math.max(10, Math.round(p.rps / 2));
 }
 
 // Delai demande par Discord en millisecondes (0 si absent) :
@@ -262,7 +328,7 @@ async function sendOne(client, id, doc, state, control) {
       if (thr) {
         const waitMs = throttleWaitMs(err, thr);
         coolDown(client, waitMs);
-        slowDown(client);
+        slowDown(client, thr);
         hitThrottle++;
         if (hitThrottle <= MAX_THROTTLE_RETRIES) {
           await wait(state, waitMs, control);
@@ -410,6 +476,7 @@ async function run({ userId, doc, members, state, onTick }) {
   const t0 = Date.now();
   const bots = await waitOnlineBots(userId);
   if (!bots.length) return { error: 'Aucun bot connecté.' };
+  for (const bot of bots) cacheOf(bot.client, bot.token);
   const connect = (Date.now() - t0) / 1000;
 
   const shuffled = [...targets];
@@ -562,6 +629,11 @@ async function run({ userId, doc, members, state, onTick }) {
   // Tous les bots ont ete signales spam : les cibles restantes ne seront pas envoyees.
   stats.stoppedBySpam = bots.length > 0 && stopKinds.every((k) => k === 'spam') && stats.skipped > 0;
   stats.duration = (Date.now() - stats.startedAt) / 1000;
+  try {
+    saveCache(bots);
+  } catch (e) {
+    console.error('[dmall] cache MP non sauvegardé :', e?.message || e);
+  }
 
   // Journal des echecs : utile pour comprendre un envoi bloque.
   if (stats.failed || stats.spam.length || stats.paused.length) {
