@@ -372,6 +372,16 @@ const HELP_CATEGORIES = {
     description: 'Outils pratiques et protections automatiques',
     commands: [
       { name: '+compteur panel', desc: 'Renomme des salons avec des compteurs (membres, vocal, boosts...) toutes les 7 minutes' },
+      { name: '+afk [raison]', desc: 'Marquez-vous comme absent (AFK)' },
+      { name: '+clearafk <@user>', desc: 'Retire le statut AFK d\'un utilisateur ou configure la suppression automatique' },
+      { name: '+clearemojis', desc: 'Supprime tous les émojis du serveur' },
+      { name: '+create <émojis/image> [nom]', desc: 'Permet de créer plusieurs émojis à la fois via le bot (max 20)' },
+      { name: '+delete <émojis>', desc: 'Supprime plusieurs émojis à la fois du serveur' },
+      { name: '+sticky <message>', desc: 'Garde un message constamment en bas du salon' },
+      { name: '+delsticky [channel]', desc: 'Permet de retirer le message constamment épinglé dans un salon' },
+      { name: '+editsticker <name/description/tag/del> <valeur/clear>', desc: 'Modifie le nom, la description ou le tag d\'un sticker (via reply ou message avec sticker)' },
+      { name: '+emojirename <emoji> <name>', desc: 'Renomme facilement un émoji existant sur votre serveur' },
+      { name: '+firstmessage [channelID]', desc: 'Affiche le premier message d\'un salon' },
       { name: '+honeypot', desc: 'Configure le salon piège : tout message envoyé dedans déclenche une sanction automatique' },
     ],
   },
@@ -543,6 +553,7 @@ async function onMessage(message) {
   honeypot.onMessage(message).catch((e) => console.error(e));
   try { if (await ticketrun.onMessage(message)) return; } catch (e) { console.error('[ticket]', e); }
   const prefix = ownerMod.guildPrefix(message.guild.id);
+  require('./utility').passive(message, prefix).catch((e) => console.error('[utility]', e));
   if (await modmail.onMessage(message, prefix)) return;
   if (!message.content.startsWith(prefix)) return;
   const parts = message.content.slice(prefix.length).trim().split(/\s+/);
@@ -590,6 +601,8 @@ async function runCommand(message, cmd, parts) {
   if (cmd === 'prison') return prison.open(message);
   if (cmd === 'jail') return prison.jail(message, parts.slice(1)).catch((e) => console.error('[+jail]', e));
   if (cmd === 'unjail') return prison.unjail(message, parts.slice(1)).catch((e) => console.error('[+unjail]', e));
+  const utility = require('./utility');
+  if (utility.COMMANDS.includes(cmd)) return utility.run(message, cmd, parts.slice(1)).catch((e) => console.error(`[+${cmd}]`, e));
   if (cmd === 'rolemenu') {
     if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id) && !message.member?.permissions?.has(PermissionFlagsBits.ManageRoles)) return;
     return require('./rolemenu').open(message).catch((e) => console.error('[+rolemenu]', e));
@@ -639,6 +652,7 @@ async function onInteraction(interaction) {
       if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
       return interaction.update(renderHelp(ownerId, key, { client: interaction.client, guild: interaction.guild }));
     }
+    if (interaction.customId?.startsWith('ut_')) return await require('./utility').onInteraction(interaction);
     if (/^rmb?_/.test(interaction.customId || '')) return await require('./rolemenu').onInteraction(interaction);
     if (interaction.customId?.startsWith('ow_')) return await ownerMod.onInteraction(interaction);
     if (interaction.customId?.startsWith('mm_')) return await modmail.onInteraction(interaction);
