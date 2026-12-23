@@ -349,7 +349,8 @@ async function onMessage(message, client) {
   }
   if (['slots', 'dice', 'roulette'].includes(command)) {
     const n = amountOf(args[0], acc.wallet);
-    if (n <= 0 || n > acc.wallet) return reply(message, 'Erreur', 'Montant invalide.');
+    if (n <= 0) return reply(message, 'Erreur', `\`${p}${command} montant\``);
+    if (n > acc.wallet) return reply(message, 'Erreur', `Tu n'as pas assez de coins dans ton portefeuille (**${acc.wallet}**).`);
     let gain, detail;
     if (command === 'slots') {
       const symbols = ['7', 'BAR', 'A', 'K', 'Q'];
@@ -392,7 +393,8 @@ async function onMessage(message, client) {
   }
   if (command === 'pay') {
     const n = amountOf(args[1], acc.wallet);
-    if (!target || target.id === me || n <= 0 || n > acc.wallet) return reply(message, 'Erreur', 'Membre ou montant invalide.');
+    if (!target || target.id === me || n <= 0) return reply(message, 'Erreur', `\`${p}pay @membre montant\``);
+    if (n > acc.wallet) return reply(message, 'Erreur', `Tu n'as pas assez de coins dans ton portefeuille (**${acc.wallet}**).`);
     acc.wallet -= n;
     account(gid, target.id).wallet += n;
     saveDb();
@@ -401,7 +403,8 @@ async function onMessage(message, client) {
   if (command === 'dep' || command === 'with') {
     const [from, to] = command === 'dep' ? ['wallet', 'bank'] : ['bank', 'wallet'];
     const n = amountOf(args[0], acc[from]);
-    if (n <= 0 || n > acc[from]) return reply(message, 'Erreur', 'Montant invalide.');
+    if (n <= 0) return reply(message, 'Erreur', `\`${p}${command} montant|all\``);
+    if (n > acc[from]) return reply(message, 'Erreur', command === 'dep' ? `Tu n'as pas assez de coins dans ton portefeuille (**${acc.wallet}**).` : `Tu n'as pas assez de coins en banque (**${acc.bank}**).`);
     acc[from] -= n;
     acc[to] += n;
     saveDb();
@@ -410,7 +413,8 @@ async function onMessage(message, client) {
   if (command === 'coinflip') {
     const n = amountOf(args[0], acc.wallet);
     const choice = args[1]?.toLowerCase();
-    if (n <= 0 || n > acc.wallet || !['pile', 'face'].includes(choice)) return reply(message, 'Erreur', `\`${p}coinflip montant pile|face\``);
+    if (n <= 0 || !['pile', 'face'].includes(choice)) return reply(message, 'Erreur', `\`${p}coinflip montant pile|face\``);
+    if (n > acc.wallet) return reply(message, 'Erreur', `Tu n'as pas assez de coins dans ton portefeuille (**${acc.wallet}**).`);
     const result = Math.random() < 0.5 ? 'pile' : 'face';
     acc.wallet += result === choice ? n : -n;
     saveDb();
