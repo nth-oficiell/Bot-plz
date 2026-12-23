@@ -126,6 +126,18 @@ async function findUser(message, client, raw) {
   return u && !u.bot ? u : null;
 }
 
+// Accepte une mention de rôle (<@&id>) ou un identifiant brut.
+function findRole(message, raw) {
+  const s = String(raw ?? '');
+  const m = s.match(/^<@&(\d+)>$/);
+  const id = m ? m[1] : /^\d{15,25}$/.test(s) ? s : null;
+  if (id) {
+    const role = message.mentions?.roles?.get?.(id) || message.guild?.roles?.cache?.get?.(id) || null;
+    if (role) return role;
+  }
+  return message.mentions?.roles?.first?.() || null;
+}
+
 async function onMessage(message, client) {
   if (!message.guild || message.author.bot) return;
   const c = client.config || botconfig.get() || {};
@@ -143,9 +155,12 @@ async function onMessage(message, client) {
   const me = String(message.author.id);
   const creatorId = String(c.creatorID || c.ownerId || '');
   const isCreator = !!creatorId && me === creatorId;
+  if (!Array.isArray(db.owners)) db.owners = [];
+  db.perms ??= {};
+  db.users ??= {};
   const isOwner = isCreator || db.owners.map(String).includes(me);
-  const rolesPerm = db.perms[gid] ?? [];
-  const hasPerm = isOwner || message.member?.roles.cache.some(r => rolesPerm.includes(r.id));
+  const rolesPerm = Array.isArray(db.perms[gid]) ? db.perms[gid] : (db.perms[gid] = []);
+  const hasPerm = isOwner || (message.member?.roles?.cache?.some?.(r => rolesPerm.includes(r.id)) ?? false);
   const no = () => reply(message, 'Refusé', "Tu n'as pas la permission.");
 
   if (!known.includes(command) && command !== 'help') return;
@@ -158,7 +173,8 @@ async function onMessage(message, client) {
   }
 
   const target = await findUser(message, client, args[0]);
-  const role = message.mentions.roles.first();
+  const role = findRole(message, args[0]);
+  const badTarget = !!args[0] && !target;
 
   // Owner
   if (command === 'prefix') {
@@ -207,8 +223,8 @@ async function onMessage(message, client) {
   if (command === 'setperm' || command === 'delperm') {
     if (!isOwner) return no();
     if (!role) return reply(message, 'Erreur', 'Mentionne un rôle.');
-    db.perms[gid] = rolesPerm.filter(id => id !== role.id);
-    if (command === 'setperm') db.perms[gid].push(role.id);
+    db.perms[gid] = rolesPerm.filter(id => String(id) !== String(role.id));
+    if (command === 'setperm' && !db.perms[gid].includes(role.id)) db.perms[gid].push(role.id);
     saveDb();
     return reply(message, 'Permissions', `${role} ${command === 'setperm' ? 'peut gérer les coins.' : 'ne peut plus gérer les coins.'}`);
   }
@@ -241,15 +257,18 @@ async function onMessage(message, client) {
   const who = target ?? message.author;
   if (command === 'latence') return reply(message, 'Latence', `**${Math.max(0, Math.round(client.ws.ping))} ms**`);
   if (command === 'avatar') {
-    if (args[0] && !target) return reply(message, 'Erreur', 'Utilisateur introuvable.');
+    if (badTarget) return reply(message, 'Erreur', 'Utilisateur introuvable.');
     const url = who.displayAvatarURL({ size: 1024 });
     const view = box(`Avatar de ${who.username ?? who}`, `${who}`).addMediaGalleryComponents(
       new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(url)));
     return message.reply({ components: [view], flags: V2, allowedMentions: { parse: [] } });
   }
   if (command === 'userinfo') {
-    const member = await message.guild.members.fetch(who.id);
-    return reply(message, 'Informations', `${who}\nID : ${who.id}\nCompte créé : <t:${Math.floor(who.createdTimestamp / 1000)}:D>\nArrivé : <t:${Math.floor(member.joinedTimestamp / 1000)}:D>`);
+    if (badTarget) return reply(message, 'Erreur', 'Utilisateur introuvable.');
+    const member = await message.guild.members.fetch(who.id).catch(() => null);
+    const joined = member?.joinedTimestamp ? `<t:${Math.floor(member.joinedTimestamp / 1000)}:D>` : 'Inconnu';
+    const created = who.createdTimestamp ? `<t:${Math.floor(who.createdTimestamp / 1000)}:D>` : 'Inconnu';
+    return reply(message, 'Informations', `${who}\nID : ${who.id}\nCompte créé : ${created}\nArrivé : ${joined}`);
   }
   if (command === 'serverinfo') {
     const g = message.guild;
@@ -288,6 +307,7 @@ async function onMessage(message, client) {
     return reply(message, 'Achat', `Tu as acheté **${item.name}**.`);
   }
   if (command === 'inventory') {
+    if (badTarget) return reply(message, 'Erreur', 'Utilisateur introuvable.');
     const count = {};
     for (const n of account(gid, who.id).items ?? []) count[n] = (count[n] ?? 0) + 1;
     return reply(message, 'Inventaire', `${who}\n${Object.entries(count).map(([n, c]) => `${n} x${c}`).join('\n').slice(0, 3500) || 'Vide.'}`);
@@ -355,13 +375,14 @@ async function onMessage(message, client) {
     return reply(message, HELP.jeux[0], `${detail}\n${outcome}`);
   }
   if (command === 'balance') {
-    const user = target ?? message.author;
+    if (badTarget) return reply(message, 'Erreur', 'Utilisateur introuvable.');
+    const user = who;
     const a = account(gid, user.id);
-    return reply(message, 'Solde', `${user}\nPortefeuille : **${a.wallet}**\nBanque : **${a.bank}**`);
+    return reply(message, 'Solde', `${user}\nPortefeuille : **${a.wallet ?? 0}**\nBanque : **${a.bank ?? 0}**`);
   }
   if (command === 'daily' || command === 'work') {
     const delay = command === 'daily' ? 86400000 : 3600000;
-    const left = acc[command] + delay - Date.now();
+    const left = (acc[command] ?? 0) + delay - Date.now();
     if (left > 0) return reply(message, 'Patiente', `Reviens ${wait(left)}.`);
     const gain = command === 'daily' ? 500 : rand(50, 200);
     acc.wallet += gain;
@@ -397,8 +418,8 @@ async function onMessage(message, client) {
   }
   if (command === 'leaderboard') {
     const top = Object.entries(db.users)
-      .filter(([k]) => k.startsWith(`${gid}-`))
-      .map(([k, a]) => [k.split('-')[1], a.wallet + a.bank])
+      .filter(([k, a]) => k.startsWith(`${gid}-`) && a && typeof a === 'object')
+      .map(([k, a]) => [k.split('-')[1], (Number(a.wallet) || 0) + (Number(a.bank) || 0)])
       .sort((a, b) => b[1] - a[1]).slice(0, 10);
     return reply(message, 'Classement', top.map(([id, t], i) => `**${i + 1}.** <@${id}> - ${t}`).join('\n') || 'Personne pour le moment.');
   }

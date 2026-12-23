@@ -175,8 +175,10 @@ async function handleModal(i, client) {
       else await client.user.setBanner(file.url);
     } else if (kind === 'status') {
       const s = state(client).status;
-      s.presence = f.getStringSelectValues('presence')[0] || s.presence;
-      s.type = f.getStringSelectValues('type')[0] || s.type;
+      const presence = f.getStringSelectValues('presence')[0];
+      const type = f.getStringSelectValues('type')[0];
+      if (PRESENCE_LABEL[presence]) s.presence = presence;
+      if (TYPE_LABEL[type]) s.type = type;
       s.text = (f.getTextInputValue('text') || '').trim();
       applyStatus(client, s);
       client.saveDB?.();
