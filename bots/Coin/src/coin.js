@@ -1,30 +1,5 @@
-const {
-  Client, GatewayIntentBits, Events, MessageFlags, ContainerBuilder, TextDisplayBuilder,
-  SeparatorBuilder, StringSelectMenuBuilder, ActionRowBuilder,
-  MediaGalleryBuilder, MediaGalleryItemBuilder
-} = require('discord.js');
-const fs = require('node:fs');
-const path = require('node:path');
-const config = require('./config.json');
-
-const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent]
-});
-
-// ---------- Données ----------
-const file = name => path.join(__dirname, name);
-function load(name, def) {
-  try { return JSON.parse(fs.readFileSync(file(name), 'utf8')); }
-  catch (e) { if (e.code === 'ENOENT') return def; throw e; }
-}
-function save(name, data) {
-  fs.writeFileSync(file(name + '.tmp'), JSON.stringify(data, null, 2));
-  fs.renameSync(file(name + '.tmp'), file(name));
-}
-const sub = load('subscription.json', { expireAt: 0 });
-const db = load('data.json', { owners: [], perms: {}, users: {} });
-const saveDb = () => save('data.json', db);
-const account = (guild, id) => (db.users[`${guild}-${id}`] ??= { wallet: 0, bank: 0, daily: 0, work: 0 });
+const { MessageFlags, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, StringSelectMenuBuilder, ActionRowBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder } = require('discord.js');
+const botconfig = require('./botconfig');
 
 // ---------- Affichage (Components V2, sans couleur) ----------
 const V2 = MessageFlags.IsComponentsV2;
@@ -39,11 +14,10 @@ const reply = (message, title, body) =>
   message.reply({ components: [box(title, body)], flags: V2, allowedMentions: { parse: [] } });
 
 // ---------- Help ----------
-const p = config.prefix;
 const HELP = {
   owner: ['Owner', [
     ['owner @membre', 'Ajoute un owner (créateur)'], ['unowner @membre', 'Retire un owner (créateur)'],
-    ['owners', 'Liste les owners'], ['addmonth', "Ajoute 1 mois d'abonnement (créateur)"],
+    ['owners', 'Liste les owners'],
     ['resetcoins @membre', 'Remet un compte à zéro'],
     ['clearowners', 'Retire tous les owners (créateur)'], ['serverlist', 'Liste les serveurs du bot']]],
   permission: ['Permission', [
@@ -64,10 +38,26 @@ const HELP = {
   public: ['Public', [['avatar [@membre]', 'Photo de profil'], ['userinfo [@membre]', "Informations d'un membre"],
     ['serverinfo', 'Informations du serveur'], ['latence', 'Latence du bot']]]
 };
-function helpView(key, userId) {
-  const body = key
-    ? HELP[key][1].map(([c, d]) => `\`${p}${c}\` - ${d}`).join('\n')
-    : `Choisis une catégorie dans le menu.\n\nSupport : ${config.support}\nInvitation : ${config.invite}`;
+
+function inviteUrl(client) {
+  const id = client?.user?.id;
+  if (!id) return null;
+  return `https://discord.com/oauth2/authorize?client_id=${id}&permissions=8&scope=bot`;
+}
+
+function helpView(client, key, userId) {
+  const p = (client.config || botconfig.config).prefix;
+  const support = (client.config || botconfig.config).support;
+  let body;
+  if (key) {
+    body = HELP[key][1].map(([c, d]) => `\`${p}${c}\` - ${d}`).join('\n');
+  } else {
+    const lines = ['Choisis une catégorie dans le menu.'];
+    if (support) lines.push('', `Support : ${support}`);
+    const invite = inviteUrl(client);
+    if (invite) lines.push(`Invitation : ${invite}`);
+    body = lines.join('\n');
+  }
   const menu = new StringSelectMenuBuilder()
     .setCustomId(`help:${userId}`)
     .setPlaceholder('Choisir une catégorie')
@@ -77,45 +67,52 @@ function helpView(key, userId) {
     .addActionRowComponents(new ActionRowBuilder().addComponents(menu));
 }
 
-client.on(Events.InteractionCreate, async i => {
+async function handleInteraction(i, client) {
   if (!i.isStringSelectMenu() || !i.customId.startsWith('help:')) return;
+  const p = (client.config || botconfig.config).prefix;
   try {
     if (i.customId !== `help:${i.user.id}`) {
       return await i.reply({ content: `Fais \`${p}help\` pour avoir ton propre menu.`, flags: MessageFlags.Ephemeral });
     }
-    await i.update({ components: [helpView(i.values[0], i.user.id)], flags: V2 });
+    if (!HELP[i.values[0]]) return;
+    await i.update({ components: [helpView(client, i.values[0], i.user.id)], flags: V2 });
   } catch (e) { console.error(e); }
-});
+}
 
 // ---------- Commandes ----------
 const amountOf = (raw, max) => (raw === 'all' ? max : /^\d+$/.test(raw ?? '') ? Number(raw) : 0);
 const wait = ms => `<t:${Math.ceil((Date.now() + ms) / 1000)}:R>`;
 const rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 
-async function run(message) {
-  if (!message.guild || message.author.bot || !message.content.startsWith(p)) return;
+const known = Object.values(HELP).flatMap(([, list]) => list.map(([c]) => c.split(' ')[0]));
+
+async function onMessage(message, client) {
+  if (!message.guild || message.author.bot) return;
+  const c = client.config || botconfig.config;
+  const p = c.prefix;
+  if (!message.content.startsWith(p)) return;
+  const db = client.db;
+  if (!db) return;
+  const saveDb = () => client.saveDB?.();
+  const account = (guild, id) => (db.users[`${guild}-${id}`] ??= { wallet: 0, bank: 0, daily: 0, work: 0 });
+
   const args = message.content.slice(p.length).trim().split(/\s+/);
   const command = args.shift().toLowerCase();
   const me = message.author.id;
   const gid = message.guild.id;
-  const isCreator = me === config.creatorID;
+  const isCreator = me === (c.creatorID || c.ownerId);
   const isOwner = isCreator || db.owners.includes(me);
   const rolesPerm = db.perms[gid] ?? [];
   const hasPerm = isOwner || message.member?.roles.cache.some(r => rolesPerm.includes(r.id));
   const no = () => reply(message, 'Refusé', "Tu n'as pas la permission.");
 
-  if (command === 'addmonth') {
-    if (!isCreator) return no();
-    sub.expireAt = Math.max(sub.expireAt, Date.now()) + 30 * 86400000;
-    save('subscription.json', sub);
-    return reply(message, 'Abonnement prolongé', `Expire <t:${Math.floor(sub.expireAt / 1000)}:F>`);
-  }
-  const known = Object.values(HELP).flatMap(([, list]) => list.map(([c]) => c.split(' ')[0]));
   if (!known.includes(command) && command !== 'help') return;
-  if (sub.expireAt !== 0 && Date.now() > sub.expireAt) return reply(message, 'Abonnement expiré', 'Contacte le créateur du bot.');
+  if (typeof client.supportNotice === 'function') {
+    try { await client.supportNotice(message.author, message.channel); } catch {}
+  }
 
   if (command === 'help') {
-    return message.reply({ components: [helpView(null, me)], flags: V2, allowedMentions: { parse: [] } });
+    return message.reply({ components: [helpView(client, null, me)], flags: V2, allowedMentions: { parse: [] } });
   }
 
   const target = message.mentions.users.filter(u => !u.bot).find(u => args[0]?.includes(u.id));
@@ -342,6 +339,4 @@ async function run(message) {
   }
 }
 
-client.on(Events.MessageCreate, m => run(m).catch(console.error));
-client.once(Events.ClientReady, c => console.log(`${c.user.tag} est en ligne`));
-client.login(config.token);
+module.exports = { onMessage, handleInteraction };
