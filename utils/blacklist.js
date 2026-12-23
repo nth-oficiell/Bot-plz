@@ -75,11 +75,18 @@ function activeClients(extra = []) {
 }
 
 // Groupe les serveurs de tous les bots connectes par serveur unique (plusieurs bots peuvent etre dans le meme serveur).
+// personalBots = nombre de bots perso (mgr:<manager>:<bot>) inclus dans le total botCount.
 function guildGroups(options = {}) {
   const groups = new Map();
   let botCount = 0;
-  for (const client of activeClients(options.extraClients || [])) {
+  let personalBots = 0;
+  const seen = new Set();
+  const add = (key, client) => {
+    if (!client || seen.has(client)) return;
+    if (!client.user || !client.guilds?.cache) return;
+    seen.add(client);
     botCount++;
+    if (String(key || '').startsWith('mgr:')) personalBots++;
     for (const guild of client.guilds.cache.values()) {
       let entry = groups.get(guild.id);
       if (!entry) {
@@ -88,8 +95,10 @@ function guildGroups(options = {}) {
       }
       entry.copies.push(guild);
     }
-  }
-  return { botCount, items: [...groups.values()] };
+  };
+  for (const [key, client] of clients.entries()) add(key, client);
+  for (const client of options.extraClients || []) add('', client);
+  return { botCount, personalBots, items: [...groups.values()] };
 }
 
 // Bannit un utilisateur dans tous les serveurs uniques de tous les bots.

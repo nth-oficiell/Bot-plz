@@ -5,7 +5,6 @@ const { text, sep, v2e } = require('../utils/ui');
 
 // Liens d'invitation deja crees, par serveur (evite d'en creer un nouveau a chaque commande).
 const inviteCache = new Map();
-const MAX_PAGES = 10;
 const PAGE_CHARS = 3500;
 
 async function inviteLink(entry) {
@@ -75,7 +74,8 @@ module.exports = {
     if (!config.ownerIds.includes(i.user.id)) return i.reply(v2e([text('Cette commande est réservée aux owners.')]));
     await i.deferReply();
 
-    const { botCount, items } = blacklist.guildGroups({ extraClients: [i.client] });
+    // Meme registre que /bl et /unbl : manager, bots clients et bots perso des managers revendeurs.
+    const { botCount, personalBots, items } = blacklist.guildGroups({ extraClients: [i.client] });
     if (!items.length) {
       return i.editReply(v2e([text('## Serveurs'), sep(), text('Aucun serveur trouvé : aucun bot connecté ou aucun serveur.')]));
     }
@@ -105,21 +105,13 @@ module.exports = {
       return `**${n + 1}.** ${s.name} — \`${s.members.toLocaleString('fr-FR')}\` membre(s)${bots}\n${invite}`;
     });
     const pages = splitPages(lines);
-    const summary = `**Serveurs :** ${list.length} · **Membres cumulés :** \`${totalMembers.toLocaleString('fr-FR')}\` · **Bots connectés :** ${botCount}`;
+    const perso = personalBots ? ` (dont ${personalBots} bot${personalBots > 1 ? 's' : ''} perso${personalBots > 1 ? 's' : ''})` : '';
+    const summary = `**Serveurs :** ${list.length} · **Membres cumulés :** \`${totalMembers.toLocaleString('fr-FR')}\` · **Bots connectés :** ${botCount}${perso}`;
 
-    const shownPages = pages.slice(0, MAX_PAGES);
-    const shown = shownPages.reduce((n, p) => n + p.count, 0);
-    let first = shownPages[0].content;
-    let last = shownPages.length === 1 ? null : shownPages[shownPages.length - 1].content;
-    if (shown < list.length) {
-      const note = `-# ${list.length - shown} autre(s) serveur(s) non affiché(s)`;
-      if (last !== null) last += `\n\n${note}`;
-      else first += `\n\n${note}`;
-    }
-    await i.editReply(v2e([text('## Serveurs'), sep(), text(summary), sep(), text(first)]));
-    for (let n = 1; n < shownPages.length; n++) {
-      const content = n === shownPages.length - 1 ? last : shownPages[n].content;
-      await i.followUp(v2e([text('## Serveurs (suite)'), sep(), text(content)])).catch(() => {});
+    // Tous les serveurs sont affiches : la liste complete est decoupee en plusieurs messages.
+    await i.editReply(v2e([text('## Serveurs'), sep(), text(summary), sep(), text(pages[0].content)]));
+    for (let n = 1; n < pages.length; n++) {
+      await i.followUp(v2e([text('## Serveurs (suite)'), sep(), text(pages[n].content)])).catch(() => {});
     }
   }
 };
