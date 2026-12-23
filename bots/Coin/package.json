@@ -1,0 +1,13 @@
+{
+  "name": "bot-coin",
+  "version": "1.0.0",
+  "description": "Bot Coin avec système d'abonnement",
+  "main": "index.js",
+  "engines": { "node": ">=26" },
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "discord.js": "^14.28.1"
+  }
+}
