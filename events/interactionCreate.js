@@ -5,7 +5,8 @@ const handlers = {
   ...require('../handlers/shop'),
   ...require('../handlers/bots'),
   ...require('../handlers/ticket'),
-  ...require('../handlers/status')
+  ...require('../handlers/status'),
+  ...require('../handlers/support')
 };
 
 const OWNER_ONLY = /^(cart_|pay_|order_paid$|bot_|renew_)/;
