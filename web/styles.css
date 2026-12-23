@@ -32,7 +32,7 @@ body {
 }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
-button, input, select { font-family: inherit; font-size: inherit; }
+button, input, select, textarea { font-family: inherit; font-size: inherit; }
 code { font-family: var(--mono); font-size: 12px; background: var(--surface-3); border: 1px solid var(--border); padding: 1px 5px; border-radius: 4px; color: var(--text-2); }
 ::selection { background: rgba(76, 125, 255, 0.3); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -265,11 +265,11 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-3); 
 /* ---------------- formulaires ---------------- */
 .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
 .field label { font-size: 12px; font-weight: 500; color: var(--text-2); }
-.field input, .field select {
+.field input, .field select, .field textarea {
   width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border-2);
   background: var(--bg); color: var(--text); outline: none; font-size: 13px;
 }
-.field input:focus, .field select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(76, 125, 255, 0.22); }
+.field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(76, 125, 255, 0.22); }
 .field select option { background: #131519; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .field > .btn { align-self: flex-start; }
@@ -379,3 +379,25 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-3); 
 .list-row .btn.small { margin-left: 10px; flex-shrink: 0; }
 .gv4-multi option { padding: 3px 6px; border-radius: 4px; color: var(--text); }
 .gv4-multi option:checked { background: var(--accent) linear-gradient(0deg, var(--accent), var(--accent)); color: #fff; }
+
+/* Mode client d'un owner */
+.view-switch.on { border-color: var(--accent); color: var(--accent); }
+.view-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin: 16px 32px 0; padding: 10px 14px; border-radius: 10px;
+  background: rgba(76, 125, 255, 0.12); border: 1px solid rgba(76, 125, 255, 0.35); font-size: 13px;
+}
+@media (max-width: 960px) { .view-banner { margin: 12px 18px 0; } }
+
+/* Réglages génériques des bots */
+.settings-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 12px 14px; margin-bottom: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2, transparent);
+}
+.bs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.bs-grid .field { margin: 0; }
+.bs-grid .field.full { grid-column: 1 / -1; }
+.bs-grid .bs-check { display: flex; align-items: flex-end; }
+.bs-grid textarea { width: 100%; resize: vertical; }
+@media (max-width: 560px) { .bs-grid { grid-template-columns: 1fr; } }
+form[data-form="bs"] .form-actions { margin-top: 14px; }

@@ -56,6 +56,7 @@
     maintenance: ['Maintenance', 'warn'],
     errors_clear: ['Journal vidé', 'muted'],
     gestion_config: ['Réglages serveur', 'muted'],
+    bot_settings: ['Réglages du bot', 'muted'],
   };
   const BULK_META = {
     start: ['Tout démarrer', 'Tous les bots éligibles (token valide, non suspendus, non expirés) seront démarrés.', 'Tout démarrer', false],
@@ -498,6 +499,19 @@
     }).join('')}</div>`;
   }
 
+  function viewSwitchBtn(small) {
+    const me = S.me;
+    if (!me || !me.realOwner) return '';
+    const cls = small ? 'btn ghost small view-switch' : 'btn ghost view-switch';
+    return me.clientMode
+      ? `<button class="${cls} on" data-action="view-owner" title="Tu vois le panneau comme un client">Revenir en mode owner</button>`
+      : `<button class="${cls}" data-action="view-client" title="Voir le panneau comme un client : seulement tes bots, sans les droits owner">Passer en mode client</button>`;
+  }
+
+  function roleLabel(me) {
+    return me.isOwner ? 'Owner' : (me.clientMode ? 'Client (mode owner en pause)' : 'Client');
+  }
+
   function accountHtml() {
     const me = S.me;
     return `
@@ -506,9 +520,9 @@
           <img class="avatar" src="${esc(me.avatar)}" alt="">
           <div>
             <div class="profile-name">${esc(me.globalName || me.username)}</div>
-            <div class="muted">@${esc(me.username)} · <span class="user-role ${me.isOwner ? 'owner' : ''}">${me.isOwner ? 'Owner' : 'Client'}</span></div>
+            <div class="muted">@${esc(me.username)} · <span class="user-role ${me.isOwner ? 'owner' : ''}">${esc(roleLabel(me))}</span></div>
           </div>
-          <div style="margin-left:auto"><button class="btn ghost" data-action="logout">Se déconnecter</button></div>
+          <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">${viewSwitchBtn(false)}<button class="btn ghost" data-action="logout">Se déconnecter</button></div>
         </div>
         <div class="kv" style="margin-top:16px">
           <div class="mini"><span>ID Discord</span><b>${esc(me.id)}</b></div>
@@ -554,8 +568,9 @@
           <div class="side-foot">
             <div class="user-card">
               <img class="avatar" src="${esc(me.avatar)}" alt="">
-              <div class="user-meta"><div class="user-name">${esc(me.globalName || me.username)}</div><div class="user-role ${me.isOwner ? 'owner' : ''}">${me.isOwner ? 'Owner' : 'Client'}</div></div>
+              <div class="user-meta"><div class="user-name">${esc(me.globalName || me.username)}</div><div class="user-role ${me.isOwner ? 'owner' : ''}">${me.isOwner ? 'Owner' : (me.clientMode ? 'Mode client' : 'Client')}</div></div>
             </div>
+            ${viewSwitchBtn(true)}
             <button class="btn ghost small" data-action="logout">Se déconnecter</button>
           </div>
         </aside>
@@ -567,6 +582,7 @@
               <button class="btn ghost" data-action="refresh">${ICONS.refresh}Actualiser</button>
             </div>
           </header>
+          ${me.clientMode ? `<div class="view-banner"><span><b>Mode client</b> : tu vois seulement tes bots, avec les droits d’un client.</span><button class="btn small" data-action="view-owner">Revenir en mode owner</button></div>` : ''}
           <section id="content" class="content">${contentHtml()}</section>
         </main>
       </div>`;
@@ -595,7 +611,7 @@
     const typeOpts = STATUS_TYPES.map(t => `<option value="${esc(t)}" ${t === st.type ? 'selected' : ''}>${esc(t)}</option>`).join('');
     const presOpts = PRESENCES.map(([v, l]) => `<option value="${esc(v)}" ${v === st.presence ? 'selected' : ''}>${esc(l)}</option>`).join('');
     const servers = (d.servers || []).length
-      ? d.servers.map(s => `<div class="list-row"><div class="srv-ico">${s.icon ? `<img src="${esc(s.icon)}" alt="">` : esc(initialOf(s.name))}</div><div class="list-main"><div class="list-name">${esc(s.name)}</div><div class="list-sub">#${esc(s.id)}</div></div><div class="list-side"><b>${fmtCount(s.members)}</b>membres</div>${d.configurable ? `<button class="btn small" type="button" data-action="gv4-open" data-gid="${esc(s.id)}">Réglages</button>` : ''}</div>`).join('')
+      ? d.servers.map(s => `<div class="list-row"><div class="srv-ico">${s.icon ? `<img src="${esc(s.icon)}" alt="">` : esc(initialOf(s.name))}</div><div class="list-main"><div class="list-name">${esc(s.name)}</div><div class="list-sub">#${esc(s.id)}</div></div><div class="list-side"><b>${fmtCount(s.members)}</b>membres</div>${d.configurable ? `<button class="btn small" type="button" data-action="gv4-open" data-gid="${esc(s.id)}">Réglages</button>` : d.guildSettings ? `<button class="btn small" type="button" data-action="bs-open" data-gid="${esc(s.id)}">Réglages</button>` : ''}</div>`).join('')
       : `<div class="empty"><b>Aucun serveur</b>${d.online ? "Ce bot n'est dans aucun serveur." : 'Le bot doit être en ligne pour afficher ses serveurs.'}</div>`;
     const errors = (d.errors || []).length
       ? d.errors.slice(0, 8).map(e => `<div class="err-row"><div class="err-head"><span class="pill danger">${esc(e.source || 'erreur')}</span><span>${esc(fmtAgo(e.at))}</span></div><div class="err-msg">${esc(e.message)}</div></div>`).join('')
@@ -666,6 +682,10 @@
             <div class="mini"><span>Token</span><b>${d.hasToken ? 'Enregistré' : 'Manquant'}</b></div>
           </div>
           ${d.suspended ? `<div class="setup-box"><b>Bot suspendu.</b> ${esc(d.suspendedReason || 'Contacte le support.')}</div>` : ''}
+          ${d.botSettings || d.configurable || d.guildSettings ? `<div class="settings-bar">
+            <div><b>Réglages</b><div class="muted small">${d.configurable || d.guildSettings ? 'Ouvre « Serveurs » puis « Réglages » à côté d’un serveur pour ses réglages à lui.' : 'Ce bot se règle pour tous ses serveurs à la fois.'}</div></div>
+            ${d.botSettings ? `<button class="btn small primary" type="button" data-action="bs-open">Configuration du bot</button>` : ''}
+          </div>` : ''}
           <div class="fold-stack">
             ${ownerTools}
             ${foldHtml('rename', 'Renommer le bot', `<form data-form="rename" data-id="${esc(d.id)}" class="inline-form">
@@ -763,6 +783,89 @@
           </form>
         </div>
       </div>`;
+  }
+
+  // ---- réglages génériques (tous les bots) : le serveur envoie un schéma de champs ----
+  function bsFieldHtml(f, c) {
+    const name = `f_${f.key}`;
+    const ro = f.readOnly ? 'disabled' : '';
+    const hint = f.readOnly ? 'Réservé aux owners.' : (f.hint || '');
+    const wrap = (inner, full) => `<div class="field${full ? ' full' : ''}"><label>${esc(f.label)}</label>${inner}${hint ? `<div class="muted small">${esc(hint)}</div>` : ''}</div>`;
+    if (f.type === 'bool') return `<div class="bs-check">${gv4Check(name, f.label, f.value).replace('<input', `<input ${ro}`)}</div>`;
+    if (f.type === 'select') return wrap(`<select name="${esc(name)}" ${ro}>${f.options.map(o => `<option value="${esc(o.value)}" ${o.value === f.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`);
+    if (f.type === 'channel') {
+      const list = (c.channels && c.channels[f.source === 'voice' ? 'voice' : 'text']) || [];
+      const pre = f.source === 'voice' ? '🔊 ' : '#';
+      return wrap(`<select name="${esc(name)}" ${ro}>${gv4Options(list.map(x => ({ id: x.id, name: pre + x.name })), f.value || '', [['', 'Aucun']])}</select>`);
+    }
+    if (f.type === 'role') {
+      const list = c.roles || [];
+      return wrap(`<select name="${esc(name)}" ${ro}>${gv4Options(list.map(x => ({ id: x.id, name: '@' + x.name })), f.value || '', [['', 'Aucun']])}</select>`);
+    }
+    if (f.type === 'roles') return wrap(`${gv4Multi(name, (c.roles || []).filter(r => r.usable || (f.value || []).includes(r.id)), f.value, () => '@')}<div class="muted small">Ctrl + clic pour en choisir plusieurs.</div>`, true);
+    if (f.type === 'textarea') return wrap(`<textarea name="${esc(name)}" rows="3" maxlength="${esc(f.maxLength || 2000)}" placeholder="${esc(f.placeholder || '')}" ${ro}>${esc(f.value || '')}</textarea>`, true);
+    if (f.type === 'number') return wrap(`<input type="number" name="${esc(name)}" ${f.min != null ? `min="${esc(f.min)}"` : ''} ${f.max != null ? `max="${esc(f.max)}"` : ''} value="${esc(f.value ?? '')}" ${ro}>`);
+    if (f.type === 'secret') return wrap(`<input type="password" name="${esc(name)}" autocomplete="new-password" placeholder="${f.isSet ? '•••••••• (déjà rempli)' : 'Non rempli'}" ${ro}>`);
+    return wrap(`<input name="${esc(name)}" maxlength="${esc(f.maxLength || 300)}" value="${esc(f.value ?? '')}" placeholder="${esc(f.placeholder || '')}" ${ro}>`);
+  }
+
+  function bsModalHtml() {
+    const c = S.bs;
+    const d = S.detail;
+    if (!c) return '';
+    const many = c.sections.length > 1;
+    const body = c.sections.map((sec, i) => {
+      const inner = `${sec.desc ? `<p class="muted small" style="margin:0 0 10px">${esc(sec.desc)}</p>` : ''}<div class="bs-grid">${sec.fields.map(f => bsFieldHtml(f, c)).join('')}</div>`;
+      return many ? foldHtml(`bs-${sec.id}`, esc(sec.title), inner, isGv4Open(`bs-${sec.id}`, i === 0)) : inner;
+    }).join('');
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal" role="dialog" aria-modal="true">
+          <div class="modal-head">
+            <div>
+              <h3 style="margin:0;font-size:18px">${esc(c.scope === 'guild' ? `Réglages de ${c.guild.name}` : 'Configuration du bot')}</h3>
+              <div class="muted small">${esc(d.name || d.product)} · ${c.scope === 'guild' ? 'ces réglages ne valent que pour ce serveur' : 'valable sur tous ses serveurs'}</div>
+            </div>
+            <button class="icon-btn" type="button" data-action="back-detail" aria-label="Retour">${ICONS.close}</button>
+          </div>
+          <form data-form="bs" data-id="${esc(d.id)}" data-gid="${esc(c.scope === 'guild' ? c.guild.id : '')}">
+            ${many ? `<div class="fold-stack">${body}</div>` : body}
+            <div class="form-actions">
+              <button class="btn ghost small" type="button" data-action="back-detail">Retour</button>
+              <button class="btn primary small" type="submit">Enregistrer</button>
+            </div>
+          </form>
+        </div>
+      </div>`;
+  }
+
+  async function openBs(gid) {
+    if (!S.detail) return;
+    try {
+      S.bs = await api(gid ? `/api/bots/${S.detail.id}/guilds/${gid}/settings` : `/api/bots/${S.detail.id}/settings`);
+      S.openFolds = {};
+      S.modal = 'bs';
+      renderModal();
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  }
+
+  function bsBody(form) {
+    const values = {};
+    for (const sec of S.bs.sections) {
+      for (const f of sec.fields) {
+        if (f.readOnly) continue;
+        const el = form.querySelector(`[name="${CSS.escape(`f_${f.key}`)}"]`);
+        if (!el) continue;
+        if (f.type === 'bool') values[f.key] = el.checked;
+        else if (f.type === 'roles') values[f.key] = [...el.selectedOptions].map(o => o.value);
+        else if (f.type === 'number') values[f.key] = el.value === '' ? f.value : Number(el.value);
+        else if (f.type === 'channel' || f.type === 'role') values[f.key] = el.value || null;
+        else values[f.key] = el.value;
+      }
+    }
+    return { values };
   }
 
   function isGv4Open(key, dflt) {
@@ -866,11 +969,12 @@
       modalRoot.innerHTML = '';
       return;
     }
-    modalRoot.innerHTML = S.modal === 'token' ? tokenModalHtml() : S.modal === 'gv4' && S.gv4 ? gv4ModalHtml() : detailModalHtml();
+    modalRoot.innerHTML = S.modal === 'token' ? tokenModalHtml() : S.modal === 'gv4' && S.gv4 ? gv4ModalHtml() : S.modal === 'bs' && S.bs ? bsModalHtml() : detailModalHtml();
   }
 
   function closeModal() {
     S.gv4 = null;
+    S.bs = null;
     S.detail = null;
     S.openFolds = {};
     S.modal = null;
@@ -1032,6 +1136,15 @@
         toast(res.message || 'Réglages enregistrés.', 'success');
         return;
       }
+      if (kind === 'bs') {
+        const gid = form.dataset.gid;
+        const res = await api(gid ? `/api/bots/${id}/guilds/${gid}/settings` : `/api/bots/${id}/settings`, { method: 'POST', body: bsBody(form) });
+        S.openFolds = openFoldsInModal();
+        S.bs = res.settings || S.bs;
+        renderModal();
+        toast(res.message || 'Réglages enregistrés.', 'success');
+        return;
+      }
       if (kind === 'token') {
         const token = String(form.querySelector('[name=token]')?.value || '').trim();
         if (!token) return toast('Colle le token du bot.', 'error');
@@ -1103,7 +1216,10 @@
       } else if (action === 'back-detail') {
         S.modal = null;
         S.gv4 = null;
+        S.bs = null;
         renderModal();
+      } else if (action === 'bs-open') {
+        await openBs(actionBtn.dataset.gid || '');
       } else if (action === 'gv4-open') {
         await openGv4(actionBtn.dataset.gid);
       } else if (action === 'gv4-rw-add') {
@@ -1112,6 +1228,13 @@
       } else if (action === 'gv4-rw-del') {
         const row = actionBtn.closest('.gv4-reward');
         if (row) row.remove();
+      } else if (action === 'view-client' || action === 'view-owner') {
+        const mode = action === 'view-client' ? 'client' : 'owner';
+        const r = await api('/api/view', { method: 'POST', body: { mode } });
+        if (r && r.ok) {
+          await boot();
+          toast(r.message, 'success');
+        }
       } else if (action === 'logout') {
         window.location.href = '/auth/logout';
       } else if (action === 'refresh') {
