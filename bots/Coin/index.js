@@ -43,7 +43,7 @@ const p = config.prefix;
 const HELP = {
   owner: ['Owner', [
     ['owner @membre', 'Ajoute un owner (créateur)'], ['unowner @membre', 'Retire un owner (créateur)'],
-    ['owners', 'Liste les owners'], ['addmonth', 'Ajoute 1 mois d'abonnement (créateur)'],
+    ['owners', 'Liste les owners'], ['addmonth', "Ajoute 1 mois d'abonnement (créateur)"],
     ['resetcoins @membre', 'Remet un compte à zéro'],
     ['clearowners', 'Retire tous les owners (créateur)'], ['serverlist', 'Liste les serveurs du bot']]],
   permission: ['Permission', [
@@ -61,7 +61,7 @@ const HELP = {
     ['roulette montant rouge|noir|vert', 'Roulette']]],
   boutique: ['Boutique', [['shop', 'Voir la boutique'], ['buy nom', 'Acheter un article'], ['inventory [@membre]', 'Voir un inventaire'],
     ['additem prix nom', 'Ajouter un article (permission)'], ['delitem nom', 'Retirer un article (permission)']]],
-  public: ['Public', [['avatar [@membre]', 'Photo de profil'], ['userinfo [@membre]', 'Informations d'un membre'],
+  public: ['Public', [['avatar [@membre]', 'Photo de profil'], ['userinfo [@membre]', "Informations d'un membre"],
     ['serverinfo', 'Informations du serveur'], ['latence', 'Latence du bot']]]
 };
 function helpView(key, userId) {
