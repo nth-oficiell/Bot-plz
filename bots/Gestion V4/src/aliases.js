@@ -23,6 +23,10 @@ const ALIASES = {
   inviteinfo: ['invinfo', 'ii'],
   support: ['sup'],
   botinvite: ['invite', 'invitebot'],
+  servericon: ['serverlogo', 'guildicon'],
+  membersrole: ['inrole', 'hasrole'],
+  firstmessage: ['firstmsg'],
+  enlarge: ['jumbo', 'bigemoji'],
 
   // Moderation
   ban: ['b', 'bannir'],
@@ -45,6 +49,7 @@ const ALIASES = {
   clearwarnings: ['clearwarns', 'resetwarns'],
   jail: ['emprisonner', 'prisonnier'],
   unjail: ['liberer'],
+  editsnipe: ['esnipe', 'snipeedit'],
 
   // Protection
   secur: ['secu', 'security'],
