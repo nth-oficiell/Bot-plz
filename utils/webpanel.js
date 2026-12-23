@@ -1027,6 +1027,7 @@ function overviewPayload(uid, isOwner) {
     expiring: expiring.slice(0, 8).map(v => ({
       id: v.id, product: v.product, name: v.name, remainingMs: v.remainingMs, expiresAt: v.expiresAt, state: v.state, ownerId: v.ownerId,
     })),
+    expiringTotal: expiring.length,
     products,
   };
   if (isOwner) {
