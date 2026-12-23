@@ -29,8 +29,8 @@ const HELP = {
     ['clearowners', 'Retire tous les owners (créateur)'], ['serverlist', 'Liste les serveurs du bot']]],
   permission: ['Permission', [
     ['setperm @role', 'Autorise un rôle à gérer les coins'], ['delperm @role', 'Retire cette autorisation'],
-    ['perms', 'Liste les rôles autorisés'], ['addcoins @membre montant', 'Ajoute des coins'],
-    ['removecoins @membre montant', 'Retire des coins']]],
+    ['perms', 'Liste les rôles autorisés'], ['addcoins @membre montant', 'Ajoute des coins (ou addmoney)'],
+    ['removecoins @membre montant', 'Retire des coins (ou removemoney)']]],
   coin: ['Coin', [
     ['balance [@membre]', 'Voir le solde'], ['daily', 'Récompense quotidienne'], ['work', 'Travailler (1 fois par heure)'],
     ['pay @membre montant', 'Donner des coins'], ['dep montant|all', 'Déposer en banque'],
@@ -97,6 +97,7 @@ const wait = ms => `<t:${Math.ceil((Date.now() + ms) / 1000)}:R>`;
 const rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 
 const known = Object.values(HELP).flatMap(([, list]) => list.map(([c]) => c.split(' ')[0]));
+const ALIASES = { addmoney: 'addcoins', removemoney: 'removecoins' };
 
 function isBotOwner(userId, client) {
   const c = client.config || botconfig.get() || {};
@@ -151,7 +152,8 @@ async function onMessage(message, client) {
   const account = (guild, id) => (db.users[`${guild}-${id}`] ??= { wallet: 0, bank: 0, daily: 0, work: 0 });
 
   const args = message.content.slice(p.length).trim().split(/\s+/);
-  const command = args.shift().toLowerCase();
+  const rawCommand = args.shift().toLowerCase();
+  const command = ALIASES[rawCommand] || rawCommand;
   const me = String(message.author.id);
   const creatorId = String(c.creatorID || c.ownerId || '');
   const isCreator = !!creatorId && me === creatorId;
