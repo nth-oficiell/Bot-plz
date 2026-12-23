@@ -872,16 +872,14 @@ function productBlacklistLists() {
       }))
       .sort((a, b) => (b.at || 0) - (a.at || 0));
     if (!items.length) continue;
-    lists.push({ subId: s.id, name: s.name || s.product || `Bot n°${s.id}`, total: items.length, items });
+    lists.push({ subId: s.id, name: s.name || s.product || `Bot n°${s.id}`, items: items.slice(0, 200) });
   }
   return lists;
 }
 
 function blacklistPayload() {
   const items = blacklist.list().map(e => ({ ...e, username: usernameOf(e.id) })).sort((a, b) => (b.at || 0) - (a.at || 0));
-  const botLists = productBlacklistLists();
-  const botTotal = botLists.reduce((n, l) => n + l.total, 0);
-  return { scope: 'owner', total: items.length, items, botLists, botTotal };
+  return { scope: 'owner', total: items.length, items, botLists: productBlacklistLists() };
 }
 
 async function actBlacklistAdd(userId, reason, actor) {

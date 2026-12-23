@@ -66,13 +66,7 @@
   // Icônes monochromes (style trait), sans emoji.
   const ico = d => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const ICONS = {
-    overview: ico('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'),
-    bots: ico('<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M8 4h8M9 13h.01M15 13h.01M9 17h6"/>'),
-    servers: ico('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>'),
-    errors: ico('<path d="M12 4 3 20h18L12 4z"/><path d="M12 10v4M12 17h.01"/>'),
     blacklist: ico('<circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6"/>'),
-    audit: ico('<path d="M4 6h16M4 12h16M4 18h10"/>'),
-    account: ico('<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5"/>'),
     search: ico('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'),
     refresh: ico('<path d="M20 11a8 8 0 0 0-14.9-3M4 5v3h3M4 13a8 8 0 0 0 14.9 3M20 19v-3h-3"/>'),
     close: ico('<path d="M6 6l12 12M18 6L6 18"/>'),
@@ -533,8 +527,14 @@
     const d = S.blacklist;
     if (!d) return `<div class="empty">Chargement de la blacklist...</div>`;
     const q = S.search.trim().toLowerCase();
-    const match = e => !q || [e.username, e.id, e.reason, e.by].filter(Boolean).join(' ').toLowerCase().includes(q);
-    const all = d.items || [];
+    const match = e => !q || [e.username, e.id, e.reason, e.by, e.source].filter(Boolean).join(' ').toLowerCase().includes(q);
+    // Blacklist globale + blacklists des bots Blacklist, dans une seule liste.
+    const globalAll = (d.items || []).map(e => ({ ...e, source: 'Blacklist globale', canRemove: true }));
+    const botAll = [];
+    for (const list of d.botLists || []) {
+      for (const e of list.items || []) botAll.push({ ...e, source: `Bot n°${list.subId} · ${list.name}`, canRemove: false });
+    }
+    const all = globalAll.concat(botAll);
     const items = all.filter(match);
     const rows = items.length
       ? `<div class="list">${items.map(e => `
@@ -542,32 +542,20 @@
             <div class="srv-ico">${ICONS.blacklist}</div>
             <div class="list-main">
               <div class="list-name">${esc(e.username || 'Nom inconnu')} <span class="muted small">· ${esc(e.id)}</span></div>
-              <div class="list-sub">${e.reason ? `Raison : ${esc(e.reason)} · ` : ''}ajouté ${esc(fmtAgo(e.at))}${e.by ? ` · par ${esc(e.by)}` : ''}</div>
+              <div class="list-sub">${esc(e.source)}${e.reason ? ` · Raison : ${esc(e.reason)}` : ''} · ${e.canRemove || e.at ? `ajouté ${esc(fmtAgo(e.at))}` : 'date inconnue'}${e.by ? ` · par ${esc(e.by)}` : ''}</div>
             </div>
-            <div class="list-side"><button class="btn small" data-action="unbl" data-id="${esc(e.id)}">Retirer</button></div>
+            <div class="list-side">${e.canRemove ? `<button class="btn small" data-action="unbl" data-id="${esc(e.id)}">Retirer</button>` : ''}</div>
           </div>`).join('')}</div>`
-      : `<div class="empty"><b>${all.length ? 'Aucun résultat' : 'Personne dans la blacklist globale'}</b>${all.length ? 'Essaie une autre recherche.' : 'Aucune personne bannie par la commande /bl ni depuis ce formulaire.'}</div>`;
-    const botCards = (d.botLists || []).map(list => {
-      const listAll = list.items || [];
-      const listItems = listAll.filter(match);
-      const body = listItems.length
-        ? `<div class="list">${listItems.map(e => `
-            <div class="list-row">
-              <div class="srv-ico">${ICONS.blacklist}</div>
-              <div class="list-main">
-                <div class="list-name">${esc(e.username || 'Nom inconnu')} <span class="muted small">· ${esc(e.id)}</span></div>
-                <div class="list-sub">${e.reason ? `Raison : ${esc(e.reason)} · ` : ''}${e.at ? `ajouté ${esc(fmtAgo(e.at))}` : 'date inconnue'}${e.by ? ` · par ${esc(e.by)}` : ''}</div>
-              </div>
-            </div>`).join('')}</div>`
-        : `<div class="empty"><b>Aucun résultat</b>Essaie une autre recherche.</div>`;
-      return `
-        <div class="card">
-          <h3 class="card-title">Blacklist du bot n°${esc(list.subId)} · ${esc(list.name)} <span class="muted small">(${listItems.length}${q && listItems.length !== listAll.length ? ` sur ${listAll.length}` : ''})</span></h3>
-          <p class="card-desc">Personnes blacklistées avec la commande du bot. Pour en retirer une, utilise la commande du bot sur Discord (<code>unblacklist</code>).</p>
-          ${body}
-        </div>`;
-    }).join('');
+      : `<div class="empty"><b>${all.length ? 'Aucun résultat' : 'Personne dans la blacklist'}</b>${all.length ? 'Essaie une autre recherche.' : 'Aucune personne bannie par la commande /bl, le formulaire ou un bot Blacklist.'}</div>`;
+    const desc = botAll.length
+      ? 'Blacklist globale (commande /bl et formulaire) et blacklists des bots Blacklist. Pour retirer une personne d\'un bot Blacklist, utilise la commande du bot sur Discord (<code>unblacklist</code>).'
+      : 'Personnes bannies de tous les serveurs de tous les bots : commande /bl ou formulaire ci-dessous.';
     return `
+      <div class="card">
+        <h3 class="card-title">Personnes blacklistées <span class="muted small">(${items.length}${q && items.length !== all.length ? ` sur ${all.length}` : ''})</span></h3>
+        <p class="card-desc">${desc}</p>
+        ${rows}
+      </div>
       <div class="card">
         <h3 class="card-title">Blacklister une personne</h3>
         <p class="card-desc">La personne est bannie de tous les serveurs de tous les bots connectés. Elle est bannie de nouveau si elle revient.</p>
@@ -578,9 +566,7 @@
           </div>
           <div class="form-actions"><button class="btn danger small" type="submit">Blacklister partout</button></div>
         </form>
-      </div>
-      <div class="card"><h3 class="card-title">Personnes blacklistées <span class="muted small">(${items.length}${q && items.length !== all.length ? ` sur ${all.length}` : ''})</span></h3>${rows}</div>
-      ${botCards}`;
+      </div>`;
   }
 
   function auditHtml() {
@@ -665,7 +651,6 @@
       ['audit', 'Historique'],
       ['account', 'Mon compte'],
     ];
-    const nav = views.map(([id, label]) => `<button class="nav-item ${S.view === id ? 'active' : ''}" data-view="${id}"><span class="nav-ico">${ICONS[id] || ''}</span><span>${esc(label)}</span></button>`).join('');
     const navSelect = `<select class="filter-select nav-select" data-view-select aria-label="Choisir une page">${views.map(([id, label]) => `<option value="${id}" ${S.view === id ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
     return `
       <div class="layout">
@@ -674,8 +659,7 @@
             <div class="brand-logo">${esc(initialOf(S.brand))}</div>
             <div><div class="brand-name">${esc(S.brand)}</div><div class="brand-sub">Panneau de gestion</div></div>
           </div>
-          <nav class="nav">${nav}</nav>
-          ${navSelect}
+          <nav class="nav" aria-label="Pages">${navSelect}</nav>
           <div class="side-foot">
             <div class="user-card">
               <img class="avatar" src="${esc(me.avatar)}" alt="">
@@ -928,7 +912,7 @@
     }
   }
 
-  async function handleBotAction(act, id, extra) {
+  async function handleBotAction(act, id) {
     if (!Number.isFinite(Number(id))) return;
     if (act === 'detail') {
       await openDetail(id);
@@ -937,8 +921,7 @@
     if (S.busy[id]) return;
     S.busy[id] = true;
     try {
-      const body = act === 'extend' ? { days: Number(extra && extra.days) } : {};
-      const res = await api(`/api/bots/${id}/${act}`, { method: 'POST', body });
+      const res = await api(`/api/bots/${id}/${act}`, { method: 'POST', body: {} });
       toast(res.message || 'C’est fait.', 'success');
     } catch (e) {
       toast(e.message, 'error');
@@ -1085,7 +1068,7 @@
 
     const actBtn = target.closest('[data-act]');
     if (actBtn) {
-      await handleBotAction(actBtn.dataset.act, Number(actBtn.dataset.id), { days: actBtn.dataset.days });
+      await handleBotAction(actBtn.dataset.act, Number(actBtn.dataset.id));
       return;
     }
 
@@ -1098,16 +1081,11 @@
       } else if (action === 'back-detail') {
         S.modal = null;
         renderModal();
-      } else if (action === 'open-token') {
-        S.modal = 'token';
-        renderModal();
       } else if (action === 'logout') {
         window.location.href = '/auth/logout';
       } else if (action === 'refresh') {
         await loadAll();
         toast('Données actualisées.', 'info');
-      } else if (action === 'renew') {
-        toast('Pour renouveler un bot : utilise /renewbot sur Discord, ou demande à un owner.', 'info');
       } else if (action === 'ask-delete') {
         if (!S.detail) return;
         S.confirm = {
