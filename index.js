@@ -95,6 +95,11 @@ function rawUrl(commitSha, rel) {
   return `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${commitSha}/${encoded}`;
 }
 
+// Contenu brut d'un fichier via l'API GitHub (necessite GITHUB_TOKEN pour un depot prive).
+function blobUrl(sha) {
+  return apiUrl(`/git/blobs/${encodeURIComponent(String(sha || ''))}`);
+}
+
 function apiHeaders() {
   const headers = {
     'User-Agent': SYNC_USER_AGENT,
@@ -350,7 +355,10 @@ async function syncFromGithub(options = {}) {
     try {
       const abs = resolveLocal(rel);
       if (!abs) throw new Error('chemin invalide');
-      const body = await request(rawUrl(commitSha, rel), { 'User-Agent': SYNC_USER_AGENT });
+      // Depot prive : telechargement authentifie via l'API GitHub (blob brut) quand GITHUB_TOKEN est defini.
+      const body = process.env.GITHUB_TOKEN
+        ? await request(blobUrl(sha), { ...apiHeaders(), Accept: 'application/vnd.github.raw' })
+        : await request(rawUrl(commitSha, rel), { 'User-Agent': SYNC_USER_AGENT });
       if (rel === 'config.js' && fs.existsSync(abs)) {
         const local = fs.readFileSync(abs);
         const merged = mergeConfigBuffer(local, body);

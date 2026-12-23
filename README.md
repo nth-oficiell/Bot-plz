@@ -6,6 +6,7 @@ Installation
 
 Mise à jour d'une installation existante : ne remplace PAS data/ ni Buyer/ (ce sont tes données).
 Au démarrage, index.js télécharge automatiquement les fichiers de code modifiés depuis GitHub (dépôt nth-oficiell/Bot-plz, branche main) sans toucher à data/ ni Buyer/. Pour config.js, il garde tes valeurs locales (token, ownerIds, etc.) et ajoute seulement les nouveaux prix/produits du dépôt (prices). La marque affichée (`brand`) suit toujours celle du dépôt (`Glow Bots`).
+Dépôt privé : mets un jeton GitHub en lecture seule (fine-grained, permission Contents: Read-only sur ce dépôt) dans la variable d'environnement `GITHUB_TOKEN` de l'hébergeur ; la synchronisation télécharge alors les fichiers via l'API GitHub authentifiée et les logs GitHub utilisent aussi ce jeton.
 Produits vendables : un dossier dans bots/ + son prix dans config.js (prices) avec exactement le même nom.
 Chaque bot acheté est copié dans Buyer/<numéro>/ ; le bouton vert de mise à jour du panneau le recopie depuis bots/.
 
