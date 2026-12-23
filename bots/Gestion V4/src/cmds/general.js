@@ -48,7 +48,7 @@ module.exports = [
         `**Uptime :** ${fmtDuration(ctx.client.uptime)}`,
         `**Latence :** \`${ctx.client.ws.ping} ms\``,
         `**discord.js :** \`v${version}\``
-      ].join('\n'), { thumbnail: ctx.client.user.displayAvatarURL?.({ size: 256, extension: 'png' }) });
+      ].join('\n'));
     }
   },
   {
@@ -66,7 +66,7 @@ module.exports = [
         `**Émojis :** ${g.emojis.cache.size}`,
         `**Boosts :** ${g.premiumSubscriptionCount || 0} (niveau ${g.premiumTier})`,
         `**Créé le :** <t:${Math.floor(g.createdTimestamp / 1000)}:D> (<t:${Math.floor(g.createdTimestamp / 1000)}:R>)`
-      ].join('\n'), { thumbnail: g.iconURL?.({ size: 256, extension: 'png' }) });
+      ].join('\n'));
     }
   },
   {
@@ -85,7 +85,7 @@ module.exports = [
       ];
       if (member.joinedTimestamp) lines.push(`**A rejoint :** <t:${Math.floor(member.joinedTimestamp / 1000)}:D> (<t:${Math.floor(member.joinedTimestamp / 1000)}:R>)`);
       lines.push(`**Rôles (${Math.max(0, member.roles.cache.size - 1)}) :** ${roles}`);
-      return ctx.note('Informations du membre', lines.join('\n'), { thumbnail: member.displayAvatarURL?.({ size: 256, extension: 'png' }) });
+      return ctx.note('Informations du membre', lines.join('\n'));
     }
   },
   {
@@ -123,7 +123,7 @@ module.exports = [
         `**Mentionnable :** ${role.mentionable ? 'Oui' : 'Non'}`,
         `**Géré par Discord :** ${role.managed ? 'Oui' : 'Non'}`,
         `**Créé le :** <t:${Math.floor(role.createdTimestamp / 1000)}:D>`
-      ].join('\n'), { thumbnail: typeof role.iconURL === 'function' ? role.iconURL({ size: 256, extension: 'png' }) : null, color: role.color || undefined });
+      ].join('\n'));
     }
   },
   {
