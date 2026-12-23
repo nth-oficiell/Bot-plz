@@ -1,6 +1,6 @@
 # Bot Gestion V4 (Glow Bots)
 
-Bot Discord **public 100 % préfixe** (aucune commande slash) avec **194 commandes** de gestion, de modération, de protection et de configuration. Préfixe par défaut : `+`, modifiable **par serveur** avec `+prefix` (permission Gérer le serveur ou Administrateur).
+Bot Discord **public 100 % préfixe** (aucune commande slash) avec **230 commandes** de gestion, de modération, de protection et de configuration. Préfixe par défaut : `+`, modifiable **par serveur** avec `+prefix` (permission Gérer le serveur ou Administrateur).
 
 Interface : **containers Components V2** avec titre `##`, séparateurs, **sélecteurs**, texte court, boutons colorés et pied de page `-# © Glow Bots`, dans le style pro du bot Gestion. **Tout est gris** (`#99AAB5`) : messages généraux, logs, aide, panneau de configuration, panneaux `joinsettings`, `soutien`, `honeypot`, `container`, `tickets`, `protection`, `permissions`, `vocaux temporaires`, `prison`, `compteurs`, `giveaway` et embeds. Tous les sélecteurs et boutons sont placés **dans** le container gris. Aucun émoji.
 
@@ -23,7 +23,7 @@ Interface : **containers Components V2** avec titre `##`, séparateurs, **sélec
 - **Tout est par serveur** (`data/guilds.json`) : permissions (`+setperm`, `+change`, `+setcmd`, `+block`, `+public`, `+noperm`, `+configperm`), logs, protection antiraid, vocaux temporaires, prison, compteurs, giveaways, préfixe et modules. Aucun contournement owner/buyer global : seules les permissions Discord, les rôles de modération (`+modroleadd`) et les niveaux configurés sur chaque serveur comptent. Le propriétaire du serveur et les Administrateurs peuvent gérer les permissions de leur serveur.
 - `prefix` : permission Gérer le serveur ou Administrateur.
 
-## Les 194 commandes préfixe
+## Les 230 commandes préfixe
 
 ### Général (22)
 `help`, `onepage`, `ping`, `botinfo`, `serverinfo`, `userinfo`, `avatar`, `banner`, `roleinfo`, `channelinfo`, `roles`, `emojis`, `inviteinfo`, `support`, `botinvite`, `finduser`, `channels`, `pins`, `search`, `uptime`, `membercount`, `boosters`.
@@ -36,6 +36,9 @@ Interface : **containers Components V2** avec titre `##`, séparateurs, **sélec
 
 ### Modération (46)
 `ban`, `tempban`, `softban`, `unban`, `kick`, `mute`, `unmute`, `warn`, `warnings`, `unwarn`, `clearwarnings`, `modlogs`, `banlist`, `mutedlist`, `clear`, `purge`, `purgeuser`, `purgecontains`, `slowmode`, `lock`, `unlock`, `lockall`, `unlockall`, `hide`, `unhide`, `nuke`, `addrole`, `removerole`, `roleaddall`, `roleremoveall`, `voicekick`, `voicemove`, `voicemute`, `voiceunmute`, `deafen`, `undeafen`, `nick`, `resetnick`, `muterole`, `renew`, `massiverole`, `emoji`, `snipe`, `prison`, `jail`, `unjail`.
+
+### Salons et rôles (29)
+Commandes publiques reprises de Gestion classic, limitées aux permissions Discord de chaque serveur (aucun contournement owner/buyer) : `hideall`, `unhideall`, `lockreact`, `unlockreact`, `permpic`, `unpermpic`, `permpicall`, `unpermpicall`, `modchannel`, `norenew`, `piconly`, `sync`, `autothread`, `threadmessage`, `delrole`, `antiaddrole`, `antibanrole`, `antidelrole`, `noderank`, `roleboosters`, `autoroles`, `createrole`, `deleterole`, `editrole`, `nickrole`, `limitrole`, `rolesave`, `temprole`, `untemprole`.
 
 ### Protection (14)
 `antiadmin`, `antiban`, `antibot`, `antidown`, `antieveryone`, `antiupdate`, `antiwebhook`, `antichannel`, `antirole`, `antilink`, `secur`, `punition`, `server`, `bypass`.
@@ -55,15 +58,15 @@ Interface : **containers Components V2** avec titre `##`, séparateurs, **sélec
 ### Messages (3)
 `say`, `embed`, `poll`.
 
-### Utilitaires (6)
-`calc`, `timestamp`, `remind`, `choose`, `afk`, `password`.
+### Utilitaires (13)
+`calc`, `timestamp`, `remind`, `choose`, `afk`, `clearafk`, `password`, `firstmessage`, `clearemojis`, `create`, `delete`, `emojirename`, `editsticker`.
 
 ### Fun (8)
 `coinflip`, `dice`, `8ball`, `love`, `rate`, `joke`, `rps`, `quote`.
 
 ## Panneaux style autres bots
 
-- `+help` : container gris compact style Gestion : titre, liste des 12 catégories, sélecteur **Choisir une catégorie** (Accueil + catégories avec description courte) et pied `-# © Glow Bots`. Chaque catégorie s'affiche en liste compacte `• \`+commande usage\`` + `└ description courte` (45 caractères max), avec le même sélecteur pour changer de catégorie. `+help <commande>` ouvre une fiche courte avec le sélecteur.
+- `+help` : container gris compact style Gestion : titre, liste des 13 catégories, sélecteur **Choisir une catégorie** (Accueil + catégories avec description courte) et pied `-# © Glow Bots`. Chaque catégorie s'affiche en liste compacte `• \`+commande usage\`` + `└ description courte` (45 caractères max), avec le même sélecteur pour changer de catégorie. `+help <commande>` ouvre une fiche courte avec le sélecteur.
 - `+onepage` : affiche **toutes les commandes du bot sur une seule page** (container gris, une ligne par catégorie avec toutes les commandes).
 - `+config` ouvre un **panneau gris compact** : titre Configuration, résumé en 5 lignes (préfixe, modules actifs, états principaux), **deux sélecteurs** (Catégorie : Accueil, Salons, Automatisation, Communauté ; puis modules du groupe) et pied `-# © Glow Bots`.
 - Chaque module s'ouvre sur une vue courte : titre, état en quelques lignes (sans paragraphe de description), sélecteurs Catégorie + Module et un bouton coloré (Ouvrir, Activer en vert, Désactiver en rouge) ou un sélecteur d'options (Automod, Logs). La navigation passe par les sélecteurs, sans bouton Retour.
@@ -77,19 +80,22 @@ Interface : **containers Components V2** avec titre `##`, séparateurs, **sélec
 - `+ticketconfig` (ou `+ticket` / `+tickets`) ouvre le **panneau de configuration complet des tickets de Gestion** (copié et passé en gris, sans émojis) : `## Paramètres des tickets`, salon du panel, mode du message (automatique, message existant, container personnalisé), type (boutons ou sélecteur), mode claim, rôles requis/interdits, options, page de réglages (`Autoclaim`, `Fermer au départ`, `Bouton Claim`, `Bouton Close`, `Transcript MP`, `Notation`, `Autoriser les liens`, `Autoriser le spam`, `Suppression automatique des tickets fermés`, placeholder, catégorie par défaut) et éditeur de container. Il s'ouvre aussi depuis Configuration > Tickets > Configurer.
 - `+ticketpanel` envoie le panneau gris avec les options configurées (sélecteur ou boutons) ; `+ticketlist` liste les tickets ouverts. Les boutons du ticket et les alias préfixe `+claim`, `+unclaim`, `+close`, `+reopen`, `+rename`, `+transcript`, `+stars`, `+ticketadd` et `+ticketremove` fonctionnent dans un ticket. `+verifypanel` a un bouton vert Se vérifier ; les suggestions ont Pour (vert) et Contre (rouge).
 - Panneaux et commandes ajoutés depuis Gestion, en containers gris `#99AAB5` sans émoji avec pied `-# © Glow Bots` : `+secur` / `+punition` (protection antiraid), `+modlog` / `+presetlogs` (logs par type), `+perm` / `+helpall` / `+block` / `+public` / `+setperm` / `+change` (permissions et alias), `+tempvoice` / `+pv` (vocaux temporaires et `+antijoinvoc`, `+blvoc`, `+voiceroles`, `+bring`, `+cleanup`, `+wakeup`...), `+giveaway` (panneau et boutons), `+prison` / `+jail` / `+unjail`, `+compteur`, `+search`, `+uptime`, `+membercount`, `+boosters` et les commandes `Fun`.
+- Salons et rôles (repris de Gestion classic, bridés pour un bot public) : `+hideall`, `+unhideall`, `+lockreact`, `+unlockreact`, `+permpic`, `+unpermpic`, `+permpicall`, `+unpermpicall`, `+modchannel`, `+norenew`, `+piconly`, `+sync`, `+autothread`, `+threadmessage`, `+delrole`, `+antiaddrole`, `+antibanrole`, `+antidelrole`, `+noderank`, `+roleboosters`, `+autoroles`, `+createrole`, `+deleterole`, `+editrole`, `+nickrole`, `+limitrole`, `+rolesave`, `+temprole`, `+untemprole`. Chaque commande exige la permission Discord correspondante (Gérer les salons, Gérer les rôles, Administrateur) ou un niveau configuré par `+change` ; aucune commande owner, buyer ou de configuration globale du bot n'est reprise. Les protections s'appliquent aux commandes existantes : `+antibanrole` bloque `+ban`, `+tempban` et `+softban`, `+norenew` bloque `+renew` et `+nuke`, `+antiaddrole` / `+antidelrole` bloquent `+addrole`, `+removerole`, `+delrole`, `+roleaddall`, `+roleremoveall`, `+massiverole`, `+temprole` et `+untemprole`, `+noderank` garde ses rôles lors d'un derank antiraid et `+modchannel` limite les commandes de modération au salon choisi (le propriétaire du serveur n'est pas limité). Les salons `+piconly` suppriment les messages sans image, les salons `+autothread` créent un thread par message, `+rolesave`, `+nickrole` et `+roleboosters` agissent à l'arrivée, au départ, au changement de pseudo et au boost, et `+temprole` retire le rôle à la fin (vérification toutes les 15 secondes).
+- Utilitaires repris de Gestion classic : `+firstmessage`, `+clearafk [@membre|auto <on|off>]`, `+clearemojis <confirmer>`, `+create`, `+delete`, `+emojirename`, `+editsticker` (permissions Discord « Gérer les messages » ou « Gérer les expressions »).
+- Non repris de Gestion classic (réservés au bot privé ou liés à son fonctionnement) : commandes owner/buyer et de configuration globale du bot (`+owner`, `+buyer`, `+blacklist`, `+botconfig`, `+set`, statuts...), `+modmail` / `+reply` / `+closemail`, `+rolemenu` et le traqueur d'invitations (`+addinvites`, `+invites`, `+topinvites`...). Gestion V4 garde ses propres commandes équivalentes : invitations (`+invitesconfig`, `+invitesleaderboard`, `+invitesstats`), rôles par réaction, vérification et suggestions.
 - Alias de commandes : les alias de Gestion fonctionnent (`+b` → `+ban`, `+aide` → `+help`, `+cf` → `+coinflip`, `+fermer` → `+close`, `+reclamer` → `+claim`, `+up` → `+uptime`, etc.) et respectent les permissions, blocages et niveaux de la commande d'origine.
 - Aucun émoji dans les textes, boutons ou menus. Les statuts sont écrits en toutes lettres (`Activé`, `Désactivé`).
 - Le bot ne réagit qu'au préfixe actif : `+prefix .` change le préfixe uniquement sur le serveur concerné, et `+prefix reset` rétablit le préfixe par défaut.
 
 ## Fichiers principaux
 
-- `events/messageCreate.js` : antiraid → automod → système de tickets Gestion (messages, `+ticket`/`+tickets`, commandes et alias de ticket) → commandes préfixe → répondeur automatique / AFK → sticky.
-- `events/interactionCreate.js` : aide (`hlp_`), panneaux (`pnl_`), tickets (`tkb_`, `tk_`), vérification (`verify_`), suggestions (`sgt_`), permissions (`pm_`), giveaway (`gw_`), antiraid (`ar_`), prison (`pr_`), vocaux temporaires (`tv_`), compteurs (`cpt_`), puis interactions du constructeur de container.
+- `events/messageCreate.js` : antiraid → automod → salons et rôles (`piconly`, `autothread`) → système de tickets Gestion (messages, `+ticket`/`+tickets`, commandes et alias de ticket) → commandes préfixe → répondeur automatique / AFK → sticky.
+- `events/interactionCreate.js` : aide (`hlp_`), panneaux (`pnl_`), tickets (`tkb_`, `tk_`), vérification (`verify_`), suggestions (`sgt_`), permissions (`pm_`), giveaway (`gw_`), antiraid (`ar_`), prison (`pr_`), vocaux temporaires (`tv_`), compteurs (`cpt_`), rôles (`er_`), puis interactions du constructeur de container.
 - `events/` antiraid : `channelCreate/Delete/Update`, `roleCreate/Delete/Update`, `guildUpdate`, `guildBanAdd`, `webhooksUpdate`, `voiceStateUpdate`, `guildMemberAdd/Update`.
 - `src/ticketdata.js`, `src/ticketrun.js`, `src/tickets.js` : système de tickets complet copié de Gestion (données, exécution, panneau), en gris et sans émojis.
-- `src/antiraid.js`, `voice.js`, `tempvoice.js`, `giveaway.js`, `giveawaypanel.js`, `prison.js`, `compteur.js`, `permissions.js`, `permctx.js`, `aliases.js`, `logs.js` : modules Gestion adaptés à Gestion V4 (public, sans owner/buyer, containers gris sans émoji).
-- `events/ready.js` : démarrage du soutien, des invitations, restauration des bannissements temporaires, giveaways, compteurs et nettoyage des vocaux temporaires.
-- `src/prefix.js` : chargement du registre des 194 commandes, résolution des alias, contrôle des permissions puis dispatch préfixe.
-- `src/cmds/*.js` : les 12 modules de commandes.
+- `src/antiraid.js`, `salonsroles.js`, `voice.js`, `tempvoice.js`, `giveaway.js`, `giveawaypanel.js`, `prison.js`, `compteur.js`, `permissions.js`, `permctx.js`, `aliases.js`, `logs.js` : modules Gestion adaptés à Gestion V4 (public, sans owner/buyer, containers gris sans émoji).
+- `events/ready.js` : démarrage du soutien, des invitations, restauration des bannissements temporaires, giveaways, compteurs, nettoyage des vocaux temporaires et des rôles temporaires.
+- `src/prefix.js` : chargement du registre des 230 commandes, résolution des alias, contrôle des permissions, salon de modération puis dispatch préfixe.
+- `src/cmds/*.js` : les 13 modules de commandes.
 - `src/help.js` : centre d'aide compact avec sélecteur de catégories sur chaque vue.
 - `src/panel.js` : panneau de gestion compact avec sélecteurs de catégories et de modules sur chaque vue.

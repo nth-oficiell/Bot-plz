@@ -6,6 +6,7 @@ const {
 const logs = require('../logs');
 const snipe = require('../snipe');
 const tempbans = require('../tempbans');
+const salonsroles = require('../salonsroles');
 
 const can = (ctx, perm = P.ModerateMembers) => ctx.can([perm], { mod: true });
 const deny = ctx => ctx.fail("Tu n'as pas la permission d'utiliser cette commande.");
@@ -67,6 +68,7 @@ module.exports = [
     execute: async ctx => {
       if (!can(ctx, P.BanMembers)) return deny(ctx);
       const member = await resolveMember(ctx, ctx.args[0]);
+      if (salonsroles.banProtected(member)) return ctx.fail('Ce membre a un rôle protégé contre les bans.');
       if (!member.bannable) return ctx.fail("Je ne peux pas bannir ce membre (rôle trop haut ou permissions insuffisantes).");
       const reason = ctx.args.slice(1).join(' ').slice(0, 500) || 'Bannissement';
       await ctx.guild.members.ban(member.id, { reason });
@@ -80,6 +82,7 @@ module.exports = [
     execute: async ctx => {
       if (!can(ctx, P.BanMembers)) return deny(ctx);
       const member = await resolveMember(ctx, ctx.args[0]);
+      if (salonsroles.banProtected(member)) return ctx.fail('Ce membre a un rôle protégé contre les bans.');
       const ms = parseDuration(ctx.args[1]);
       if (!ms || ms < 60000) throw new UserError('Durée invalide. Exemples : `10m`, `2h`, `1j` (minimum 1 minute).');
       if (ms > 24 * 24 * 60 * 60 * 1000) throw new UserError('La durée maximale d\'un tempban est de 24 jours.');
@@ -96,6 +99,7 @@ module.exports = [
     execute: async ctx => {
       if (!can(ctx, P.BanMembers)) return deny(ctx);
       const member = await resolveMember(ctx, ctx.args[0]);
+      if (salonsroles.banProtected(member)) return ctx.fail('Ce membre a un rôle protégé contre les bans.');
       if (!member.bannable) return ctx.fail("Je ne peux pas softban ce membre.");
       const reason = ctx.args.slice(1).join(' ').slice(0, 500) || 'Softban';
       await ctx.guild.members.ban(member.id, { deleteMessageSeconds: 7 * 86400, reason });
@@ -399,6 +403,7 @@ module.exports = [
       const chArg = ctx.args.find((a, i) => i !== confirmIndex);
       const ch = chArg ? resolveChannel(ctx.guild, chArg, [ChannelType.GuildText, ChannelType.GuildAnnouncement]) : ctx.channel;
       if (!ch || typeof ch.clone !== 'function') return ctx.fail('Ce salon ne peut pas être recréé.');
+      if (salonsroles.renewProtected(ch)) return ctx.fail('Ce salon est protégé contre le renew.');
       const created = await ch.clone({ reason: `Nuke par ${ctx.author.tag}` });
       await ch.delete(`Nuke par ${ctx.author.tag}`).catch(() => {});
       await logAction(ctx, 'Nuke', `<#${created.id}> (\`${created.name}\`)`, null, `Salon recréé par ${ctx.author.tag}`);
@@ -413,6 +418,7 @@ module.exports = [
       const member = await resolveMember(ctx, ctx.args[0]);
       const role = resolveRole(ctx.guild, ctx.args[1]);
       if (!role || role.id === ctx.guild.id || role.managed || !role.editable) return ctx.fail('Rôle invalide ou au-dessus de mon rôle le plus haut.');
+      if (salonsroles.roleBlocked(ctx.guild.id, 'antiaddrole', role.id)) return ctx.fail(`**${role.name}** ne peut pas être ajouté via cette commande.`);
       if (member.roles.cache.has(role.id)) return ctx.fail('Ce membre possède déjà ce rôle.');
       const reason = ctx.args.slice(2).join(' ').slice(0, 500) || `Ajout du rôle ${role.name}`;
       await member.roles.add(role, reason);
@@ -427,6 +433,7 @@ module.exports = [
       const member = await resolveMember(ctx, ctx.args[0]);
       const role = resolveRole(ctx.guild, ctx.args[1]);
       if (!role || role.id === ctx.guild.id || role.managed || !role.editable) return ctx.fail('Rôle invalide ou au-dessus de mon rôle le plus haut.');
+      if (salonsroles.roleBlocked(ctx.guild.id, 'antidelrole', role.id)) return ctx.fail(`**${role.name}** ne peut pas être retiré via cette commande.`);
       if (!member.roles.cache.has(role.id)) return ctx.fail('Ce membre ne possède pas ce rôle.');
       const reason = ctx.args.slice(2).join(' ').slice(0, 500) || `Retrait du rôle ${role.name}`;
       await member.roles.remove(role, reason);
@@ -440,6 +447,7 @@ module.exports = [
       if (!can(ctx, P.ManageRoles)) return deny(ctx);
       const role = resolveRole(ctx.guild, ctx.args[0]);
       if (!role || role.id === ctx.guild.id || role.managed || !role.editable) return ctx.fail('Rôle invalide ou au-dessus de mon rôle le plus haut.');
+      if (salonsroles.roleBlocked(ctx.guild.id, 'antiaddrole', role.id)) return ctx.fail(`**${role.name}** ne peut pas être ajouté via cette commande.`);
       const members = await ctx.guild.members.fetch();
       const targets = [...members.values()].filter(m => !m.user.bot && !m.roles.cache.has(role.id));
       let done = 0;
@@ -457,6 +465,7 @@ module.exports = [
       if (!can(ctx, P.ManageRoles)) return deny(ctx);
       const role = resolveRole(ctx.guild, ctx.args[0]);
       if (!role || role.id === ctx.guild.id || role.managed || !role.editable) return ctx.fail('Rôle invalide ou au-dessus de mon rôle le plus haut.');
+      if (salonsroles.roleBlocked(ctx.guild.id, 'antidelrole', role.id)) return ctx.fail(`**${role.name}** ne peut pas être retiré via cette commande.`);
       const members = await ctx.guild.members.fetch();
       const targets = [...members.values()].filter(m => m.roles.cache.has(role.id));
       let done = 0;
@@ -590,6 +599,7 @@ module.exports = [
       if (!ctx.can([P.ManageChannels], { mod: true })) return deny(ctx);
       const old = ctx.args[0] ? resolveChannel(ctx.guild, ctx.args[0], [ChannelType.GuildText, ChannelType.GuildAnnouncement]) : ctx.channel;
       if (!old || typeof old.clone !== 'function') return ctx.fail('Impossible de recréer ce salon.');
+      if (salonsroles.renewProtected(old)) return ctx.fail('Ce salon est protégé contre le renew.');
       const fresh = await old.clone({ reason: `Renew par ${ctx.author.tag}` });
       if (old.parentId) await fresh.setParent(old.parentId, { lockPermissions: false }).catch(() => {});
       if (typeof old.position === 'number') await fresh.setPosition(old.position).catch(() => {});
@@ -607,6 +617,7 @@ module.exports = [
       if (!['add', 'remove'].includes(action)) return ctx.fail(`Utilisation : \`${ctx.prefix}massiverole <add|remove> <@role>\``);
       const role = resolveRole(ctx.guild, ctx.args[1]);
       if (!role || role.id === ctx.guild.id || role.managed || !role.editable) return ctx.fail('Rôle invalide ou au-dessus de mon rôle le plus haut.');
+      if (salonsroles.roleBlocked(ctx.guild.id, action === 'add' ? 'antiaddrole' : 'antidelrole', role.id)) return ctx.fail(`**${role.name}** ne peut pas être ${action === 'add' ? 'ajouté' : 'retiré'} via cette commande.`);
       const members = await ctx.guild.members.fetch();
       const targets = [...members.values()].filter(m => action === 'add' ? !m.user.bot && !m.roles.cache.has(role.id) : m.roles.cache.has(role.id));
       let done = 0;
