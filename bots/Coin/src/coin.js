@@ -29,8 +29,8 @@ const HELP = {
     ['clearowners', 'Retire tous les owners (créateur)'], ['serverlist', 'Liste les serveurs du bot']]],
   permission: ['Permission', [
     ['setperm @role', 'Autorise un rôle à gérer les coins'], ['delperm @role', 'Retire cette autorisation'],
-    ['perms', 'Liste les rôles autorisés'], ['addcoins @membre montant', 'Ajoute des coins'],
-    ['removecoins @membre montant', 'Retire des coins']]],
+    ['perms', 'Liste les rôles autorisés'], ['addcoins @membre montant', 'Ajoute des coins (ou addmoney)'],
+    ['removecoins @membre montant', 'Retire des coins (ou removemoney)']]],
   coin: ['Coin', [
     ['balance [@membre]', 'Voir le solde'], ['daily', 'Récompense quotidienne'], ['work', 'Travailler (1 fois par heure)'],
     ['pay @membre montant', 'Donner des coins'], ['dep montant|all', 'Déposer en banque'],
@@ -97,6 +97,7 @@ const wait = ms => `<t:${Math.ceil((Date.now() + ms) / 1000)}:R>`;
 const rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 
 const known = Object.values(HELP).flatMap(([, list]) => list.map(([c]) => c.split(' ')[0]));
+const ALIASES = { addmoney: 'addcoins', removemoney: 'removecoins' };
 
 function isBotOwner(userId, client) {
   const c = client.config || botconfig.get() || {};
@@ -151,7 +152,8 @@ async function onMessage(message, client) {
   const account = (guild, id) => (db.users[`${guild}-${id}`] ??= { wallet: 0, bank: 0, daily: 0, work: 0 });
 
   const args = message.content.slice(p.length).trim().split(/\s+/);
-  const command = args.shift().toLowerCase();
+  const rawCommand = args.shift().toLowerCase();
+  const command = ALIASES[rawCommand] || rawCommand;
   const me = String(message.author.id);
   const creatorId = String(c.creatorID || c.ownerId || '');
   const isCreator = !!creatorId && me === creatorId;
@@ -234,12 +236,15 @@ async function onMessage(message, client) {
   }
   if (command === 'addcoins' || command === 'removecoins') {
     if (!hasPerm) return no();
-    const n = amountOf(args[1], 0);
-    if (!target || n <= 0 || n > 1e9) return reply(message, 'Erreur', `\`${p}${command} @membre montant\``);
+    const rawN = amountOf(args[1], 0);
+    if (!target || rawN <= 0) return reply(message, 'Erreur', `\`${p}${command} @membre montant\``);
+    const MAX = Number.MAX_SAFE_INTEGER;
+    const n = Math.min(rawN, MAX);
     const acc = account(gid, target.id);
-    acc.wallet = command === 'addcoins' ? acc.wallet + n : Math.max(0, acc.wallet - n);
+    acc.wallet = command === 'addcoins' ? Math.min(MAX, acc.wallet + n) : Math.max(0, acc.wallet - n);
     saveDb();
-    return reply(message, 'Coins', `Portefeuille de ${target} : **${acc.wallet}** coins.`);
+    const note = rawN > MAX ? `\nMontant limité à **${MAX}** coins.` : '';
+    return reply(message, 'Coins', `Portefeuille de ${target} : **${acc.wallet}** coins.${note}`);
   }
 
   if (command === 'clearowners') {
@@ -349,7 +354,8 @@ async function onMessage(message, client) {
   }
   if (['slots', 'dice', 'roulette'].includes(command)) {
     const n = amountOf(args[0], acc.wallet);
-    if (n <= 0 || n > acc.wallet) return reply(message, 'Erreur', 'Montant invalide.');
+    if (n <= 0) return reply(message, 'Erreur', `\`${p}${command} montant\``);
+    if (n > acc.wallet) return reply(message, 'Erreur', `Tu n'as pas assez de coins dans ton portefeuille (**${acc.wallet}**).`);
     let gain, detail;
     if (command === 'slots') {
       const symbols = ['7', 'BAR', 'A', 'K', 'Q'];
@@ -392,7 +398,8 @@ async function onMessage(message, client) {
   }
   if (command === 'pay') {
     const n = amountOf(args[1], acc.wallet);
-    if (!target || target.id === me || n <= 0 || n > acc.wallet) return reply(message, 'Erreur', 'Membre ou montant invalide.');
+    if (!target || target.id === me || n <= 0) return reply(message, 'Erreur', `\`${p}pay @membre montant\``);
+    if (n > acc.wallet) return reply(message, 'Erreur', `Tu n'as pas assez de coins dans ton portefeuille (**${acc.wallet}**).`);
     acc.wallet -= n;
     account(gid, target.id).wallet += n;
     saveDb();
@@ -401,7 +408,8 @@ async function onMessage(message, client) {
   if (command === 'dep' || command === 'with') {
     const [from, to] = command === 'dep' ? ['wallet', 'bank'] : ['bank', 'wallet'];
     const n = amountOf(args[0], acc[from]);
-    if (n <= 0 || n > acc[from]) return reply(message, 'Erreur', 'Montant invalide.');
+    if (n <= 0) return reply(message, 'Erreur', `\`${p}${command} montant|all\``);
+    if (n > acc[from]) return reply(message, 'Erreur', command === 'dep' ? `Tu n'as pas assez de coins dans ton portefeuille (**${acc.wallet}**).` : `Tu n'as pas assez de coins en banque (**${acc.bank}**).`);
     acc[from] -= n;
     acc[to] += n;
     saveDb();
@@ -410,7 +418,8 @@ async function onMessage(message, client) {
   if (command === 'coinflip') {
     const n = amountOf(args[0], acc.wallet);
     const choice = args[1]?.toLowerCase();
-    if (n <= 0 || n > acc.wallet || !['pile', 'face'].includes(choice)) return reply(message, 'Erreur', `\`${p}coinflip montant pile|face\``);
+    if (n <= 0 || !['pile', 'face'].includes(choice)) return reply(message, 'Erreur', `\`${p}coinflip montant pile|face\``);
+    if (n > acc.wallet) return reply(message, 'Erreur', `Tu n'as pas assez de coins dans ton portefeuille (**${acc.wallet}**).`);
     const result = Math.random() < 0.5 ? 'pile' : 'face';
     acc.wallet += result === choice ? n : -n;
     saveDb();
