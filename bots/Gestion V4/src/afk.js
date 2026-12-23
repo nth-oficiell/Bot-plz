@@ -10,7 +10,17 @@ function users(guildId) {
 }
 
 function save(guildId, list) {
-  store.set(guildId, KEY, { users: list });
+  const cur = store.peek(guildId, KEY) || {};
+  store.set(guildId, KEY, { ...cur, users: list });
+}
+
+function autoEnabled(guildId) {
+  return store.peek(guildId, KEY)?.auto !== false;
+}
+
+function setAuto(guildId, value) {
+  const cur = store.peek(guildId, KEY) || {};
+  store.set(guildId, KEY, { ...cur, users: users(guildId), auto: !!value });
 }
 
 function set(guildId, userId, reason) {
@@ -34,7 +44,7 @@ async function onMessage(message) {
   if (!Object.keys(list).length) return;
   const self = list[message.author.id];
   const afkCmd = `${settings.getPrefix(message.guild.id)}afk`.toLowerCase();
-  if (self && !(message.content || '').toLowerCase().startsWith(afkCmd)) {
+  if (self && autoEnabled(message.guild.id) && !(message.content || '').toLowerCase().startsWith(afkCmd)) {
     remove(message.guild.id, message.author.id);
     await message.channel.send({
       ...payload({ body: `<@${message.author.id}> n'est plus AFK.`, color: COLORS.green }),
@@ -54,4 +64,4 @@ async function onMessage(message) {
   }
 }
 
-module.exports = { KEY, users, set, remove, onMessage };
+module.exports = { KEY, users, set, remove, save, autoEnabled, setAuto, onMessage };

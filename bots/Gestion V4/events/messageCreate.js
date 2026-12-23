@@ -10,6 +10,7 @@ const afk = require('../src/afk');
 const tickets = require('../src/tickets');
 const ticketrun = require('../src/ticketrun');
 const op = require('../src/op');
+const salonsroles = require('../src/salonsroles');
 
 module.exports = {
   name: 'messageCreate',
@@ -22,6 +23,9 @@ module.exports = {
     try {
       if (await automod.onMessage(message)) return;
     } catch (e) { console.error('[automod]', e); }
+    try {
+      if (await salonsroles.onMessage(message)) return;
+    } catch (e) { console.error('[salonsroles]', e); }
     try {
       if (await ticketrun.onMessage(message)) return;
     } catch (e) { console.error('[ticket]', e); }

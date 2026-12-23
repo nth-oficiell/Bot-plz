@@ -110,7 +110,7 @@ function parseDateInput(input) {
 
 function parseId(arg) {
   if (!arg) return null;
-  const s = String(arg).trim().replace(/^<@!?|^<@&|^<#|>$/g, '');
+  const s = String(arg).trim().replace(/^<@&|^<@!?|^<#|>$/g, '');
   return /^\d{17,20}$/.test(s) ? s : null;
 }
 

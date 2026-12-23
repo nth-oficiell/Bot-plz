@@ -8,6 +8,7 @@ const CATS = {
   config: { label: 'Config', desc: 'Réglages du serveur' },
   features: { label: 'Fonctions', desc: 'Tickets, vérification, suggestions' },
   moderation: { label: 'Modération', desc: 'Sanctions, salons, rôles' },
+  salons: { label: 'Salons et rôles', desc: 'Salons, rôles et protections' },
   protection: { label: 'Protection du serveur', desc: 'Antiraid, antilink et whitelist' },
   logs: { label: 'Logs', desc: 'Salons de logs par type' },
   permission: { label: 'Permission', desc: 'Niveaux et accès aux commandes' },
@@ -17,7 +18,7 @@ const CATS = {
   utility: { label: 'Utilitaires', desc: 'Outils pratiques' },
   fun: { label: 'Fun', desc: 'Jeux et commandes amusantes' }
 };
-const ORDER = ['general', 'config', 'features', 'moderation', 'protection', 'logs', 'permission', 'vocal', 'giveaway', 'messages', 'utility', 'fun'];
+const ORDER = ['general', 'config', 'features', 'moderation', 'salons', 'protection', 'logs', 'permission', 'vocal', 'giveaway', 'messages', 'utility', 'fun'];
 const FOOTER = '© Glow Bots';
 
 const getPrefixModule = () => require('./prefix');

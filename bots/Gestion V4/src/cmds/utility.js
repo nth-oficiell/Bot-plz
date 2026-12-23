@@ -1,11 +1,13 @@
 const crypto = require('crypto');
 const { ChannelType, PermissionFlagsBits: P } = require('discord.js');
 const {
-  COLORS, payload, resolveRole, resolveChannel, parseDuration, fmtDuration, parseHex, parseDateInput, UserError
+  COLORS, payload, resolveRole, resolveChannel, parseId, parseDuration, fmtDuration, parseHex, parseDateInput, UserError
 } = require('../core');
 const afk = require('../afk');
 
 const deny = ctx => ctx.fail("Tu n'as pas la permission d'utiliser cette commande.");
+const EMOJI = /<(a?):(\w{2,32}):(\d{17,20})>/g;
+const emojiName = (n) => String(n || '').replace(/\W/g, '_').slice(0, 32).padEnd(2, '_');
 
 function evaluateExpression(raw) {
   const s = String(raw || '').replace(/\s+/g, '').replace(/,/g, '.');
@@ -137,6 +139,125 @@ module.exports = [
       let out = '';
       for (let n = 0; n < len; n++) out += chars[crypto.randomInt(0, chars.length)];
       return ctx.note('Mot de passe généré', `\`\`\`${out}\`\`\`\n-# Supprime ce message après l'avoir copié.`);
+    }
+  },
+  {
+    name: 'firstmessage', description: 'Afficher le premier message d\'un salon', category: 'utility', usage: '[#salon]',
+    execute: async ctx => {
+      const id = parseId(ctx.args[0]) || ctx.channel.id;
+      const target = ctx.guild.channels.cache.get(id);
+      if (!target?.isTextBased?.() || typeof target.messages?.fetch !== 'function') return ctx.fail('Salon introuvable.');
+      if (!target.permissionsFor(ctx.member)?.has([P.ViewChannel, P.ReadMessageHistory])) return ctx.fail('Salon introuvable ou inaccessible.');
+      const first = (await target.messages.fetch({ after: '0', limit: 1 }).catch(() => null))?.first?.();
+      if (!first) return ctx.fail('Aucun message dans ce salon.');
+      return ctx.note('Premier message', `**Salon :** <#${id}>\n**Auteur :** <@${first.author.id}>\n**Date :** <t:${Math.floor(first.createdTimestamp / 1000)}:f>\n${first.url || ''}`.trim());
+    }
+  },
+  {
+    name: 'clearafk', description: 'Retirer le statut AFK d\'un membre ou régler la suppression automatique', category: 'utility', perms: [P.ManageMessages], mod: true, usage: '<@membre>|auto <on|off>',
+    execute: ctx => {
+      if (!ctx.can([P.ManageMessages], { mod: true })) return deny(ctx);
+      if (String(ctx.args[0] || '').toLowerCase() === 'auto') {
+        const value = String(ctx.args[1] || '').toLowerCase();
+        if (!['on', 'off'].includes(value)) return ctx.fail(`Utilisation : \`${ctx.prefix}clearafk auto <on|off>\``);
+        afk.setAuto(ctx.guild.id, value === 'on');
+        return ctx.ok('AFK automatique', `Suppression automatique de l'AFK ${value === 'on' ? 'activée' : 'désactivée'}.`);
+      }
+      const id = parseId(ctx.args[0]);
+      if (!id) return ctx.fail(`Utilisation : \`${ctx.prefix}clearafk <@membre>\` ou \`${ctx.prefix}clearafk auto <on|off>\``);
+      if (!afk.remove(ctx.guild.id, id)) return ctx.fail("Cette personne n'est pas AFK.");
+      return ctx.ok('AFK retiré', `Le statut AFK de <@${id}> a été retiré.`);
+    }
+  },
+  {
+    name: 'clearemojis', description: 'Supprimer tous les émojis du serveur', category: 'utility', perms: [P.Administrator], usage: '<confirmer>',
+    execute: async ctx => {
+      if (!ctx.can([P.Administrator])) return deny(ctx);
+      const emojis = await ctx.guild.emojis.fetch().catch(() => null);
+      if (!emojis) return ctx.fail('Impossible de récupérer les émojis du serveur.');
+      if (!emojis.size) return ctx.note('Émojis', 'Aucun émoji sur le serveur.');
+      if (String(ctx.args[0] || '').toLowerCase() !== 'confirmer') {
+        return ctx.fail(`Cette action supprime définitivement les **${emojis.size}** émojis du serveur. Utilise \`${ctx.prefix}clearemojis confirmer\` pour confirmer.`, 'Confirmation requise');
+      }
+      const total = emojis.size;
+      let n = 0;
+      for (const e of [...emojis.values()]) await e.delete(`+clearemojis par ${ctx.author.tag}`).then(() => n++).catch(() => {});
+      return ctx.ok('Émojis supprimés', `**${n}/${total}** émoji(s) supprimé(s).`);
+    }
+  },
+  {
+    name: 'create', description: 'Créer des émojis depuis des émojis, images ou liens', category: 'utility', perms: [P.ManageGuildExpressions], usage: '<émojis|image|lien> [nom]',
+    execute: async ctx => {
+      if (!ctx.can([P.ManageGuildExpressions])) return deny(ctx);
+      const raw = ctx.args.join(' ');
+      const found = [...raw.matchAll(EMOJI)].map(m => ({ name: m[2], url: `https://cdn.discordapp.com/emojis/${m[3]}.${m[1] ? 'gif' : 'png'}` }));
+      const custom = ctx.args.filter(a => !/^<a?:/.test(a) && !/^https?:/i.test(a)).join('_');
+      for (const a of ctx.message.attachments.values()) found.push({ name: a.name.replace(/\.\w+$/, ''), url: a.url });
+      for (const a of ctx.args) if (/^https?:\/\//i.test(a)) found.push({ name: 'emoji', url: a });
+      if (!found.length) return ctx.fail(`Utilisation : \`${ctx.prefix}create <émojis ou image> [nom]\``);
+      const list = found.slice(0, 20);
+      const done = [];
+      let failed = 0;
+      for (let n = 0; n < list.length; n++) {
+        const name = custom ? `${custom}${list.length > 1 ? n + 1 : ''}` : list[n].name;
+        try {
+          done.push(await ctx.guild.emojis.create({ attachment: list[n].url, name: emojiName(name), reason: `+create par ${ctx.author.tag}` }));
+        } catch { failed++; }
+      }
+      if (!done.length) return ctx.fail('Aucun émoji créé (limite du serveur, image trop lourde ou permission manquante).');
+      return ctx.ok('Émojis créés', `${done.length} émoji(s) créé(s) : ${done.join(' ')}${failed ? `\n${failed} échec(s).` : ''}`);
+    }
+  },
+  {
+    name: 'delete', description: 'Supprimer des émojis du serveur', category: 'utility', perms: [P.ManageGuildExpressions], usage: '<émojis>',
+    execute: async ctx => {
+      if (!ctx.can([P.ManageGuildExpressions])) return deny(ctx);
+      const emojis = await ctx.guild.emojis.fetch().catch(() => null);
+      if (!emojis) return ctx.fail('Impossible de récupérer les émojis du serveur.');
+      const ids = [...new Set((ctx.args.join(' ').match(/\d{17,20}/g) || []))].filter(id => emojis.has(id));
+      if (!ids.length) return ctx.fail(`Utilisation : \`${ctx.prefix}delete <émojis>\` (émojis de ce serveur)`);
+      let n = 0;
+      for (const id of ids.slice(0, 20)) await emojis.get(id).delete(`+delete par ${ctx.author.tag}`).then(() => n++).catch(() => {});
+      if (!n) return ctx.fail("Aucun émoji n'a pu être supprimé.");
+      return ctx.ok('Émojis supprimés', `${n} émoji(s) supprimé(s).`);
+    }
+  },
+  {
+    name: 'emojirename', description: 'Renommer un émoji du serveur', category: 'utility', perms: [P.ManageGuildExpressions], usage: '<emoji> <nom>',
+    execute: async ctx => {
+      if (!ctx.can([P.ManageGuildExpressions])) return deny(ctx);
+      const id = (ctx.args[0] || '').match(/\d{17,20}/)?.[0];
+      const emojis = await ctx.guild.emojis.fetch().catch(() => null);
+      const emoji = id && emojis?.get(id);
+      if (!emoji || !ctx.args[1]) return ctx.fail(`Utilisation : \`${ctx.prefix}emojirename <emoji> <nom>\``);
+      const updated = await emoji.edit({ name: emojiName(ctx.args[1]) });
+      return ctx.ok('Émoji renommé', `${updated} \`${updated.name}\``);
+    }
+  },
+  {
+    name: 'editsticker', description: 'Modifier ou supprimer un sticker du serveur (en réponse à un sticker)', category: 'utility', perms: [P.ManageGuildExpressions], usage: '<name|description|tag|del> [valeur]',
+    execute: async ctx => {
+      if (!ctx.can([P.ManageGuildExpressions])) return deny(ctx);
+      const usage = `Utilisation (en réponse à un sticker) : \`${ctx.prefix}editsticker <name/description/tag/del> <valeur/clear>\``;
+      const ref = ctx.message.reference ? await ctx.message.fetchReference().catch(() => null) : null;
+      const found = ctx.message.stickers?.first?.() || ref?.stickers?.first?.();
+      const action = String(ctx.args[0] || '').toLowerCase();
+      const value = ctx.args.slice(1).join(' ');
+      if (!found || !['name', 'description', 'tag', 'del'].includes(action)) return ctx.fail(usage);
+      const sticker = await ctx.guild.stickers.fetch(found.id).catch(() => null);
+      if (!sticker) return ctx.fail("Ce sticker n'appartient pas à ce serveur.");
+      if (action === 'del') {
+        await sticker.delete(`+editsticker par ${ctx.author.tag}`).catch(() => {});
+        return ctx.ok('Sticker supprimé', 'Le sticker a été supprimé.');
+      }
+      if (!value) return ctx.fail(usage);
+      if (value.toLowerCase() === 'clear') {
+        if (action !== 'description') return ctx.fail('Seule la description peut être vidée.');
+        await sticker.edit({ description: '' });
+      } else {
+        await sticker.edit(action === 'tag' ? { tags: value } : { [action]: value });
+      }
+      return ctx.ok('Sticker modifié', 'Le sticker a été mis à jour.');
     }
   }
 ];

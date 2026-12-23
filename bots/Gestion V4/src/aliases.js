@@ -25,7 +25,6 @@ const ALIASES = {
   botinvite: ['invite', 'invitebot'],
   servericon: ['serverlogo', 'guildicon'],
   membersrole: ['inrole', 'hasrole'],
-  firstmessage: ['firstmsg'],
   enlarge: ['jumbo', 'bigemoji'],
 
   // Moderation

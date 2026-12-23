@@ -316,17 +316,6 @@ module.exports = [
     }
   },
   {
-    name: 'firstmessage', description: 'Donner le lien du premier message du salon', category: 'general', usage: '[#salon]',
-    execute: async ctx => {
-      const ch = ctx.args[0] ? resolveChannel(ctx.guild, ctx.args[0]) : ctx.channel;
-      if (!ch || typeof ch.messages?.fetch !== 'function') return ctx.fail('Salon textuel introuvable.');
-      const first = await ch.messages.fetch({ after: '0', limit: 1 }).then(c => c.first()).catch(() => null);
-      if (!first) return ctx.fail('Impossible de trouver le premier message de ce salon.');
-      const preview = String(first.content || '*Sans texte*').replace(/\s+/g, ' ').slice(0, 150);
-      return ctx.note('Premier message', `**Auteur :** <@${first.author?.id}>\n**Envoyé :** <t:${Math.floor(first.createdTimestamp / 1000)}:R>\n**Aperçu :** ${preview}\n\n[Aller au message](${first.url})`);
-    }
-  },
-  {
     name: 'enlarge', description: 'Afficher un émoji personnalisé en grand', category: 'general', usage: '<émoji>',
     execute: ctx => {
       const m = ctx.args.join(' ').match(/<(a?):(\w{2,32}):(\d{17,20})>/);

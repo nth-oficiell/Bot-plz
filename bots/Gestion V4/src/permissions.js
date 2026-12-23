@@ -44,7 +44,7 @@ function publicByDefault(cmd) {
   const def = defs()[cmd];
   if (!def || def.perms) return false;
   // Les commandes de gestion verifient leurs permissions Discord elles-memes.
-  if (['config', 'features', 'permission', 'protection', 'logs', 'vocal', 'giveaway'].includes(def.category)) return false;
+  if (['config', 'features', 'permission', 'protection', 'logs', 'vocal', 'giveaway', 'salons'].includes(def.category)) return false;
   return true;
 }
 
