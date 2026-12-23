@@ -1,0 +1,6 @@
+{
+  "intents": ["Guilds", "GuildMembers", "GuildMessages", "MessageContent"],
+  "partials": ["Channel", "Message"],
+  "defaults": { "prefix": "+" },
+  "defaultStatus": { "type": "Playing", "text": "+tools · simulation", "presence": "online" }
+}
