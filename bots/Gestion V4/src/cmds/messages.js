@@ -114,7 +114,9 @@ function buildEmbed(o, author) {
 
 function embedHelp(p) {
   return [
-    `**Écriture :** \`${p}embed Titre | Texte\` puis des options séparées par \`|\`, dans n'importe quel ordre.`,
+    `\`${p}embed\` tout seul ouvre le **constructeur** : aperçu en direct, menu pour chaque partie, choix du salon.`,
+    '',
+    `**Écriture rapide :** \`${p}embed Titre | Texte\` puis des options séparées par \`|\`, dans n'importe quel ordre.`,
     '',
     '**Options :**',
     '`rouge`, `bleu`, `#5865F2`… : couleur de la barre',
@@ -152,11 +154,13 @@ module.exports = [
     }
   },
   {
-    name: 'embed', description: 'Envoyer un embed personnalisé (titre, texte, couleur, image, vignette, boutons…)', category: 'messages', perms: [P.ManageMessages], mod: true, usage: '<titre> | <texte> [| couleur] [| image] [| mini:lien] [| pied:texte] [| bouton:Nom=lien] [| #salon]',
+    name: 'embed', description: 'Ouvrir le constructeur d\'embed (ou écriture rapide : titre | texte | options)', category: 'messages', perms: [P.ManageMessages], mod: true, usage: '[titre | texte | options] (vide = constructeur, « aide » = options)',
     execute: async ctx => {
       if (!can(ctx, P.ManageMessages)) return deny(ctx);
       const text = afterCommand(ctx);
-      if (!text) return ctx.send({ title: 'Commande embed', body: embedHelp(ctx.prefix), color: COLORS.blue });
+      // Sans texte : constructeur interactif. « +embed aide » : écriture rapide en une ligne.
+      if (!text) return require('../embedbuilder').open(ctx.message);
+      if (/^(aide|help)$/i.test(text)) return ctx.send({ title: 'Commande embed', body: embedHelp(ctx.prefix), color: COLORS.blue });
       let opts;
       try { opts = parseEmbed(ctx, text); } catch (e) { return ctx.fail(e.message); }
       let sent;
