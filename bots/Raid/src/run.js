@@ -1,6 +1,8 @@
 // Bot Raid (simulation) : aucune action réelle n'est effectuée sur le serveur.
-// Les commandes envoient seulement des messages dans le salon où elles sont tapées.
-// Aucun ban, kick, MP, rôle, salon, webhook ou nom de serveur n'est modifié.
+// Les commandes de simulation envoient seulement des messages dans le salon où elles sont tapées.
+// Aucun ban, kick, rôle, salon, webhook ou nom de serveur n'est modifié.
+// Seule exception réelle : +dm <@membre> <message> envoie un vrai message privé à UNE seule personne.
+// +dmall (message privé à tous les membres) reste une simulation : pas d'envoi en masse.
 // Tous les réglages se font avec +panel (src/panel.js, src/settings.js).
 const { PermissionFlagsBits } = require('discord.js');
 const botconfig = require('./botconfig');
@@ -40,6 +42,7 @@ const toolsPanel = (prefix, s) => {
     `${mark('banall')} \`${prefix}banall\` — bannit tous les membres (faux)`,
     `${mark('kickall')} \`${prefix}kickall\` — expulse tous les membres (faux)`,
     `${mark('dmall')} \`${prefix}dmall [message]\` — message privé à tous les membres (faux)`,
+    `✅ \`${prefix}dm @membre <message>\` — envoie un VRAI message privé à une seule personne`,
     `${mark('delroles')} \`${prefix}delroles\` — supprime tous les rôles (faux)`,
     `${mark('servername')} \`${prefix}servername <nom>\` — change le nom du serveur (faux)`,
     `${mark('massnick')} \`${prefix}massnick <pseudo>\` — change le pseudo des membres (faux)`,
@@ -119,6 +122,40 @@ const COMMANDS = {
 };
 COMMANDS.destroy = COMMANDS.nuke;
 
+// +dm : vrai message privé, à une seule personne (mention ou ID). Aucun envoi en masse.
+async function runDm(message, arg, prefix) {
+  const reply = async content => {
+    if (message.channel?.send) await message.channel.send({ content, allowedMentions: { parse: [] } }).catch(() => {});
+  };
+  const m = /^(?:<@!?(\d{15,21})>|(\d{15,21}))(?:\s+([\s\S]+))?$/.exec(String(arg || '').trim());
+  const targetId = m && (m[1] || m[2]);
+  const texte = m && m[3] ? m[3].replace(/\s+/g, ' ').trim().slice(0, 500) : '';
+  if (!targetId || !texte) {
+    await reply(`Utilisation : \`${prefix}dm @membre <message>\` — envoie un vrai message privé à une seule personne.`);
+    return { ok: false, reason: 'usage', command: 'dm' };
+  }
+  let user = null;
+  try {
+    user = await message.client.users.fetch(targetId);
+  } catch {}
+  if (!user) {
+    await reply('❌ Utilisateur introuvable.');
+    return { ok: false, reason: 'notfound', command: 'dm' };
+  }
+  if (user.bot) {
+    await reply('❌ Impossible d\'envoyer un message privé à un bot.');
+    return { ok: false, reason: 'bot', command: 'dm' };
+  }
+  try {
+    await user.send({ content: texte, allowedMentions: { parse: [] } });
+    await reply(`📨 Message privé envoyé à ${clean(user.tag || user.username || 'cet utilisateur')}.`);
+    return { ok: true, command: 'dm' };
+  } catch {
+    await reply(`❌ Impossible d'envoyer un message privé à ${clean(user.tag || user.username || 'cet utilisateur')} (messages privés fermés).`);
+    return { ok: false, reason: 'dm_failed', command: 'dm' };
+  }
+}
+
 // Les commandes de simulation sont reservees a qui peut gerer le serveur (ou au proprietaire du bot).
 function canSimulate(message, cfg) {
   if (cfg.ownerId && message.author?.id === cfg.ownerId) return true;
@@ -151,6 +188,11 @@ async function run(message) {
     return { ok: true, command: 'panel' };
   }
 
+  if (name === 'dm') {
+    if (!canSimulate(message, cfg)) return denySimulate(message);
+    return runDm(message, arg, prefix);
+  }
+
   const handler = COMMANDS[name];
   if (!handler) return { ok: false, reason: 'unknown' };
   if (name !== 'tools' && name !== 'help' && !canSimulate(message, cfg)) return denySimulate(message);
@@ -170,4 +212,4 @@ async function run(message) {
   return { ok: true, command: name };
 }
 
-module.exports = { run, payload, fakeCounts, canSimulate, COMMANDS };
+module.exports = { run, runDm, payload, fakeCounts, canSimulate, COMMANDS };

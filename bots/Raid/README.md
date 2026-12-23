@@ -1,6 +1,6 @@
 # Bot Raid — simulation (Glow Bots)
 
-Bot Discord **public** de farce : il imite un bot raid, mais **tout est faux**. Aucune action réelle n'est effectuée sur le serveur : aucun membre n'est banni, expulsé ou contacté, aucun salon, rôle, pseudo, nom de serveur ou webhook n'est modifié. Le bot envoie seulement des messages de simulation dans le salon où la commande est tapée.
+Bot Discord **public** de farce : il imite un bot raid, mais **presque tout est faux**. Aucune action réelle n'est effectuée sur le serveur : aucun membre n'est banni, expulsé ou contacté en masse, aucun salon, rôle, pseudo, nom de serveur ou webhook n'est modifié. Les commandes de simulation envoient seulement des messages de simulation dans le salon où elles sont tapées. Seule commande réelle : `+dm @membre <message>` (un message privé à une seule personne).
 
 ## Commandes (préfixe `+` par défaut)
 
@@ -11,7 +11,8 @@ Bot Discord **public** de farce : il imite un bot raid, mais **tout est faux**. 
 - `+spam [message]` : simule `messages` messages envoyés dans chaque salon.
 - `+banall` : simule le bannissement de tous les membres.
 - `+kickall` : simule l'expulsion de tous les membres.
-- `+dmall [message]` : simule un message privé à tous les membres.
+- `+dmall [message]` : simule un message privé à tous les membres (reste une simulation : pas d'envoi en masse).
+- `+dm @membre <message>` : envoie un **vrai** message privé à **une seule** personne (mention ou ID). Si la personne a fermé ses MP, le bot le dit. Commande non simulée, non réglable dans `+panel`.
 - `+delroles` : simule la suppression de tous les rôles.
 - `+servername <nom>` : simule le changement du nom du serveur.
 - `+massnick <pseudo>` : simule le changement du pseudo des membres.
@@ -52,4 +53,5 @@ Le manager copie `bots/Raid` dans `Buyer/<numero>/` et génère `config.js` à p
 
 ## Limites
 
-- Le bot ne fait strictement rien de réel : c'est un bot de démonstration / farce. Les compteurs affichés (membres, salons, rôles) sont lus depuis le serveur sauf si un nombre simulé est réglé dans `+panel`.
+- Les commandes de simulation ne font rien de réel : c'est un bot de démonstration / farce. Les compteurs affichés (membres, salons, rôles) sont lus depuis le serveur sauf si un nombre simulé est réglé dans `+panel`.
+- `+dmall` reste une simulation : envoyer un message privé à tous les membres d'un serveur est du spam (interdit par Discord). Pour un vrai message privé, utilise `+dm @membre <message>` (une seule personne à la fois).

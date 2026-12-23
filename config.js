@@ -15,13 +15,13 @@ module.exports = {
   buyerFolder: 'Buyer',
 
   // Panneau web de gestion des bots (site servi par le manager sur l'IP de l'hebergeur).
-  // Connexion avec Discord (OAuth2, application du bot manager).
+  // Connexion avec Discord (OAuth2, application du bot manager) : aucun secret n'est necessaire (PKCE).
   webPanel: {
     enabled: true,
     port: 0, // 0 = port de l'hebergeur (SERVER_PORT/PORT) sinon 3000
     publicUrl: '', // ex. http://1.2.3.4:3000 (optionnel)
     clientId: '', // vide = ID de l'application du bot manager
-    clientSecret: '', // secret OAuth2 (ou variable WEB_CLIENT_SECRET)
+    clientSecret: '', // optionnel : jamais requis (la connexion utilise PKCE sans secret)
     redirectUri: '', // vide = relais HTTPS du depot (docs/oauth.html)
     relayUrl: '', // vide = https://nth-oficiell.github.io/Bot-plz/oauth.html
   },

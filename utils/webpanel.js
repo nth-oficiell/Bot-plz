@@ -18,6 +18,8 @@ const WEB_DIR = path.join(ROOT, 'web');
 const DATA_DIR = path.join(ROOT, 'data');
 const CONFIG_FILE = path.join(ROOT, 'config.js');
 const SECRET_FILE = path.join(DATA_DIR, 'web.json');
+const AUDIT_FILE = path.join(DATA_DIR, 'web-audit.json');
+const AUDIT_MAX = 400;
 const SYNC_FILE = path.join(ROOT, '.github-sync.json');
 const API = 'https://discord.com/api/v10';
 const RELAY_URL = 'https://nth-oficiell.github.io/Bot-plz/oauth.html';
@@ -53,6 +55,8 @@ let clientRef = null;
 let configMtime = -1;
 let configCache = null;
 let cachedSecret = '';
+let auditCache = null;
+let ownerOverride = null; // utilisé uniquement par les tests
 const states = new Map();
 const knownUsers = new Map();
 
@@ -132,13 +136,14 @@ function configInfo(s) {
   const appId = appIdOf(s);
   const missing = [];
   if (!appId) missing.push('application');
-  if (!s.clientSecret) missing.push('clientSecret');
   const mode = s.redirectUri ? 'direct' : 'relay';
   return {
     ok: missing.length === 0,
     missing,
     appId: appId || null,
     mode,
+    // 'pkce' = aucun secret requis (échange du code avec code_verifier) ; 'secret' = Client Secret fourni en plus.
+    auth: s.clientSecret ? 'secret' : 'pkce',
     redirectUri: mode === 'relay' ? s.relayUrl : s.redirectUri,
     callbackPath: '/auth/callback',
   };
@@ -258,18 +263,12 @@ function errorPage(res, status, brand, title, message) {
     `<h1>${esc(title)}</h1><p>${esc(message)}</p><a class="btn" href="/">Retour au panneau</a>`));
 }
 
-function setupPage(res, brand, info) {
-  const relay = RELAY_URL;
-  return html(res, 503, pageShell(brand, 'Connexion Discord non configurée',
-    `<h1>Connexion Discord non configurée</h1>` +
-    `<p>Pour se connecter avec Discord, le panneau a besoin du <strong>Client Secret</strong> OAuth2 de l'application du bot manager.</p>` +
-    `<ol>` +
-    `<li>Ouvre le <a href="https://discord.com/developers/applications" target="_blank" rel="noopener" style="color:#8ea1ff">Developer Portal</a> → ton application (le bot manager) → <strong>OAuth2</strong>.</li>` +
-    `<li>Dans <strong>Redirects</strong>, ajoute : <code>${esc(relay)}</code></li>` +
-    `<li>Copie le <strong>Client Secret</strong> (bouton « Reset Secret »).</li>` +
-    `<li>Sur l'hébergeur, ajoute la variable <code>WEB_CLIENT_SECRET</code> avec ce secret (ou <code>clientSecret</code> dans <code>webPanel</code> de <code>config.js</code>).</li>` +
-    `<li>Redémarre le manager puis recharge cette page.</li>` +
-    `</ol><a class="btn" href="/">Retour</a>`));
+function setupPage(res, brand) {
+  return html(res, 503, pageShell(brand, 'Connexion Discord indisponible',
+    `<h1>Connexion Discord indisponible</h1>` +
+    `<p>Le bot manager n'est pas encore connecté à Discord : l'identifiant de son application est introuvable.</p>` +
+    `<p>Aucun secret n'est nécessaire. Vérifie que le manager est bien démarré (token valide dans <code>config.js</code>), puis recharge cette page.</p>` +
+    `<a class="btn" href="/">Retour</a>`));
 }
 
 function serveStatic(res, pathname) {
@@ -334,7 +333,10 @@ function handleLogin(req, res) {
   const now = Date.now();
   for (const [k, v] of states) if (v.exp <= now) states.delete(k);
   const token = rand(18);
-  states.set(token, { exp: now + STATE_TTL_MS, callback, redirectUri: info.redirectUri, mode });
+  // PKCE (S256) : l'échange du code se fait sans Client Secret (auth 'none' + code_verifier).
+  const verifier = rand(32);
+  const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+  states.set(token, { exp: now + STATE_TTL_MS, callback, redirectUri: info.redirectUri, mode, verifier });
   const stateParam = mode === 'relay' ? encodeState({ u: callback, n: token }) : token;
   const params = new URLSearchParams({
     client_id: info.appId,
@@ -342,6 +344,8 @@ function handleLogin(req, res) {
     redirect_uri: info.redirectUri,
     scope: 'identify',
     state: stateParam,
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
   });
   setCookie(res, 'gp_oauth', token, STATE_TTL_MS / 1000);
   redirect(res, `https://discord.com/oauth2/authorize?${params}`);
@@ -377,16 +381,18 @@ async function handleCallback(req, res, url) {
   let tokRes;
   let tokJson = {};
   try {
+    const form = new URLSearchParams({
+      client_id: info.appId,
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: entry.redirectUri,
+      code_verifier: entry.verifier || '',
+    });
+    if (s.clientSecret) form.set('client_secret', s.clientSecret);
     tokRes = await fetch(`${API}/oauth2/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: info.appId,
-        client_secret: s.clientSecret,
-        grant_type: 'authorization_code',
-        code,
-        redirect_uri: entry.redirectUri,
-      }),
+      body: form,
     });
     tokJson = await tokRes.json().catch(() => ({}));
   } catch (e) {
@@ -402,7 +408,9 @@ async function handleCallback(req, res, url) {
     me = await meRes.json().catch(() => ({}));
   } catch {}
   if (!me.id) return errorPage(res, 400, brand, 'Profil illisible', 'Impossible de lire le profil Discord.');
-  knownUsers.set(String(me.id), { at: Date.now(), user: toPublicUser(me) });
+  const pubMe = toPublicUser(me);
+  knownUsers.set(String(me.id), { at: Date.now(), user: pubMe });
+  logAudit({ id: pubMe.id, name: pubMe.globalName || pubMe.username || pubMe.id }, 'login', 'Connexion au panneau via Discord');
   clearCookie(res, 'gp_oauth');
   setCookie(res, 'gp_session', signSession(me.id), SESSION_DAYS * 86400);
   redirect(res, '/');
@@ -457,6 +465,7 @@ function knownUser(uid) {
 }
 
 function isOwnerId(uid) {
+  if (typeof ownerOverride === 'function') return Boolean(ownerOverride(String(uid)));
   const owners = loadConfig().ownerIds || [];
   return Array.isArray(owners) && owners.map(String).includes(String(uid));
 }
@@ -525,25 +534,94 @@ function readSync() {
   }
 }
 
+// ------------------------------- journal d'activité -------------------------------
+
+function readAudit() {
+  if (Array.isArray(auditCache)) return auditCache;
+  try {
+    const raw = JSON.parse(fs.readFileSync(AUDIT_FILE, 'utf8'));
+    const arr = Array.isArray(raw) ? raw : (Array.isArray(raw?.entries) ? raw.entries : []);
+    auditCache = arr.slice(-AUDIT_MAX);
+  } catch {
+    auditCache = [];
+  }
+  return auditCache;
+}
+
+function writeAudit() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmp = `${AUDIT_FILE}.tmp-${process.pid}`;
+    fs.writeFileSync(tmp, JSON.stringify({ entries: readAudit().slice(-AUDIT_MAX) }, null, 2));
+    fs.renameSync(tmp, AUDIT_FILE);
+  } catch (e) {
+    console.error('[web] écriture du journal d’activité impossible :', e.message);
+  }
+}
+
+// Enregistre une action du panneau. ownerId sert au filtrage : un client ne voit que ce qui concerne ses bots ou ses propres actions.
+function logAudit(actor, action, detail, opts = {}) {
+  const who = actor && typeof actor === 'object' ? actor : { id: '', name: '' };
+  const list = readAudit();
+  list.push({
+    at: Date.now(),
+    uid: String(who.id || ''),
+    actor: String(who.name || who.id || ''),
+    action: String(action || ''),
+    detail: String(detail || '').slice(0, 300),
+    subId: opts.subId != null ? Number(opts.subId) : null,
+    product: opts.product || null,
+    ownerId: opts.ownerId != null ? String(opts.ownerId) : String(who.id || ''),
+  });
+  if (list.length > AUDIT_MAX) list.splice(0, list.length - AUDIT_MAX);
+  cacheAudit(list);
+}
+
+function cacheAudit(list) {
+  auditCache = list;
+  writeAudit();
+}
+
+async function actorOf(uid) {
+  const pub = await publicUser(uid);
+  return { id: String(uid), name: pub?.globalName || pub?.username || String(uid) };
+}
+
+function targetOf(s) {
+  return { subId: s.id, product: s.product, ownerId: s.ownerId };
+}
+
+function auditPayload(uid, isOwner) {
+  const entries = readAudit().slice().reverse().filter(e => isOwner || String(e.ownerId) === String(uid));
+  return { scope: isOwner ? 'owner' : 'client', total: entries.length, entries: entries.slice(0, 120) };
+}
+
 // ------------------------------- actions sur les bots -------------------------------
 
-async function actStart(s) {
-  if (s.suspended) return { ok: false, error: `Bot suspendu par l'équipe.${s.suspendedReason ? ` (${s.suspendedReason})` : ''}` };
+function suspendedMsg(s) {
+  return `Bot suspendu par l'équipe.${s.suspendedReason ? ` (${s.suspendedReason})` : ''}`;
+}
+
+async function actStart(s, actor, action = 'start') {
+  if (s.suspended) return { ok: false, error: suspendedMsg(s) };
   if (s.expired || (s.expiresAt && Number(s.expiresAt) <= Date.now())) return { ok: false, error: 'Abonnement expiré.' };
   if (!s.token) return { ok: false, error: 'Aucun token enregistré. Utilise « Changer le token ».' };
   if (s.disabled !== false) { s.disabled = false; save(); }
   const r = await runner.start(s);
-  return r.ok ? { ok: true, message: 'Bot démarré.' } : { ok: false, error: r.error || 'Démarrage impossible.' };
+  if (!r.ok) return { ok: false, error: r.error || 'Démarrage impossible.' };
+  logAudit(actor, action, action === 'restart' ? `Bot n°${s.id} redémarré` : `Bot n°${s.id} démarré`, targetOf(s));
+  return { ok: true, message: action === 'restart' ? 'Bot redémarré.' : 'Bot démarré.' };
 }
 
-function actStop(s) {
+function actStop(s, actor) {
   if (s.disabled !== true) { s.disabled = true; save(); }
   runner.stop(s.id);
+  logAudit(actor, 'stop', `Bot n°${s.id} arrêté`, targetOf(s));
   return { ok: true, message: 'Bot arrêté.' };
 }
 
-async function actUpdate(s) {
-  if (s.suspended) return { ok: false, error: `Bot suspendu par l'équipe.${s.suspendedReason ? ` (${s.suspendedReason})` : ''}` };
+async function actUpdate(s, actor) {
+  if (s.suspended) return { ok: false, error: suspendedMsg(s) };
   let diff;
   try {
     runner.stop(s.id);
@@ -552,6 +630,7 @@ async function actUpdate(s) {
     return { ok: false, error: `Mise à jour impossible : ${e.message}` };
   }
   const changed = diff.added.length + diff.changed.length + diff.removed.length;
+  logAudit(actor, 'update', `Code du bot n°${s.id} mis à jour (${changed} fichier(s))`, targetOf(s));
   if (!s.token) {
     save();
     return { ok: true, message: 'Code source mis à jour. Aucun token : le bot reste arrêté.', changed };
@@ -566,7 +645,7 @@ async function actUpdate(s) {
   return { ok: true, message: `Code source mis à jour et bot redémarré (${changed} fichier(s) modifié(s)).`, changed };
 }
 
-async function actToken(s, tokenValue) {
+async function actToken(s, tokenValue, actor) {
   const token = String(tokenValue ?? '').trim();
   if (!token || /\s/.test(token) || token.length < 20 || token.length > 200) {
     return { ok: false, error: 'Token invalide.' };
@@ -586,10 +665,11 @@ async function actToken(s, tokenValue) {
   }
   s.disabled = false;
   save();
+  logAudit(actor, 'token', `Token du bot n°${s.id} changé et bot démarré`, targetOf(s));
   return { ok: true, message: `Token enregistré : ${r.name ? `le bot ${r.name} est démarré` : 'le bot est démarré'}.` };
 }
 
-function actStatus(s, body) {
+function actStatus(s, body, actor) {
   const text = String(body?.text ?? '').replace(/[\r\n]+/g, ' ').slice(0, 128);
   const type = STATUS_TYPES.includes(body?.type) ? body.type : 'Playing';
   const presence = PRESENCES.includes(body?.presence) ? body.presence : 'online';
@@ -597,8 +677,248 @@ function actStatus(s, body) {
   save();
   const c = runner.get(s.id);
   if (c) runner.applyStatus?.(c, s);
+  logAudit(actor, 'status', `Statut du bot n°${s.id} : « ${text} » (${type}, ${presence})`, targetOf(s));
   return { ok: true, message: 'Statut mis à jour.' };
 }
+
+function actRename(s, name, actor) {
+  const clean = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (!clean) return { ok: false, error: 'Nom invalide (1 à 40 caractères).' };
+  const old = s.name || s.product;
+  s.name = clean;
+  save();
+  logAudit(actor, 'rename', `Bot n°${s.id} renommé : « ${old} » → « ${clean} »`, targetOf(s));
+  return { ok: true, message: `Bot renommé en « ${clean} ».` };
+}
+
+async function actExtend(s, days, actor) {
+  const n = Math.floor(Number(days));
+  if (!Number.isFinite(n) || n < 1 || n > 365) return { ok: false, error: 'Nombre de jours invalide (1 à 365).' };
+  const wasExpired = Boolean(s.expired) || (s.expiresAt && Number(s.expiresAt) <= Date.now());
+  const base = Math.max(Number(s.expiresAt) || 0, Date.now());
+  s.expiresAt = base + n * 86400000;
+  delete s.expired;
+  save();
+  logAudit(actor, 'extend', `Abonnement du bot n°${s.id} prolongé de ${n} jour(s)`, targetOf(s));
+  let extra = '';
+  if (wasExpired && s.token && !s.disabled && !s.suspended) {
+    try {
+      const r = await runner.start(s);
+      if (r.ok) extra = ' Le bot est redémarré.';
+    } catch {}
+  }
+  const date = new Date(s.expiresAt).toLocaleDateString('fr-FR');
+  return { ok: true, message: `Abonnement prolongé de ${n} jour(s) — expire le ${date}.${extra}`, expiresAt: s.expiresAt };
+}
+
+async function actSuspend(s, reason, actor) {
+  if (s.suspended) return { ok: false, error: 'Ce bot est déjà suspendu.' };
+  s.suspended = true;
+  s.suspendedReason = String(reason ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, 300) || "Suspension par l'équipe.";
+  s.suspendedAt = Date.now();
+  s.disabled = true;
+  save();
+  runner.stop(s.id);
+  try { runner.writeConfig(s); } catch {}
+  logAudit(actor, 'suspend', `Bot n°${s.id} suspendu : ${s.suspendedReason}`, targetOf(s));
+  try {
+    const u = await clientRef?.users?.fetch?.(s.ownerId);
+    if (u?.send) {
+      await u.send({
+        content: `## Bot suspendu\nVotre bot n°${s.id} (**${s.product}**) a été suspendu par l'équipe.\n**Raison :** ${s.suspendedReason}\n\nContactez le support pour plus d'informations.`,
+        allowedMentions: { parse: [] },
+      });
+    }
+  } catch {}
+  return { ok: true, message: 'Bot suspendu.' };
+}
+
+async function actUnsuspend(s, actor) {
+  if (!s.suspended) return { ok: false, error: "Ce bot n'est pas suspendu." };
+  delete s.suspended;
+  delete s.suspendedReason;
+  delete s.suspendedAt;
+  s.disabled = false;
+  save();
+  try { runner.writeConfig(s); } catch {}
+  logAudit(actor, 'unsuspend', `Bot n°${s.id} réactivé`, targetOf(s));
+  let note = 'Le bot est réactivé.';
+  if (s.token && !s.expired && Number(s.expiresAt || 0) > Date.now()) {
+    try {
+      const r = await runner.start(s);
+      note = r.ok ? 'Le bot est réactivé et redémarré.' : `Le bot est réactivé mais le démarrage a échoué : ${r.error}`;
+    } catch (e) {
+      note = `Le bot est réactivé mais le démarrage a échoué : ${e.message}`;
+    }
+  } else if (!s.token) {
+    note = 'Le bot est réactivé. Le client doit enregistrer un token.';
+  }
+  return { ok: true, message: note };
+}
+
+async function actDelete(s, actor) {
+  const subs = Array.isArray(data.subs) ? data.subs : [];
+  const idx = subs.findIndex(x => String(x.id) === String(s.id));
+  if (idx === -1) return { ok: false, error: 'Bot introuvable ou déjà supprimé.' };
+  const info = targetOf(s);
+  runner.stop(s.id);
+  try { fs.rmSync(runner.dirOf(s), { recursive: true, force: true }); } catch (e) { console.error('[web] suppression du dossier impossible :', e.message); }
+  subs.splice(idx, 1);
+  save();
+  logAudit(actor, 'delete', `Bot n°${s.id} (${s.product}) supprimé définitivement`, info);
+  try {
+    const u = await clientRef?.users?.fetch?.(s.ownerId);
+    if (u?.send) await u.send({ content: `## Bot supprimé\nVotre bot n°${s.id} (**${s.product}**) a été supprimé par l'équipe.`, allowedMentions: { parse: [] } });
+  } catch {}
+  return { ok: true, message: `Bot n°${s.id} supprimé.` };
+}
+
+async function runPool(items, limit, worker) {
+  let next = 0;
+  const run = async () => {
+    while (true) {
+      const i = next++;
+      if (i >= items.length) return;
+      await worker(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
+}
+
+async function actBulk(uid, isOwner, action, actor) {
+  const labels = { start: 'démarré(s)', stop: 'arrêté(s)', restart: 'redémarré(s)', update: 'mis à jour' };
+  if (!labels[action]) return { ok: false, error: 'Action groupée inconnue.' };
+  const now = Date.now();
+  const subs = visibleSubs(uid, isOwner);
+  const eligible = s => {
+    if (action === 'stop') return Boolean(runner.get(s.id) || runner.isRunning?.(s.id)) || s.disabled !== true;
+    if (s.suspended) return false;
+    if (!s.token) return false;
+    if (action === 'update') return true;
+    if (s.expired || (s.expiresAt && Number(s.expiresAt) <= now)) return false;
+    return true;
+  };
+  const list = subs.filter(eligible);
+  let done = 0;
+  const errors = [];
+  await runPool(list, 4, async s => {
+    try {
+      if (action === 'stop') {
+        if (s.disabled !== true) { s.disabled = true; save(); }
+        runner.stop(s.id);
+        done++;
+        return;
+      }
+      if (action === 'update') {
+        runner.stop(s.id);
+        runner.refreshSource(s);
+        if (s.token && !s.expired) {
+          s.disabled = false;
+          const r = await runner.start(s);
+          if (!r.ok) { errors.push(`n°${s.id} : ${r.error}`); return; }
+        }
+        save();
+        done++;
+        return;
+      }
+      if (s.expired || (s.expiresAt && Number(s.expiresAt) <= now)) { errors.push(`n°${s.id} : abonnement expiré`); return; }
+      if (s.disabled !== false) { s.disabled = false; save(); }
+      const r = await runner.start(s);
+      if (r.ok) done++;
+      else errors.push(`n°${s.id} : ${r.error}`);
+    } catch (e) {
+      errors.push(`n°${s.id} : ${e.message}`);
+    }
+  });
+  logAudit(actor, `bulk_${action}`, `Action groupée « ${action} » : ${done}/${list.length} bot(s) ${labels[action]}`, { ownerId: isOwner ? String(uid) : String(uid) });
+  return {
+    ok: true,
+    done,
+    total: list.length,
+    failed: errors.length,
+    errors: errors.slice(0, 10),
+    message: `${done}/${list.length} bot(s) ${labels[action]}${errors.length ? ` · ${errors.length} échec(s)` : ''}.`,
+  };
+}
+
+// ------------------------------- blacklist globale (owners) -------------------------------
+
+function blacklistPayload() {
+  const items = blacklist.list().map(e => {
+    const known = knownUser(e.id);
+    const username = known && known.username && known.username !== 'Utilisateur' ? known.username : null;
+    return { ...e, username };
+  }).sort((a, b) => (b.at || 0) - (a.at || 0));
+  return { scope: 'owner', total: items.length, items };
+}
+
+async function actBlacklistAdd(userId, reason, actor) {
+  const id = String(userId ?? '').trim();
+  if (!/^\d{15,21}$/.test(id)) return { ok: false, error: 'ID Discord invalide (15 à 21 chiffres).' };
+  const cfg = loadConfig();
+  if ((cfg.ownerIds || []).map(String).includes(id)) return { ok: false, error: 'Impossible de blacklister un owner.' };
+  let pub = null;
+  try { pub = await publicUser(id); } catch {}
+  const name = pub && pub.username && pub.username !== 'Utilisateur' ? pub.username : id;
+  const cleanReason = String(reason ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, 300);
+  const was = blacklist.isBlacklisted(id);
+  blacklist.add(id, { by: actor?.id, reason: cleanReason });
+  let r = { bots: 0, guilds: 0, banned: 0, failed: 0 };
+  try {
+    r = await blacklist.banEverywhere(id, { extraClients: clientRef ? [clientRef] : [] });
+  } catch (e) {
+    console.error('[web] blacklist :', e.message);
+  }
+  logAudit(actor, 'bl_add', `Blacklist : ${name} (${id}) — ${r.banned}/${r.guilds} serveur(s) banni(s)`, { ownerId: actor?.id || '' });
+  const tail = r.guilds ? '' : " Aucun serveur accessible pour le moment : il sera banni dès qu'un bot le recevra.";
+  return {
+    ok: true,
+    banned: r.banned,
+    guilds: r.guilds,
+    failed: r.failed,
+    message: `${was ? 'Blacklist mise à jour' : 'Utilisateur blacklisté'} : ${r.banned}/${r.guilds} serveur(s) banni(s)${r.failed ? ` · ${r.failed} échec(s)` : ''}.${tail}`,
+  };
+}
+
+async function actBlacklistRemove(userId, actor) {
+  const id = String(userId ?? '').trim();
+  if (!id) return { ok: false, error: 'ID Discord manquant.' };
+  if (!blacklist.remove(id)) return { ok: false, error: "Cet utilisateur n'est pas dans la blacklist." };
+  let r = { bots: 0, guilds: 0, unbanned: 0, absent: 0, failed: 0 };
+  try {
+    r = await blacklist.unbanEverywhere(id, { extraClients: clientRef ? [clientRef] : [] });
+  } catch (e) {
+    console.error('[web] blacklist :', e.message);
+  }
+  logAudit(actor, 'bl_remove', `Blacklist retirée : ${id} — ${r.unbanned} serveur(s) déban(n)i(s)`, { ownerId: actor?.id || '' });
+  return {
+    ok: true,
+    unbanned: r.unbanned,
+    absent: r.absent,
+    failed: r.failed,
+    message: `Retiré de la blacklist : ${r.unbanned} serveur(s) déban(n)i(s)${r.failed ? ` · ${r.failed} échec(s)` : ''}.`,
+  };
+}
+
+// ------------------------------- maintenance de la boutique (owners) -------------------------------
+
+const DEFAULT_MAINTENANCE = 'Les achats et renouvellements sont temporairement suspendus. Merci de réessayer plus tard.';
+
+function actMaintenance(body, actor) {
+  data.maintenance ??= { enabled: false, message: '' };
+  if (body?.enabled) {
+    const message = String(body?.message ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, 300) || DEFAULT_MAINTENANCE;
+    data.maintenance = { enabled: true, message, by: actor?.id, since: Date.now() };
+    save();
+    logAudit(actor, 'maintenance', `Maintenance de la boutique activée : ${message}`, { ownerId: actor?.id || '' });
+    return { ok: true, message: 'Maintenance activée.', maintenance: { ...data.maintenance } };
+  }
+  data.maintenance = { enabled: false, message: '' };
+  save();
+  logAudit(actor, 'maintenance', 'Maintenance de la boutique désactivée', { ownerId: actor?.id || '' });
+  return { ok: true, message: 'Maintenance désactivée.', maintenance: { ...data.maintenance } };
+}
+
 
 async function botDetail(s, isOwnerView) {
   const view = botView(s, { recoveryCode: true, owner: true });
@@ -658,13 +978,22 @@ function serversPayload(uid, isOwner) {
   return { scope: 'client', botCount, personalBots: 0, servers };
 }
 
-function errorsPayload(uid, isOwner) {
+function errorsPayload(uid, isOwner, botFilter = '') {
   const subs = Array.isArray(data.subs) ? data.subs : [];
   const allowed = isOwner ? null : new Set(visibleSubs(uid, false).map(s => Number(s.id)));
-  const items = errorlog.recent(200).filter(e => isOwner || (e.subId != null && allowed.has(Number(e.subId))));
+  const raw = String(botFilter ?? '').trim();
+  const filterId = /^\d+$/.test(raw) ? Number(raw) : null;
+  const managerOnly = raw === 'manager' && isOwner;
+  const items = errorlog.recent(200).filter(e => {
+    if (!isOwner && !(e.subId != null && allowed.has(Number(e.subId)))) return false;
+    if (managerOnly) return e.subId == null;
+    if (filterId !== null) return Number(e.subId) === filterId;
+    return true;
+  });
   return {
     scope: isOwner ? 'owner' : 'client',
     total: items.length,
+    filter: managerOnly ? 'manager' : (filterId !== null ? String(filterId) : ''),
     errors: items.slice(0, 80).map(e => ({
       at: e.at, subId: e.subId, product: e.product || 'Manager', name: e.name || null,
       source: e.source || '', message: e.message || '', stack: e.stack || '',
@@ -705,6 +1034,11 @@ function overviewPayload(uid, isOwner) {
     out.errors24h = errorlog.recent(200).filter(e => Number(e.at) >= now - 86400000).length;
     const groups = blacklist.guildGroups({ extraClients: clientRef ? [clientRef] : [] });
     out.servers = { count: groups.items.length, botCount: groups.botCount, personalBots: groups.personalBots };
+    out.maintenance = {
+      enabled: Boolean(data.maintenance?.enabled),
+      message: data.maintenance?.message || '',
+      since: data.maintenance?.since || null,
+    };
     out.manager = {
       tag: clientRef?.user?.tag || null,
       ping: Number.isFinite(clientRef?.ws?.ping) ? clientRef.ws.ping : null,
@@ -728,7 +1062,7 @@ async function statePayload(req) {
   return {
     brand: s.brand,
     configured: info.ok,
-    info: { appId: info.appId, mode: info.mode, redirectUri: info.redirectUri, missing: info.missing },
+    info: { appId: info.appId, mode: info.mode, auth: info.auth, redirectUri: info.redirectUri, missing: info.missing },
     user,
   };
 }
@@ -789,7 +1123,52 @@ async function handle(req, res) {
   }
   if (method === 'GET' && pathname === '/api/overview') return json(res, 200, overviewPayload(uid, isOwner));
   if (method === 'GET' && pathname === '/api/servers') return json(res, 200, serversPayload(uid, isOwner));
-  if (method === 'GET' && pathname === '/api/errors') return json(res, 200, errorsPayload(uid, isOwner));
+  if (method === 'GET' && pathname === '/api/errors') return json(res, 200, errorsPayload(uid, isOwner, url.searchParams.get('bot') || ''));
+  if (method === 'GET' && pathname === '/api/audit') return json(res, 200, auditPayload(uid, isOwner));
+  if (method === 'GET' && pathname === '/api/blacklist') {
+    if (!isOwner) return json(res, 403, { error: 'Réservé aux owners.' });
+    return json(res, 200, blacklistPayload());
+  }
+
+  const readBody = async () => {
+    try {
+      return { body: await readJson(req) };
+    } catch (e) {
+      json(res, e.status || 400, { ok: false, error: e.message });
+      return null;
+    }
+  };
+  const OWNER_ONLY = new Set(['/api/maintenance', '/api/errors/clear', '/api/blacklist', '/api/blacklist/remove']);
+  if (method === 'POST' && OWNER_ONLY.has(pathname) && !isOwner) return json(res, 403, { ok: false, error: 'Action réservée aux owners.' });
+
+  if (method === 'POST' && pathname === '/api/bulk') {
+    const parsed = await readBody();
+    if (!parsed) return;
+    const result = await actBulk(uid, isOwner, String(parsed.body.action || ''), await actorOf(uid));
+    return json(res, result.ok ? 200 : 400, result);
+  }
+  if (method === 'POST' && pathname === '/api/maintenance') {
+    const parsed = await readBody();
+    if (!parsed) return;
+    return json(res, 200, actMaintenance(parsed.body, await actorOf(uid)));
+  }
+  if (method === 'POST' && pathname === '/api/errors/clear') {
+    errorlog.clear?.();
+    logAudit(await actorOf(uid), 'errors_clear', 'Journal des erreurs vidé');
+    return json(res, 200, { ok: true, message: 'Journal des erreurs vidé.' });
+  }
+  if (method === 'POST' && pathname === '/api/blacklist') {
+    const parsed = await readBody();
+    if (!parsed) return;
+    const result = await actBlacklistAdd(parsed.body.userId, parsed.body.reason, await actorOf(uid));
+    return json(res, result.ok ? 200 : 400, result);
+  }
+  if (method === 'POST' && pathname === '/api/blacklist/remove') {
+    const parsed = await readBody();
+    if (!parsed) return;
+    const result = await actBlacklistRemove(parsed.body.userId, await actorOf(uid));
+    return json(res, result.ok ? 200 : 400, result);
+  }
 
   const m = /^\/api\/bots\/(\d+)(?:\/([a-z]+))?$/.exec(pathname);
   if (m) {
@@ -798,15 +1177,25 @@ async function handle(req, res) {
     if (!isOwner && String(sub.ownerId) !== String(uid)) return json(res, 403, { error: 'Accès refusé.' });
     if (method === 'GET' && !m[2]) return json(res, 200, await botDetail(sub, isOwner));
     if (method === 'POST' && m[2]) {
-      let body;
-      try { body = await readJson(req); } catch (e) { return json(res, e.status || 400, { ok: false, error: e.message }); }
+      const parsed = await readBody();
+      if (!parsed) return;
+      const body = parsed.body;
+      if (['extend', 'suspend', 'unsuspend', 'delete'].includes(m[2]) && !isOwner) {
+        return json(res, 403, { ok: false, error: 'Action réservée aux owners.' });
+      }
+      const actor = await actorOf(uid);
       let result;
-      if (m[2] === 'start') result = await actStart(sub);
-      else if (m[2] === 'stop') result = actStop(sub);
-      else if (m[2] === 'restart') result = await actStart(sub);
-      else if (m[2] === 'update') result = await actUpdate(sub);
-      else if (m[2] === 'token') result = await actToken(sub, body.token);
-      else if (m[2] === 'status') result = actStatus(sub, body);
+      if (m[2] === 'start') result = await actStart(sub, actor);
+      else if (m[2] === 'stop') result = actStop(sub, actor);
+      else if (m[2] === 'restart') result = await actStart(sub, actor, 'restart');
+      else if (m[2] === 'update') result = await actUpdate(sub, actor);
+      else if (m[2] === 'token') result = await actToken(sub, body.token, actor);
+      else if (m[2] === 'status') result = actStatus(sub, body, actor);
+      else if (m[2] === 'rename') result = actRename(sub, body.name, actor);
+      else if (m[2] === 'extend') result = await actExtend(sub, body.days, actor);
+      else if (m[2] === 'suspend') result = await actSuspend(sub, body.reason, actor);
+      else if (m[2] === 'unsuspend') result = await actUnsuspend(sub, actor);
+      else if (m[2] === 'delete') result = body.confirm === 'SUPPRIMER' ? await actDelete(sub, actor) : { ok: false, error: 'Confirmation requise.' };
       else return json(res, 404, { ok: false, error: 'Action inconnue.' });
       if (result.ok && m[2] === 'restart') result.message = 'Bot redémarré.';
       return json(res, result.ok ? 200 : 400, result);
@@ -931,5 +1320,5 @@ module.exports = {
   signSession,
   verifySession,
   // exports utiles aux tests
-  _test: { loadConfig, botView, overviewPayload, listSubs: visibleSubs, handle, states, knownUsers },
+  _test: { loadConfig, botView, overviewPayload, errorsPayload, auditPayload, blacklistPayload, listSubs: visibleSubs, handle, states, knownUsers, setOwnerOverride: fn => { ownerOverride = fn || null; } },
 };
