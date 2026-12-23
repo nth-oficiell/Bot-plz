@@ -442,42 +442,6 @@ module.exports = [
     }
   },
   {
-    name: 'roleaddall', description: 'Ajouter un rôle à tous les membres du serveur', category: 'moderation', perms: [P.ManageRoles], mod: true, usage: '<@role>',
-    execute: async ctx => {
-      if (!can(ctx, P.ManageRoles)) return deny(ctx);
-      const role = resolveRole(ctx.guild, ctx.args[0]);
-      if (!role || role.id === ctx.guild.id || role.managed || !role.editable) return ctx.fail('Rôle invalide ou au-dessus de mon rôle le plus haut.');
-      if (salonsroles.roleBlocked(ctx.guild.id, 'antiaddrole', role.id)) return ctx.fail(`**${role.name}** ne peut pas être ajouté via cette commande.`);
-      const members = await ctx.guild.members.fetch();
-      const targets = [...members.values()].filter(m => !m.user.bot && !m.roles.cache.has(role.id));
-      let done = 0;
-      for (let i = 0; i < targets.length; i += 8) {
-        const res = await Promise.all(targets.slice(i, i + 8).map(m => m.roles.add(role, `Roleaddall par ${ctx.author.tag}`).then(() => true).catch(() => false)));
-        done += res.filter(Boolean).length;
-      }
-      await logAction(ctx, 'Roleaddall', `<@&${role.id}> → ${done} membre(s)`, null, `Par ${ctx.author.tag}`);
-      return ctx.ok('Rôle ajouté à tous', `<@&${role.id}> ajouté à **${done}** membre(s) (${targets.length - done} échec(s)).`);
-    }
-  },
-  {
-    name: 'roleremoveall', description: 'Retirer un rôle à tous les membres du serveur', category: 'moderation', perms: [P.ManageRoles], mod: true, usage: '<@role>',
-    execute: async ctx => {
-      if (!can(ctx, P.ManageRoles)) return deny(ctx);
-      const role = resolveRole(ctx.guild, ctx.args[0]);
-      if (!role || role.id === ctx.guild.id || role.managed || !role.editable) return ctx.fail('Rôle invalide ou au-dessus de mon rôle le plus haut.');
-      if (salonsroles.roleBlocked(ctx.guild.id, 'antidelrole', role.id)) return ctx.fail(`**${role.name}** ne peut pas être retiré via cette commande.`);
-      const members = await ctx.guild.members.fetch();
-      const targets = [...members.values()].filter(m => m.roles.cache.has(role.id));
-      let done = 0;
-      for (let i = 0; i < targets.length; i += 8) {
-        const res = await Promise.all(targets.slice(i, i + 8).map(m => m.roles.remove(role, `Roleremoveall par ${ctx.author.tag}`).then(() => true).catch(() => false)));
-        done += res.filter(Boolean).length;
-      }
-      await logAction(ctx, 'Roleremoveall', `<@&${role.id}> → ${done} membre(s)`, null, `Par ${ctx.author.tag}`);
-      return ctx.ok('Rôle retiré à tous', `<@&${role.id}> retiré à **${done}** membre(s) (${targets.length - done} échec(s)).`);
-    }
-  },
-  {
     name: 'voicekick', description: 'Déconnecter un membre d\'un salon vocal', category: 'moderation', perms: [P.MoveMembers], mod: true, usage: '<@membre> [raison]',
     execute: async ctx => {
       if (!can(ctx, P.MoveMembers)) return deny(ctx);
@@ -594,22 +558,6 @@ module.exports = [
     }
   },
   {
-    name: 'renew', description: 'Recréer le salon actuel (supprime tous les messages)', category: 'moderation', perms: [P.ManageChannels], mod: true, usage: '[#salon]',
-    execute: async ctx => {
-      if (!ctx.can([P.ManageChannels], { mod: true })) return deny(ctx);
-      const old = ctx.args[0] ? resolveChannel(ctx.guild, ctx.args[0], [ChannelType.GuildText, ChannelType.GuildAnnouncement]) : ctx.channel;
-      if (!old || typeof old.clone !== 'function') return ctx.fail('Impossible de recréer ce salon.');
-      if (salonsroles.renewProtected(old)) return ctx.fail('Ce salon est protégé contre le renew.');
-      const fresh = await old.clone({ reason: `Renew par ${ctx.author.tag}` });
-      if (old.parentId) await fresh.setParent(old.parentId, { lockPermissions: false }).catch(() => {});
-      if (typeof old.position === 'number') await fresh.setPosition(old.position).catch(() => {});
-      await old.delete(`Renew par ${ctx.author.tag}`);
-      await logAction(ctx, 'Renew', `<#${fresh.id}> (\`${fresh.name}\`)`, null, `Salon recréé par ${ctx.author.tag}`);
-      if (old.id !== ctx.channel.id) return ctx.ok('Salon recréé', `Le salon a été recréé : <#${fresh.id}>.`);
-      await fresh.send(payload({ title: 'Salon recréé', body: `Le salon a été recréé par <@${ctx.author.id}>.`, color: COLORS.yellow })).catch(() => {});
-    }
-  },
-  {
     name: 'massiverole', description: 'Ajouter ou retirer un rôle à tous les membres du serveur', category: 'moderation', perms: [P.Administrator], usage: '<add|remove> <@role>',
     execute: async ctx => {
       if (!ctx.guild.ownerId || (ctx.guild.ownerId !== ctx.author.id && !ctx.can([P.Administrator]))) return deny(ctx);
@@ -628,21 +576,6 @@ module.exports = [
       }
       await logAction(ctx, 'Massiverole', `<@&${role.id}> (${action}) → ${done} membre(s)`, null, `Par ${ctx.author.tag}`);
       return ctx.ok('Rôle mis à jour', `<@&${role.id}> ${action === 'add' ? 'ajouté à' : 'retiré de'} **${done}** membre(s) (${targets.length - done} échec(s)).`);
-    }
-  },
-  {
-    name: 'emoji', description: 'Ajouter des émojis personnalisés copiés depuis un autre serveur', category: 'moderation', perms: [P.ManageGuildExpressions], mod: true, usage: '<émojis...>',
-    execute: async ctx => {
-      if (!ctx.can([P.ManageGuildExpressions], { mod: true })) return deny(ctx);
-      const found = [...ctx.args.join(' ').matchAll(/<(a?):(\w{2,32}):(\d{17,20})>/g)];
-      if (!found.length) return ctx.fail('Veuillez spécifier au moins un émoji personnalisé.');
-      let added = 0;
-      for (const [, animated, name, id] of found) {
-        const url = `https://cdn.discordapp.com/emojis/${id}.${animated ? 'gif' : 'png'}`;
-        await ctx.guild.emojis.create({ attachment: url, name, reason: `Emoji ajouté par ${ctx.author.tag}` }).then(() => added++).catch(() => {});
-      }
-      if (!added) return ctx.fail("Aucun émoji n'a pu être ajouté (limite de slots ou permissions insuffisantes).");
-      return ctx.ok('Émojis ajoutés', `${added} émoji(s) ajouté(s) au serveur (${found.length - added} échec(s)).`);
     }
   },
   {

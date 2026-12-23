@@ -307,17 +307,6 @@ module.exports = [
   },
 
   // ===== Rôles =====
-  {
-    name: 'delrole', description: 'Retirer un rôle à un membre', category: 'salons', perms: [P.ManageRoles], usage: '<@membre> <@role>',
-    execute: async (ctx) => {
-      if (!ctx.can([P.ManageRoles])) return deny(ctx);
-      const { member, role } = await memberAndRole(ctx, ctx.args);
-      if (sr.roleBlocked(ctx.guild.id, 'antidelrole', role.id)) throw new UserError(`**${role.name}** ne peut pas être retiré via cette commande.`);
-      if (!member.roles.cache.has(role.id)) throw new UserError('Ce membre ne possède pas ce rôle.');
-      await member.roles.remove(role, `Delrole par ${ctx.author.tag}`);
-      return ctx.ok('Rôle retiré', `${role} retiré à ${member}.`);
-    }
-  },
   roleListCommand({ name: 'antiaddrole', description: 'Rôles impossibles à ajouter aux membres', key: 'antiaddrole', title: 'Rôles impossibles à ajouter' }),
   roleListCommand({ name: 'antibanrole', description: 'Rôles protégés contre les bans', key: 'antibanrole', title: 'Rôles protégés contre les bans' }),
   roleListCommand({ name: 'antidelrole', description: 'Rôles impossibles à retirer aux membres', key: 'antidelrole', title: 'Rôles impossibles à retirer' }),

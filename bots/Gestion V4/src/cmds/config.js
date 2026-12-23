@@ -75,42 +75,6 @@ module.exports = [
     ...roleListCommand({ name: 'autorole', description: 'Ouvrir le panneau des rôles automatiques', key: 'autorole', label: 'Autorole', view: 'autorole' })
   },
   {
-    name: 'autoroleadd', description: 'Ajouter un rôle automatique pour les nouveaux membres', category: 'config', usage: '<@role>',
-    execute: ctx => {
-      if (!ctx.can([P.ManageRoles])) return deny(ctx);
-      const role = resolveRole(ctx.guild, ctx.args[0]);
-      if (!role || role.id === ctx.guild.id) return ctx.fail('Rôle invalide.');
-      if (role.managed) return ctx.fail('Ce rôle est géré par une intégration et ne peut pas être attribué.');
-      if (!role.editable) return ctx.fail('Ce rôle est au-dessus de mon rôle le plus haut.');
-      const roles = (store.peek(ctx.guild.id, 'autorole')?.roles || []).slice();
-      if (roles.includes(role.id)) return ctx.fail('Ce rôle est déjà dans la liste.');
-      if (roles.length >= 10) return ctx.fail('Limite de 10 rôles automatiques atteinte.');
-      roles.push(role.id);
-      store.set(ctx.guild.id, 'autorole', { roles });
-      return ctx.ok('Rôle automatique ajouté', `<@&${role.id}> sera donné aux nouveaux membres.`);
-    }
-  },
-  {
-    name: 'autoroleremove', description: 'Retirer un rôle automatique', category: 'config', usage: '<@role>',
-    execute: ctx => {
-      if (!ctx.can([P.ManageRoles])) return deny(ctx);
-      const role = resolveRole(ctx.guild, ctx.args[0]);
-      if (!role) return ctx.fail('Rôle invalide.');
-      const roles = (store.peek(ctx.guild.id, 'autorole')?.roles || []).slice();
-      if (!roles.includes(role.id)) return ctx.fail("Ce rôle n'est pas dans la liste.");
-      store.set(ctx.guild.id, 'autorole', { roles: roles.filter(id => id !== role.id) });
-      return ctx.ok('Rôle automatique retiré', `<@&${role.id}> ne sera plus donné aux nouveaux membres.`);
-    }
-  },
-  {
-    name: 'autoroleclear', description: 'Supprimer tous les rôles automatiques', category: 'config',
-    execute: ctx => {
-      if (!ctx.can([P.ManageRoles])) return deny(ctx);
-      store.set(ctx.guild.id, 'autorole', { roles: [] });
-      return ctx.ok('Autorole vidé', 'Les nouveaux membres ne recevront plus de rôle automatique.');
-    }
-  },
-  {
     ...roleListCommand({ name: 'modrole', description: 'Ouvrir le panneau des rôles modérateurs', key: 'modroles', label: 'Rôles modérateurs', view: 'modrole' })
   },
   {

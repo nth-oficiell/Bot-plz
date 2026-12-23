@@ -57,18 +57,6 @@ async function voiceState(ctx, name, apply, done, perm) {
 
 module.exports = [
   {
-    name: 'unvoicemute', description: 'Unmute un membre en vocal', category: 'vocal', usage: '<@membre> [raison]',
-    execute: ctx => voiceState(ctx, 'unvoicemute', (m, r) => m.voice.setMute(false, r), 'a été unmute en vocal', P.MuteMembers)
-  },
-  {
-    name: 'voicedeaf', description: 'Mute casque un membre en vocal', category: 'vocal', usage: '<@membre> [raison]',
-    execute: ctx => voiceState(ctx, 'voicedeaf', (m, r) => m.voice.setDeaf(true, r), 'a été mis en sourdine casque', P.DeafenMembers)
-  },
-  {
-    name: 'unvoicedeaf', description: 'Unmute casque un membre en vocal', category: 'vocal', usage: '<@membre> [raison]',
-    execute: ctx => voiceState(ctx, 'unvoicedeaf', (m, r) => m.voice.setDeaf(false, r), "n'est plus en sourdine casque", P.DeafenMembers)
-  },
-  {
     name: 'bring', description: "Déplacer tous les membres d'un salon vocal (ou de tous) vers un autre salon", category: 'vocal', usage: '[all] [salon source] [salon destination]',
     execute: async ctx => {
       if (!allowed(ctx, P.MoveMembers)) return deny(ctx);

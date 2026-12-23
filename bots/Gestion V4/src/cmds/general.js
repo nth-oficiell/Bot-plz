@@ -252,10 +252,6 @@ module.exports = [
     }
   },
   {
-    name: 'uptime', description: 'Afficher depuis combien de temps le bot est en ligne', category: 'general',
-    execute: ctx => ctx.note('Uptime', `Le bot est en ligne depuis **${fmtDuration(ctx.client.uptime)}**.`)
-  },
-  {
     name: 'membercount', description: 'Afficher le nombre de membres du serveur', category: 'general',
     execute: ctx => {
       const members = [...ctx.guild.members.cache.values()];
