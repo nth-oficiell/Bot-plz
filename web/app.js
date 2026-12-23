@@ -59,6 +59,21 @@
     update: ['Mettre à jour le code', 'Le code source des bots visibles sera recopié depuis le modèle, puis les bots seront redémarrés.', 'Mettre à jour', false],
   };
 
+  // Icônes monochromes (style trait), sans emoji.
+  const ico = d => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const ICONS = {
+    overview: ico('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'),
+    bots: ico('<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M8 4h8M9 13h.01M15 13h.01M9 17h6"/>'),
+    servers: ico('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>'),
+    errors: ico('<path d="M12 4 3 20h18L12 4z"/><path d="M12 10v4M12 17h.01"/>'),
+    blacklist: ico('<circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6"/>'),
+    audit: ico('<path d="M4 6h16M4 12h16M4 18h10"/>'),
+    account: ico('<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5"/>'),
+    search: ico('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'),
+    refresh: ico('<path d="M20 11a8 8 0 0 0-14.9-3M4 5v3h3M4 13a8 8 0 0 0 14.9 3M20 19v-3h-3"/>'),
+    close: ico('<path d="M6 6l12 12M18 6L6 18"/>'),
+  };
+
   const S = {
     brand: 'Glow Bots',
     info: null,
@@ -218,56 +233,43 @@
         Vérifie qu'il est démarré (token valide dans <code>config.js</code>), puis recharge cette page.
       </div>`;
     return `
-      <div class="bg-orbs"><span></span><span></span><span></span></div>
       <div class="login-wrap">
         <div class="login-card">
-          <div class="login-hero">
-            <div class="brand-row">
-              <div class="brand-logo">${esc(initialOf(S.brand))}</div>
-              <div><div class="brand-name">${esc(S.brand)}</div><div class="brand-sub">Panneau de gestion</div></div>
-            </div>
-            <h1>Gère tous tes bots<br><em>depuis un seul panneau.</em></h1>
-            <p>Connecte-toi avec Discord pour retrouver tes bots, suivre leur état en direct et tout contrôler.</p>
-            <ul class="feature-list">
-              <li><span>⚡</span><div><b>Contrôle complet</b> — démarre, arrête, redémarre et mets à jour tes bots en un clic.</div></li>
-              <li><span>🔑</span><div><b>Tokens et statuts</b> — change le token, règle la présence et le texte d'activité.</div></li>
-              <li><span>🌐</span><div><b>Serveurs et erreurs</b> — vois les serveurs de tes bots et les erreurs récentes.</div></li>
-              <li><span>👑</span><div><b>Côté owner</b> — abonnements, suspension, blacklist globale, maintenance et actions groupées.</div></li>
-            </ul>
+          <div class="brand-row">
+            <div class="brand-logo">${esc(initialOf(S.brand))}</div>
+            <div><div class="brand-name">${esc(S.brand)}</div><div class="brand-sub">Panneau de gestion</div></div>
           </div>
-          <div class="login-side">
-            <h2>Connexion</h2>
-            <p>Utilise le compte Discord qui possède tes bots (ou un compte owner).</p>
-            ${configured
-              ? `<a class="btn-discord" href="/auth/login"><span>Discord</span> Se connecter avec Discord</a>`
-              : `<button class="btn-discord" disabled style="opacity:.5;cursor:not-allowed"><span>Discord</span> Connexion indisponible</button>`}
-            <div class="login-note">Connexion sécurisée via Discord OAuth2 (sans secret à configurer). Aucun mot de passe n'est demandé.</div>
-            ${setup}
-          </div>
+          <h1>Connexion</h1>
+          <p>Connecte-toi avec le compte Discord qui possède tes bots (ou un compte owner).</p>
+          ${configured
+            ? `<a class="btn-discord" href="/auth/login">Se connecter avec Discord</a>`
+            : `<button class="btn-discord" disabled>Connexion indisponible</button>`}
+          <div class="login-note">Connexion sécurisée via Discord OAuth2. Aucun mot de passe n'est demandé.</div>
+          ${setup}
         </div>
       </div>`;
   }
 
   // ---------------------------------- contenu ----------------------------------
 
-  function statCard(ico, value, label, cls, sub) {
-    return `<div class="stat-card ${cls || ''}"><div class="stat-ico">${ico}</div><div><div class="stat-value">${esc(value)}</div><div class="stat-label">${esc(label)}</div>${sub ? `<div class="stat-sub">${esc(sub)}</div>` : ''}</div></div>`;
+  function statCard(value, label, cls, sub) {
+    return `<div class="stat-card ${cls || ''}"><div class="stat-label">${esc(label)}</div><div class="stat-value">${esc(value)}</div>${sub ? `<div class="stat-sub">${esc(sub)}</div>` : ''}</div>`;
   }
 
   function overviewHtml() {
     const o = S.overview;
     const name = S.me ? (S.me.globalName || S.me.username) : '';
     if (!o) {
-      return `<div class="hero-card"><div><h2>Bonjour ${esc(name)} 👋</h2><p>Chargement de tes données...</p></div></div>`;
+      return `<div class="hero-card"><div><h2>Bonjour, ${esc(name)}</h2><p>Chargement de tes données...</p></div></div>`;
     }
     const b = o.bots || {};
     const expiring = o.expiring || [];
     const owner = o.scope === 'owner';
     const stats = [
-      statCard('🤖', fmtNum(b.total), 'Bots', '', owner ? `Pour ${fmtNum(o.clients)} client(s)` : 'Liés à ton compte'),
-      statCard('🟢', fmtNum(b.online), 'En ligne', 'ok', b.starting ? `${fmtNum(b.starting)} en démarrage` : ''),
-      statCard('⏸️', fmtNum((b.offline || 0) + (b.stopped || 0)), 'Arrêtés / hors ligne', 'muted', ''),
-      statCard('⏳', fmtNum(expiring.length), 'Expirent bientôt', expiring.length ? 'warn' : 'muted', 'Dans les 7 jours'),
+      statCard(fmtNum(b.total), 'Bots', '', owner ? `Pour ${fmtNum(o.clients)} client(s)` : 'Liés à ton compte'),
+      statCard(fmtNum(b.online), 'En ligne', 'ok', b.starting ? `${fmtNum(b.starting)} en démarrage` : ''),
+      statCard(fmtNum((b.offline || 0) + (b.stopped || 0)), 'Arrêtés / hors ligne', 'muted', ''),
+      statCard(fmtNum(expiring.length), 'Expirent bientôt', expiring.length ? 'warn' : 'muted', 'Dans les 7 jours'),
     ].join('');
 
     let ownerBlock = '';
@@ -275,10 +277,10 @@
       const m = o.manager || {};
       ownerBlock = `
         <div class="stats-grid">
-          ${statCard('👥', fmtNum(o.clients), 'Clients', '', '')}
-          ${statCard('🌐', fmtNum((o.servers || {}).count), 'Serveurs', '', `${fmtNum((o.servers || {}).botCount)} bot(s) connecté(s)${o.servers && o.servers.personalBots ? ` dont ${fmtNum(o.servers.personalBots)} perso` : ''}`)}
-          ${statCard('⚠️', fmtNum(o.errors24h), 'Erreurs (24 h)', o.errors24h ? 'danger' : 'muted', '')}
-          ${statCard('🛰️', m.ping != null ? `${m.ping} ms` : '—', 'Manager', m.ping != null && m.ping > 400 ? 'warn' : 'ok', `${m.tag || 'Bot manager'}${m.sync && m.sync.sha ? ` · commit ${m.sync.sha}` : ''}`)}
+          ${statCard(fmtNum(o.clients), 'Clients', '', '')}
+          ${statCard(fmtNum((o.servers || {}).count), 'Serveurs', '', `${fmtNum((o.servers || {}).botCount)} bot(s) connecté(s)${o.servers && o.servers.personalBots ? ` dont ${fmtNum(o.servers.personalBots)} perso` : ''}`)}
+          ${statCard(fmtNum(o.errors24h), 'Erreurs (24 h)', o.errors24h ? 'danger' : 'muted', '')}
+          ${statCard(m.ping != null ? `${m.ping} ms` : '—', 'Manager', m.ping != null && m.ping > 400 ? 'warn' : 'ok', `${m.tag || 'Bot manager'}${m.sync && m.sync.sha ? ` · commit ${m.sync.sha}` : ''}`)}
         </div>`;
     }
 
@@ -287,7 +289,7 @@
       const mt = o.maintenance || {};
       maintBlock = `
         <div class="card maintenance-card">
-          <h3 class="card-title">🛠️ Mode maintenance de la boutique ${mt.enabled ? '<span class="pill warn"><i class="dot"></i>Activée</span>' : '<span class="pill ok"><i class="dot"></i>Désactivée</span>'}</h3>
+          <h3 class="card-title">Mode maintenance de la boutique ${mt.enabled ? '<span class="pill warn"><i class="dot"></i>Activée</span>' : '<span class="pill ok"><i class="dot"></i>Désactivée</span>'}</h3>
           ${mt.enabled
             ? `<p class="muted small" style="margin-top:-6px">Les achats et renouvellements sont bloqués. Message affiché : « ${esc(mt.message)} »${mt.since ? ` · depuis ${esc(fmtAgo(mt.since))}` : ''}</p>
                <button class="btn small danger" data-action="maintenance-off">Désactiver la maintenance</button>`
@@ -321,7 +323,7 @@
           const pct = total ? Math.round((n / total) * 100) : 0;
           return `<div class="progress-row">
             <div class="progress-head"><span>${esc(p)}</span><span class="muted">${n} bot${n > 1 ? 's' : ''} · ${pct}%</span></div>
-            <div class="progress-bar"><i style="width:${pct}%;background:linear-gradient(90deg, ${esc(colorOf(p))}, ${esc(colorOf(p))}88)"></i></div>
+            <div class="progress-bar"><i style="width:${pct}%;background:${esc(colorOf(p))}"></i></div>
           </div>`;
         }).join('')}</div>`
       : `<div class="empty">Aucun bot pour le moment.</div>`;
@@ -329,12 +331,12 @@
     return `
       <div class="hero-card">
         <div>
-          <h2>Bonjour ${esc(name)} 👋</h2>
+          <h2>Bonjour, ${esc(name)}</h2>
           <p>${owner ? 'Tu es owner : tu vois et gères tous les bots du manager.' : 'Voici l’état de tes bots. Tout se gère depuis ce panneau.'}</p>
         </div>
         <div class="hero-actions">
           <button class="btn primary" data-view="bots">Voir ${S.me.isOwner ? 'tous les bots' : 'mes bots'}</button>
-          <button class="btn ghost" data-action="refresh">Actualiser</button>
+          <button class="btn" data-action="refresh">Actualiser</button>
         </div>
       </div>
       <div class="stats-grid">${stats}</div>
@@ -342,11 +344,11 @@
       ${maintBlock}
       <div class="grid-2">
         <div class="card">
-          <h3 class="card-title">⏳ Prochaines expirations</h3>
+          <h3 class="card-title">Prochaines expirations</h3>
           ${expiringHtml}
         </div>
         <div class="card">
-          <h3 class="card-title">📦 Répartition par produit</h3>
+          <h3 class="card-title">Répartition par produit</h3>
           ${productsHtml}
         </div>
       </div>`;
@@ -370,7 +372,7 @@
     const ownerLine = S.me && S.me.isOwner && b.owner && b.owner.id !== S.me.id
       ? `<div class="bot-owner"><img src="${esc(b.owner.avatar)}" alt=""> ${esc(b.owner.username || 'Client')} <span class="muted">(${esc(b.owner.id)})</span></div>`
       : '';
-    const exp = b.expired ? '<span class="pill danger">Expiré</span>' : (b.remainingMs != null ? fmtRemaining(b.remainingMs) : '—');
+    const exp = b.expired ? 'Expiré' : (b.remainingMs != null ? fmtRemaining(b.remainingMs) : '—');
     return `
       <article class="bot-card" style="--pc:${esc(colorOf(b.product))}">
         <div class="bot-head">
@@ -414,10 +416,10 @@
       : `<div class="empty"><b>Aucun bot trouvé</b>${S.search ? 'Essaie une autre recherche.' : (S.me && S.me.isOwner ? 'Aucun bot sur le manager.' : "Aucun bot n'est associé à ce compte Discord.")}</div>`;
     const bulk = `
       <div class="bulk-bar">
-        <button class="btn small" data-bulk="start" ${S.bulkBusy ? 'disabled' : ''}>▶ Tout démarrer</button>
-        <button class="btn small" data-bulk="restart" ${S.bulkBusy ? 'disabled' : ''}>↻ Tout redémarrer</button>
-        <button class="btn small danger" data-bulk="stop" ${S.bulkBusy ? 'disabled' : ''}>⏹ Tout arrêter</button>
-        <button class="btn small" data-bulk="update" ${S.bulkBusy ? 'disabled' : ''}>⬆ Mettre à jour le code</button>
+        <button class="btn small" data-bulk="start" ${S.bulkBusy ? 'disabled' : ''}>Tout démarrer</button>
+        <button class="btn small" data-bulk="restart" ${S.bulkBusy ? 'disabled' : ''}>Tout redémarrer</button>
+        <button class="btn small danger" data-bulk="stop" ${S.bulkBusy ? 'disabled' : ''}>Tout arrêter</button>
+        <button class="btn small" data-bulk="update" ${S.bulkBusy ? 'disabled' : ''}>Mettre à jour le code</button>
       </div>`;
     return `
       <div class="toolbar"><div class="filters">${pills}</div><div class="toolbar-right"><span class="muted small">${list.length} bot(s) affiché(s)</span>${bulk}</div></div>
@@ -432,9 +434,9 @@
     if (q) list = list.filter(s => String(s.name || '').toLowerCase().includes(q) || (s.bots || []).some(b => typeof b === 'object' && String(b.name || '').toLowerCase().includes(q)));
     const summary = `
       <div class="stats-grid">
-        ${statCard('🌐', fmtNum((d.servers || []).length), 'Serveurs', '', '')}
-        ${statCard('🤖', fmtNum(d.botCount || 0), 'Bots connectés', 'ok', d.personalBots ? `dont ${fmtNum(d.personalBots)} perso` : '')}
-        ${statCard('👥', fmtNum((d.servers || []).reduce((n, s) => Math.max(n, Number(s.members) || 0), 0)), 'Plus gros serveur', 'muted', 'Membres')}
+        ${statCard(fmtNum((d.servers || []).length), 'Serveurs', '', '')}
+        ${statCard(fmtNum(d.botCount || 0), 'Bots connectés', 'ok', d.personalBots ? `dont ${fmtNum(d.personalBots)} perso` : '')}
+        ${statCard(fmtNum((d.servers || []).reduce((n, s) => Math.max(n, Number(s.members) || 0), 0)), 'Plus gros serveur', 'muted', 'Membres')}
       </div>`;
     const rows = list.length
       ? `<div class="list">${list.map(s => {
@@ -489,7 +491,7 @@
     const rows = items.length
       ? `<div class="list">${items.map(e => `
           <div class="list-row">
-            <div class="srv-ico">🚫</div>
+            <div class="srv-ico">${ICONS.blacklist}</div>
             <div class="list-main">
               <div class="list-name">${esc(e.username || 'Utilisateur Discord')} <span class="muted small">· ${esc(e.id)}</span></div>
               <div class="list-sub">${e.reason ? `Raison : ${esc(e.reason)} · ` : ''}ajouté ${esc(fmtAgo(e.at))}${e.by ? ` · par ${esc(e.by)}` : ''}</div>
@@ -499,7 +501,7 @@
       : `<div class="empty"><b>Blacklist vide</b>Aucun utilisateur banni sur tous les serveurs.</div>`;
     return `
       <div class="card">
-        <h3 class="card-title">🚫 Blacklister un utilisateur partout</h3>
+        <h3 class="card-title">Blacklister un utilisateur</h3>
         <p class="muted small" style="margin-top:-6px">La personne est bannie de tous les serveurs de tous les bots connectés (manager et bots clients), puis re-bannie si elle revient.</p>
         <form data-form="blacklist">
           <div class="form-row">
@@ -509,7 +511,7 @@
           <div class="form-actions"><button class="btn danger small" type="submit">Blacklister partout</button></div>
         </form>
       </div>
-      <div class="card"><h3 class="card-title">📋 Utilisateurs blacklistés <span class="muted small">(${items.length})</span></h3>${rows}</div>`;
+      <div class="card"><h3 class="card-title">Utilisateurs blacklistés <span class="muted small">(${items.length})</span></h3>${rows}</div>`;
   }
 
   function auditHtml() {
@@ -544,7 +546,7 @@
       </div>
       <div class="grid-2">
         <div class="card">
-          <h3 class="card-title">🪪 Identité Discord</h3>
+          <h3 class="card-title">Identité Discord</h3>
           <div class="kv">
             <div class="mini"><span>ID Discord</span><b>${esc(me.id)}</b></div>
             <div class="mini"><span>Rôle</span><b>${me.isOwner ? 'Owner (tous les bots)' : 'Client (ses bots)'}</b></div>
@@ -553,7 +555,7 @@
           </div>
         </div>
         <div class="card">
-          <h3 class="card-title">🛡️ Accès</h3>
+          <h3 class="card-title">Accès</h3>
           <p class="muted small" style="margin-top:-4px">${me.isOwner ? "En tant qu'owner, tu vois et gères tous les bots, les serveurs de tous les bots et le journal complet des erreurs." : 'Tu vois et gères uniquement les bots liés à ton compte Discord. Les autres clients ne voient pas tes bots.'}</p>
           <div class="kv">
             <div class="mini"><span>Bots visibles</span><b>${me.isOwner ? 'Tous' : 'Les tiens'}</b></div>
@@ -562,7 +564,7 @@
         </div>
       </div>
       <div class="card">
-        <h3 class="card-title">💡 Bon à savoir</h3>
+        <h3 class="card-title">Bon à savoir</h3>
         <p class="muted small" style="margin:0">• Le renouvellement d'un abonnement se fait avec <code>/renewbot</code> sur Discord, ou avec « Prolonger » dans les détails d'un bot (owners).<br>
         • Le code source d'un bot se met à jour avec le bouton « Mettre à jour » dans ses détails (ou « Mettre à jour le code » pour tous).<br>
         • Ne partage jamais le token d'un bot : il donne le contrôle total du bot.<br>
@@ -586,17 +588,16 @@
   function shellHtml() {
     const me = S.me;
     const views = [
-      ['overview', "Vue d'ensemble", '◈'],
-      ['bots', me.isOwner ? 'Tous les bots' : 'Mes bots', '🤖'],
-      ['servers', 'Serveurs', '🌐'],
-      ['errors', 'Erreurs', '⚠️'],
-      ...(me.isOwner ? [['blacklist', 'Blacklist', '🚫']] : []),
-      ['audit', 'Activité', '📜'],
-      ['account', 'Compte', '👤'],
+      ['overview', "Vue d'ensemble"],
+      ['bots', me.isOwner ? 'Tous les bots' : 'Mes bots'],
+      ['servers', 'Serveurs'],
+      ['errors', 'Erreurs'],
+      ...(me.isOwner ? [['blacklist', 'Blacklist']] : []),
+      ['audit', 'Activité'],
+      ['account', 'Compte'],
     ];
-    const nav = views.map(([id, label, ico]) => `<button class="nav-item ${S.view === id ? 'active' : ''}" data-view="${id}"><span class="nav-ico">${ico}</span><span>${esc(label)}</span></button>`).join('');
+    const nav = views.map(([id, label]) => `<button class="nav-item ${S.view === id ? 'active' : ''}" data-view="${id}"><span class="nav-ico">${ICONS[id] || ''}</span><span>${esc(label)}</span></button>`).join('');
     return `
-      <div class="bg-orbs"><span></span><span></span><span></span></div>
       <div class="layout">
         <aside class="sidebar">
           <div class="brand-row">
@@ -616,8 +617,8 @@
           <header class="topbar">
             <div class="topbar-title"><h1>${esc(viewTitle())}</h1><p>${esc(viewSubtitle())}</p></div>
             <div class="topbar-tools">
-              <div class="search"><span>🔍</span><input id="search" type="search" placeholder="Rechercher…" value="${esc(S.search)}" autocomplete="off"></div>
-              <button class="btn ghost" data-action="refresh">↻ Actualiser</button>
+              <div class="search"><span>${ICONS.search}</span><input id="search" type="search" placeholder="Rechercher…" value="${esc(S.search)}" autocomplete="off"></div>
+              <button class="btn ghost" data-action="refresh">${ICONS.refresh}Actualiser</button>
             </div>
           </header>
           <section id="content" class="content">${contentHtml()}</section>
@@ -661,7 +662,7 @@
       : `<div class="empty">Aucune erreur récente pour ce bot.</div>`;
     const isOwner = Boolean(S.me && S.me.isOwner);
     const ownerTools = isOwner ? `
-      <h4>👑 Gestion owner</h4>
+      <h4>Gestion owner</h4>
       <div class="owner-tools">
         <div class="tool-block">
           <div class="tool-title">Prolonger l'abonnement</div>
@@ -698,7 +699,7 @@
                 <div class="sub">${esc(d.product)} · bot n°${esc(d.id)}${d.tag ? ` · ${esc(d.tag)}` : ''}</div>
               </div>
             </div>
-            <button class="icon-btn" type="button" data-action="close-modal" aria-label="Fermer">✕</button>
+            <button class="icon-btn" type="button" data-action="close-modal" aria-label="Fermer">${ICONS.close}</button>
           </div>
           <div class="modal-actions">
             ${online
@@ -723,13 +724,13 @@
           ${d.suspended ? `<div class="setup-box"><b>Bot suspendu.</b> ${esc(d.suspendedReason || 'Contacte le support.')}</div>` : ''}
           ${ownerTools}
 
-          <h4>✏️ Nom du bot</h4>
+          <h4>Nom du bot</h4>
           <form data-form="rename" data-id="${esc(d.id)}" class="inline-form">
             <input name="name" maxlength="40" value="${esc(d.name || '')}" placeholder="${esc(d.product)}" required>
             <button class="btn small" type="submit">Renommer</button>
           </form>
 
-          <h4>📝 Statut personnalisé</h4>
+          <h4>Statut personnalisé</h4>
           <form data-form="status" data-id="${esc(d.id)}">
             <div class="form-row">
               <div class="field"><label>Texte d'activité</label><input name="text" maxlength="128" value="${esc(st.text || '')}" placeholder="Ex. /help · Glow Bots"></div>
@@ -739,11 +740,11 @@
             <div class="form-actions"><button class="btn primary small" type="submit">Enregistrer le statut</button></div>
           </form>
 
-          <h4>🌐 Serveurs du bot</h4>
+          <h4>Serveurs du bot</h4>
           <div class="list">${servers}</div>
-          <h4>⚠️ Erreurs récentes</h4>
+          <h4>Erreurs récentes</h4>
           <div class="list">${errors}</div>
-          ${d.code ? `<div class="code-box">🔐 Code de récupération : <code>${esc(d.code)}</code> — utile si ton compte Discord est banni (commande <code>/recupbot</code>).</div>` : ''}
+          ${d.code ? `<div class="code-box">Code de récupération : <code>${esc(d.code)}</code> — utile si ton compte Discord est banni (commande <code>/recupbot</code>).</div>` : ''}
         </div>
       </div>`;
   }
@@ -758,7 +759,7 @@
               <h3 style="margin:0;font-size:18px">Changer le token</h3>
               <div class="muted small">Bot ${esc(d.name || d.product)} · n°${esc(d.id)}</div>
             </div>
-            <button class="icon-btn" type="button" data-action="back-detail" aria-label="Retour">✕</button>
+            <button class="icon-btn" type="button" data-action="back-detail" aria-label="Retour">${ICONS.close}</button>
           </div>
           <p class="hint">Colle le token du bot (Developer Portal → Bot → Reset Token). Le bot redémarre avec le nouveau token. Le token n'est jamais affiché ni renvoyé.</p>
           <form data-form="token" data-id="${esc(d.id)}">
@@ -779,7 +780,7 @@
         <div class="modal narrow" role="dialog" aria-modal="true">
           <div class="modal-head">
             <div><h3 style="margin:0;font-size:18px">${esc(c.title)}</h3></div>
-            <button class="icon-btn" type="button" data-action="close-modal" aria-label="Fermer">✕</button>
+            <button class="icon-btn" type="button" data-action="close-modal" aria-label="Fermer">${ICONS.close}</button>
           </div>
           <p class="hint">${esc(c.text)}</p>
           <div class="form-actions">
