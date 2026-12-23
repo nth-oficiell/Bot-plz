@@ -1,6 +1,5 @@
 const {
-  PermissionFlagsBits: P, MessageFlags, MediaGalleryBuilder, MediaGalleryItemBuilder, ContainerBuilder,
-  SectionBuilder, ThumbnailBuilder
+  PermissionFlagsBits: P, MessageFlags, MediaGalleryBuilder, MediaGalleryItemBuilder, ContainerBuilder
 } = require('discord.js');
 const botconfig = require('./botconfig');
 const store = require('./store');
@@ -10,30 +9,15 @@ const { td, sep, V2, GRAY } = require('./ui');
 
 const BRAND = '© Glow Bots';
 const onOff = value => (value ? 'Activé' : 'Désactivé');
-// Couleur de la barre du container : violet de la marque par défaut,
-// vert quand une action a réussi, rouge pour une erreur, jaune pour un avertissement.
-const COLORS = { blue: GRAY, gray: GRAY, dark: GRAY, light: GRAY, green: 0x57F287, red: 0xED4245, yellow: 0xFEE75C };
+const COLORS = { blue: GRAY, green: GRAY, red: GRAY, yellow: GRAY, gray: GRAY, dark: GRAY, light: GRAY };
 const NO_MENTIONS = { parse: [] };
 
-const validThumb = url => typeof url === 'string' && /^https?:\/\//.test(url);
-
-function payload({ title, body, color = COLORS.gray, footer, image, thumbnail, rows = [], ephemeral = false } = {}) {
+function payload({ title, body, color = COLORS.gray, footer, image, rows = [], ephemeral = false } = {}) {
   const c = new ContainerBuilder().setAccentColor(0x6366F1);
   if (color !== null && color !== undefined) c.setAccentColor(color);
-  if (validThumb(thumbnail) && (title || body)) {
-    // Titre à gauche et image (avatar, icône) en vignette à droite, puis le texte en dessous.
-    const s = new SectionBuilder().setThumbnailAccessory(new ThumbnailBuilder().setURL(thumbnail));
-    s.addTextDisplayComponents(td(title ? `## ${title}` : String(body)));
-    c.addSectionComponents(s);
-    if (title && body) {
-      c.addSeparatorComponents(sep());
-      c.addTextDisplayComponents(td(String(body)));
-    }
-  } else {
-    if (title) c.addTextDisplayComponents(td(`## ${title}`));
-    if (title && (body || image || rows.length)) c.addSeparatorComponents(sep());
-    if (body) c.addTextDisplayComponents(td(String(body)));
-  }
+  if (title) c.addTextDisplayComponents(td(`## ${title}`));
+  if (title && (body || image || rows.length)) c.addSeparatorComponents(sep());
+  if (body) c.addTextDisplayComponents(td(String(body)));
   if (image) c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(image)));
   for (const r of rows) c.addActionRowComponents(r);
   const foot = footer === undefined ? BRAND : footer;
@@ -201,13 +185,13 @@ function makeContext(message, extra = {}) {
       return ch.send(payload(opts)).catch(e => { console.error('[prefix send]', e); return null; });
     },
     ok(title, body, opts = {}) {
-      return ctx.send({ title, body, color: COLORS.green, ...opts });
+      return ctx.send({ title, body, color: COLORS.gray, ...opts });
     },
     note(title, body, opts = {}) {
       return ctx.send({ title, body, color: COLORS.gray, ...opts });
     },
     fail(text, title = 'Erreur') {
-      return ctx.send({ title, body: text, color: COLORS.red });
+      return ctx.send({ title, body: text, color: COLORS.gray });
     },
     can(perms = [], { mod = false } = {}) {
       return mod ? hasModAccess(ctx.member, ctx.author, ctx.guild?.id, perms) : hasPerm(ctx.member, ctx.author, perms);
