@@ -1254,9 +1254,18 @@ async function handle(req, res) {
     if (!isOwner && String(sub.ownerId) !== String(uid)) return json(res, 403, { error: 'Accès refusé.' });
     if (botsettings.BLOCKED.has(sub.product)) return json(res, 400, { error: 'Pas de statistiques pour ce bot.' });
     if (method !== 'GET') return json(res, 405, { error: 'Méthode non autorisée.' });
-    const guild = runner.get(sub.id)?.guilds?.cache?.get(stm[2]);
+    const bot = runner.get(sub.id);
+    const guild = bot?.guilds?.cache?.get(stm[2]);
     const days = url.searchParams.get('days') === '30' ? 30 : 7;
-    return json(res, 200, { guild: { id: stm[2], name: guild?.name || null, members: guild?.memberCount ?? null }, period: days, ...guildstats.series(sub.id, stm[2], days) });
+    // Compteurs que ce bot ne peut pas voir faute d'intent (ex. Coin n'a pas GuildMembers) : affichés comme indisponibles.
+    const has = name => { try { return Boolean(bot?.options?.intents?.has?.(name)); } catch { return false; } };
+    const unavailable = [];
+    if (bot) {
+      if (!has('GuildMembers')) unavailable.push('joins', 'leaves', 'timeouts');
+      if (!has('GuildMessages')) unavailable.push('messages');
+      if (!has('GuildModeration')) unavailable.push('bans', 'kicks');
+    }
+    return json(res, 200, { guild: { id: stm[2], name: guild?.name || null, members: guild?.memberCount ?? null }, period: days, unavailable, ...guildstats.series(sub.id, stm[2], days) });
   }
 
   // Réglages génériques : du bot entier (/settings) ou d'un serveur (/guilds/<id>/settings).

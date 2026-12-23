@@ -924,9 +924,12 @@
     const t = c.totals;
     const sanctions = t.bans + t.kicks + t.timeouts;
     const net = t.joins - t.leaves;
+    const off = new Set(c.unavailable || []);
+    const na = (...keys) => keys.every(k => off.has(k));
+    const NA = 'Non suivi par ce bot';
     const tile = (label, value, sub) => `<div class="st-tile"><div class="st-label">${esc(label)}</div><div class="st-value">${esc(value)}</div>${sub ? `<div class="st-sub">${esc(sub)}</div>` : ''}</div>`;
     const empty = !c.since;
-    const rows = c.days.slice().reverse().map(r => `<tr><td>${esc(r.date.split('-').reverse().join('/'))}</td><td>${r.joins}</td><td>${r.leaves}</td><td>${fmtCount(r.messages)}</td><td>${r.bans}</td><td>${r.kicks}</td><td>${r.timeouts}</td></tr>`).join('');
+    const rows = c.days.slice().reverse().map(r => `<tr><td>${esc(r.date.split('-').reverse().join('/'))}</td><td>${off.has('joins') ? '—' : r.joins}</td><td>${off.has('leaves') ? '—' : r.leaves}</td><td>${off.has('messages') ? '—' : fmtCount(r.messages)}</td><td>${off.has('bans') ? '—' : r.bans}</td><td>${off.has('kicks') ? '—' : r.kicks}</td><td>${off.has('timeouts') ? '—' : r.timeouts}</td></tr>`).join('');
     return `
       <div class="modal-backdrop" data-action="close-modal">
         <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="st-title">
@@ -943,16 +946,16 @@
           </div>
           ${empty ? `<div class="empty small" style="margin-top:14px">Pas encore de chiffres pour ce serveur. Le bot compte à partir de maintenant : reviens demain.</div>` : `
           <div class="st-tiles">
-            ${tile('Arrivées', fmtCount(t.joins))}
-            ${tile('Départs', fmtCount(t.leaves))}
-            ${tile('Solde', (net > 0 ? '+' : '') + fmtCount(net), net >= 0 ? 'membres gagnés' : 'membres perdus')}
-            ${tile('Messages', fmtCount(t.messages))}
-            ${tile('Sanctions', fmtCount(sanctions), `${t.bans} ban · ${t.kicks} kick · ${t.timeouts} mute`)}
+            ${na('joins') ? tile('Arrivées', '—', NA) : tile('Arrivées', fmtCount(t.joins))}
+            ${na('leaves') ? tile('Départs', '—', NA) : tile('Départs', fmtCount(t.leaves))}
+            ${na('joins', 'leaves') ? '' : tile('Solde', (net > 0 ? '+' : '') + fmtCount(net), net >= 0 ? 'membres gagnés' : 'membres perdus')}
+            ${na('messages') ? tile('Messages', '—', NA) : tile('Messages', fmtCount(t.messages))}
+            ${na('bans', 'kicks', 'timeouts') ? tile('Sanctions', '—', NA) : tile('Sanctions', fmtCount(sanctions), [!off.has('bans') && `${t.bans} ban`, !off.has('kicks') && `${t.kicks} kick`, !off.has('timeouts') && `${t.timeouts} mute`].filter(Boolean).join(' · '))}
           </div>
-          <div class="st-card">
+          ${na('joins', 'leaves') ? `<div class="empty small">Ce bot ne reçoit pas les arrivées et départs de Discord (intent « Server Members » non demandé), donc pas de graphique.</div>` : `<div class="st-card">
             <div class="st-legend"><span><i class="st-k1"></i>Arrivées</span><span><i class="st-k2"></i>Départs</span></div>
             <div class="st-wrap">${statsChartSvg(c.days)}<div class="st-tip" hidden></div></div>
-          </div>
+          </div>`}
           <details class="st-table"><summary>Voir le tableau jour par jour</summary>
             <div class="table-scroll"><table><thead><tr><th>Jour</th><th>Arrivées</th><th>Départs</th><th>Messages</th><th>Bans</th><th>Kicks</th><th>Mutes</th></tr></thead><tbody>${rows}</tbody></table></div>
           </details>
