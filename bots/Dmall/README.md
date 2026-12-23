@@ -6,7 +6,7 @@ Multibot **reprend la commande, les panneaux et toutes les commandes du fichier 
 
 ## Commandes (préfixe `.` par défaut, modifiable par serveur avec `.prefix`)
 
-- `.dmall` ou mentionner le bot seul (`@Bot`) : ouvre le panneau de configuration du DMall (aucune permission requise : chaque membre du serveur peut ouvrir le sien).
+- `.dmall` : ouvre le panneau de configuration du DMall (aucune permission requise : chaque membre du serveur peut ouvrir le sien). Mentionner le bot seul (`@Bot`) répond `Mon préfixe est \`.\``, comme dans le fichier d'origine.
 - `.help` : liste les commandes disponibles (panneau avec bouton Support).
 - `.setup` : crée la catégorie du bot avec les salons `steps` et `dmall` et leurs panneaux d'explication (permission Gérer le serveur ; la catégorie porte le nom du bot).
 - `.tutoriel` : envoie le tutoriel vidéo (boutons Regarder le tutoriel et Support).
@@ -27,33 +27,27 @@ Multibot **reprend la commande, les panneaux et toutes les commandes du fichier 
 
 ## Le panneau `.dmall`
 
-Panneau en containers Discord (Components V2), dans le style du fichier d'origine, sans émoji, avec une mise en page soignée (séparateurs, vignette de l'avatar du bot dans l'en-tête, aperçu du message, ligne d'état) :
+Tous les panneaux (« embeds ») sont repris tels quels du fichier d'origine (`remaders-multibot-js`), avec les émojis retirés : mêmes titres, mêmes textes, mêmes séparateurs, mêmes couleurs et mêmes styles de boutons.
 
 ```
 ## ***〃 Configuration du MultiDmall***
 *Utilisez les boutons ci-dessous pour configurer votre Dmall.*
 ────────────
 **Tokens**
-`2` token(s)
-────────────
+2 token(s)
 **Message** *(Embed)*
 1 embed(s) + texte
--# Titre de l'embed
-────────────
 **User IDs**
 Total : 120 IDs
 **Serveurs sélectionnés** : 2
-────────────
-**État**
-`Prêt à lancer`
 ────────────
 [Ajouter des tokens] [Définir le message] [Options de DM] [Lancer le DMall]
 -# © Glow Bots
 ```
 
-- **Boutons gris** : tous les boutons du panneau et des sous-panneaux utilisent le style gris Discord (`Secondary`), sans émoji.
-- **Aperçu du message** : pour un texte, ses 50 premiers caractères ; pour un embed, le nombre d'embeds (+ texte) et le titre ou le début de la description ; pour un Component V2, le nombre de composants et le premier texte trouvé. La ligne **État** indique `Prêt à lancer` ou ce qu'il reste à compléter (`tokens`, `message`, `membres`).
-- **Sous-panneaux et confirmations** : tous les panneaux (ajout de tokens, choix du message, options de DM, sélection du bot et des serveurs, vérification des tokens, progression, résultat) utilisent le même style avec séparateurs et pied de page ; les succès s'affichent en vert, les erreurs en rouge et les informations en or/gris, dans des containers au lieu de simples messages.
+- **Boutons** : mêmes styles que le fichier d'origine, sans émoji : `Ajouter des tokens` bleu (Primary), `Définir le message` vert (Success), `Options de DM` gris (Secondary), `Lancer le DMall` rouge (Danger). Les boutons des sous-panneaux (Par formulaire / Par fichier, Message / Embed / Component, Membres en ligne / Tous les membres) sont bleus (Primary).
+- **Aperçu du message** : comme dans le fichier d'origine : pour un texte, ses 50 premiers caractères sans les backticks ; pour un embed, le nombre d'embeds (+ texte) ; pour un Component V2, le nombre de composants.
+- **Sous-panneaux** : ajout de tokens, choix du message, options de DM, sélection du bot et des serveurs, vérification des tokens, progression et résultat reprennent les panneaux du fichier d'origine (titres, textes, séparateurs, couleurs, pied de page), sans émoji. Les confirmations et erreurs des formulaires (Message, Embed, Component), `.stop`, `.reset`, `.prefix`, `.setup` et la mention du bot sont de simples messages, avec les textes du fichier d'origine.
 
 - **Bots signalés spam** : si Discord signale un bot émetteur comme spam ou bloque ses envois, il est désactivé automatiquement. Le panneau affiche `N signalé(s) spam` et un bouton **Bots signalés** apparaît : il liste les bots concernés (nom, raison, date) et permet de les réactiver après vérification du token auprès de Discord.
 - **Ajouter des tokens** : choisir **Par formulaire** (un formulaire où coller les tokens, séparés par des espaces ou des retours à la ligne) ou **Par fichier** (un formulaire avec un champ de fichier : choisir un fichier `.txt` de moins de 2 Mo ; un ou plusieurs tokens par ligne, séparés par des espaces, des virgules, des points-virgules ou des retours à la ligne ; les libellés comme `Token 1 : ...`, les guillemets et le BOM Windows sont acceptés). Chaque token est vérifié auprès de Discord (`GET https://discord.com/api/v10/users/@me`) ; le panneau affiche ensuite Tokens Valides, Tokens Invalides, Taux de réussite, Total analysé et Tokens enregistrés. Les tokens valides sont fusionnés avec ceux déjà enregistrés. Un token déjà enregistré par un autre membre est refusé (un bot émetteur appartient à un seul membre).

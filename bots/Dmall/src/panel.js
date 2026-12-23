@@ -1,4 +1,4 @@
-const { GatewayIntentBits, Routes, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, LabelBuilder, FileUploadBuilder } = require('discord.js');
+const { GatewayIntentBits, Routes, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, LabelBuilder, FileUploadBuilder, ButtonStyle } = require('discord.js');
 const prefixes = require('./prefixes');
 const senders = require('./senders');
 const optout = require('./optout');
@@ -7,12 +7,13 @@ const message = require('./message');
 const dmall = require('./dmall');
 const embed = require('./embed');
 const {
-  tb, sep, row, panel, button, sel, container,
-  accent, red, gold, green, flags_v2, flags_ephemeral, flags_plain,
+  tb, sep, row, panel, button, sel,
+  red, gold, green, flags_v2, flags_ephemeral, flags_plain,
 } = require('./ui');
 
-// Panneau .dmall du Multibot : reprise complete de la commande et des embeds du fichier d'origine,
-// avec les emojis retires. Le moteur d'envoi et les donnees (tokens par membre, .dm off) sont ceux de Glow Bots.
+// Panneau .dmall du Multibot : reprise complete de la commande, des panneaux et des reponses
+// du fichier d'origine (remaders-multibot-js), avec les emojis retires.
+// Le moteur d'envoi et les donnees (tokens par membre, .dm off) sont ceux de Glow Bots.
 
 const FOOTER = '© Glow Bots';
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
@@ -29,21 +30,29 @@ function prefix(guildId) {
   return prefixes.current(guildId);
 }
 
-// Reponses V2 au meme style que les panneaux (succes, erreur, info).
-function notice(title, body, col = green) {
-  return { components: [embed.notice(title, body, FOOTER, col)], flags: flags_v2 };
-}
-
-function ephemeralNotice(title, body, col = red) {
-  return { components: [embed.notice(title, body, FOOTER, col)], flags: flags_ephemeral };
-}
-
-function avatarOf(client) {
-  try {
-    return client?.user?.displayAvatarURL?.({ extension: 'png', size: 128 }) || '';
-  } catch {
+// Erreur de configuration d'un message, au texte du fichier d'origine (check.js).
+function messageError(doc) {
+  if (!doc) return 'Message: Message vide';
+  if (doc.kind === 'text') {
+    const raw = String(doc.text || '');
+    if (!raw) return 'Message: Message vide';
+    const clean = raw.replace(/`/g, '').trim();
+    if (clean.length === 0) return 'Message: Que des backticks';
+    if (clean.length > message.MAX_TEXT) return `Message: Dépasse la limite (${clean.length}/${message.MAX_TEXT})`;
     return '';
   }
+  if (doc.kind === 'embed') {
+    if (!Array.isArray(doc.embeds) || doc.embeds.length > 10) return 'Message: Embed invalide (10 max)';
+    const hasText = typeof doc.text === 'string' && doc.text.trim().length > 0;
+    if (!doc.embeds.length && !hasText) return 'Message: Embed vide';
+    if (doc.text && doc.text.length > 2000) return 'Message: Texte trop long (2000 max)';
+    return '';
+  }
+  if (doc.kind === 'component') {
+    if (!Array.isArray(doc.components) || !doc.components.length) return 'Message: Component vide';
+    return '';
+  }
+  return 'Message: Type de message inconnu';
 }
 
 function cut(s, n = 100) {
@@ -122,8 +131,7 @@ async function updateMsg(interaction, client) {
     const c = configOf(interaction.user.id);
     await main.edit({
       components: embed.configPanel(senders.rawTokens(c.userId), c.message, c.members.length, FOOTER, c.guilds.size, {
-        avatar: avatarOf(client),
-        flagged: senders.flaggedList(c.userId),
+        flagged: senders.flaggedList(c.userId).length,
       }),
       flags: flags_v2,
     });
@@ -137,7 +145,15 @@ async function updateMsg(interaction, client) {
 // Ouvre un nouveau panneau de configuration (.dmall ou mention du bot).
 async function openPanel(message, client) {
   if (!canUse(message)) {
-    return message.channel.send(container('Multibot', '**Serveur requis**\n-# Ouvre ton panel avec `.dmall` dans un serveur.')).catch(() => {});
+    return message.channel
+      .send({
+        components: [
+          panel([tb(`## ***〃 Serveur requis***\nOuvre ton panel avec \`${prefix(message.guildId)}dmall\` dans un serveur.`)]),
+        ],
+        flags: flags_v2,
+        allowedMentions: { parse: [] },
+      })
+      .catch(() => {});
   }
   const c = configOf(message.author.id);
   try {
@@ -146,8 +162,7 @@ async function openPanel(message, client) {
   try {
     const msg = await message.reply({
       components: embed.configPanel(senders.rawTokens(c.userId), c.message, c.members.length, FOOTER, c.guilds.size, {
-        avatar: avatarOf(client),
-        flagged: senders.flaggedList(c.userId),
+        flagged: senders.flaggedList(c.userId).length,
       }),
       flags: flags_v2,
       allowedMentions: { parse: [] },
@@ -207,20 +222,15 @@ async function verifyAll(list, userId) {
 
 // ----- Boutons -----
 
-async function handleAddTokens(interaction, client) {
+async function handleAddTokens(interaction) {
   const blocks = [
-    tb('## 〃 Ajouter des Tokens'),
-    sep(),
-    tb('*Choisissez une méthode pour ajouter vos tokens au bot :*'),
+    tb('## ***〃 Ajouter des Tokens***'),
     tb(
-      '**Méthodes disponibles :**\n' +
-        '**Par formulaire :** Saisissez manuellement vos tokens.\n' +
-        '**Par fichier :** Envoyez un fichier `.txt` contenant vos tokens (un par ligne).'
+      '*Choisissez une méthode pour ajouter vos tokens au bot :*\n\n**Méthodes disponibles :**\n**1. Par formulaire :** Saisissez manuellement vos tokens.\n**2. Par fichier :** Envoyez un fichier `.txt` contenant vos tokens (un par ligne).'
     ),
-    sep(),
     row(
-      button('tokenform', 'Par formulaire'),
-      button('tokenfile', 'Par fichier')
+      button('tokenform', 'Par formulaire', ButtonStyle.Primary),
+      button('tokenfile', 'Par fichier', ButtonStyle.Primary)
     ),
     tb(`-# ${FOOTER}`),
   ];
@@ -277,9 +287,9 @@ async function handleTokenFile(interaction) {
 }
 
 async function handleTokensFileModal(interaction, client) {
-  await interaction.reply({ components: [embed.tokenCheck(FOOTER)], flags: flags_ephemeral });
+  await interaction.reply({ components: [embed.tokenCheck()], flags: flags_ephemeral });
   const fail = (title, body) => interaction
-    .editReply(notice(title, body, red))
+    .editReply({ components: [panel([tb(`## ${title}\n${body}`)], red)] })
     .catch((e) => console.error('Erreur réponse fichier tokens:', e.message));
 
   try {
@@ -295,7 +305,7 @@ async function handleTokensFileModal(interaction, client) {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const tokens = extractTokens(await response.text());
     if (!tokens.length) {
-      return await fail('***〃 Aucun token trouvé***', 'Le fichier ne contient aucun token lisible. Mets un token par ligne.');
+      return await fail('***〃 Aucun token trouvé***', 'Le fichier est vide.');
     }
 
     const result = await verifyAll(tokens, interaction.user.id);
@@ -311,20 +321,14 @@ async function handleTokensFileModal(interaction, client) {
 
 async function handleSetMessage(interaction, client) {
   const blocks = [
-    tb('## 〃 Définir le Message'),
-    sep(),
-    tb('*Choisissez le type de message à envoyer :*'),
+    tb('## ***〃 Définir le Message***'),
     tb(
-      '**Message :** texte simple.\n' +
-        "**Embed :** JSON d'embed (Discohook).\n" +
-        '**Component :** JSON Components V2.'
+      "*Choisissez le type de message à envoyer :*\n\n**1. Message :** texte simple.\n**2. Embed :** JSON d'embed (Discohook).\n**3. Component :** JSON Components V2.\n\nTexte + embed : possible ensemble.\n**Attention** : Component (V2) : on ne peut **pas** envoyer de texte ni d'embed avec."
     ),
-    tb('`Texte + embed` : possible ensemble.\n`Component V2` : incompatible avec un texte ou un embed.'),
-    sep(),
     row(
-      button('writemessage', 'Message'),
-      button('writeembed', 'Embed'),
-      button('writecomponent', 'Component')
+      button('writemessage', 'Message', ButtonStyle.Primary),
+      button('writeembed', 'Embed', ButtonStyle.Primary),
+      button('writecomponent', 'Component', ButtonStyle.Primary)
     ),
     tb(`-# ${FOOTER}`),
   ];
@@ -386,24 +390,23 @@ async function handleWriteComponent(interaction) {
   await interaction.showModal(modal);
 }
 
-async function handleOptionsDm(interaction, client) {
+async function handleOptionsDm(interaction) {
   const userTokens = senders.rawTokens(interaction.user.id);
   if (userTokens.length === 0) {
-    return interaction.reply(ephemeralNotice('***〃 Tokens requis***', 'Ajoute un token avant de choisir les membres.', red));
+    return interaction.reply({
+      content: '***Veuillez ajouter un token avant de choisir les membres.***',
+      flags: flags_plain,
+    });
   }
 
   const blocks = [
-    tb('## 〃 Options de DM'),
-    sep(),
-    tb('*Choisissez comment récupérer les membres à qui envoyer des messages :*'),
+    tb('## ***〃 Options de DM***'),
     tb(
-      '**Membres en ligne :** récupère uniquement les membres actuellement connectés.\n' +
-        '**Tous les membres :** récupère tous les membres du serveur (en ligne et hors ligne).'
+      "*Choisissez comment récupérer les membres à qui envoyer des messages :*\n\n**Options disponibles :**\n**1. Membres en ligne :** récupère uniquement les membres actuellement connectés.\n**2. Tous les membres :** récupère tous les membres du serveur (en ligne et hors ligne)."
     ),
-    sep(),
     row(
-      button('online_members', 'Membres en ligne'),
-      button('all_members', 'Tous les membres')
+      button('online_members', 'Membres en ligne', ButtonStyle.Primary),
+      button('all_members', 'Tous les membres', ButtonStyle.Primary)
     ),
     tb(`-# ${FOOTER}`),
   ];
@@ -432,26 +435,15 @@ async function handleStartDmall(interaction, client) {
   const members = c.members || [];
 
   const errors = [];
-  if (!message.valid(doc)) errors.push(`**Message** : ${doc ? 'invalide' : 'aucun message défini'}`);
-  if (!tokens.length) errors.push('**Tokens** : aucun token');
-  else if (flaggedCount >= tokens.length) errors.push('**Tokens** : tous les bots sont signalés spam (désactivés)');
-  if (!members.length) errors.push('**Membres** : aucun membre');
+  const msgErr = messageError(doc);
+  if (msgErr) errors.push(msgErr);
+  if (!tokens.length) errors.push('Tokens: Aucun token');
+  else if (flaggedCount >= tokens.length) errors.push('Tokens: tous les bots sont signalés spam (désactivés)');
+  if (!members.length) errors.push('Membres: Aucun membre');
   if (errors.length) {
     return interaction
       .editReply({
-        components: [
-          panel(
-            [
-              tb('## ***Config incomplète***'),
-              sep(),
-              tb(errors.map((e) => `- ${e}`).join('\n')),
-              sep(),
-              tb(`-# ${FOOTER}`),
-            ],
-            red,
-          ),
-        ],
-        flags: flags_v2,
+        components: [panel([tb('## ***Config incomplète :***\n' + errors.join('\n'))], red)],
       })
       .catch(() => {});
   }
@@ -462,13 +454,9 @@ async function handleStartDmall(interaction, client) {
   const state = beginRun(userId);
   if (!state) {
     return interaction
-      .editReply(
-        notice(
-          '***Un DMall est déjà en cours***',
-          `Utilise \`${p}stop\` pour l'arrêter.`,
-          gold,
-        ),
-      )
+      .editReply({
+        components: [panel([tb(`***Un DMall est déjà en cours.***\nUtilise \`${p}stop\` pour l'arrêter.`)])],
+      })
       .catch(() => {});
   }
 
@@ -497,13 +485,9 @@ async function handleStartDmall(interaction, client) {
 
   try {
     await interaction
-      .editReply(
-        notice(
-          '***〃 DMall en cours...***',
-          'Le panneau de progression est envoyé ci-dessous.',
-          gold,
-        ),
-      )
+      .editReply({
+        components: [panel([tb('***〃 DMall en cours...***\nLe panneau de progression est envoyé ci-dessous.')], gold)],
+      })
       .catch(() => {});
 
     try {
@@ -584,7 +568,7 @@ async function handleStartDmall(interaction, client) {
     // Le panneau de progression ne doit jamais rester fige sur une ancienne etape.
     await editProgress({ components: [dmall.errorPanel(err?.message || 'Erreur inconnue', FOOTER)], flags: flags_v2 });
     await interaction
-      .editReply(notice('***〃 Erreur***', err.message, red))
+      .editReply({ components: [panel([tb('## ***〃 Erreur***\n' + err.message)], red)] })
       .catch(() => {});
   } finally {
     if (timer) clearInterval(timer);
@@ -604,24 +588,21 @@ async function handleBotSelection(interaction, client) {
 
   if (options.length === 0) {
     const flagged = senders.flaggedList(interaction.user.id).length;
-    return interaction.reply(
-      ephemeralNotice(
-        '***〃 Aucun bot valide trouvé***',
-        flagged ? 'Tous tes bots sont signalés spam : ouvre **Bots signalés** dans ton panneau pour les réactiver.' : 'Réajoute tes tokens.',
-        red,
-      ),
-    );
+    const detail = flagged
+      ? 'Tous tes bots sont signalés spam : ouvre **Bots signalés** dans ton panneau pour les réactiver.'
+      : 'Réajoute tes tokens.';
+    return interaction.reply({
+      components: [panel([tb(`## ***〃 Aucun bot valide trouvé***\n${detail}`)], red)],
+      flags: flags_ephemeral,
+    });
   }
 
   const type = interaction.customId === 'online_members' ? 'en ligne' : 'tous';
   const blocks = [
-    tb(`## 〃 Sélectionnez un bot pour continuer\n*Type de membres :* \`${type}\``),
-    sep(),
-    tb('-# Choisis le bot émetteur qui récupérera les membres des serveurs.'),
+    tb(`## ***〃 Sélectionnez un bot pour continuer***\n*Type de membres :* \`${type}\``),
     row(sel({ customId: `select_bot_${interaction.customId}`, placeholder: 'Sélectionnez le bot', options })),
-    tb(`-# ${FOOTER}`),
   ];
-  await interaction.reply({ components: [panel(blocks, gold)], flags: flags_ephemeral });
+  await interaction.reply({ components: [panel(blocks)], flags: flags_ephemeral });
 }
 
 // ----- Bots signales spam -----
@@ -629,9 +610,12 @@ async function handleBotSelection(interaction, client) {
 async function handleFlaggedBots(interaction) {
   const list = senders.flaggedList(interaction.user.id);
   if (!list.length) {
-    return interaction.reply(
-      ephemeralNotice('***〃 Aucun bot signalé***', "Aucun de tes bots émetteurs n'est signalé spam.", green),
-    );
+    return interaction.reply({
+      components: [
+        panel([tb("## ***〃 Aucun bot signalé***\nAucun de tes bots émetteurs n'est signalé spam.")], green),
+      ],
+      flags: flags_ephemeral,
+    });
   }
   const shown = list.slice(0, 25);
   const options = shown.map((f) => ({
@@ -644,7 +628,7 @@ async function handleFlaggedBots(interaction) {
     .map((f) => `**${cut(f.name || 'bot', 40)}** — ${cut(f.reason || 'signalé comme spam', 80)}${f.at ? ` · <t:${Math.floor(f.at / 1000)}:R>` : ''}`)
     .join('\n');
   const blocks = [
-    tb('## 〃 Bots signalés spam'),
+    tb('## ***〃 Bots signalés spam***'),
     sep(),
     tb(
       "Ces bots sont désactivés : ils ne se connectent plus et n'envoient plus aucun MP.\n" +
@@ -689,7 +673,7 @@ async function handleUnflag(interaction, client) {
     await updateMsg(interaction, client);
     const remaining = senders.flaggedList(uid).length;
     const blocks = [
-      tb('## ***Bots réactivés***'),
+      tb('## ***〃 Bots réactivés***'),
       sep(),
       tb(
         `**Réactivés** : \`${restored}\`\n` +
@@ -703,7 +687,7 @@ async function handleUnflag(interaction, client) {
   } catch (err) {
     console.error('Erreur réactivation bots:', err);
     await interaction
-      .editReply({ components: [embed.notice('***〃 Une erreur est survenue***', err.message, FOOTER, red)], flags: flags_v2 })
+      .editReply({ components: [panel([tb(`## ***〃 Une erreur est survenue***\n${err.message}`), sep(), tb(`-# ${FOOTER}`)], red)], flags: flags_v2 })
       .catch(() => {});
   }
 }
@@ -803,7 +787,7 @@ async function handleSelectBot(interaction, client) {
 
     if (allGuilds.length === 0) {
       return interaction.editReply({
-        components: [embed.notice('***〃 Aucun serveur trouvé***', 'Aucun serveur trouvé pour les bots sélectionnés.', FOOTER, red)],
+        components: [panel([tb('## Aucun serveur trouvé pour les bots sélectionnés.')], red)],
         flags: flags_v2,
       });
     }
@@ -811,11 +795,9 @@ async function handleSelectBot(interaction, client) {
     const trimmed = allGuilds.slice(0, 25);
     const blocks = [
       tb(
-        `## 〃 Sélectionnez les serveurs pour continuer\n*Type :* \`${fetchType === 'online_members' ? 'membres en ligne' : 'tous les membres'}\`` +
+        `## ***〃 Sélectionnez les serveurs pour continuer***\n*Type :* \`${fetchType === 'online_members' ? 'membres en ligne' : 'tous les membres'}\`` +
           (allGuilds.length > 25 ? `\n-# ${allGuilds.length} serveurs, 25 affichés — relancez avec moins de bots si besoin.` : '')
       ),
-      sep(),
-      tb('-# Coche un ou plusieurs serveurs où les membres seront récupérés.'),
       row(
         sel({
           customId: 'select_guilds',
@@ -825,13 +807,12 @@ async function handleSelectBot(interaction, client) {
           options: trimmed,
         })
       ),
-      tb(`-# ${FOOTER}`),
     ];
     await interaction.editReply({ components: [panel(blocks, gold)], flags: flags_v2 });
   } catch (err) {
     console.error('Erreur select bot:', err);
     await interaction
-      .editReply({ components: [embed.notice('***〃 Une erreur est survenue***', err.message, FOOTER, red)], flags: flags_v2 })
+      .editReply({ components: [panel([tb(`## ***〃 Une erreur est survenue***\n${err.message}`), sep(), tb(`-# ${FOOTER}`)], red)], flags: flags_v2 })
       .catch(() => {});
   }
 }
@@ -901,28 +882,18 @@ async function handleSelectGuilds(interaction, client) {
     if (restFallback) notes.push(`\`${restFallback}\` serveur(s) via REST (intents membres absents)`);
     if (onlineLost) notes.push(`Presence désactivée : filtre "en ligne" ignoré sur \`${onlineLost}\` serveur(s)`);
 
-    const serverNames = [...c.guilds.values()].map((g) => g?.name).filter(Boolean).slice(0, 8);
-    const summary = [
-      tb(`## ***Membres ${type === 'online_members' ? 'en ligne ' : ''}récupérés***`),
-      sep(),
-      tb(
-        `**Total ciblé** : \`${c.members.length}\`\n` +
-          `**Serveurs traités** : \`${ok}\`` +
-          (errors ? `\n**Serveurs en erreur** : \`${errors}\`${lastError ? ` *(${cut(lastError, 80)})*` : ''}` : '') +
-          (notes.length ? `\n${notes.join('\n')}` : '') +
-          (serverNames.length
-            ? `\n-# ${serverNames.join(' · ')}${c.guilds.size > serverNames.length ? ` +${c.guilds.size - serverNames.length}` : ''}`
-            : '')
-      ),
-      sep(),
-      tb(`-# ${FOOTER}`),
-    ];
+    const summary =
+      `## ***Membres ${type === 'online_members' ? 'en ligne ' : ''}récupérés***\n` +
+      `**Total ciblé** : \`${c.members.length}\`\n` +
+      `**Serveurs traités** : \`${ok}\`` +
+      (errors ? `\n**Serveurs en erreur** : \`${errors}\`${lastError ? ` *(${cut(lastError, 80)})*` : ''}` : '') +
+      (notes.length ? `\n${notes.join('\n')}` : '');
 
-    await interaction.editReply({ components: [panel(summary, errors && !ok ? red : gold)], flags: flags_v2 });
+    await interaction.editReply({ components: [panel([tb(summary)], errors && !ok ? red : gold)], flags: flags_v2 });
   } catch (err) {
     console.error('Erreur select guilds:', err);
     await interaction
-      .editReply({ components: [embed.notice('***〃 Une erreur est survenue***', err.message, FOOTER, red)], flags: flags_v2 })
+      .editReply({ components: [panel([tb(`## ***〃 Une erreur est survenue***\n${err.message}`), sep(), tb(`-# ${FOOTER}`)], red)], flags: flags_v2 })
       .catch(() => {});
   }
 }
@@ -930,7 +901,7 @@ async function handleSelectGuilds(interaction, client) {
 // ----- Formulaires -----
 
 async function handleTokensModal(interaction, client) {
-  await interaction.reply({ components: [embed.tokenCheck(FOOTER)], flags: flags_ephemeral });
+  await interaction.reply({ components: [embed.tokenCheck()], flags: flags_ephemeral });
 
   const list = interaction.fields.getTextInputValue('tokensinput').split(/\s+/).filter(Boolean);
   const result = await verifyAll(list, interaction.user.id);
@@ -946,22 +917,24 @@ async function handleMessageModal(interaction, client) {
     await interaction.deferReply({ flags: flags_plain });
 
     const text = interaction.fields.getTextInputValue('messageinput');
-    if (!text || !text.trim()) {
-      return interaction.editReply(notice('***〃 Message refusé***', 'Le message est vide.', red));
+    if (!text) {
+      return interaction.editReply({ content: 'Erreur: Message vide' });
     }
-    if (text.length > 2000) {
-      return interaction.editReply(notice('***〃 Message refusé***', 'Dépasse la limite (2000 caractères max).', red));
+    const check = text.replace(/`/g, '').trim();
+    if (check.length === 0) {
+      return interaction.editReply({ content: 'Erreur: Que des backticks' });
+    }
+    if (check.length > message.MAX_TEXT) {
+      return interaction.editReply({ content: `Erreur: Dépasse la limite (${check.length}/${message.MAX_TEXT})` });
     }
 
     const c = configOf(interaction.user.id);
     c.message = { kind: 'text', text, embeds: [], components: [] };
     await updateMsg(interaction, client);
-    await interaction.editReply(
-      notice('***〃 Message défini avec succès***', `Type : \`Message\` · \`${text.length}\` caractère(s).`),
-    );
+    await interaction.editReply({ content: '***〃 Message défini avec succès.***' });
   } catch (err) {
     console.error('Erreur modal message:', err);
-    await interaction.editReply(notice('***〃 Erreur***', err.message, red)).catch(() => {});
+    await interaction.editReply({ content: 'Erreur.' }).catch(() => {});
   }
 }
 
@@ -974,46 +947,41 @@ async function handleEmbedModal(interaction, client) {
       : /10 maximum/i.test(parsed.error)
         ? 'Embeds invalides (10 maximum).'
         : parsed.error;
-    return interaction.reply(ephemeralNotice('***〃 Embed refusé***', err, red));
+    return interaction.reply({ content: err, flags: flags_plain });
   }
 
   await interaction.deferReply({ flags: flags_plain });
   const c = configOf(interaction.user.id);
   c.message = parsed.doc;
   await updateMsg(interaction, client);
-  const detail = `${parsed.doc.embeds.length} embed(s)${parsed.doc.text ? ' + texte' : ''}.`;
-  await interaction.editReply(notice('***〃 Embed défini avec succès***', detail));
+  await interaction.editReply({ content: '***〃 Embed défini avec succès.***' });
 }
 
 async function handleComponentModal(interaction, client) {
   const raw = interaction.fields.getTextInputValue('componentinput');
   const parsed = message.parseComponent(raw);
-  if (parsed.error) return interaction.reply(ephemeralNotice('***〃 Component refusé***', parsed.error, red));
+  if (parsed.error) return interaction.reply({ content: parsed.error, flags: flags_plain });
 
   await interaction.deferReply({ flags: flags_plain });
   const c = configOf(interaction.user.id);
   c.message = parsed.doc;
   await updateMsg(interaction, client);
-  await interaction.editReply(
-    notice(
-      '***〃 Component défini avec succès***',
-      `\`${parsed.doc.components.length}\` composant(s). *(content/embeds ignorés, incompatibles V2)*`,
-    ),
-  );
+  await interaction.editReply({
+    content: '***〃 Component défini avec succès.*** *(content/embeds ignorés, incompatibles V2)*',
+  });
 }
 
 // ----- Commandes .stop / .reset -----
 
 async function stopCommand(message) {
   const ok = stopRun(message.author.id);
-  const payload = ok
-    ? notice(
-        '***〃 Arrêt demandé***',
-        "Le DMall en cours va s'interrompre après les envois en attente.",
-        gold,
-      )
-    : notice('***〃 Aucun DMall en cours***', 'Aucun envoi en cours pour toi.', accent);
-  await message.reply(payload).catch(() => {});
+  await message
+    .reply(
+      ok
+        ? "***Arrêt demandé : le DMall en cours va s'interrompre après les envois en attente.***"
+        : 'Aucun DMall en cours pour vous.'
+    )
+    .catch(() => {});
 }
 
 async function resetCommand(message) {
@@ -1024,7 +992,7 @@ async function resetCommand(message) {
   c.selBots = [];
   c.fetchType = '';
   await message
-    .reply(notice('***〃 Configuration réinitialisée***', '*(tokens et bots enregistrés conservés).*', green))
+    .reply('***Configuration réinitialisée*** *(tokens et bots enregistrés conservés).*')
     .catch(() => {});
 }
 

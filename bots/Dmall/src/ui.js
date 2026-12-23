@@ -1,11 +1,10 @@
 const { ButtonStyle, MessageFlags } = require('discord.js');
 
-// Panneaux Components V2 du Multibot : helpers et palette du fichier d'origine (sans emoji).
+// Helpers Components V2 du Multibot : repris du fichier d'origine (remaders-multibot-js), sans emoji.
 const accent = 0x36373e;
-const gold = 0xfcb614;
 const green = 0x59c231;
+const gold = 0xfcb614;
 const red = 0xed4337;
-const ACCENT = accent;
 
 const flag_v2 = 1 << 15;
 const flags_v2 = flag_v2;
@@ -18,15 +17,6 @@ function tb(content) {
 
 function sep(divider = true, spacing = 1) {
   return { type: 14, divider, spacing };
-}
-
-// Section (texte + vignette optionnelle) pour un en-tete de panneau plus soigne.
-function section(content, thumbnailUrl) {
-  const s = { type: 9, components: [tb(content)] };
-  if (typeof thumbnailUrl === 'string' && /^https?:\/\/\S+$/i.test(thumbnailUrl)) {
-    s.accessory = { type: 11, media: { url: thumbnailUrl } };
-  }
-  return s;
 }
 
 function row(...components) {
@@ -47,7 +37,6 @@ function button(customId, label, style = ButtonStyle.Secondary, disabled = false
   return b;
 }
 
-// Bouton lien (style gris avec fleche, comme Discord) pour les panneaux d'aide.
 function link(url, label) {
   return { type: 2, style: ButtonStyle.Link, url, label };
 }
@@ -74,18 +63,8 @@ function bar(done, total, size = 16) {
   return `${'█'.repeat(filled)}${'░'.repeat(size - filled)}`;
 }
 
-// Reponse simple en container (messages .dm on/off, serveur requis).
-function container(title, body, col = accent) {
-  const blocks = [];
-  if (title) blocks.push(tb(`## ${title}`));
-  if (title && body) blocks.push(sep());
-  if (body) blocks.push(tb(body));
-  blocks.push(sep(), tb('-# © Glow Bots'));
-  return { components: [panel(blocks, col)], flags: flags_v2, allowedMentions: { parse: [] } };
-}
-
 module.exports = {
-  accent, gold, green, red, ACCENT,
+  accent, green, gold, red,
   flag_v2, flags_v2, flags_ephemeral, flags_plain,
-  tb, sep, section, row, panel, mp, button, link, sel, bar, container,
+  tb, sep, row, panel, mp, button, link, sel, bar,
 };

@@ -929,28 +929,23 @@ function progressPanel(stats, footer) {
   const elapsed = Math.max(0.001, (Date.now() - stats.startedAt) / 1000);
   const rest = Math.max(0, total - done);
   const speed = done > 0 ? (done / elapsed).toFixed(1) : '0.0';
-  const eta = done > 0 && rest > 0 ? `\n**Restant estimé** : \`~${(rest / (done / elapsed)).toFixed(1)}s\`` : '';
+  const extra = [];
+  if (stats.spam?.length) extra.push(`**Bots signalés spam** : \`${stats.spam.length}\``);
+  if (stats.paused?.length) extra.push(`**Bots mis en pause** : \`${stats.paused.length}\``);
+  if (stats.openPaused?.length) extra.push(`**Ouvertures en pause** : \`${stats.openPaused.length}\``);
 
   return panel(
     [
       tb('## ***〃 Progression du DMall***'),
       tb(`\`${bar(done, total)}\` **${percent}%**`),
-      sep(),
       tb(
         `**Envoyés** : \`${stats.sent}\`\n` +
           `**Échoués** : \`${stats.failed}\`\n` +
-          `**Restants** : \`${rest}\`` +
-          (stats.spam?.length ? `\n**Bots signalés spam** : \`${stats.spam.length}\`` : '') +
-          (stats.paused?.length ? `\n**Bots mis en pause** : \`${stats.paused.length}\`` : '') +
-          (stats.openPaused?.length ? `\n**Ouvertures en pause** : \`${stats.openPaused.length}\`` : '')
-      ),
-      sep(),
-      tb(
-        `**Vitesse** : \`${speed} MP/s\`\n` +
+          `**Restants** : \`${rest}\`\n` +
+          `**Vitesse** : \`${speed} MP/s\`\n` +
           `**Écoulé** : \`${elapsed.toFixed(1)}s\`` +
-          eta
+          (extra.length ? `\n${extra.join('\n')}` : '')
       ),
-      sep(),
       tb(`-# ${footer}`),
     ],
     gold,
@@ -971,17 +966,17 @@ function resultPanel(r, footer) {
 
   const blocks = [
     tb(title),
-    sep(),
     tb(
-      `**Envoyés** : \`${r.sent}\`\n` +
-        `**Échoués** : \`${r.failed}\`\n` +
-        `**Réussite** : \`${rate}%\`\n` +
-        `**Vitesse moyenne** : \`${speed} MP/s\``
+      `**Envoyés** : ${r.sent}\n` +
+        `**Échoués** : ${r.failed}\n` +
+        `**Réussite** : ${rate}%\n` +
+        `**Vitesse moyenne** : ${speed} MP/s`
     ),
   ];
 
+  if (r.skipped > 0) blocks.push(tb(`**Non traités (arrêt)** : ${r.skipped}`));
+
   const extra = [];
-  if (r.skipped > 0) extra.push(`**Non traités${r.aborted ? ' (arrêt)' : ''}** : \`${r.skipped}\``);
   if (r.noBot > 0) extra.push(`**Sans bot dans le serveur** : \`${r.noBot}\`\n-# Ces membres n'ont aucun bot connecté en commun avec leur serveur : ajoute un bot dans ce serveur.`);
   if (r.closedSkipped > 0) {
     const days = Math.round(closedDm.TTL_MS / 86400000);
@@ -995,7 +990,7 @@ function resultPanel(r, footer) {
     if (r.errors.INVALID) parts.push(`${r.errors.INVALID} inconnus`);
     if (r.errors.RATE_LIMIT) parts.push(`${r.errors.RATE_LIMIT} rate-limit`);
     if (r.errors.ERROR) parts.push(`${r.errors.ERROR} erreurs`);
-    if (parts.length) extra.push(`**Détail** : ${parts.join(' · ')}`);
+    if (parts.length) blocks.push(tb(`**Détail** : ${parts.join(' · ')}`));
   }
   if (Array.isArray(r.spam) && r.spam.length) {
     const names = r.spam.slice(0, 5).map((s) => `${String(s.name || 'bot').slice(0, 40)} (${String(s.reason || 'signalé comme spam').slice(0, 80)})`).join(' · ');
@@ -1013,24 +1008,23 @@ function resultPanel(r, footer) {
     extra.push(`**Ouvertures en pause** : ${names}${more}\n-# Nouveaux MP bloqués par Discord : ces bots envoient encore aux MP déjà ouverts ; relance plus tard ou ajoute des tokens pour les autres.`);
   }
   if (r.stoppedBySpam) extra.push('**Tous les bots sont signalés spam** : envoi arrêté.');
-  if (extra.length) blocks.push(sep(), tb(extra.join('\n')));
+  if (extra.length) blocks.push(tb(extra.join('\n')));
 
-  blocks.push(sep());
-  blocks.push(tb(`**Débit** : \`${Number(r.bots ?? 0)}\` bot(s) · \`${concurrency}\` worker(s)/bot`));
+  blocks.push(tb(`**Débit** : ${Number(r.bots ?? 0)} bot(s) · ${concurrency} worker(s)/bot`));
   blocks.push(
     tb(
-      `**Total** : \`${duration.toFixed(2)}s\`\n` +
-        `**Connexion** : \`${Number(r.connect ?? 0).toFixed(2)}s\`\n` +
-        `**Envoi** : \`${Number(r.send ?? 0).toFixed(2)}s\``
+      `**Total** : ${duration.toFixed(2)}s\n` +
+        `**Connexion** : ${Number(r.connect ?? 0).toFixed(2)}s\n` +
+        `**Envoi** : ${Number(r.send ?? 0).toFixed(2)}s`
     )
   );
-  blocks.push(sep(), tb(`-# ${footer}`));
+  blocks.push(tb(`-# ${footer}`));
 
   return panel(blocks, col);
 }
 
 function errorPanel(messageText, footer) {
-  return panel([tb('## ***〃 Erreur***'), sep(), tb(String(messageText)), sep(), tb(`-# ${footer}`)], red);
+  return panel([tb(`## ***〃 Erreur***\n${messageText}`), tb(`-# ${footer}`)], red);
 }
 
 module.exports = {
