@@ -1,4 +1,4 @@
-const { GatewayIntentBits, Routes, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, LabelBuilder, FileUploadBuilder, ButtonStyle } = require('discord.js');
+const { GatewayIntentBits, Routes, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, ButtonStyle } = require('discord.js');
 const prefixes = require('./prefixes');
 const senders = require('./senders');
 const optout = require('./optout');
@@ -142,7 +142,7 @@ async function updateMsg(interaction, client) {
   }
 }
 
-// Ouvre un nouveau panneau de configuration (.dmall ou mention du bot).
+// Ouvre un nouveau panneau de configuration (.dmall).
 async function openPanel(message, client) {
   if (!canUse(message)) {
     return message.channel
@@ -267,56 +267,60 @@ function extractTokens(text) {
   return [...found];
 }
 
-// Bouton "Par fichier" : ouvre un formulaire avec un champ d'upload .txt.
-async function handleTokenFile(interaction) {
-  const modal = new ModalBuilder().setCustomId('tokensfilemodal').setTitle('Ajouter des Tokens');
-  modal.addLabelComponents(
-    new LabelBuilder()
-      .setLabel('Fichier texte des tokens')
-      .setDescription('Fichier .txt (2 Mo max), un ou plusieurs tokens.')
-      .setFileUploadComponent(
-        new FileUploadBuilder()
-          .setCustomId('tokensfile')
-          .setMinValues(1)
-          .setMaxValues(1)
-          .setRequired(true)
-          .setFileTypes('.txt'),
-      ),
-  );
-  await interaction.showModal(modal);
-}
+// Bouton "Par fichier" : affiche le panneau d'origine puis attend un fichier .txt dans le salon (60 s).
+async function handleTokenFile(interaction, client) {
+  await interaction.reply({ components: [embed.filePrompt(FOOTER)], flags: flags_ephemeral });
 
-async function handleTokensFileModal(interaction, client) {
-  await interaction.reply({ components: [embed.tokenCheck()], flags: flags_ephemeral });
+  const channel = interaction.channel;
+  if (!channel || typeof channel.createMessageCollector !== 'function') {
+    return interaction.followUp({ content: 'Temps écoulé, veuillez réessayer.', flags: flags_plain }).catch(() => {});
+  }
+
   const fail = (title, body) => interaction
-    .editReply({ components: [panel([tb(`## ${title}\n${body}`)], red)] })
+    .editReply({ components: [panel([tb(`## ${title}\n${body}`)], red)], flags: flags_v2 })
     .catch((e) => console.error('Erreur réponse fichier tokens:', e.message));
 
-  try {
-    const file = interaction.fields.getUploadedFiles('tokensfile')?.first();
-    const textFile = file && (/\.(txt|text)$/i.test(file.name || '') || String(file.contentType || '').startsWith('text/plain'));
-    if (!file || !textFile || file.size > MAX_FILE_BYTES) {
-      return await fail('***〃 Fichier refusé***', 'Le fichier doit être un `.txt` de moins de 2 Mo.');
-    }
+  const filter = (m) => m.author.id === interaction.user.id && m.attachments && m.attachments.size > 0;
+  const collector = channel.createMessageCollector({ filter, time: 60000, max: 1 });
+  let handled = false;
 
-    const opts = {};
-    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') opts.signal = AbortSignal.timeout(20000);
-    const response = await fetch(file.url, opts);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const tokens = extractTokens(await response.text());
-    if (!tokens.length) {
-      return await fail('***〃 Aucun token trouvé***', 'Le fichier est vide.');
-    }
+  collector.on('collect', async (message) => {
+    handled = true;
+    try {
+      const file = message.attachments.first();
+      const ok = file && file.name.toLowerCase().endsWith('.txt') && file.size <= MAX_FILE_BYTES;
+      await message.delete().catch(() => {});
 
-    const result = await verifyAll(tokens, interaction.user.id);
-    await updateMsg(interaction, client);
-    await interaction
-      .editReply({ components: [embed.tokenResult(result.valid, result.invalid, result.total, FOOTER)], flags: flags_v2 })
-      .catch((e) => console.error('Erreur réponse résultat tokens:', e.message));
-  } catch (err) {
-    console.error('Erreur fichier tokens:', err.message);
-    await fail('***〃 Erreur***', 'Impossible de lire le fichier.');
-  }
+      if (!ok) {
+        await fail('***〃 Fichier refusé***', 'Le fichier doit être un `.txt` de moins de 2 Mo.');
+        return;
+      }
+
+      const response = await fetch(file.url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const tokens = extractTokens(await response.text());
+      if (!tokens.length) {
+        await fail('***〃 Aucun token trouvé***', 'Le fichier est vide.');
+        return;
+      }
+
+      await interaction.editReply({ components: [embed.tokenCheck()], flags: flags_v2 }).catch(() => {});
+      const result = await verifyAll(tokens, interaction.user.id);
+      await updateMsg(interaction, client);
+      await interaction
+        .editReply({ components: [embed.tokenResult(result.valid, result.invalid, result.total, FOOTER)], flags: flags_v2 })
+        .catch((e) => console.error('Erreur réponse résultat tokens:', e.message));
+    } catch (err) {
+      console.error('Erreur fichier tokens:', err.message);
+      await fail('***〃 Erreur***', 'Impossible de lire le fichier.');
+    }
+  });
+
+  collector.on('end', (collected) => {
+    if (!handled && collected.size === 0) {
+      interaction.followUp({ content: 'Temps écoulé, veuillez réessayer.', flags: flags_plain }).catch(() => {});
+    }
+  });
 }
 
 async function handleSetMessage(interaction, client) {
@@ -588,13 +592,9 @@ async function handleBotSelection(interaction, client) {
 
   if (options.length === 0) {
     const flagged = senders.flaggedList(interaction.user.id).length;
-    const detail = flagged
-      ? 'Tous tes bots sont signalés spam : ouvre **Bots signalés** dans ton panneau pour les réactiver.'
-      : 'Réajoute tes tokens.';
-    return interaction.reply({
-      components: [panel([tb(`## ***〃 Aucun bot valide trouvé***\n${detail}`)], red)],
-      flags: flags_ephemeral,
-    });
+    const blocks = [tb('## Aucun bot valide trouvé, réajoutez vos tokens.')];
+    if (flagged) blocks.push(tb('Tous tes bots sont signalés spam : ouvre **Bots signalés** dans ton panneau pour les réactiver.'));
+    return interaction.reply({ components: [panel(blocks, red)], flags: flags_ephemeral });
   }
 
   const type = interaction.customId === 'online_members' ? 'en ligne' : 'tous';
@@ -812,7 +812,7 @@ async function handleSelectBot(interaction, client) {
   } catch (err) {
     console.error('Erreur select bot:', err);
     await interaction
-      .editReply({ components: [panel([tb(`## ***〃 Une erreur est survenue***\n${err.message}`), sep(), tb(`-# ${FOOTER}`)], red)], flags: flags_v2 })
+      .followUp({ content: 'Erreur lors de la sélection du bot.', flags: flags_plain })
       .catch(() => {});
   }
 }
@@ -893,7 +893,7 @@ async function handleSelectGuilds(interaction, client) {
   } catch (err) {
     console.error('Erreur select guilds:', err);
     await interaction
-      .editReply({ components: [panel([tb(`## ***〃 Une erreur est survenue***\n${err.message}`), sep(), tb(`-# ${FOOTER}`)], red)], flags: flags_v2 })
+      .editReply({ components: [panel([tb('## Une erreur est survenue.')], red)], flags: flags_v2 })
       .catch(() => {});
   }
 }
@@ -960,7 +960,14 @@ async function handleEmbedModal(interaction, client) {
 async function handleComponentModal(interaction, client) {
   const raw = interaction.fields.getTextInputValue('componentinput');
   const parsed = message.parseComponent(raw);
-  if (parsed.error) return interaction.reply({ content: parsed.error, flags: flags_plain });
+  if (parsed.error) {
+    const err = /^JSON invalide/i.test(parsed.error)
+      ? 'JSON invalide.'
+      : /trop volumineux/i.test(parsed.error)
+        ? 'Component trop volumineux.'
+        : 'Component vide ou invalide.';
+    return interaction.reply({ content: err, flags: flags_plain });
+  }
 
   await interaction.deferReply({ flags: flags_plain });
   const c = configOf(interaction.user.id);
@@ -1017,7 +1024,6 @@ const MAIN_PANEL_BUTTONS = new Set(['addtokens', 'setmessage', 'optionsdm', 'sta
 
 const MODALS = {
   tokensmodal: handleTokensModal,
-  tokensfilemodal: handleTokensFileModal,
   messagemodal: handleMessageModal,
   embedmodal: handleEmbedModal,
   componentmodal: handleComponentModal,
@@ -1081,7 +1087,6 @@ module.exports = {
   handleAddTokens,
   handleTokenForm,
   handleTokenFile,
-  handleTokensFileModal,
   extractTokens,
   handleSetMessage,
   handleWriteMessage,

@@ -75,7 +75,7 @@ function tokenResult(valid, invalid, total, footer) {
 function filePrompt(footer) {
   return panel([
     tb('## ***〃 Ajout par fichier***'),
-    tb('Envoyez un fichier `.txt` contenant les tokens des bots dans ce chat (un par ligne).'),
+    tb('Envoyez un fichier `.txt` contenant les tokens des bots dans ce chat (un par ligne, 60 s).'),
     tb(`-# ${footer}`),
   ]);
 }

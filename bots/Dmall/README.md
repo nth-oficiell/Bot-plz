@@ -2,7 +2,7 @@
 
 Bot Discord **public** de DMall multi-tokens : il envoie un même message en message privé à tous les membres d'un ou plusieurs serveurs, réparti sur plusieurs bots pour aller plus vite. Chaque membre ajoute ses propres tokens de bots émetteurs dans son panneau : seuls ses bots envoient les MP. Le bot Multibot lui-même n'envoie aucun MP, il affiche seulement le panneau.
 
-Multibot **reprend la commande, les panneaux et toutes les commandes du fichier d'origine** (`remaders-multibot-js`), avec les émojis retirés. Il remplace l'ancien bot Dmall : même dossier `bots/Dmall`, même commande `.dmall`, mêmes fichiers de données dans `data/` (aucune migration nécessaire).
+Multibot **reprend la commande, les panneaux et toutes les commandes du fichier d'origine** (`remaders-multibot-js`), avec les émojis retirés. Il remplace l'ancien bot Dmall : même dossier `bots/Dmall`, même commande `.dmall`, mêmes fichiers de données dans `data/` (aucune migration nécessaire). Le moteur d'envoi et les données propres à Glow Bots (tokens par membre, `.dm off` / `.dm on`, bots signalés spam) restent ceux de Glow Bots ; les panneaux de ces fonctions utilisent le même style.
 
 ## Commandes (préfixe `.` par défaut, modifiable par serveur avec `.prefix`)
 
@@ -27,7 +27,7 @@ Multibot **reprend la commande, les panneaux et toutes les commandes du fichier 
 
 ## Le panneau `.dmall`
 
-Tous les panneaux (« embeds ») sont repris tels quels du fichier d'origine (`remaders-multibot-js`), avec les émojis retirés : mêmes titres, mêmes textes, mêmes séparateurs, mêmes couleurs et mêmes styles de boutons.
+Les panneaux (« embeds ») et réponses du fichier d'origine (`remaders-multibot-js`) sont repris tels quels, avec les émojis retirés : mêmes titres, mêmes textes, mêmes séparateurs, mêmes couleurs et mêmes styles de boutons. Les rares éléments propres à Glow Bots (panneau « Serveur requis », bouton et panneau « Bots signalés », vérification des tokens) suivent le même style.
 
 ```
 ## ***〃 Configuration du MultiDmall***
@@ -50,7 +50,7 @@ Total : 120 IDs
 - **Sous-panneaux** : ajout de tokens, choix du message, options de DM, sélection du bot et des serveurs, vérification des tokens, progression et résultat reprennent les panneaux du fichier d'origine (titres, textes, séparateurs, couleurs, pied de page), sans émoji. Les confirmations et erreurs des formulaires (Message, Embed, Component), `.stop`, `.reset`, `.prefix`, `.setup` et la mention du bot sont de simples messages, avec les textes du fichier d'origine.
 
 - **Bots signalés spam** : si Discord signale un bot émetteur comme spam ou bloque ses envois, il est désactivé automatiquement. Le panneau affiche `N signalé(s) spam` et un bouton **Bots signalés** apparaît : il liste les bots concernés (nom, raison, date) et permet de les réactiver après vérification du token auprès de Discord.
-- **Ajouter des tokens** : choisir **Par formulaire** (un formulaire où coller les tokens, séparés par des espaces ou des retours à la ligne) ou **Par fichier** (un formulaire avec un champ de fichier : choisir un fichier `.txt` de moins de 2 Mo ; un ou plusieurs tokens par ligne, séparés par des espaces, des virgules, des points-virgules ou des retours à la ligne ; les libellés comme `Token 1 : ...`, les guillemets et le BOM Windows sont acceptés). Chaque token est vérifié auprès de Discord (`GET https://discord.com/api/v10/users/@me`) ; le panneau affiche ensuite Tokens Valides, Tokens Invalides, Taux de réussite, Total analysé et Tokens enregistrés. Les tokens valides sont fusionnés avec ceux déjà enregistrés. Un token déjà enregistré par un autre membre est refusé (un bot émetteur appartient à un seul membre).
+- **Ajouter des tokens** : choisir **Par formulaire** (un formulaire où coller les tokens, séparés par des espaces ou des retours à la ligne) ou **Par fichier** : le bot affiche le panneau « Ajout par fichier » et attend dans le salon un fichier `.txt` de moins de 2 Mo envoyé par toi dans les 60 secondes (le message est supprimé si le bot a la permission Gérer les messages ; un ou plusieurs tokens par ligne, séparés par des espaces, des virgules, des points-virgules ou des retours à la ligne ; les libellés comme `Token 1 : ...`, les guillemets et le BOM Windows sont acceptés). Chaque token est vérifié auprès de Discord (`GET https://discord.com/api/v10/users/@me`) ; le panneau affiche ensuite Tokens Valides, Tokens Invalides, Taux de réussite, Total analysé et Tokens enregistrés. Les tokens valides sont fusionnés avec ceux déjà enregistrés. Un token déjà enregistré par un autre membre est refusé (un bot émetteur appartient à un seul membre).
 - **Définir le message** : choisir **Message** (texte simple, 2000 caractères maximum), **Embed** (JSON d'embed façon Discohook, formulaire prérempli avec un exemple valide à modifier) ou **Component** (JSON Components V2, formulaire prérempli avec un exemple valide à modifier). Texte + embed sont possibles ensemble ; un Component V2 n'accepte ni texte ni embed.
 - **Options de DM** :
   1. Choisir **Membres en ligne** (uniquement les membres actuellement en ligne) ou **Tous les membres** (en ligne et hors ligne).
@@ -80,7 +80,7 @@ Chaque panneau est réservé à son auteur : les boutons et menus d'un panneau o
 ## Permissions et intents
 
 - **Ouvrir le panneau** : aucune permission Discord requise ; tout membre du serveur peut ouvrir et utiliser son propre panneau.
-- **Bot Multibot** : permission **Envoyer des messages** dans le salon du panneau, **Lire l'historique des messages** pour la recherche du panneau, et **Gérer le serveur** + **Gérer les salons** pour `.setup` et `.prefix`. L'ajout de tokens par fichier passe par un formulaire (aucune permission de gestion des messages requise).
+- **Bot Multibot** : permission **Envoyer des messages** dans le salon du panneau, **Lire l'historique des messages** pour la recherche du panneau, et **Gérer le serveur** + **Gérer les salons** pour `.setup` et `.prefix`. **Gérer les messages** est optionnel : il permet de supprimer le message du fichier `.txt` lors de l'ajout de tokens par fichier (sinon le message reste dans le salon).
 - **Developer Portal du bot Multibot** : activer **Message Content Intent** et **Server Members Intent**.
 - **Bots émetteurs** : ils doivent être sur le serveur à cibler et avoir l'intent **Server Members Intent** activé (sinon la liste des membres passe par REST). Pour l'option **Membres en ligne seulement**, activer aussi l'intent **Presence Intent** sur leurs portails Developer (sinon l'option est ignorée avec un avertissement). Utilise de préférence tes propres bots.
 

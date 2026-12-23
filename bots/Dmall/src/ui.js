@@ -27,14 +27,8 @@ function panel(blocks, col = accent) {
   return { type: 17, accent_color: col, components: blocks };
 }
 
-function mp(content, col = accent) {
-  return panel([tb(content)], col);
-}
-
-function button(customId, label, style = ButtonStyle.Secondary, disabled = false) {
-  const b = { type: 2, style, custom_id: customId, label };
-  if (disabled) b.disabled = true;
-  return b;
+function button(customId, label, style = ButtonStyle.Secondary) {
+  return { type: 2, style, custom_id: customId, label };
 }
 
 function link(url, label) {
@@ -66,5 +60,5 @@ function bar(done, total, size = 16) {
 module.exports = {
   accent, green, gold, red,
   flag_v2, flags_v2, flags_ephemeral, flags_plain,
-  tb, sep, row, panel, mp, button, link, sel, bar,
+  tb, sep, row, panel, button, link, sel, bar,
 };

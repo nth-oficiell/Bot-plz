@@ -56,11 +56,16 @@ module.exports = {
       const parts = content.slice(prefix.length).trim().split(/\s+/).filter(Boolean);
       const cmd = parts[0]?.toLowerCase();
       if (!cmd) return;
-      if (cmd === 'dmall') await panel.openPanel(message, client);
-      else if (cmd === 'dm') await dmSetting(message, parts[1], prefix);
-      else if (cmd === 'stop') await panel.stopCommand(message);
-      else if (cmd === 'reset') await panel.resetCommand(message);
-      else await commands.handle(message, cmd, parts.slice(1), client, prefix);
+      try {
+        if (cmd === 'dmall') await panel.openPanel(message, client);
+        else if (cmd === 'dm') await dmSetting(message, parts[1], prefix);
+        else if (cmd === 'stop') await panel.stopCommand(message);
+        else if (cmd === 'reset') await panel.resetCommand(message);
+        else await commands.handle(message, cmd, parts.slice(1), client, prefix);
+      } catch (err) {
+        console.error(`[commande:${cmd}]`, err);
+        message.reply({ content: `Erreur: ${err.message}`, allowedMentions: { parse: [] } }).catch(() => {});
+      }
     } catch (e) {
       console.error('[dmall]', e);
     }
