@@ -3,6 +3,7 @@ const path = require('node:path');
 const { MessageFlags, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, StringSelectMenuBuilder, ActionRowBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder } = require('discord.js');
 const botconfig = require('./botconfig');
 const profile = require('./profile');
+const container = require('./container');
 
 // ---------- Affichage (Components V2, sans couleur) ----------
 const V2 = MessageFlags.IsComponentsV2;
@@ -23,6 +24,7 @@ const HELP = {
     ['owner @membre', 'Ajoute un owner (créateur)'], ['unowner @membre', 'Retire un owner (créateur)'],
     ['owners', 'Liste les owners'], ['prefix [nouveau]', 'Change le préfixe du bot (owner)'],
     ['botconfig', 'Ouvre le Profile Builder du bot (owner)'],
+    ['container', 'Ouvre le constructeur de container (owner)'],
     ['resetcoins @membre', 'Remet un compte à zéro'],
     ['clearowners', 'Retire tous les owners (créateur)'], ['serverlist', 'Liste les serveurs du bot']]],
   permission: ['Permission', [
@@ -76,6 +78,7 @@ async function handleInteraction(i, client) {
     if (!isBotOwner(i.user.id, client)) return i.reply({ content: "Tu n'as pas la permission.", flags: MessageFlags.Ephemeral });
     return profile.handleInteraction(i, client);
   }
+  if (id.startsWith('ctn_')) return container.handleInteraction(i);
   if (!i.isStringSelectMenu() || !id.startsWith('help:')) return;
   const cfgPrefix = (client.config || botconfig.get()).prefix;
   const p = client.db?.prefix?.[i.guildId] || cfgPrefix;
@@ -175,6 +178,10 @@ async function onMessage(message, client) {
   if (command === 'botconfig') {
     if (!isOwner) return no();
     return profile.open(message, client);
+  }
+  if (command === 'container') {
+    if (!isOwner) return no();
+    return container.open(message);
   }
   if (command === 'owner' || command === 'unowner') {
     if (!isCreator) return no();
