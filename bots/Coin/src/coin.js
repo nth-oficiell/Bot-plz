@@ -236,12 +236,15 @@ async function onMessage(message, client) {
   }
   if (command === 'addcoins' || command === 'removecoins') {
     if (!hasPerm) return no();
-    const n = amountOf(args[1], 0);
-    if (!target || n <= 0 || n > 1e9) return reply(message, 'Erreur', `\`${p}${command} @membre montant\``);
+    const rawN = amountOf(args[1], 0);
+    if (!target || rawN <= 0) return reply(message, 'Erreur', `\`${p}${command} @membre montant\``);
+    const MAX = Number.MAX_SAFE_INTEGER;
+    const n = Math.min(rawN, MAX);
     const acc = account(gid, target.id);
-    acc.wallet = command === 'addcoins' ? acc.wallet + n : Math.max(0, acc.wallet - n);
+    acc.wallet = command === 'addcoins' ? Math.min(MAX, acc.wallet + n) : Math.max(0, acc.wallet - n);
     saveDb();
-    return reply(message, 'Coins', `Portefeuille de ${target} : **${acc.wallet}** coins.`);
+    const note = rawN > MAX ? `\nMontant limité à **${MAX}** coins.` : '';
+    return reply(message, 'Coins', `Portefeuille de ${target} : **${acc.wallet}** coins.${note}`);
   }
 
   if (command === 'clearowners') {
