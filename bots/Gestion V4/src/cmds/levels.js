@@ -62,6 +62,7 @@ module.exports = [
           `${bar(l.current, l.needed)} ${Math.floor((l.current / l.needed) * 100)} %`,
           `**Messages comptés :** ${fmt(d.messages)}`,
         ].join('\n') + off,
+        thumbnail: member.displayAvatarURL?.({ size: 256, extension: 'png' }),
       });
     }
   },

@@ -137,7 +137,7 @@ function denyText(guild, user, cmd) {
 }
 
 function denyPayload(text) {
-  return payload({ title: 'Permission refusée', body: text, footer: '© Glow Bots' });
+  return payload({ title: 'Permission refusée', body: text, footer: '© Glow Bots', color: 0xED4245 });
 }
 
 async function deny(message, cmd, verdict) {
