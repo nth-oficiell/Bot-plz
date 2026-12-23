@@ -1,6 +1,6 @@
 const db = require('../utils/db');
 const { isEnvSystem } = require('../utils/perms');
-const { box, text, payload, errorPayload, e } = require('../utils/ui');
+const { box, text, payload, errorPayload, e, sep, footer } = require('../utils/ui');
 
 module.exports = {
   name: 'systeme', slash: false,
@@ -17,6 +17,6 @@ module.exports = {
       if (i >= 0) { list.splice(i, 1); note = `<@${u.id}> n'est plus Système.\n\n`; } else { list.push(u.id); note = `<@${u.id}> est maintenant Système.\n\n`; }
       db.save();
     }
-    return ctx.reply(payload(text(box(), `### ${e('permissions')}Systèmes\n${note}${list.length ? list.map((id) => `<@${id}>`).join('\n') : 'Aucun système ajouté via commande.'}`)));
+    return ctx.reply(payload(footer(text(sep(text(box(), `## ${e('permissions')}Systèmes`)), `${note}${list.length ? list.map((id) => `<@${id}>`).join('\n') : 'Aucun système ajouté via commande.'}`))));
   },
 };

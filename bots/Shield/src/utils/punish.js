@@ -1,5 +1,5 @@
 const db = require('./db');
-const { box, text, sep, payload, formatDuration } = require('./ui');
+const { box, text, sep, payload, formatDuration, footer } = require('./ui');
 
 async function applyPunishment(member, p, reason) {
   try {
@@ -33,10 +33,10 @@ async function sendLog(guild, { title, lines, color = 0xed4245 }) {
   const ch = guild.channels.cache.get(g.logChannel);
   if (!ch) return;
   const c = box(color);
-  text(c, `### ${title}`);
+  text(c, `## ${title}`);
   sep(c);
   text(c, lines.join('\n'));
-  await ch.send(payload(c)).catch(() => {});
+  await ch.send(payload(footer(c))).catch(() => {});
 }
 
 module.exports = { applyPunishment, sendLog };

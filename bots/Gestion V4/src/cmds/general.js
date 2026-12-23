@@ -283,5 +283,45 @@ module.exports = [
   {
     name: 'support', description: 'Afficher le serveur support du bot', category: 'general',
     execute: ctx => ctx.note('Support', 'Serveur support : https://discord.gg/qc66WNmGfx')
+  },
+  {
+    name: 'servericon', description: 'Afficher l\'icône du serveur', category: 'general',
+    execute: ctx => {
+      const url = ctx.guild.iconURL({ size: 1024, extension: 'png' });
+      if (!url) return ctx.fail("Ce serveur n'a pas d'icône.");
+      return ctx.send({ title: `Icône de ${ctx.guild.name}`, body: `[Lien direct](${url})`, image: url, color: COLORS.blue });
+    }
+  },
+  {
+    name: 'roleicon', description: 'Afficher l\'icône d\'un rôle', category: 'general', usage: '<@role>',
+    execute: ctx => {
+      const role = resolveRole(ctx.guild, ctx.args[0]);
+      if (!role) return ctx.fail('Rôle introuvable. Exemple : `+roleicon @VIP`.');
+      const url = typeof role.iconURL === 'function' ? role.iconURL({ size: 512, extension: 'png' }) : null;
+      if (!url) return ctx.fail("Ce rôle n'a pas d'icône.");
+      return ctx.send({ title: `Icône du rôle ${role.name}`, body: `[Lien direct](${url})`, image: url, color: COLORS.blue });
+    }
+  },
+  {
+    name: 'membersrole', description: 'Lister les membres ayant un rôle', category: 'general', usage: '<@role>',
+    execute: async ctx => {
+      const role = resolveRole(ctx.guild, ctx.args[0]);
+      if (!role) return ctx.fail('Rôle introuvable. Exemple : `+membersrole @VIP`.');
+      if (ctx.guild.members.cache.size < ctx.guild.memberCount) await ctx.guild.members.fetch().catch(() => {});
+      const members = [...role.members.values()].sort((a, b) => a.displayName.localeCompare(b.displayName));
+      if (!members.length) return ctx.note(`Membres avec ${role.name}`, 'Aucun membre ne possède ce rôle.');
+      const lines = members.slice(0, 50).map(m => `- <@${m.id}> · \`${m.user.tag}\``);
+      if (members.length > 50) lines.push(`… et ${members.length - 50} autre(s).`);
+      return ctx.note(`Membres avec ${role.name} (${members.length})`, lines.join('\n').slice(0, 3900));
+    }
+  },
+  {
+    name: 'enlarge', description: 'Afficher un émoji personnalisé en grand', category: 'general', usage: '<émoji>',
+    execute: ctx => {
+      const m = ctx.args.join(' ').match(/<(a?):(\w{2,32}):(\d{17,20})>/);
+      if (!m) return ctx.fail('Donne un émoji personnalisé. Exemple : `+enlarge :monemoji:`.');
+      const url = `https://cdn.discordapp.com/emojis/${m[3]}.${m[1] ? 'gif' : 'png'}?size=512`;
+      return ctx.send({ title: `Émoji ${m[2]}`, body: `[Lien direct](${url})`, image: url, color: COLORS.blue });
+    }
   }
 ];

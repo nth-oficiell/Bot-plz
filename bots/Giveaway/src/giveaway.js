@@ -1,9 +1,9 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, MessageFlags } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const botconfig = require('./botconfig');
-const { COLOR, text, separator, container, payload, note } = require('./utils/v2');
+const { card, note, error, success, linkRow } = require('./utils/v2');
 
 const FILE = path.join(botconfig.dataDir(), 'giveaways.json');
 const TICK_MS = 5000;
@@ -143,47 +143,48 @@ function render(gw) {
   const emoji = gw.emoji || DEFAULT_EMOJI;
   const mode = gw.mode === 'button' ? 'button' : 'reaction';
   const maxAge = Math.max(0, Number(gw.minAgeDays) || 0);
-  const c = new ContainerBuilder().setAccentColor(COLOR);
-  c.addTextDisplayComponents(text(`## ${gw.ended ? '🎉 **GIVEAWAY TERMINÉ** 🎉' : (gw.title || DEFAULT_TITLE)}`));
-  c.addSeparatorComponents(separator());
-
   const defaultDesc = mode === 'button'
     ? 'Clique sur Participer pour tenter ta chance !'
     : `Réagis avec ${emoji} pour participer au giveaway !`;
-  const lines = [`**Lot :** ${gw.prize}`];
-  if (!gw.ended) lines.push(gw.description || defaultDesc);
-  lines.push('');
-  if (gw.ended) {
-    lines.push(`**Terminé :** <t:${Math.floor((gw.endedAt || Date.now()) / 1000)}:R>`);
-    const winners = Array.isArray(gw.winners) ? gw.winners : [];
-    lines.push(`**Gagnant${winners.length > 1 ? 's' : ''} :** ${winners.length ? winners.map((id) => `<@${id}>`).join(', ') : 'aucun'}`);
-  } else if (gw.paused) {
-    lines.push('**⏸️ En pause**');
-  } else {
-    lines.push(`**Fin :** <t:${Math.floor(gw.endAt / 1000)}:R> (<t:${Math.floor(gw.endAt / 1000)}:f>)`);
-  }
-  if (gw.showHost && gw.hostId) lines.push(`**Organisé par :** <@${gw.hostId}>`);
-  lines.push(`**Nombre de gagnants :** ${gw.winnersCount}`);
-  lines.push(`**Participants :** ${(gw.participants || []).length}`);
-  if (gw.roleId) lines.push(`**Rôle requis :** <@&${gw.roleId}>`);
-  if (maxAge > 0) lines.push(`**Âge minimum du compte :** ${maxAge} jour${maxAge > 1 ? 's' : ''}`);
-  if (gw.boostersOnly) lines.push('**Boosters uniquement**');
-  lines.push(`**Participation :** ${mode === 'button' ? 'bouton Participer' : `réaction ${emoji}`}`);
-  c.addTextDisplayComponents(text(lines.join('\n')));
+  const prize = [`### ${gw.prize}`];
+  if (!gw.ended) prize.push(gw.description || defaultDesc);
 
+  const status = [];
+  if (gw.ended) {
+    const winners = Array.isArray(gw.winners) ? gw.winners : [];
+    status.push(`**Gagnant${winners.length > 1 ? 's' : ''} :** ${winners.length ? winners.map((id) => `<@${id}>`).join(', ') : 'aucun'}`);
+    status.push(`**Terminé :** <t:${Math.floor((gw.endedAt || Date.now()) / 1000)}:R>`);
+  } else if (gw.paused) {
+    status.push('**⏸️ En pause**');
+  } else {
+    status.push(`**Fin :** <t:${Math.floor(gw.endAt / 1000)}:R> (<t:${Math.floor(gw.endAt / 1000)}:f>)`);
+  }
+  status.push(`**Nombre de gagnants :** ${gw.winnersCount}`);
+  status.push(`**Participants :** ${(gw.participants || []).length}`);
+  if (!gw.ended) status.push(`**Participation :** ${mode === 'button' ? 'bouton Participer' : `réaction ${emoji}`}`);
+  if (gw.showHost && gw.hostId) status.push(`**Organisé par :** <@${gw.hostId}>`);
+
+  const rules = [];
+  if (gw.roleId) rules.push(`· Avoir le rôle <@&${gw.roleId}>`);
+  if (maxAge > 0) rules.push(`· Compte créé depuis au moins ${maxAge} jour${maxAge > 1 ? 's' : ''}`);
+  if (gw.boostersOnly) rules.push('· Être booster du serveur');
+
+  const rows = [];
   if (!gw.ended && mode === 'button') {
-    const button = new ButtonBuilder()
+    rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder()
       .setCustomId(`gw_join:${gw.id}`)
-      .setStyle(ButtonStyle.Secondary)
+      .setStyle(gw.paused ? ButtonStyle.Secondary : ButtonStyle.Primary)
       .setEmoji(parseEmoji(emoji) || DEFAULT_EMOJI)
       .setLabel(gw.paused ? 'En pause' : 'Participer')
-      .setDisabled(!!gw.paused);
-    c.addActionRowComponents(new ActionRowBuilder().addComponents(button));
+      .setDisabled(!!gw.paused)));
   }
 
-  c.addSeparatorComponents(separator());
-  c.addTextDisplayComponents(text(`-# ID : ${gw.id}`));
-  return payload(c);
+  return card({
+    title: gw.ended ? '🎉 **GIVEAWAY TERMINÉ** 🎉' : (gw.title || DEFAULT_TITLE),
+    body: [prize.join('\n'), status.join('\n'), rules.length ? `**Conditions**\n${rules.join('\n')}` : null],
+    rows,
+    footer: `ID : ${gw.id}  ·  © Glow Bots`,
+  });
 }
 
 // ---------- Conditions ----------
@@ -260,11 +261,14 @@ async function announce(guild, gw, winners, { reroll = false } = {}) {
   const channel = await getChannel(guild, gw.channelId);
   if (!channel?.isTextBased?.()) return;
   const body = winners.length
-    ? `🎉 ${reroll ? 'Nouveau tirage : ' : 'Félicitations '}${winners.map((id) => `<@${id}>`).join(', ')} ! ${winners.length > 1 ? 'Vous remportez' : 'Tu remportes'} **${gw.prize}**.`
+    ? `🎉 ${winners.map((id) => `<@${id}>`).join(', ')}, ${winners.length > 1 ? 'vous remportez' : 'tu remportes'} **${gw.prize}**.`
     : `Aucun gagnant pour **${gw.prize}** : pas assez de participants valides.`;
   await channel.send({
-    components: [container(null, body)],
-    flags: MessageFlags.IsComponentsV2,
+    ...card({
+      title: winners.length ? (reroll ? 'Nouveau tirage' : 'Félicitations !') : 'Giveaway terminé',
+      body,
+      rows: gw.messageId ? [linkRow('Voir le giveaway', link(gw))] : [],
+    }),
     allowedMentions: { parse: [], users: winners }
   }).catch((e) => console.error('[giveaway] annonce impossible :', e.message));
 }
@@ -307,7 +311,7 @@ async function reroll(client, gw, count) {
   const n = Math.max(1, Math.min(parseInt(count, 10) || Number(gw.winnersCount) || 1, 20));
   const winners = await pickWinners(guild, gw, n, Array.isArray(gw.winners) ? gw.winners : []);
   if (!winners.length) {
-    await channel.send(payload(container(null, `Impossible de retirer au sort pour **${gw.prize}** : aucun autre participant valide.`))).catch(() => {});
+    await channel.send(error(`Impossible de retirer au sort pour **${gw.prize}** : aucun autre participant valide.`)).catch(() => {});
     return [];
   }
   gw.winners = winners;
@@ -411,7 +415,7 @@ function start(client) {
 
 // ---------- Bouton « Participer » ----------
 
-const reply = (interaction, body) => interaction.reply(note(body, { ephemeral: true })).catch(() => {});
+const reply = (interaction, body) => interaction.reply(error(body, { ephemeral: true })).catch(() => {});
 
 async function onInteraction(interaction) {
   if (!interaction.isButton() || !interaction.customId.startsWith('gw_join:')) return false;
@@ -432,9 +436,9 @@ async function onInteraction(interaction) {
   else gw.participants.splice(idx, 1);
   save();
   await interaction.update(render(gw)).catch((e) => console.error('[giveaway] édition impossible :', e.message));
-  await interaction.followUp(note(joined
-    ? '✅ Ta participation est enregistrée. Clique à nouveau pour te retirer.'
-    : '❌ Tu ne participes plus à ce giveaway.', { ephemeral: true })).catch(() => {});
+  await interaction.followUp(joined
+    ? success('Participation enregistrée', 'Bonne chance ! Clique à nouveau pour te retirer.', { ephemeral: true })
+    : note('Tu ne participes plus à ce giveaway.', { ephemeral: true })).catch(() => {});
   return true;
 }
 

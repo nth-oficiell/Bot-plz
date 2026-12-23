@@ -654,4 +654,13 @@ module.exports = [
       return ctx.note(`Messages supprimés (${list.length})`, list.map(m => `**${m.authorTag}** · <t:${Math.floor(m.at / 1000)}:R>\n${m.content ? m.content.slice(0, 500) : '*Aucun texte*'}${m.attachments.length ? `\n**Pièces jointes :** ${m.attachments.length}` : ''}`).join('\n\n').slice(0, 3900));
     }
   },
+  {
+    name: 'editsnipe', description: 'Afficher les derniers messages modifiés du salon', category: 'moderation', perms: [P.ManageMessages], mod: true, usage: '[nombre]',
+    execute: ctx => {
+      if (!can(ctx, P.ManageMessages)) return deny(ctx);
+      const list = snipe.getEdited(ctx.channel.id).slice(0, Math.min(Math.max(parseInt(ctx.args[0], 10) || 5, 1), 10));
+      if (!list.length) return ctx.note('Editsnipe', '*Aucun message modifié récemment dans ce salon.*');
+      return ctx.note(`Messages modifiés (${list.length})`, list.map(m => `**${m.authorTag}** · <t:${Math.floor(m.at / 1000)}:R>\n**Avant :** ${m.before ? m.before.slice(0, 350) : '*Aucun texte*'}\n**Après :** ${m.after ? m.after.slice(0, 350) : '*Aucun texte*'}`).join('\n\n').slice(0, 3900));
+    }
+  },
 ];

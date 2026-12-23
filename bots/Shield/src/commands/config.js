@@ -4,7 +4,7 @@ const {
 } = require('discord.js');
 const db = require('../utils/db');
 const MODS = require('../settings/modules');
-const { box, text, sep, payload, ephemeral, errorPayload, btn, moduleSelect, e, emo, sanctionLabel, parseDuration, durationInput, SANCTIONS } = require('../utils/ui');
+const { box, text, sep, payload, ephemeral, errorPayload, btn, moduleSelect, e, emo, sanctionLabel, parseDuration, durationInput, SANCTIONS, footer } = require('../utils/ui');
 
 function homeView(guild, uid) {
   const g = db.guild(guild.id);
@@ -14,14 +14,16 @@ function homeView(guild, uid) {
   text(c, Object.entries(MODS).map(([id, d]) => `${e(id)}**${d.label}** · ${sanctionLabel(g.modules[id].punishment)}`).join('\n'));
   c.addActionRowComponents(new ActionRowBuilder().addComponents(
     moduleSelect(`cfg:sel:${uid}`, 'Choisir un module', (id) => `Sanction : ${sanctionLabel(g.modules[id].punishment)}`)));
-  return payload(c);
+  return payload(footer(c));
 }
 
 function moduleView(guild, uid, id) {
   const g = db.guild(guild.id);
   const p = g.modules[id].punishment;
   const c = box();
-  text(c, `## ${e(id)}${MODS[id].label}\n**Sanction actuelle :** ${sanctionLabel(p)}${MODS[id].solo ? '' : '\n-# Ce module ne sanctionne jamais seul : il faut un deuxième signal concordant.'}`);
+  text(c, `## ${e(id)}${MODS[id].label}`);
+  sep(c);
+  text(c, `**Sanction actuelle :** ${sanctionLabel(p)}${MODS[id].solo ? '' : '\n-# Ce module ne sanctionne jamais seul : il faut un deuxième signal concordant.'}`);
   const menu = new StringSelectMenuBuilder().setCustomId(`cfg:pun:${uid}:${id}`).setPlaceholder('Choisir la sanction');
   for (const [k, label] of Object.entries(SANCTIONS)) {
     const o = new StringSelectMenuOptionBuilder().setLabel(label).setValue(k).setDefault(p.type === k);
@@ -31,7 +33,7 @@ function moduleView(guild, uid, id) {
   }
   c.addActionRowComponents(new ActionRowBuilder().addComponents(menu));
   c.addActionRowComponents(new ActionRowBuilder().addComponents(btn(`cfg:home:${uid}`, 'Retour', ButtonStyle.Secondary, 'back')));
-  return payload(c);
+  return payload(footer(c));
 }
 
 module.exports = {

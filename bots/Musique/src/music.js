@@ -1,5 +1,5 @@
 const lavalink = require('./lavalink');
-const { panel, note } = require('./v2');
+const { card, RED } = require('./v2');
 
 const IDLE_MS = 2 * 60 * 1000;
 const MAX_QUEUE = 100;
@@ -43,10 +43,15 @@ function trackLine(track) {
   return `${name}${bits.length ? `\n${bits.join(' · ')}` : ''}`;
 }
 
-function send(s, title, body) {
+// Pochette de la piste, si la source en fournit une (URL http(s) uniquement).
+function trackArt(track) {
+  const url = lavalink.toDisplay(track)?.thumbnail || '';
+  return /^https?:\/\//.test(url) ? url : null;
+}
+
+function send(s, title, body, extra = {}) {
   if (!s?.textChannel?.send) return;
-  const payload = title ? panel(title, body) : note(body);
-  s.textChannel.send(payload).catch(() => {});
+  s.textChannel.send(card({ title, body, ...extra })).catch(() => {});
 }
 
 function makeState(guildId, voiceChannelId, textChannel) {
@@ -96,7 +101,7 @@ function onTrackStart(player, track) {
   // Une deuxieme copie de la meme musique dans la file doit etre annoncee.
   if (t && t.id && t.id === s.lastAnnouncedId && (s.loop === 'track' || player.repeatMode === 'track')) return;
   s.lastAnnouncedId = t?.id || null;
-  if (t) send(s, 'Lecture en cours', trackLine(t));
+  if (t) send(s, 'Lecture en cours', trackLine(t), { thumb: trackArt(t) });
 }
 
 function onQueueEnd(player) {
@@ -115,7 +120,7 @@ function onTrackError(player, track, payload) {
   const t = lavalink.toDisplay(track || player.queue?.current);
   const reason = payload?.exception?.message || payload?.message || payload?.error || 'Lecture impossible.';
   s.skipStartAnnounce = false;
-  send(s, 'Lecture impossible', `${t ? `**${t.title}**\n` : ''}${lavalink.explainError(reason)}`);
+  send(s, 'Lecture impossible', `${t ? `**${t.title}**\n` : ''}${lavalink.explainError(reason)}`, { color: RED });
   // Lavalink envoie normalement TrackEndEvent (loadFailed) ensuite : la file avance seule.
   // Filet de securite si ce n'est pas le cas.
   setTimeout(() => {
@@ -132,7 +137,7 @@ function onTrackStuck(player, track) {
   if (!s || s.destroyed) return;
   const t = lavalink.toDisplay(track || player.queue?.current);
   s.skipStartAnnounce = false;
-  send(s, 'Lecture impossible', `${t ? `**${t.title}**\n` : ''}La lecture est bloquée, je passe à la suite.`);
+  send(s, 'Lecture impossible', `${t ? `**${t.title}**\n` : ''}La lecture est bloquée, je passe à la suite.`, { color: RED });
 }
 
 function onPlayerDestroy(player) {
@@ -412,6 +417,7 @@ module.exports = {
   fmtDuration,
   fmtLong,
   trackLine,
+  trackArt,
   getState,
   attach,
   enqueue,

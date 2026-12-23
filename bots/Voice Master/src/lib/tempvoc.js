@@ -4,7 +4,7 @@ const {
     UserSelectMenuBuilder, StringSelectMenuBuilder
 } = require("discord.js");
 const db = require("./db");
-const { PINK, sep, text, msg, edit } = require("./v2");
+const { COLOR, separator: sep, text, card, linkRow, msg, edit, done, fail } = require("./v2");
 
 const creating = new Set();
 const P = PermissionFlagsBits;
@@ -13,7 +13,7 @@ const btn = (id, label, style = ButtonStyle.Secondary) =>
     new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
 
 function panelPayload() {
-    const container = new ContainerBuilder().setAccentColor(PINK)
+    const container = new ContainerBuilder().setAccentColor(COLOR)
         .addTextDisplayComponents(text("## Gestion de votre salon vocal\n-# Salons temporaires · Créez votre propre salon vocal puis gérez-le entièrement avec les boutons ci-dessous."))
         .addSeparatorComponents(sep())
         .addTextDisplayComponents(text([
@@ -23,7 +23,7 @@ function panelPayload() {
         ].join("\n")))
         .addSeparatorComponents(sep())
         .addTextDisplayComponents(text([
-            "**Salon** · Personnaliser et consulter votre salon",
+            "### Salon\n-# Personnaliser et consulter votre salon",
             "> **Nom** : Renommer votre salon.",
             "> **Limite** : Nombre maximum de membres.",
             "> **Confidentialité** : Public, privé, verrouillé, masqué.",
@@ -32,7 +32,7 @@ function panelPayload() {
         ].join("\n")))
         .addSeparatorComponents(sep())
         .addTextDisplayComponents(text([
-            "**Accès** · Choisir qui peut entrer et rester",
+            "### Accès\n-# Choisir qui peut entrer et rester",
             "> **Autoriser** : Laisser entrer un membre.",
             "> **Retirer l'accès** : Annuler une autorisation.",
             "> **Inviter** : Autoriser et prévenir en MP.",
@@ -41,7 +41,7 @@ function panelPayload() {
         ].join("\n")))
         .addSeparatorComponents(sep())
         .addTextDisplayComponents(text([
-            "**Propriété** · Bloquer, reprendre ou fermer le salon",
+            "### Propriété\n-# Bloquer, reprendre ou fermer le salon",
             "> **Bloquer** : Interdire le salon à un membre.",
             "> **Débloquer** : Lever un blocage.",
             "> **Récupérer** : Reprendre un salon abandonné.",
@@ -50,7 +50,7 @@ function panelPayload() {
         ].join("\n")))
         .addSeparatorComponents(sep())
         .addTextDisplayComponents(text([
-            "**Votre salon, vos règles**",
+            "### Votre salon, vos règles",
             "-# Rejoignez un générateur pour créer votre salon, puis utilisez les boutons ci-dessous. Seul le propriétaire (ou un salon abandonné, via **Récupérer**) peut le gérer."
         ].join("\n")))
         .addActionRowComponents(new ActionRowBuilder().addComponents(
@@ -66,7 +66,7 @@ function panelPayload() {
             btn("tv_transfer", "Transférer"), btn("tv_delete", "Supprimer", ButtonStyle.Danger)
         ))
         .addSeparatorComponents(sep())
-        .addTextDisplayComponents(text("-# Voice · Seul le propriétaire gère son salon · un salon abandonné se récupère"));
+        .addTextDisplayComponents(text("-# © Glow Bots"));
 
     return { components: [container], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
 }
@@ -133,7 +133,7 @@ async function createFor(client, state) {
 }
 
 async function notify(channel, content) {
-    const sent = await channel.send(msg(content)).catch(() => null);
+    const sent = await channel.send(msg(fail(content))).catch(() => null);
     if (sent) setTimeout(() => sent.delete().catch(() => {}), 15000);
 }
 
@@ -169,21 +169,21 @@ async function sweep(client) {
     db.save();
 }
 
-const deny = (i, t) => i.reply(msg(t, { ephemeral: true }));
+const deny = (i, t) => i.reply(msg(fail(t), { ephemeral: true }));
 
 function ask(t, row) {
-    const c = new ContainerBuilder().setAccentColor(PINK).addTextDisplayComponents(text(t)).addActionRowComponents(row);
-    return { components: [c], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral, allowedMentions: { parse: [] } };
+    const [title, body] = t.split(" · ");
+    return card({ title, body, rows: [row], footer: null }, { ephemeral: true });
 }
 
 const USER_ACTIONS = {
-    allow:    { ph: "Membres à autoriser",       title: "**Autoriser** · Choisissez les membres qui pourront entrer.", max: 5 },
-    revoke:   { ph: "Membres à retirer",          title: "**Retirer l'accès** · Choisissez les membres dont l'autorisation est annulée.", max: 5 },
-    invite:   { ph: "Membres à inviter",          title: "**Inviter** · Les membres sont autorisés et prévenus en message privé.", max: 5 },
-    kick:     { ph: "Membres à expulser",         title: "**Expulser** · Les membres choisis sont déconnectés du salon.", max: 5 },
-    block:    { ph: "Membres à bloquer",          title: "**Bloquer** · Les membres choisis ne pourront plus voir ni rejoindre le salon.", max: 5 },
-    unblock:  { ph: "Membres à débloquer",        title: "**Débloquer** · Levez le blocage de ces membres.", max: 5 },
-    transfer: { ph: "Nouveau propriétaire",       title: "**Transférer** · Choisissez le nouveau propriétaire (il doit être dans le salon).", max: 1 }
+    allow:    { ph: "Membres à autoriser",       title: "Autoriser · Choisissez les membres qui pourront entrer.", max: 5 },
+    revoke:   { ph: "Membres à retirer",          title: "Retirer l'accès · Choisissez les membres dont l'autorisation est annulée.", max: 5 },
+    invite:   { ph: "Membres à inviter",          title: "Inviter · Les membres sont autorisés et prévenus en message privé.", max: 5 },
+    kick:     { ph: "Membres à expulser",         title: "Expulser · Les membres choisis sont déconnectés du salon.", max: 5 },
+    block:    { ph: "Membres à bloquer",          title: "Bloquer · Les membres choisis ne pourront plus voir ni rejoindre le salon.", max: 5 },
+    unblock:  { ph: "Membres à débloquer",        title: "Débloquer · Levez le blocage de ces membres.", max: 5 },
+    transfer: { ph: "Nouveau propriétaire",       title: "Transférer · Choisissez le nouveau propriétaire (il doit être dans le salon).", max: 1 }
 };
 
 const PRIVACY = {
@@ -222,13 +222,10 @@ async function handle(client, interaction) {
         const channel = interaction.channels.first();
         db.get().generators[interaction.guildId] = channel.id;
         db.save();
-        return interaction.update(msg([
-            "## Vocaux temporaires",
-            `Générateur défini : <#${channel.id}>`,
-            `Catégorie des salons créés : ${channel.parentId ? `<#${channel.parentId}>` : "aucune (racine du serveur)"}`,
-            "",
+        return interaction.update(msg(done("Vocaux temporaires activés", [
+            `**Générateur :** <#${channel.id}>\n**Catégorie des salons créés :** ${channel.parentId ? `<#${channel.parentId}>` : "aucune (racine du serveur)"}`,
             "Rejoignez ce salon pour créer votre vocal."
-        ]));
+        ])));
     }
 
     const id = interaction.customId ?? "";
@@ -256,31 +253,29 @@ async function handle(client, interaction) {
                         .setStyle(TextInputStyle.Short).setMinLength(1).setMaxLength(2).setRequired(true).setValue(String(channel.userLimit || 0)))
                 ));
             case "privacy":
-                return interaction.reply(ask("**Confidentialité** · Choisissez qui peut voir et rejoindre votre salon.",
+                return interaction.reply(ask("Confidentialité · Choisissez qui peut voir et rejoindre votre salon.",
                     new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("tvs_privacy").setPlaceholder("Choisir le mode")
                         .addOptions(Object.entries(PRIVACY).map(([v, o]) => ({ label: o.label, description: o.desc, value: v }))))));
             case "region":
-                return interaction.reply(ask("**Région** · Choisissez la région du serveur vocal.",
+                return interaction.reply(ask("Région · Choisissez la région du serveur vocal.",
                     new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("tvs_region").setPlaceholder("Choisir la région")
                         .addOptions(REGIONS.map(([value, label]) => ({ label, value }))))));
             case "members": {
                 const list = [...channel.members.values()].map(mb => `- ${mb}${mb.id === temp.ownerId ? " (propriétaire)" : ""}`);
-                return interaction.reply(msg([`**Membres présents (${list.length})**`, ...list, "", "-# Utilisez Expulser ou Bloquer pour gérer un membre."], { ephemeral: true }));
+                return interaction.reply(msg({ title: `Membres présents (${list.length})`, body: list.join("\n"), footer: "Utilisez Expulser ou Bloquer pour gérer un membre." }, { ephemeral: true }));
             }
             case "info": {
                 const ow = [...channel.permissionOverwrites.cache.values()].filter(o => o.type === 1 && o.id !== temp.ownerId);
                 const allowed = ow.filter(o => o.allow.has(P.Connect)).length;
                 const blocked = ow.filter(o => o.deny.has(P.Connect)).length;
-                return interaction.reply(msg([
-                    "**Informations du salon**",
-                    `Propriétaire : <@${temp.ownerId}>`,
-                    `Nom : ${channel.name}`,
-                    `Limite : ${channel.userLimit ? `${channel.userLimit} membre(s)` : "illimitée"}`,
-                    `Confidentialité : ${privacyOf(channel)}`,
-                    `Région : ${channel.rtcRegion ?? "automatique"}`,
-                    `Présents : ${channel.members.size} · Autorisés : ${allowed} · Bloqués : ${blocked}`,
-                    temp.createdAt ? `Créé : <t:${Math.floor(temp.createdAt / 1000)}:R>` : ""
-                ].filter(Boolean), { ephemeral: true }));
+                return interaction.reply(msg({
+                    title: "Informations du salon",
+                    body: [
+                        `**Propriétaire :** <@${temp.ownerId}>\n**Nom :** ${channel.name}${temp.createdAt ? `\n**Créé :** <t:${Math.floor(temp.createdAt / 1000)}:R>` : ""}`,
+                        `**Limite :** ${channel.userLimit ? `${channel.userLimit} membre(s)` : "illimitée"}\n**Confidentialité :** ${privacyOf(channel)}\n**Région :** ${channel.rtcRegion ?? "automatique"}`,
+                        `**Présents :** ${channel.members.size} · **Autorisés :** ${allowed} · **Bloqués :** ${blocked}`
+                    ]
+                }, { ephemeral: true }));
             }
             case "claim": {
                 if (isOwner) return deny(interaction, "Vous êtes déjà le propriétaire de ce salon.");
@@ -288,13 +283,13 @@ async function handle(client, interaction) {
                 temp.ownerId = interaction.user.id;
                 db.save();
                 await channel.permissionOverwrites.edit(interaction.user.id, { ViewChannel: true, Connect: true, Speak: true }).catch(() => {});
-                return interaction.reply(msg(`Vous êtes maintenant le propriétaire de ${channel}.`, { ephemeral: true }));
+                return interaction.reply(msg(done("Salon récupéré", `Vous êtes maintenant le propriétaire de ${channel}.`), { ephemeral: true }));
             }
             case "delete":
-                return interaction.reply(ask("**Supprimer** · Cette action ferme définitivement le salon.",
+                return interaction.reply(ask("Supprimer · Cette action ferme définitivement le salon.",
                     new ActionRowBuilder().addComponents(btn("tv_delconfirm", "Confirmer la suppression", ButtonStyle.Danger))));
             case "delconfirm":
-                await interaction.update(edit("Salon supprimé."));
+                await interaction.update(edit(done("Salon supprimé", "Le salon a été fermé définitivement.")));
                 return deleteTemp(channel);
             default:
                 if (USER_ACTIONS[action]) {
@@ -309,16 +304,16 @@ async function handle(client, interaction) {
     if (kind === "s" && interaction.isStringSelectMenu()) {
         if (action === "privacy") {
             const p = PRIVACY[interaction.values[0]];
-            if (!p) return interaction.update(edit("Choix invalide."));
+            if (!p) return interaction.update(edit(fail("Choix invalide.")));
             try { await channel.permissionOverwrites.edit(channel.guild.id, p.over); }
-            catch { return interaction.update(edit("Impossible de modifier la confidentialité.")); }
-            return interaction.update(edit(`Confidentialité : **${p.label}**`));
+            catch { return interaction.update(edit(fail("Impossible de modifier la confidentialité."))); }
+            return interaction.update(edit(done("Confidentialité modifiée", `**${p.label}** · ${p.desc}`)));
         }
         if (action === "region") {
             const v = interaction.values[0];
             try { await channel.setRTCRegion(v === "auto" ? null : v); }
-            catch { return interaction.update(edit("Impossible de changer la région.")); }
-            return interaction.update(edit(`Région : **${REGIONS.find(r => r[0] === v)?.[1] ?? v}**`));
+            catch { return interaction.update(edit(fail("Impossible de changer la région."))); }
+            return interaction.update(edit(done("Région modifiée", `**${REGIONS.find(r => r[0] === v)?.[1] ?? v}**`)));
         }
         return;
     }
@@ -327,14 +322,14 @@ async function handle(client, interaction) {
         const ids = [...interaction.users.keys()].filter(u => u !== temp.ownerId && u !== client.user.id);
         if (action === "transfer") {
             const target = interaction.users.first();
-            if (!target || target.bot) return interaction.update(edit("Choisissez un membre (pas un bot)."));
-            if (!channel.members.has(target.id)) return interaction.update(edit("Le nouveau propriétaire doit être dans le salon."));
+            if (!target || target.bot) return interaction.update(edit(fail("Choisissez un membre (pas un bot).")));
+            if (!channel.members.has(target.id)) return interaction.update(edit(fail("Le nouveau propriétaire doit être dans le salon.")));
             temp.ownerId = target.id;
             db.save();
             await channel.permissionOverwrites.edit(target.id, { ViewChannel: true, Connect: true, Speak: true }).catch(() => {});
-            return interaction.update(edit(`Propriété transférée à ${target}.`));
+            return interaction.update(edit(done("Propriété transférée", `Nouveau propriétaire : ${target}`)));
         }
-        if (!ids.length) return interaction.update(edit("Aucun membre valide sélectionné (vous ne pouvez pas vous cibler)."));
+        if (!ids.length) return interaction.update(edit(fail("Aucun membre valide sélectionné (vous ne pouvez pas vous cibler).")));
 
         let ok = 0, dm = 0;
         for (const uid of ids) {
@@ -343,7 +338,7 @@ async function handle(client, interaction) {
                     await channel.permissionOverwrites.edit(uid, { ViewChannel: true, Connect: true });
                     if (action === "invite") {
                         const user = interaction.users.get(uid);
-                        if (await user.send(`${interaction.user.username} vous invite dans le salon vocal ${channel.url}`).then(() => true).catch(() => false)) dm++;
+                        if (await user.send(card({ title: "Invitation", body: `**${interaction.user.username}** vous invite dans son salon vocal.`, rows: [linkRow("Rejoindre le salon", channel.url)] })).then(() => true).catch(() => false)) dm++;
                     }
                 } else if (action === "revoke" || action === "unblock") {
                     await channel.permissionOverwrites.delete(uid);
@@ -359,7 +354,7 @@ async function handle(client, interaction) {
             } catch { }
         }
         const label = { allow: "autorisé(s)", revoke: "retiré(s)", invite: "invité(s)", kick: "expulsé(s)", block: "bloqué(s)", unblock: "débloqué(s)" }[action];
-        return interaction.update(edit(`${ok} membre(s) ${label}.${action === "invite" ? ` MP envoyés : ${dm}.` : ""}`));
+        return interaction.update(edit(done("Accès mis à jour", `**${ok}** membre(s) ${label}.${action === "invite" ? ` MP envoyés : ${dm}.` : ""}`)));
     }
 
     if (kind === "m" && interaction.isModalSubmit()) {
@@ -369,14 +364,14 @@ async function handle(client, interaction) {
             if (!name) return deny(interaction, "Entrez un nom de salon valide.");
             try { await channel.setName(name); }
             catch { return deny(interaction, "Impossible de renommer le salon (Discord limite à 2 changements toutes les 10 minutes)."); }
-            return interaction.reply(msg(`Salon renommé : **${name}**`, { ephemeral: true }));
+            return interaction.reply(msg(done("Salon renommé", `Nouveau nom : **${name}**`), { ephemeral: true }));
         }
         if (action === "limit") {
             const n = parseInt(value, 10);
             if (!Number.isInteger(n) || n < 0 || n > 99) return deny(interaction, "Entrez un nombre entre 0 et 99.");
             try { await channel.setUserLimit(n); }
             catch { return deny(interaction, "Impossible de modifier la limite."); }
-            return interaction.reply(msg(`Limite : **${n || "illimitée"}**`, { ephemeral: true }));
+            return interaction.reply(msg(done("Limite modifiée", `Places : **${n || "illimitées"}**`), { ephemeral: true }));
         }
     }
 }

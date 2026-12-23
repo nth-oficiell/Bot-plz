@@ -9,7 +9,7 @@ module.exports = {
     .setDescription('Afficher le serveur support du bot'),
   execute: async i => i.reply(container({
     title: 'Support',
-    body: `Une question, un souci ou une suggestion ? Rejoins le serveur support.\n${SUPPORT_URL}`,
+    body: 'Une question, un souci ou une suggestion ? Rejoins le serveur support.',
     rows: [row(linkButton('Rejoindre le support', SUPPORT_URL))]
   }))
 };

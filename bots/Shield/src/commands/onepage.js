@@ -14,7 +14,7 @@ module.exports = {
   async run(ctx) {
     const PREFIX = botconfig.prefix();
     const all = [...require('./index')].sort((a, b) => a.name.localeCompare(b.name));
-    const lines = all.map(c => `- **\`${usage(PREFIX, c)}\`**${c.slash === false ? ' *(préfixe uniquement)*' : ''} — ${c.description}`);
+    const lines = all.map(c => `· **\`${usage(PREFIX, c)}\`**${c.slash === false ? ' *(préfixe uniquement)*' : ''} — ${c.description}`);
     const c = box();
     text(c, `## Toutes les commandes\n**Commandes :** ${all.length} · **Préfixe :** ${PREFIX}`);
     sep(c);

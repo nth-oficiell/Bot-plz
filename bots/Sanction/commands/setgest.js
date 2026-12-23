@@ -1,8 +1,6 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const { getDb, saveDb, isOwner } = require('../utils/db.js');
-const {
-  ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize
-} = require('discord.js');
+const { GREEN, card, error } = require('../utils/ui.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -36,7 +34,7 @@ module.exports = {
 
   async execute(interaction) {
     if (!isOwner(interaction.member)) {
-      return interaction.reply({ content: 'Seuls le propriétaire du bot et le propriétaire du serveur peuvent utiliser cette commande.', ephemeral: true });
+      return interaction.reply(error('Seuls le propriétaire du bot et le propriétaire du serveur peuvent utiliser cette commande.', { ephemeral: true }));
     }
 
     const type = interaction.options.getString('type');
@@ -60,35 +58,13 @@ module.exports = {
     const labelMap = { staff: 'Gestion Staff', abus: 'Gestion Abus', animateur: 'Animateur' };
     const label = labelMap[type];
 
-    const container = new ContainerBuilder().setAccentColor(0x6366F1)
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(`## Configuration ${label}`)
-      )
-      .addSeparatorComponents(
-        new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
-      )
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          action === 'add'
-            ? `Le rôle <@&${role.id}> a été **ajouté** à **${label}**.`
-            : `Le rôle <@&${role.id}> a été **retiré** de **${label}**.`
-        )
-      )
-      .addSeparatorComponents(
-        new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
-      )
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          `Rôles actuels - ${label} :\n${db.gestions[type].length > 0
-            ? db.gestions[type].map(r => `- <@&${r}>`).join('\n')
-            : 'Aucun rôle configuré.'}`
-        )
-      );
-
-    await interaction.reply({
-      components: [container],
-      flags: 1 << 15,
-      ephemeral: true,
-    });
+    await interaction.reply(card({
+      title: `Configuration ${label}`,
+      color: GREEN,
+      body: [
+        `Le rôle <@&${role.id}> a été **${action === 'add' ? 'ajouté à' : 'retiré de'}** **${label}**.`,
+        `**Rôles actuels**\n${db.gestions[type].map(r => `· <@&${r}>`).join('\n') || 'Aucun rôle configuré.'}`,
+      ],
+    }, { ephemeral: true }));
   }
 };

@@ -1,14 +1,16 @@
 const { SlashCommandBuilder, PermissionsBitField } = require('discord.js');
-const { container, separator, text, payload } = require('../utils/v2');
+const { card, fit, imageOf } = require('../utils/v2');
 
 function build(client, prefix) {
     const all = [...(client.commands?.values?.() || [])].sort((a, b) => String(a.name).localeCompare(String(b.name)));
-    const lines = all.map(c => `- \`${prefix}${c.name}${c.arguments ? ` ${c.arguments}` : ''}\` — ${c.description || ''}`);
-    const body = (`**Toutes les commandes (${all.length})**\nPréfixe : \`${prefix}\`\n\n${lines.join('\n')}`).slice(0, 3600);
-    const c = container('One page', body);
-    c.addSeparatorComponents(separator()).addTextDisplayComponents(text(`-# ${client.user?.displayName || 'Bot'} • Préfixe actuel : ${prefix}`));
-    c.addSeparatorComponents(separator()).addTextDisplayComponents(text('-# © Glow Bots'));
-    return payload(c);
+    const lines = all.map(c => `· **\`${prefix}${c.name}${c.arguments ? ` ${c.arguments}` : ''}\`** — ${c.description || ''}`);
+    return card({
+        title: 'Toutes les commandes',
+        desc: `**${all.length}** commandes`,
+        thumb: imageOf(client.user),
+        body: fit(lines),
+        footer: `Préfixe actuel : ${prefix}  ·  © Glow Bots`
+    });
 }
 
 module.exports = {

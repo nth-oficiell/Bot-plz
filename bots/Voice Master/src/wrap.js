@@ -1,4 +1,4 @@
-const { msg } = require('./lib/v2');
+const { msg, fail } = require('./lib/v2');
 
 function wrapSlash(cmd) {
   return {
@@ -6,15 +6,15 @@ function wrapSlash(cmd) {
     async execute(i, client) {
       const owners = client.config.owners;
       if (cmd.botOwnerOnly && !owners.includes(i.user.id)) {
-        return i.reply(msg("Vous devez etre le proprietaire du bot pour executer cette commande.", { ephemeral: true }));
+        return i.reply(msg(fail("Vous devez être le propriétaire du bot pour exécuter cette commande."), { ephemeral: true }));
       }
       if (cmd.guildOwnerOnly && i.guild?.ownerId != i.user.id && !owners.includes(i.user.id)) {
-        return i.reply(msg("Vous devez etre le proprietaire du serveur pour executer cette commande.", { ephemeral: true }));
+        return i.reply(msg(fail("Vous devez être le propriétaire du serveur pour exécuter cette commande."), { ephemeral: true }));
       }
       if (cmd.permissions?.length) {
         const perms = i.channel?.permissionsFor(i.user) || i.member?.permissions;
         if (!perms?.has(cmd.permissions) && !owners.includes(i.user.id)) {
-          return i.reply(msg("Vous n'avez pas les permissions necessaires pour executer cette commande.", { ephemeral: true }));
+          return i.reply(msg(fail("Vous n'avez pas les permissions nécessaires pour exécuter cette commande."), { ephemeral: true }));
         }
       }
       return cmd.executeSlash(client, i);

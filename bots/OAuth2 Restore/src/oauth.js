@@ -129,7 +129,7 @@ async function publicCallback(cfg, actualPort) {
 function ready(cfg, appId) {
   const id = clientId(cfg, appId);
   if (cfg.clientId && appId && cfg.clientId !== appId) {
-    return `Le clientId configure (${cfg.clientId}) n'est pas celui du bot (${appId}). Discord exige la meme application pour le bot et pour OAuth2 : laissez clientId vide dans config.js, l'ID du bot est utilise automatiquement.`;
+    return `Le clientId configuré (${cfg.clientId}) n'est pas celui du bot (${appId}). Discord exige la même application pour le bot et pour OAuth2 : laissez clientId vide dans config.js, l'ID du bot est utilisé automatiquement.`;
   }
   if (!id) return "Application du bot introuvable : impossible de construire le lien OAuth2.";
   if (!cfg.clientSecret) return "clientSecret manquant : ajoutez le secret OAuth2 de l'application du bot dans config.js.";

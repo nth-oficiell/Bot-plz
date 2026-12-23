@@ -1,22 +1,25 @@
 const { SlashCommandBuilder } = require('discord.js');
-const { container } = require('../src/ui');
+const { container, imageOf } = require('../src/ui');
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('help')
     .setDescription('Afficher les commandes du bot'),
   execute: async i => i.reply(container({
-    title: 'Commandes',
+    title: 'OAuth2 Restore',
+    desc: 'Retrouve tes membres si ton serveur est recréé.',
+    thumb: imageOf(i.client?.user),
     body: [
-      '- `/tuto [partie]` : configuration, utilisation et depannage du bot',
-      '- `/verify` : autoriser le bot a te rajouter a un serveur',
-      '- `/restore [membre]` : rajouter les membres sauvegardes sur ce serveur (administrateur)',
-      '- `/count` : voir le nombre de membres sauvegardes (administrateur)',
-      '- `/forget` : supprimer tes donnees',
-      '- `/mybot` : informations du bot et temps restant de l\'abonnement',
-      '- `/support` : rejoindre le serveur support',
-      '',
-      '**Comment ca marche :** chaque membre fait `/verify` une fois. Si le serveur est recree, un administrateur ajoute le bot puis lance `/restore`.'
-    ].join('\n')
+      [
+        ['tuto [partie]', 'Configuration, utilisation et dépannage du bot'],
+        ['verify', 'Autoriser le bot à te rajouter à un serveur'],
+        ['restore [membre]', 'Rajouter les membres sauvegardés sur ce serveur (administrateur)'],
+        ['count', 'Voir le nombre de membres sauvegardés (administrateur)'],
+        ['forget', 'Supprimer tes données'],
+        ['mybot', "Informations du bot et temps restant de l'abonnement"],
+        ['support', 'Rejoindre le serveur support']
+      ].map(([name, desc]) => `· **\`/${name}\`**\n-# └ **${desc}**`).join('\n'),
+      '**Comment ça marche ?**\nChaque membre fait `/verify` une fois. Si le serveur est recréé, un administrateur ajoute le bot puis lance `/restore`.'
+    ]
   }))
 };

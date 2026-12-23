@@ -1,5 +1,6 @@
-const { SlashCommandBuilder, PermissionFlagsBits, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const { getDb, saveDb, isOwner } = require('../utils/db.js');
+const { GREEN, card, error } = require('../utils/ui.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -12,18 +13,17 @@ module.exports = {
 
   async execute(interaction) {
     if (!isOwner(interaction.member)) {
-      return interaction.reply({ content: 'Seuls le propriétaire du bot et le propriétaire du serveur peuvent utiliser cette commande.', ephemeral: true });
+      return interaction.reply(error('Seuls le propriétaire du bot et le propriétaire du serveur peuvent utiliser cette commande.', { ephemeral: true }));
     }
     const role = interaction.options.getRole('role');
     const db = getDb();
     db.muteRole = role.id;
     saveDb(db);
 
-    const container = new ContainerBuilder().setAccentColor(0x6366F1)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent('## Rôle mute configuré'))
-      .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`Le rôle <@&${role.id}> sera utilisé par \`/mute\` et \`/tempmute\`.`));
-
-    await interaction.reply({ components: [container], flags: (1 << 15) | 64 });
+    await interaction.reply(card({
+      title: 'Rôle mute configuré',
+      color: GREEN,
+      body: `Le rôle <@&${role.id}> sera utilisé par \`/mute\` et \`/tempmute\`.`,
+    }, { ephemeral: true }));
   }
 };

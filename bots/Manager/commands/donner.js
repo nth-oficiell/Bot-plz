@@ -47,7 +47,7 @@ module.exports = {
     const cfg = botconfig.get();
     if (cfg.ownerId && i.user.id !== cfg.ownerId) {
       return i.reply(ui.payload({
-        title: 'Accès refusé',
+        title: 'Accès refusé', color: ui.RED,
         body: 'Seul le propriétaire de ce manager peut donner des bots.',
         ephemeral: true
       }));
@@ -55,7 +55,7 @@ module.exports = {
     const allowed = products.allowed();
     if (!allowed.length) {
       return i.reply(ui.payload({
-        title: 'Aucun bot autorisé',
+        title: 'Aucun bot autorisé', color: ui.RED,
         body: "Aucun bot n'est autorisé pour ce manager. Le propriétaire du manager principal doit définir les accès avec `/manager` sur son manager.",
         ephemeral: true
       }));
@@ -64,14 +64,14 @@ module.exports = {
     const product = allowed.find(p => p.toLowerCase() === rawBot.toLowerCase());
     if (!product) {
       return i.reply(ui.payload({
-        title: 'Bot non autorisé',
+        title: 'Bot non autorisé', color: ui.RED,
         body: `Ce bot n'est pas autorisé pour ce manager.\n**Bots autorisés :** ${allowed.join(', ')}`,
         ephemeral: true
       }));
     }
     const member = i.options.getUser('membre', true);
     if (member.bot) {
-      return i.reply(ui.payload({ title: 'Impossible', body: "Un bot ne peut pas recevoir d'abonnement.", ephemeral: true }));
+      return i.reply(ui.payload({ title: 'Impossible', color: ui.RED, body: "Un bot ne peut pas recevoir d'abonnement.", ephemeral: true }));
     }
     const months = i.options.getInteger('mois') || 1;
     const meta = runner.metaOf(product);
@@ -91,14 +91,15 @@ module.exports = {
 
     try {
       await member.send(ui.payload({
-        title: 'Nouveau bot',
-        body: `Le bot **${product}** (n°${added.id}) t'a été donné sur ce manager.\n**Expiration :** ${fmtDate(expiresAt)}\n\nUtilise \`/mesbots\` pour le voir, puis \`/changetoken\` pour enregistrer le token de ton bot et le démarrer.`
+        title: 'Nouveau bot', color: ui.GREEN,
+        body: [`Le bot **${product}** (n°${added.id}) t'a été donné sur ce manager.\n**Expiration :** ${fmtDate(expiresAt)}`, 'Utilise `/mesbots` pour le voir, puis `/changetoken` pour enregistrer le token de ton bot et le démarrer.']
       }));
     } catch {}
 
     return i.reply(ui.payload({
-      title: 'Bot donné',
-      body: `**Bot :** ${product} (n°${added.id})\n**Membre :** <@${member.id}> (\`${member.id}\`)\n**Durée :** ${months} mois\n**Expire :** ${fmtDate(expiresAt)}\n\nLe membre doit lancer \`/changetoken\` avec le token de son bot pour le démarrer.`,
+      title: 'Bot donné', color: ui.GREEN,
+      thumb: ui.imageOf(member),
+      body: [`**Bot :** ${product} (n°${added.id})\n**Membre :** <@${member.id}> (\`${member.id}\`)\n**Durée :** ${months} mois\n**Expire :** ${fmtDate(expiresAt)}`, 'Le membre doit lancer `/changetoken` avec le token de son bot pour le démarrer.'],
       ephemeral: true
     }));
   }

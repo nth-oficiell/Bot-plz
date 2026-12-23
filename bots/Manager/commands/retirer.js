@@ -33,14 +33,14 @@ module.exports = {
     const cfg = botconfig.get();
     if (cfg.ownerId && i.user.id !== cfg.ownerId) {
       return i.reply(ui.payload({
-        title: 'Accès refusé',
+        title: 'Accès refusé', color: ui.RED,
         body: 'Seul le propriétaire de ce manager peut retirer des bots.',
         ephemeral: true
       }));
     }
     const sub = store.find(i.options.getInteger('id', true));
     if (!sub) {
-      return i.reply(ui.payload({ title: 'Introuvable', body: 'Aucun bot trouvé avec ce numéro.', ephemeral: true }));
+      return i.reply(ui.payload({ title: 'Introuvable', color: ui.RED, body: 'Aucun bot trouvé avec ce numéro.', ephemeral: true }));
     }
     runner.removeDir(sub.id);
     store.remove(sub.id);

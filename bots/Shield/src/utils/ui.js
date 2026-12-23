@@ -1,6 +1,6 @@
 const {
   ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags,
-  ButtonBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder,
+  ButtonBuilder, StringSelectMenuBuilder, SectionBuilder, ThumbnailBuilder, StringSelectMenuOptionBuilder,
 } = require('discord.js');
 const E = require('../settings/emojis');
 const MODS = require('../settings/modules');
@@ -9,14 +9,24 @@ const e = (k) => (E[k] ? `${E[k]} ` : '');
 const emo = (k) => E[k] || undefined;
 
 const GESTION_ACCENT = 0x6366F1;
-const box = () => new ContainerBuilder().setAccentColor(GESTION_ACCENT);
+const FOOTER = '-# © Glow Bots';
+const box = (color = GESTION_ACCENT) => new ContainerBuilder().setAccentColor(color);
 const text = (c, s) => { c.addTextDisplayComponents(new TextDisplayBuilder().setContent(s)); return c; };
 const sep = (c) => { c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)); return c; };
+// Titre avec une vignette à droite (avatar ou icône), ou texte simple si aucune image n'est disponible.
+const header = (c, s, image) => {
+  if (!image) return text(c, s);
+  c.addSectionComponents(new SectionBuilder()
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(s))
+    .setThumbnailAccessory(new ThumbnailBuilder().setURL(image)));
+  return c;
+};
+const footer = (c) => text(sep(c), FOOTER);
 const payload = (c) => ({ components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
 const ephemeral = (p) => ({ ...p, flags: p.flags | MessageFlags.Ephemeral });
 
-const errorPayload = (msg) => payload(text(box(0xed4245), `${e('error')}${msg}`));
-const okPayload = (msg) => payload(text(box(0x57f287), `${e('ok')}${msg}`));
+const errorPayload = (msg) => payload(text(sep(text(box(0xed4245), `## ${e('error')}Action impossible`)), msg));
+const okPayload = (msg) => payload(text(sep(text(box(0x57f287), `## ${e('ok')}C'est fait`)), msg));
 
 function btn(customId, label, style, emojiKey, disabled = false) {
   const b = new ButtonBuilder().setCustomId(customId).setLabel(label).setStyle(style).setDisabled(disabled);
@@ -62,7 +72,7 @@ const sanctionLabel = (p) => (p.type === 'mute' ? `Mute (${formatDuration(p.dura
 const thresholdLabel = (m) => (m.seconds == null ? `${m.count} répétitions` : `${m.count} en ${m.seconds}s`);
 
 module.exports = {
-  e, emo, box, text, sep, payload, ephemeral, errorPayload, okPayload, btn, moduleSelect,
+  e, emo, box, text, sep, header, footer, payload, ephemeral, errorPayload, okPayload, btn, moduleSelect,
   GESTION_ACCENT,
   parseDuration, formatDuration, durationInput, sanctionLabel, thresholdLabel, SANCTIONS,
 };

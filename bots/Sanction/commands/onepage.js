@@ -1,9 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { SlashCommandBuilder } = require('discord.js');
-const {
-  ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize
-} = require('discord.js');
+const { card, fit, imageOf } = require('../utils/ui.js');
 
 const SELF = { name: 'onepage', description: 'Afficher toutes les commandes du bot sur une seule page.' };
 
@@ -31,31 +29,12 @@ module.exports = {
 
   async execute(interaction) {
     const all = listCommands();
-    const list = all.map(c => `- \`/${c.name}\` : ${c.description}`).join('\n').slice(0, 3400);
 
-    const container = new ContainerBuilder().setAccentColor(0x6366F1)
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent('## Toutes les commandes')
-      )
-      .addSeparatorComponents(
-        new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
-      )
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(`**Commandes :** ${all.length}`)
-      )
-      .addSeparatorComponents(
-        new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
-      )
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(list)
-      )
-      .addSeparatorComponents(
-        new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
-      )
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent('-# © Glow Bots')
-      );
-
-    await interaction.reply({ components: [container], flags: 1 << 15 });
+    await interaction.reply(card({
+      title: 'Toutes les commandes',
+      thumb: imageOf(interaction.client.user),
+      body: fit(all.map(c => `· **\`/${c.name}\`** — ${c.description}`)),
+      desc: `**${all.length}** commandes`,
+    }));
   }
 };

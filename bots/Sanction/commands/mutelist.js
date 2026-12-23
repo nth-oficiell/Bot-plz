@@ -1,6 +1,7 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { getUserPerm, getDb } = require('../utils/db.js');
 const { buildMuteListEmbed } = require('../utils/components.js');
+const { error } = require('../utils/ui.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -9,7 +10,7 @@ module.exports = {
 
   async execute(interaction) {
     const userPerm = getUserPerm(interaction.member);
-    if (userPerm < 3) return interaction.reply({ content: 'Permission insuffisante (Perm 3).', ephemeral: true });
+    if (userPerm < 3) return interaction.reply(error('Permission insuffisante (Perm 3).', { ephemeral: true }));
 
     const db = getDb();
     const mutes = Object.values(db.mutes || {});

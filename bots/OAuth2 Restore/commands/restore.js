@@ -3,41 +3,41 @@ const botconfig = require('../src/botconfig');
 const store = require('../src/store');
 const { ready, getValidToken, addMember, explainError } = require('../src/oauth');
 const { giveVerifyRole } = require('../src/roles');
-const { container } = require('../src/ui');
+const { container, GREEN, RED } = require('../src/ui');
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('restore')
-    .setDescription('Rajouter les membres sauvegardes sur ce serveur')
+    .setDescription('Rajouter les membres sauvegardés sur ce serveur')
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
-    .addUserOption(o => o.setName('membre').setDescription('Membre a rajouter (tous les membres par defaut)').setRequired(false)),
+    .addUserOption(o => o.setName('membre').setDescription('Membre à rajouter (tous les membres par défaut)').setRequired(false)),
 
   execute: async (i, client, sub) => {
     if (!i.guild || !i.guildId) {
-      return i.reply(container({ title: 'Serveur requis', body: "Cette commande s'utilise uniquement dans un serveur." }));
+      return i.reply(container({ title: 'Serveur requis', color: RED, body: "Cette commande s'utilise uniquement dans un serveur." }));
     }
     const cfg = botconfig.get();
     const appId = client?.user?.id || i.client?.user?.id || '';
     const err = ready(cfg, appId);
-    if (err) return i.reply(container({ title: 'Configuration requise', body: err }));
+    if (err) return i.reply(container({ title: 'Configuration requise', color: RED, body: err }));
 
     const perms = i.appPermissions ?? i.guild?.members?.me?.permissions;
     if (perms && !perms.has(PermissionFlagsBits.CreateInstantInvite)) {
       return i.reply(container({
-        title: 'Permission manquante',
-        body: "Le bot doit avoir la permission **Creer une invitation** sur ce serveur pour pouvoir rajouter des membres. Reinvite-le avec la permission Administrateur ou Creer une invitation." + (cfg.verifyRoleId ? " Pour attribuer le role de verification (verifyRoleId), il a aussi besoin de la permission **Gerer les roles** et son role doit etre au-dessus du role a donner." : '')
+        title: 'Permission manquante', color: RED,
+        body: "Le bot doit avoir la permission **Créer une invitation** sur ce serveur pour pouvoir rajouter des membres. Réinvite-le avec la permission Administrateur ou Créer une invitation." + (cfg.verifyRoleId ? " Pour attribuer le rôle de vérification (verifyRoleId), il a aussi besoin de la permission **Gérer les rôles** et son rôle doit être au-dessus du rôle à donner." : '')
       }));
     }
 
     const target = i.options.getUser('membre');
     const rows = target ? [store.get(target.id)].filter(Boolean) : store.all();
     if (target && !rows.length) {
-      return i.reply(container({ title: 'Membre introuvable', body: "Ce membre n'est pas dans la liste des membres sauvegardes." }));
+      return i.reply(container({ title: 'Membre introuvable', color: RED, body: "Ce membre n'est pas dans la liste des membres sauvegardés." }));
     }
     if (!rows.length) {
       return i.reply(container({
-        title: 'Aucun membre sauvegarde',
-        body: "Personne n'a encore utilise `/verify`. Le bot ne peut rajouter que les membres qui ont autorise l'application."
+        title: 'Aucun membre sauvegardé', color: RED,
+        body: "Personne n'a encore utilisé `/verify`. Le bot ne peut rajouter que les membres qui ont autorisé l'application."
       }));
     }
 
@@ -79,23 +79,24 @@ module.exports = {
       }
       if (rows.length > 30 && processed % 25 === 0) {
         try {
-          await i.editReply(container({ title: 'Restauration en cours', body: `**${processed}/${rows.length}** membres traites...` }));
+          await i.editReply(container({ title: 'Restauration en cours', body: `**${processed}/${rows.length}** membres traités...` }));
         } catch {}
       }
     }
 
+    let why = null;
     const lines = [
-      `**Ajoutes :** ${added}`,
-      `**Deja presents :** ${already}`,
-      `**Echecs :** ${failed}`,
+      `**Ajoutés :** ${added}`,
+      `**Déjà présents :** ${already}`,
+      `**Échecs :** ${failed}`,
     ];
     if (cfg.verifyRoleId) {
-      lines.push(`**Role de verification attribue :** ${roled}`);
-      if (roleFailed) lines.push(`**Roles non attribues :** ${roleFailed}`);
+      lines.push(`**Rôle de vérification attribué :** ${roled}`);
+      if (roleFailed) lines.push(`**Rôles non attribués :** ${roleFailed}`);
     }
     if (reasons.size) {
-      lines.push('', '**Raisons des echecs :**', ...[...reasons.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, n]) => `- ${n} : ${k}`));
+      why = ['**Raisons des échecs**', ...[...reasons.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, n]) => `· ${n} : ${k}`)].join('\n');
     }
-    return i.editReply(container({ title: 'Restauration terminee', body: lines.join('\n') }));
+    return i.editReply(container({ title: 'Restauration terminée', color: failed ? undefined : GREEN, body: [lines.join('\n'), why] }));
   }
 };
