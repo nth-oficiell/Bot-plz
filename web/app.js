@@ -88,6 +88,7 @@
     filter: 'all',
     search: '',
     detail: null,
+    openFolds: {},
     modal: null,
     confirm: null,
     bulkBusy: false,
@@ -151,17 +152,6 @@
     return `il y a ${d} j`;
   }
 
-  function fmtUptime(ms) {
-    if (!ms) return '—';
-    const total = Math.floor(ms / 1000);
-    const d = Math.floor(total / 86400);
-    const h = Math.floor((total % 86400) / 3600);
-    const m = Math.floor((total % 3600) / 60);
-    if (d > 0) return `${d} j ${h} h`;
-    if (h > 0) return `${h} h ${m} min`;
-    return `${m} min`;
-  }
-
   function statePill(state) {
     const meta = STATE_META[state] || [state || 'Inconnu', 'muted'];
     return `<span class="pill ${meta[1]}"><i class="dot"></i>${esc(meta[0])}</span>`;
@@ -169,6 +159,17 @@
 
   function productBadge(product) {
     return `<div class="product-badge" style="--pc:${esc(colorOf(product))}">${esc(initialOf(product))}</div>`;
+  }
+
+  // Bloc repliable : une ligne visible, le contenu s'ouvre au clic.
+  function foldHtml(key, title, body, open) {
+    return `<details class="fold" data-fold="${esc(key)}"${open ? ' open' : ''}><summary><span class="fold-title">${title}</span><span class="fold-sign" aria-hidden="true"></span></summary><div class="fold-body">${body}</div></details>`;
+  }
+
+  function openFoldsInModal() {
+    const map = {};
+    document.querySelectorAll('.modal details.fold[data-fold]').forEach(d => { map[d.dataset.fold] = d.open; });
+    return map;
   }
 
   function toast(message, kind) {
@@ -215,16 +216,6 @@
     return 'Mon compte';
   }
 
-  function viewSubtitle() {
-    if (S.view === 'overview') return 'Résumé de tes bots, mis à jour automatiquement.';
-    if (S.view === 'bots') return S.me && S.me.isOwner ? 'Tous les bots des clients. Clique sur « Gérer » pour ouvrir un bot.' : 'Démarre, arrête ou règle tes bots. Clique sur « Gérer » pour ouvrir un bot.';
-    if (S.view === 'servers') return S.me && S.me.isOwner ? 'Tous les serveurs où les bots sont présents.' : 'Les serveurs où tes bots sont présents.';
-    if (S.view === 'errors') return S.me && S.me.isOwner ? 'Les derniers problèmes signalés par le manager et les bots.' : 'Les derniers problèmes signalés par tes bots.';
-    if (S.view === 'blacklist') return 'Les personnes blacklistées : blacklist globale et blacklists des bots Blacklist.';
-    if (S.view === 'audit') return 'Les dernières actions faites depuis le panneau.';
-    return 'Ton compte Discord et ce que tu peux faire ici.';
-  }
-
   // ---------------------------------- connexion ----------------------------------
 
   function loginHtml() {
@@ -254,8 +245,8 @@
 
   // ---------------------------------- contenu ----------------------------------
 
-  function statCard(value, label, cls, sub) {
-    return `<div class="stat-card ${cls || ''}"><div class="stat-label">${esc(label)}</div><div class="stat-value">${esc(value)}</div>${sub ? `<div class="stat-sub">${esc(sub)}</div>` : ''}</div>`;
+  function statCard(value, label, cls) {
+    return `<div class="stat-card ${cls || ''}"><div class="stat-label">${esc(label)}</div><div class="stat-value">${esc(value)}</div></div>`;
   }
 
   function overviewHtml() {
@@ -269,115 +260,49 @@
     const expiringTotal = o.expiringTotal != null && Number.isFinite(Number(o.expiringTotal)) ? Number(o.expiringTotal) : expiring.length;
     const owner = o.scope === 'owner';
     const notOnline = b.offline != null || b.stopped != null ? (Number(b.offline) || 0) + (Number(b.stopped) || 0) : null;
-    const stats = [
-      statCard(fmtCount(b.total), 'Bots', '', owner ? `Pour ${fmtCount(o.clients)} client(s)` : 'Liés à ton compte Discord'),
-      statCard(fmtCount(b.online), 'En ligne', 'ok', b.starting ? `${fmtCount(b.starting)} en cours de démarrage` : 'Allumés et connectés'),
-      statCard(fmtCount(notOnline), 'Pas en ligne', 'muted', 'Arrêtés ou sans token'),
-      statCard(fmtCount(expiringTotal), 'Expirent bientôt', expiringTotal ? 'warn' : 'muted', 'Dans moins de 7 jours'),
-    ].join('');
-
-    let ownerBlock = '';
-    if (owner) {
-      const m = o.manager || {};
-      const sv = o.servers || {};
-      const managerSub = [m.tag, m.sync && m.sync.sha ? `version ${m.sync.sha}` : null].filter(Boolean).join(' · ') || 'Bot manager';
-      ownerBlock = `
-        <div class="stats-grid">
-          ${statCard(fmtCount(o.clients), 'Clients', '', 'Comptes avec au moins un bot')}
-          ${statCard(fmtCount(sv.count), 'Serveurs', '', `${fmtCount(sv.botCount)} bot(s) connecté(s)${sv.personalBots ? ` dont ${fmtCount(sv.personalBots)} perso` : ''}`)}
-          ${statCard(fmtCount(o.errors24h), 'Erreurs (24 h)', o.errors24h ? 'danger' : 'muted', 'Dernières 24 heures')}
-          ${statCard(m.ping != null && Number.isFinite(Number(m.ping)) ? `${m.ping} ms` : '—', 'Latence du manager', m.ping != null && m.ping > 400 ? 'warn' : 'ok', managerSub)}
-        </div>`;
-    }
+    const stats = (owner
+      ? [statCard(fmtCount(b.total), 'Bots'), statCard(fmtCount(b.online), 'En ligne', 'ok'), statCard(fmtCount(o.clients), 'Clients'), statCard(fmtCount(expiringTotal), 'Expirent bientôt', expiringTotal ? 'warn' : 'muted')]
+      : [statCard(fmtCount(b.total), 'Bots'), statCard(fmtCount(b.online), 'En ligne', 'ok'), statCard(fmtCount(notOnline), 'Pas en ligne', 'muted'), statCard(fmtCount(expiringTotal), 'Expirent bientôt', expiringTotal ? 'warn' : 'muted')]
+    ).join('');
 
     let maintBlock = '';
     if (owner) {
       const mt = o.maintenance || {};
-      maintBlock = `
-        <div class="card maintenance-card">
-          <h3 class="card-title">Maintenance de la boutique ${mt.enabled ? '<span class="pill warn"><i class="dot"></i>Activée</span>' : '<span class="pill ok"><i class="dot"></i>Désactivée</span>'}</h3>
-          ${mt.enabled
-            ? `<p class="card-desc">La boutique est en pause : les clients ne peuvent plus acheter ni renouveler. Message montré aux clients : « ${esc(mt.message)} »${mt.since ? ` · depuis ${esc(fmtAgo(mt.since))}` : ''}</p>
-               <button class="btn small danger" data-action="maintenance-off">Arrêter la maintenance</button>`
-            : `<p class="card-desc">Met la boutique en pause : les clients ne peuvent plus acheter ni renouveler.</p>
-               <form data-form="maintenance">
-                 <div class="form-row">
-                   <div class="field"><label>Message montré aux clients (facultatif)</label><input name="message" maxlength="300" placeholder="Les achats reprennent dans quelques minutes."></div>
-                   <div class="field" style="justify-content:flex-end"><label>&nbsp;</label><button class="btn small danger" type="submit">Activer la maintenance</button></div>
-                 </div>
-               </form>`}
-        </div>`;
+      const body = mt.enabled
+        ? `<p class="hint">Les clients ne peuvent plus acheter ni renouveler. Message montré : « ${esc(mt.message)} »${mt.since ? ` · depuis ${esc(fmtAgo(mt.since))}` : ''}</p>
+           <button class="btn small danger" data-action="maintenance-off">Arrêter la maintenance</button>`
+        : `<form data-form="maintenance" class="inline-form">
+             <input name="message" maxlength="300" placeholder="Message montré aux clients (facultatif)" aria-label="Message montré aux clients">
+             <button class="btn small danger" type="submit">Activer</button>
+           </form>`;
+      maintBlock = foldHtml('maintenance', `Maintenance de la boutique <span class="pill ${mt.enabled ? 'warn' : 'ok'}"><i class="dot"></i>${mt.enabled ? 'Activée' : 'Désactivée'}</span>`, body, mt.enabled);
     }
 
     const expiringHtml = expiring.length
-      ? `<div class="list">${expiring.map(e => {
-          const left = fmtRemaining(e.remainingMs);
-          const color = colorOf(e.product);
-          return `<div class="list-row">
-            <div class="product-badge" style="--pc:${esc(color)}">${esc(initialOf(e.product))}</div>
-            <div class="list-main"><div class="list-name">${esc(e.name || e.product)} <span class="muted small">· n°${esc(e.id)}</span></div><div class="list-sub">${esc(e.product)} · expire le ${esc(fmtDate(e.expiresAt))}</div></div>
-            <div class="list-side"><b>${esc(left)}</b><span class="muted">restant</span></div>
-            <button class="btn ghost small" data-act="detail" data-id="${esc(e.id)}">Gérer</button>
-          </div>`;
-        }).join('')}</div>`
-      : `<div class="empty"><b>Tout est à jour</b>Aucun bot n'expire dans les 7 prochains jours.</div>`;
-
-    const products = Object.entries(o.products || {}).sort((a, b2) => b2[1] - a[1]);
-    const total = b.total || 0;
-    const productsHtml = products.length
-      ? `<div class="progress-list">${products.map(([p, n]) => {
-          const pct = total ? Math.round((n / total) * 100) : 0;
-          return `<div class="progress-row">
-            <div class="progress-head"><span>${esc(p)}</span><span class="muted">${n} bot${n > 1 ? 's' : ''} · ${pct}%</span></div>
-            <div class="progress-bar"><i style="width:${pct}%;background:${esc(colorOf(p))}"></i></div>
-          </div>`;
-        }).join('')}</div>`
-      : `<div class="empty">Aucun bot pour le moment.</div>`;
-
-    const helpSteps = owner
-      ? [
-          'Dans « Tous les bots », choisis une action dans le sélecteur « Action… » d’un bot pour le démarrer, l’arrêter ou le redémarrer. « Action groupée… » agit sur tous les bots.',
-          'Clique sur « Gérer » pour ouvrir un bot : token, statut, abonnement, suspension, suppression.',
-          'Le chiffre « Clients », la maintenance de la boutique, la « Blacklist » et l’« Historique » servent à gérer les clients et la boutique.',
-        ]
-      : [
-          'Dans « Mes bots », choisis une action dans le sélecteur « Action… » d’un bot pour le démarrer, l’arrêter ou le redémarrer.',
-          'Clique sur « Gérer » pour ouvrir un bot : changer son token, son statut, l’inviter sur un serveur ou voir ses erreurs.',
-          'Un bot expiré ou suspendu ne peut pas démarrer. Pour le renouveler, utilise /renewbot sur Discord.',
-        ];
-    const helpHtml = `
-      <div class="card">
-        <h3 class="card-title">Comment utiliser le panneau</h3>
-        <ol class="help-list">${helpSteps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
-      </div>`;
+      ? `<div class="card">
+          <h3 class="card-title">Expirent bientôt <span class="muted small">(${expiringTotal > expiring.length ? `${expiring.length} sur ${expiringTotal}` : expiringTotal})</span></h3>
+          <div class="list">${expiring.map(e => {
+            const left = fmtRemaining(e.remainingMs);
+            return `<div class="list-row">
+              <div class="product-badge" style="--pc:${esc(colorOf(e.product))}">${esc(initialOf(e.product))}</div>
+              <div class="list-main"><div class="list-name">${esc(e.name || e.product)} <span class="muted small">· n°${esc(e.id)}</span></div><div class="list-sub">${esc(e.product)} · expire le ${esc(fmtDate(e.expiresAt))}</div></div>
+              <div class="list-side"><b>${esc(left)}</b>restant</div>
+              <button class="btn ghost small" data-act="detail" data-id="${esc(e.id)}">Gérer</button>
+            </div>`;
+          }).join('')}</div>
+        </div>`
+      : '';
 
     return `
       <div class="hero-card">
-        <div>
-          <h2>Bonjour, ${esc(name)}</h2>
-          <p>${owner ? 'Tu es owner : tu vois et gères tous les bots du manager.' : 'Voici l’état de tes bots. Ouvre « Mes bots » pour en gérer un.'}</p>
-        </div>
+        <div><h2>Bonjour, ${esc(name)}</h2></div>
         <div class="hero-actions">
-          <button class="btn primary" data-view="bots">Voir ${S.me.isOwner ? 'tous les bots' : 'mes bots'}</button>
-          <button class="btn" data-action="refresh">Actualiser</button>
+          <button class="btn primary" data-view="bots">Voir ${owner ? 'tous les bots' : 'mes bots'}</button>
         </div>
       </div>
       <div class="stats-grid">${stats}</div>
-      ${ownerBlock}
-      ${maintBlock}
-      <div class="grid-2">
-        <div class="card">
-          <h3 class="card-title">Expirent bientôt</h3>
-          <p class="card-desc">Bots dont l’abonnement se termine dans moins de 7 jours.${expiringTotal > expiring.length ? ` ${expiring.length} premier(s) affiché(s) sur ${expiringTotal}.` : ''}</p>
-          ${expiringHtml}
-        </div>
-        <div class="card">
-          <h3 class="card-title">Bots par produit</h3>
-          <p class="card-desc">Nombre de bots pour chaque type de bot.</p>
-          ${productsHtml}
-        </div>
-      </div>
-      ${helpHtml}`;
+      ${expiringHtml}
+      ${maintBlock ? `<div class="fold-stack">${maintBlock}</div>` : ''}`;
   }
 
   function filteredBots() {
@@ -411,11 +336,9 @@
           ${statePill(b.state)}
         </div>
         ${ownerLine}
-        <div class="bot-meta">
-          <div class="meta-item"><span class="meta-key">Temps restant</span><span class="meta-val">${esc(exp)}</span></div>
-          <div class="meta-item"><span class="meta-key">Serveurs</span><span class="meta-val">${b.state === 'online' && b.guilds != null ? fmtNum(b.guilds) : '—'}</span></div>
-          <div class="meta-item"><span class="meta-key">Latence</span><span class="meta-val">${b.ping != null ? `${b.ping} ms` : '—'}</span></div>
-          <div class="meta-item"><span class="meta-key">Token</span><span class="meta-val">${b.hasToken ? 'Enregistré' : 'Manquant'}</span></div>
+        <div class="bot-facts">
+          <span>Temps restant : <b>${esc(exp)}</b></span>
+          <span>Serveurs : <b>${b.state === 'online' && b.guilds != null ? fmtNum(b.guilds) : '—'}</b></span>
         </div>
         ${b.state === 'suspended' && b.suspendedReason ? `<div class="bot-owner muted">Motif : ${esc(b.suspendedReason)}</div>` : ''}
         <div class="bot-actions">
@@ -453,7 +376,7 @@
         <option value="update">Mettre à jour le code</option>
       </select>`;
     return `
-      <div class="toolbar"><div class="filters">${filterSel}</div><div class="toolbar-right"><span class="muted small">${list.length === (S.bots || []).length ? `${list.length} bot(s)` : `${list.length} bot(s) affiché(s) sur ${(S.bots || []).length}`}</span>${bulk}</div></div>
+      <div class="toolbar"><div class="filters">${filterSel}</div><div class="toolbar-right">${bulk}</div></div>
       ${cards}`;
   }
 
@@ -464,30 +387,22 @@
     let list = (d.servers || []).slice();
     if (q) list = list.filter(s => String(s.name || '').toLowerCase().includes(q) || (Array.isArray(s.bots) && s.bots.some(b => typeof b === 'object' && String(b.name || '').toLowerCase().includes(q))));
     const allServers = d.servers || [];
-    const biggest = allServers.length ? allServers.reduce((n, s) => Math.max(n, Number(s.members) || 0), 0) : null;
-    const summary = `
-      <div class="stats-grid">
-        ${statCard(fmtCount(allServers.length), 'Serveurs', '', 'Où les bots sont présents')}
-        ${statCard(fmtCount(d.botCount), 'Bots connectés', 'ok', d.personalBots ? `dont ${fmtCount(d.personalBots)} perso` : 'Bots en ligne comptés')}
-        ${statCard(fmtCount(biggest), 'Plus gros serveur', 'muted', 'Nombre de membres')}
-      </div>`;
     const rows = list.length
       ? `<div class="list">${list.map(s => {
           const botsLabel = Array.isArray(s.bots)
             ? s.bots.map(b => typeof b === 'object' ? (b.name || b.product || `Bot n°${b.id}`) : s.bots.length).join(', ')
             : `${s.bots || 0} bot(s)`;
-          const ico = s.icon ? `<div class="srv-ico"><img src="${esc(s.icon)}" alt=""></div>` : `<div class="srv-ico">${esc(initialOf(s.name))}</div>`;
+          const srvIco = s.icon ? `<div class="srv-ico"><img src="${esc(s.icon)}" alt=""></div>` : `<div class="srv-ico">${esc(initialOf(s.name))}</div>`;
           const link = s.vanity ? ` · <a href="https://discord.gg/${esc(s.vanity)}" target="_blank" rel="noopener">discord.gg/${esc(s.vanity)}</a>` : '';
           return `<div class="list-row">
-            ${ico}
+            ${srvIco}
             <div class="list-main"><div class="list-name">${esc(s.name)}</div><div class="list-sub">${esc(botsLabel)}${link}</div></div>
             <div class="list-side"><b>${fmtCount(s.members)}</b>membres</div>
           </div>`;
         }).join('')}</div>`
       : `<div class="empty"><b>Aucun serveur trouvé</b>${S.search ? 'Essaie une autre recherche.' : 'Les serveurs apparaissent quand les bots sont en ligne.'}</div>`;
-    return `${summary}<div class="card">
-      <h3 class="card-title">Liste des serveurs</h3>
-      <p class="card-desc">${d.scope === 'owner' ? 'Chaque serveur avec le nombre de bots présents et de membres.' : 'Sous chaque serveur : les bots qui y sont. À droite : le nombre de membres.'}</p>
+    return `<div class="card">
+      <h3 class="card-title">Serveurs <span class="muted small">(${list.length === allServers.length ? allServers.length : `${list.length} sur ${allServers.length}`})</span></h3>
       ${rows}
     </div>`;
   }
@@ -547,18 +462,15 @@
             <div class="list-side">${e.canRemove ? `<button class="btn small" data-action="unbl" data-id="${esc(e.id)}">Retirer</button>` : ''}</div>
           </div>`).join('')}</div>`
       : `<div class="empty"><b>${all.length ? 'Aucun résultat' : 'Personne dans la blacklist'}</b>${all.length ? 'Essaie une autre recherche.' : 'Aucune personne bannie par la commande /bl, le formulaire ou un bot Blacklist.'}</div>`;
-    const desc = botAll.length
-      ? 'Blacklist globale (commande /bl et formulaire) et blacklists des bots Blacklist. Pour retirer une personne d\'un bot Blacklist, utilise la commande du bot sur Discord (<code>unblacklist</code>).'
-      : 'Personnes bannies de tous les serveurs de tous les bots : commande /bl ou formulaire ci-dessous.';
     return `
       <div class="card">
         <h3 class="card-title">Personnes blacklistées <span class="muted small">(${items.length}${q && items.length !== all.length ? ` sur ${all.length}` : ''})</span></h3>
-        <p class="card-desc">${desc}</p>
+        ${botAll.length ? '<p class="hint">Les lignes d\'un bot Blacklist se retirent avec <code>unblacklist</code> sur Discord.</p>' : ''}
         ${rows}
       </div>
       <div class="card">
         <h3 class="card-title">Blacklister une personne</h3>
-        <p class="card-desc">La personne est bannie de tous les serveurs de tous les bots connectés. Elle est bannie de nouveau si elle revient.</p>
+        <p class="hint">Bannie de tous les serveurs de tous les bots, et bannie de nouveau si elle revient.</p>
         <form data-form="blacklist">
           <div class="form-row">
             <div class="field"><label>ID Discord de la personne</label><input name="userId" maxlength="21" inputmode="numeric" placeholder="Ex. 123456789012345678" required></div>
@@ -597,34 +509,12 @@
           </div>
           <div style="margin-left:auto"><button class="btn ghost" data-action="logout">Se déconnecter</button></div>
         </div>
-      </div>
-      <div class="grid-2">
-        <div class="card">
-          <h3 class="card-title">Ton compte</h3>
-          <div class="kv">
-            <div class="mini"><span>ID Discord</span><b>${esc(me.id)}</b></div>
-            <div class="mini"><span>Rôle</span><b>${me.isOwner ? 'Owner : voit et gère tous les bots' : 'Client : voit et gère ses bots'}</b></div>
-            <div class="mini"><span>Connexion</span><b>Via Discord</b></div>
-            <div class="mini"><span>Durée de la session</span><b>7 jours</b></div>
-          </div>
+        <div class="kv" style="margin-top:16px">
+          <div class="mini"><span>ID Discord</span><b>${esc(me.id)}</b></div>
+          <div class="mini"><span>Rôle</span><b>${me.isOwner ? 'Owner : voit et gère tous les bots' : 'Client : voit et gère ses bots'}</b></div>
+          <div class="mini"><span>Connexion</span><b>Via Discord</b></div>
         </div>
-        <div class="card">
-          <h3 class="card-title">Ce que tu peux faire</h3>
-          <p class="card-desc">${me.isOwner ? 'Tu vois et gères tous les bots, tous les serveurs et toutes les erreurs. Tu as aussi la blacklist, la maintenance et l’historique.' : 'Tu vois et gères seulement les bots liés à ton compte Discord. Les autres clients ne voient pas tes bots.'}</p>
-          <div class="kv">
-            <div class="mini"><span>Bots visibles</span><b>${me.isOwner ? 'Tous les bots' : 'Tes bots'}</b></div>
-            <div class="mini"><span>Actions</span><b>${me.isOwner ? 'Tout : démarrer, arrêter, token, statut, abonnement, suspension, suppression' : 'Démarrer, arrêter, redémarrer, token, statut, nom, mise à jour'}</b></div>
-          </div>
-        </div>
-      </div>
-      <div class="card">
-        <h3 class="card-title">À savoir</h3>
-        <ul class="help-list">
-          <li>Pour renouveler un bot : commande <code>/renewbot</code> sur Discord${me.isOwner ? ', ou « Prolonger l’abonnement » dans « Gérer »' : ''}.</li>
-          <li>L'action « Mettre à jour » dans « Gérer » remet le code du bot à jour.</li>
-          <li>Ne partage jamais le token d’un bot : il donne le contrôle total du bot.</li>
-          <li>Les chiffres du panneau viennent directement du bot manager. Le panneau se met à jour toutes les 20 secondes.</li>
-        </ul>
+        <p class="hint" style="margin:12px 0 0">Pour renouveler un bot : <code>/renewbot</code> sur Discord${me.isOwner ? ' ou « Prolonger l’abonnement » dans « Gérer »' : ''}. Ne partage jamais le token d’un bot.</p>
       </div>`;
   }
 
@@ -670,7 +560,7 @@
         </aside>
         <main class="main">
           <header class="topbar">
-            <div class="topbar-title"><h1>${esc(viewTitle())}</h1><p>${esc(viewSubtitle())}</p></div>
+            <h1>${esc(viewTitle())}</h1>
             <div class="topbar-tools">
               <div class="search"><span>${ICONS.search}</span><input id="search" type="search" placeholder="Rechercher…" aria-label="Rechercher" value="${esc(S.search)}" autocomplete="off"></div>
               <button class="btn ghost" data-action="refresh">${ICONS.refresh}Actualiser</button>
@@ -710,38 +600,38 @@
       ? d.errors.slice(0, 8).map(e => `<div class="err-row"><div class="err-head"><span class="pill danger">${esc(e.source || 'erreur')}</span><span>${esc(fmtAgo(e.at))}</span></div><div class="err-msg">${esc(e.message)}</div></div>`).join('')
       : `<div class="empty">Aucune erreur récente pour ce bot.</div>`;
     const isOwner = Boolean(S.me && S.me.isOwner);
-    const ownerTools = isOwner ? `
-          <h4>Options owner</h4>
-      <div class="owner-tools">
-        <div class="tool-block">
-          <div class="tool-title">Prolonger l'abonnement</div>
-          <form data-form="extend" data-id="${esc(d.id)}" class="inline-form">
-            <select name="days" aria-label="Nombre de jours" required>
-              <option value="1">1 jour</option>
-              <option value="7">7 jours</option>
-              <option value="30" selected>30 jours</option>
-              <option value="90">90 jours</option>
-              <option value="180">180 jours</option>
-              <option value="365">365 jours</option>
-            </select>
-            <button class="btn small" type="submit">Ajouter</button>
-          </form>
-        </div>
-        <div class="tool-block">
-          <div class="tool-title">${d.suspended ? 'Bot suspendu' : 'Suspendre le bot'}</div>
-          ${d.suspended
-            ? `<button class="btn small primary" type="button" data-act="unsuspend" data-id="${esc(d.id)}">Réactiver le bot</button>`
-            : `<form data-form="suspend" data-id="${esc(d.id)}" class="inline-form">
-                 <input name="reason" maxlength="300" placeholder="Raison (facultatif)">
-                 <button class="btn small danger" type="submit">Suspendre</button>
-               </form>`}
-        </div>
-        <div class="tool-block danger-zone">
-          <div class="tool-title">Supprimer le bot</div>
-          <div class="muted small">Définitif : le bot est arrêté et son abonnement est supprimé.</div>
-          <button class="btn small danger" type="button" data-action="ask-delete">Supprimer le bot</button>
-        </div>
-      </div>` : '';
+    const isOpen = key => Boolean(S.openFolds && S.openFolds[key]);
+    const ownerTools = isOwner ? foldHtml('owner', 'Options owner', `
+            <div class="owner-tools">
+              <div class="tool-block">
+                <div class="tool-title">Prolonger l'abonnement</div>
+                <form data-form="extend" data-id="${esc(d.id)}" class="inline-form">
+                  <select name="days" aria-label="Nombre de jours" required>
+                    <option value="1">1 jour</option>
+                    <option value="7">7 jours</option>
+                    <option value="30" selected>30 jours</option>
+                    <option value="90">90 jours</option>
+                    <option value="180">180 jours</option>
+                    <option value="365">365 jours</option>
+                  </select>
+                  <button class="btn small" type="submit">Ajouter</button>
+                </form>
+              </div>
+              <div class="tool-block">
+                <div class="tool-title">${d.suspended ? 'Bot suspendu' : 'Suspendre le bot'}</div>
+                ${d.suspended
+                  ? `<button class="btn small primary" type="button" data-act="unsuspend" data-id="${esc(d.id)}">Réactiver le bot</button>`
+                  : `<form data-form="suspend" data-id="${esc(d.id)}" class="inline-form">
+                       <input name="reason" maxlength="300" placeholder="Raison (facultatif)">
+                       <button class="btn small danger" type="submit">Suspendre</button>
+                     </form>`}
+              </div>
+              <div class="tool-block danger-zone">
+                <div class="tool-title">Supprimer le bot</div>
+                <div class="muted small">Définitif : le bot est arrêté et son abonnement est supprimé.</div>
+                <button class="btn small danger" type="button" data-action="ask-delete">Supprimer le bot</button>
+              </div>
+            </div>`, isOpen('owner')) : '';
     return `
       <div class="modal-backdrop" data-action="close-modal">
         <div class="modal" role="dialog" aria-modal="true">
@@ -755,7 +645,6 @@
             </div>
             <button class="icon-btn" type="button" data-action="close-modal" aria-label="Fermer">${ICONS.close}</button>
           </div>
-          <h4 style="margin:0 0 8px">Actions</h4>
           <div class="modal-actions">
             <select class="filter-select detail-action-select" data-detail-action data-id="${esc(d.id)}" aria-label="Choisir une action">
               <option value="">Choisir une action…</option>
@@ -770,38 +659,29 @@
             ${d.invite ? `<a class="btn primary small" href="${esc(d.invite)}" target="_blank" rel="noopener">Inviter le bot</a>` : ''}
           </div>
           <div class="mini-grid">
-            <div class="mini"><span>Numéro</span><b>#${esc(d.id)}</b></div>
             <div class="mini"><span>Propriétaire</span><b>${esc(d.owner ? (d.owner.globalName || d.owner.username || d.owner.id) : '—')}</b></div>
             <div class="mini"><span>Expire le</span><b>${d.expired ? 'Expiré' : esc(fmtDate(d.expiresAt))}${!d.expired && d.remainingMs != null ? ` (${esc(fmtRemaining(d.remainingMs))})` : ''}</b></div>
             <div class="mini"><span>Serveurs</span><b>${d.online && d.guilds != null ? fmtNum(d.guilds) : '—'}</b></div>
-            <div class="mini"><span>Latence</span><b>${d.ping != null ? `${d.ping} ms` : '—'}</b></div>
-            <div class="mini"><span>En ligne depuis</span><b>${d.online && d.uptime ? esc(fmtUptime(d.uptime)) : '—'}</b></div>
             <div class="mini"><span>Token</span><b>${d.hasToken ? 'Enregistré' : 'Manquant'}</b></div>
-            <div class="mini"><span>ID de l'application</span><b>${esc(d.appId || '—')}</b></div>
           </div>
           ${d.suspended ? `<div class="setup-box"><b>Bot suspendu.</b> ${esc(d.suspendedReason || 'Contacte le support.')}</div>` : ''}
-          ${ownerTools}
-
-          <h4>Nom du bot</h4>
-          <form data-form="rename" data-id="${esc(d.id)}" class="inline-form">
-            <input name="name" maxlength="40" value="${esc(d.name || '')}" placeholder="${esc(d.product)}" required>
-            <button class="btn small" type="submit">Renommer</button>
-          </form>
-
-          <h4>Statut affiché dans Discord</h4>
-          <form data-form="status" data-id="${esc(d.id)}">
-            <div class="form-row">
-              <div class="field"><label>Texte du statut</label><input name="text" maxlength="128" value="${esc(st.text || '')}" placeholder="Ex. /help · Glow Bots"></div>
-              <div class="field"><label>Type de statut</label><select name="type">${typeOpts}</select></div>
-            </div>
-            <div class="field"><label>Disponibilité</label><select name="presence">${presOpts}</select></div>
-            <div class="form-actions"><button class="btn primary small" type="submit">Enregistrer le statut</button></div>
-          </form>
-
-          <h4>Serveurs où le bot est présent</h4>
-          <div class="list">${servers}</div>
-          <h4>Dernières erreurs</h4>
-          <div class="list">${errors}</div>
+          <div class="fold-stack">
+            ${ownerTools}
+            ${foldHtml('rename', 'Renommer le bot', `<form data-form="rename" data-id="${esc(d.id)}" class="inline-form">
+              <input name="name" maxlength="40" value="${esc(d.name || '')}" placeholder="${esc(d.product)}" aria-label="Nouveau nom du bot" required>
+              <button class="btn small" type="submit">Renommer</button>
+            </form>`, isOpen('rename'))}
+            ${foldHtml('status', 'Statut affiché dans Discord', `<form data-form="status" data-id="${esc(d.id)}">
+              <div class="form-row">
+                <div class="field"><label>Texte du statut</label><input name="text" maxlength="128" value="${esc(st.text || '')}" placeholder="Ex. /help · Glow Bots"></div>
+                <div class="field"><label>Type de statut</label><select name="type">${typeOpts}</select></div>
+              </div>
+              <div class="field"><label>Disponibilité</label><select name="presence">${presOpts}</select></div>
+              <div class="form-actions"><button class="btn primary small" type="submit">Enregistrer le statut</button></div>
+            </form>`, isOpen('status'))}
+            ${foldHtml('servers', `Serveurs <span class="muted small">(${(d.servers || []).length})</span>`, `<div class="list">${servers}</div>`, isOpen('servers'))}
+            ${foldHtml('errors', `Dernières erreurs <span class="muted small">(${(d.errors || []).length})</span>`, `<div class="list">${errors}</div>`, isOpen('errors'))}
+          </div>
           ${d.code ? `<div class="code-box">Code de récupération : <code>${esc(d.code)}</code> — utile si ton compte Discord est banni (commande <code>/recupbot</code>).</div>` : ''}
         </div>
       </div>`;
@@ -863,14 +743,18 @@
 
   function closeModal() {
     S.detail = null;
+    S.openFolds = {};
     S.modal = null;
     S.confirm = null;
     renderModal();
   }
 
   async function openDetail(id) {
+    const same = Boolean(S.detail && Number(S.detail.id) === Number(id));
+    const folds = same ? openFoldsInModal() : {};
     try {
       S.detail = await api(`/api/bots/${id}`);
+      S.openFolds = folds;
       S.modal = null;
       renderModal();
     } catch (e) {
@@ -1183,6 +1067,7 @@
       S.errorBot = '';
       S.confirm = null;
       S.detail = null;
+      S.openFolds = {};
       S.modal = null;
       render();
       await loadAll();
@@ -1191,9 +1076,16 @@
     }
   }
 
-  // Le panneau garde la session active et se rafraîchit tout seul.
+  // Le panneau garde la session active et se rafraîchit tout seul,
+  // sauf si l'utilisateur remplit un champ ou a un bloc ouvert.
+  function panelBusy() {
+    const a = document.activeElement;
+    if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.id !== 'search') return true;
+    return Boolean(document.querySelector('#content details[open]'));
+  }
+
   setInterval(() => {
-    if (S.me && !document.hidden && !S.detail && !S.confirm) loadAll();
+    if (S.me && !document.hidden && !S.detail && !S.confirm && !panelBusy()) loadAll();
   }, 20000);
 
   boot();
