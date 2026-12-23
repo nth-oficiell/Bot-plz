@@ -130,7 +130,7 @@ function job(ctx) {
 
 function rep(ctx) {
   const { message, client, gid, me, target } = ctx;
-  if (!target || target.id === me) return send(message, 'Erreur', `\`${ctx.p}rep @membre\``);
+  if (!target) return send(message, 'Erreur', `\`${ctx.p}rep @membre\``);
   const a = account(client, gid, me);
   const next = (a.lastRep ?? 0) + 12 * 3600000;
   if (next > Date.now()) return send(message, 'Patiente', `Reviens ${stamp(next)}.`);
