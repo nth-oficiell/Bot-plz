@@ -17,9 +17,10 @@ const reply = (message, title, body) =>
 
 // ---------- Help ----------
 const HELP = {
+  menu: ['Menu help', [['help', "Affiche le menu d'aide du bot"]]],
   owner: ['Owner', [
     ['owner @membre', 'Ajoute un owner (créateur)'], ['unowner @membre', 'Retire un owner (créateur)'],
-    ['owners', 'Liste les owners'],
+    ['owners', 'Liste les owners'], ['prefix [nouveau]', 'Change le préfixe du bot (owner)'],
     ['resetcoins @membre', 'Remet un compte à zéro'],
     ['clearowners', 'Retire tous les owners (créateur)'], ['serverlist', 'Liste les serveurs du bot']]],
   permission: ['Permission', [
@@ -46,8 +47,8 @@ const BANNER_URL = 'https://cdn.discordapp.com/attachments/1582771623763771626/1
 const bannerFile = () => path.join(__dirname, '..', 'banner.png');
 const bannerFiles = () => (fs.existsSync(bannerFile()) ? [bannerFile()] : []);
 
-function helpView(client, key, userId) {
-  const p = (client.config || botconfig.config).prefix;
+function helpView(client, key, userId, prefix) {
+  const p = prefix || (client.config || botconfig.config).prefix;
   const body = key
     ? HELP[key][1].map(([c, d]) => `\`${p}${c}\` - ${d}`).join('\n')
     : 'Choisis une catégorie dans le menu.';
@@ -65,13 +66,14 @@ function helpView(client, key, userId) {
 
 async function handleInteraction(i, client) {
   if (!i.isStringSelectMenu() || !i.customId.startsWith('help:')) return;
-  const p = (client.config || botconfig.config).prefix;
+  const cfgPrefix = (client.config || botconfig.config).prefix;
+  const p = client.db?.prefix?.[i.guildId] || cfgPrefix;
   try {
     if (i.customId !== `help:${i.user.id}`) {
       return await i.reply({ content: `Fais \`${p}help\` pour avoir ton propre menu.`, flags: MessageFlags.Ephemeral });
     }
     if (!HELP[i.values[0]]) return;
-    await i.update({ components: [helpView(client, i.values[0], i.user.id)], files: bannerFiles(), attachments: [], flags: V2 });
+    await i.update({ components: [helpView(client, i.values[0], i.user.id, p)], files: bannerFiles(), attachments: [], flags: V2 });
   } catch (e) { console.error(e); }
 }
 
@@ -82,22 +84,44 @@ const rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 
 const known = Object.values(HELP).flatMap(([, list]) => list.map(([c]) => c.split(' ')[0]));
 
+// Accepte une mention (<@id> ou <@!id>) ou un identifiant brut.
+function parseUserId(raw) {
+  const s = String(raw ?? '');
+  const m = s.match(/^<@!?(\d+)>$/);
+  if (m) return m[1];
+  return /^\d{15,25}$/.test(s) ? s : null;
+}
+
+async function findUser(message, client, raw) {
+  const id = parseUserId(raw);
+  if (!id) return null;
+  let u = null;
+  try { u = message.mentions?.users?.get?.(id) || client?.users?.cache?.get?.(id) || null; } catch {}
+  if (!u && client?.users?.fetch) { try { u = await client.users.fetch(id); } catch {} }
+  if (!u && message.mentions?.users?.find) {
+    try { u = message.mentions.users.filter(x => !x.bot).find(x => raw.includes(x.id)) || null; } catch {}
+  }
+  return u && !u.bot ? u : null;
+}
+
 async function onMessage(message, client) {
   if (!message.guild || message.author.bot) return;
   const c = client.config || botconfig.config;
-  const p = c.prefix;
-  if (!message.content.startsWith(p)) return;
   const db = client.db;
   if (!db) return;
+  const gid = message.guild.id;
+  const cfgPrefix = c.prefix || '=';
+  const p = db.prefix?.[gid] || cfgPrefix;
+  if (!message.content.startsWith(p)) return;
   const saveDb = () => client.saveDB?.();
   const account = (guild, id) => (db.users[`${guild}-${id}`] ??= { wallet: 0, bank: 0, daily: 0, work: 0 });
 
   const args = message.content.slice(p.length).trim().split(/\s+/);
   const command = args.shift().toLowerCase();
-  const me = message.author.id;
-  const gid = message.guild.id;
-  const isCreator = me === (c.creatorID || c.ownerId);
-  const isOwner = isCreator || db.owners.includes(me);
+  const me = String(message.author.id);
+  const creatorId = String(c.creatorID || c.ownerId || '');
+  const isCreator = !!creatorId && me === creatorId;
+  const isOwner = isCreator || db.owners.map(String).includes(me);
   const rolesPerm = db.perms[gid] ?? [];
   const hasPerm = isOwner || message.member?.roles.cache.some(r => rolesPerm.includes(r.id));
   const no = () => reply(message, 'Refusé', "Tu n'as pas la permission.");
@@ -108,17 +132,31 @@ async function onMessage(message, client) {
   }
 
   if (command === 'help') {
-    return message.reply({ components: [helpView(client, null, me)], files: bannerFiles(), flags: V2, allowedMentions: { parse: [] } });
+    return message.reply({ components: [helpView(client, null, me, p)], files: bannerFiles(), flags: V2, allowedMentions: { parse: [] } });
   }
 
-  const target = message.mentions.users.filter(u => !u.bot).find(u => args[0]?.includes(u.id));
+  const target = await findUser(message, client, args[0]);
   const role = message.mentions.roles.first();
 
   // Owner
+  if (command === 'prefix') {
+    if (!isOwner) return no();
+    const raw = args[0];
+    if (!raw) return reply(message, 'Préfixe', `Préfixe actuel : \`${p}\``);
+    if (raw.toLowerCase() === 'reset') {
+      if (db.prefix) delete db.prefix[gid];
+      saveDb();
+      return reply(message, 'Préfixe', `Préfixe remis à \`${cfgPrefix}\`.`);
+    }
+    if (raw.length > 3 || /\s/.test(raw)) return reply(message, 'Erreur', 'Préfixe invalide (1 à 3 caractères, sans espace).');
+    (db.prefix ??= {})[gid] = raw;
+    saveDb();
+    return reply(message, 'Préfixe', `Préfixe changé : \`${raw}\`. Exemple : \`${raw}help\``);
+  }
   if (command === 'owner' || command === 'unowner') {
     if (!isCreator) return no();
     if (!target) return reply(message, 'Erreur', 'Mentionne un membre.');
-    db.owners = db.owners.filter(id => id !== target.id);
+    db.owners = db.owners.filter(id => String(id) !== String(target.id));
     if (command === 'owner') db.owners.push(target.id);
     saveDb();
     return reply(message, 'Owners', `${target} ${command === 'owner' ? 'est maintenant owner.' : "n'est plus owner."}`);
