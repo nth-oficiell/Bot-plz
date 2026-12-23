@@ -1,3 +1,5 @@
+const fs = require('node:fs');
+const path = require('node:path');
 const { MessageFlags, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, StringSelectMenuBuilder, ActionRowBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder } = require('discord.js');
 const botconfig = require('./botconfig');
 
@@ -39,30 +41,24 @@ const HELP = {
     ['serverinfo', 'Informations du serveur'], ['latence', 'Latence du bot']]]
 };
 
-function inviteUrl(client) {
-  const id = client?.user?.id;
-  if (!id) return null;
-  return `https://discord.com/oauth2/authorize?client_id=${id}&permissions=8&scope=bot`;
-}
+// Si banner.png est dans le dossier du bot, il est utilisé (ne peut pas expirer), sinon le lien
+const BANNER_URL = 'https://cdn.discordapp.com/attachments/1582771623763771626/1585344620185788558/Reve_cosmique_de_nuages_neon.png?ex=6b2d52bb&is=6b2c013b&hm=6cd36be54e60629f54ea41f2efd9d7d38f3dec329cbbf33215777b58dc39b03c&';
+const bannerFile = () => path.join(__dirname, '..', 'banner.png');
+const bannerFiles = () => (fs.existsSync(bannerFile()) ? [bannerFile()] : []);
 
 function helpView(client, key, userId) {
   const p = (client.config || botconfig.config).prefix;
-  const support = (client.config || botconfig.config).support;
-  let body;
-  if (key) {
-    body = HELP[key][1].map(([c, d]) => `\`${p}${c}\` - ${d}`).join('\n');
-  } else {
-    const lines = ['Choisis une catégorie dans le menu.'];
-    if (support) lines.push('', `Support : ${support}`);
-    const invite = inviteUrl(client);
-    if (invite) lines.push(`Invitation : ${invite}`);
-    body = lines.join('\n');
-  }
+  const body = key
+    ? HELP[key][1].map(([c, d]) => `\`${p}${c}\` - ${d}`).join('\n')
+    : 'Choisis une catégorie dans le menu.';
   const menu = new StringSelectMenuBuilder()
     .setCustomId(`help:${userId}`)
     .setPlaceholder('Choisir une catégorie')
     .addOptions(Object.entries(HELP).map(([value, [label]]) => ({ label, value, default: value === key })));
-  return box(key ? HELP[key][0] : 'Help - Bot Coin', body)
+  const view = box(key ? HELP[key][0] : 'Help - Bot Coin', body)
+    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
+      new MediaGalleryItemBuilder().setURL(bannerFiles().length ? 'attachment://banner.png' : BANNER_URL)));
+  return view
     .addSeparatorComponents(new SeparatorBuilder())
     .addActionRowComponents(new ActionRowBuilder().addComponents(menu));
 }
@@ -75,7 +71,7 @@ async function handleInteraction(i, client) {
       return await i.reply({ content: `Fais \`${p}help\` pour avoir ton propre menu.`, flags: MessageFlags.Ephemeral });
     }
     if (!HELP[i.values[0]]) return;
-    await i.update({ components: [helpView(client, i.values[0], i.user.id)], flags: V2 });
+    await i.update({ components: [helpView(client, i.values[0], i.user.id)], files: bannerFiles(), attachments: [], flags: V2 });
   } catch (e) { console.error(e); }
 }
 
@@ -112,7 +108,7 @@ async function onMessage(message, client) {
   }
 
   if (command === 'help') {
-    return message.reply({ components: [helpView(client, null, me)], flags: V2, allowedMentions: { parse: [] } });
+    return message.reply({ components: [helpView(client, null, me)], files: bannerFiles(), flags: V2, allowedMentions: { parse: [] } });
   }
 
   const target = message.mentions.users.filter(u => !u.bot).find(u => args[0]?.includes(u.id));
