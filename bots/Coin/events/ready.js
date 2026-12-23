@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Events } = require('discord.js');
 const botconfig = require('../src/botconfig');
+const profile = require('../src/profile');
 
 module.exports = {
   name: Events.ClientReady,
@@ -27,5 +28,6 @@ module.exports = {
       try { fs.writeFileSync(file, JSON.stringify(client.db, null, 2)); }
       catch (e) { console.error('[coin db]', e.message); }
     };
+    try { profile.start(client); } catch (e) { console.error('[profile]', e); }
   },
 };

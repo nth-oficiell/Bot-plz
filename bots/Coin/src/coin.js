@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { MessageFlags, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, StringSelectMenuBuilder, ActionRowBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder } = require('discord.js');
 const botconfig = require('./botconfig');
+const profile = require('./profile');
 
 // ---------- Affichage (Components V2, sans couleur) ----------
 const V2 = MessageFlags.IsComponentsV2;
@@ -21,6 +22,7 @@ const HELP = {
   owner: ['Owner', [
     ['owner @membre', 'Ajoute un owner (créateur)'], ['unowner @membre', 'Retire un owner (créateur)'],
     ['owners', 'Liste les owners'], ['prefix [nouveau]', 'Change le préfixe du bot (owner)'],
+    ['botconfig', 'Ouvre le Profile Builder du bot (owner)'],
     ['resetcoins @membre', 'Remet un compte à zéro'],
     ['clearowners', 'Retire tous les owners (créateur)'], ['serverlist', 'Liste les serveurs du bot']]],
   permission: ['Permission', [
@@ -65,7 +67,16 @@ function helpView(client, key, userId, prefix) {
 }
 
 async function handleInteraction(i, client) {
-  if (!i.isStringSelectMenu() || !i.customId.startsWith('help:')) return;
+  const id = i.customId || '';
+  if (id.startsWith('ow_bcm:')) {
+    if (!isBotOwner(i.user.id, client)) return i.reply({ content: "Tu n'as pas la permission.", flags: MessageFlags.Ephemeral });
+    return profile.handleModal(i, client);
+  }
+  if (id.startsWith('ow_bc:')) {
+    if (!isBotOwner(i.user.id, client)) return i.reply({ content: "Tu n'as pas la permission.", flags: MessageFlags.Ephemeral });
+    return profile.handleInteraction(i, client);
+  }
+  if (!i.isStringSelectMenu() || !id.startsWith('help:')) return;
   const cfgPrefix = (client.config || botconfig.get()).prefix;
   const p = client.db?.prefix?.[i.guildId] || cfgPrefix;
   try {
@@ -83,6 +94,14 @@ const wait = ms => `<t:${Math.ceil((Date.now() + ms) / 1000)}:R>`;
 const rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 
 const known = Object.values(HELP).flatMap(([, list]) => list.map(([c]) => c.split(' ')[0]));
+
+function isBotOwner(userId, client) {
+  const c = client.config || botconfig.get() || {};
+  const me = String(userId);
+  const creatorId = String(c.creatorID || c.ownerId || '');
+  if (creatorId && me === creatorId) return true;
+  return Array.isArray(client.db?.owners) && client.db.owners.map(String).includes(me);
+}
 
 // Accepte une mention (<@id> ou <@!id>) ou un identifiant brut.
 function parseUserId(raw) {
@@ -152,6 +171,10 @@ async function onMessage(message, client) {
     (db.prefix ??= {})[gid] = raw;
     saveDb();
     return reply(message, 'Préfixe', `Préfixe changé : \`${raw}\`. Exemple : \`${raw}help\``);
+  }
+  if (command === 'botconfig') {
+    if (!isOwner) return no();
+    return profile.open(message, client);
   }
   if (command === 'owner' || command === 'unowner') {
     if (!isCreator) return no();
