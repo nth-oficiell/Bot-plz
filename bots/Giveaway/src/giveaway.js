@@ -114,10 +114,11 @@ const all = () => load().list;
 const listForGuild = (guildId, filter) => all().filter((g) => g.guildId === guildId && (!filter || filter(g)));
 const link = (gw) => `https://discord.com/channels/${gw.guildId}/${gw.channelId}/${gw.messageId}`;
 
-function find(ref) {
+// guildId : ne cherche que dans ce serveur (un serveur ne peut pas toucher aux giveaways d'un autre).
+function find(ref, guildId) {
   const q = String(ref || '').trim().replace(/^.*\/channels\/\d+\/\d+\//, '');
   if (!q) return null;
-  return all().find((g) => g.id === q || String(g.messageId) === q) || null;
+  return all().find((g) => (g.id === q || String(g.messageId) === q) && (!guildId || g.guildId === String(guildId))) || null;
 }
 
 // ---------- Emoji ----------

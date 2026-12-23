@@ -25,7 +25,7 @@ module.exports = {
     async execute(client, message, args) {
         if (!args[0]) return message.channel.send(error("Veuillez indiquer l'ID du giveaway à reroll."));
         const id = args[0];
-        const gw = giveaway.find(id);
+        const gw = giveaway.find(id, message.guild?.id);
         if (!gw) return message.channel.send(error(errorMessage(new Error("Giveaway introuvable."), id)));
         try {
             const winners = await giveaway.reroll(client, gw);
@@ -37,7 +37,7 @@ module.exports = {
     async executeSlash(client, interaction) {
         const id = interaction.options.getString('id');
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-        const gw = giveaway.find(id);
+        const gw = giveaway.find(id, interaction.guildId);
         if (!gw) return interaction.editReply(error(errorMessage(new Error("Giveaway introuvable."), id)));
         try {
             const winners = await giveaway.reroll(client, gw);

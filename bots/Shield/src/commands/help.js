@@ -6,6 +6,7 @@ const sections = (PREFIX) => [
   { icon: 'protection', title: 'Protection', desc: 'Surveiller et configurer la sécurité du serveur', cmds: [
     ['/panel', 'Modules, seuils, sanctions et salons de logs'],
     ['/whitelist', 'Épargner un membre, module par module'],
+    [`${PREFIX}joinguard`, 'Anti-raid des arrivées : comptes récents et vagues de membres'],
     ['/scan', 'Audit de sécurité et corrections guidées'],
     ['/config', 'Configuration Control Center'],
   ] },

@@ -4,6 +4,7 @@ module.exports = {
   name: 'guildMemberAdd',
   async execute(member) {
     const entry = db.guild(member.guild.id).blacklist[member.id];
-    if (entry) member.ban({ reason: `Blacklist : ${entry.reason}` }).catch(() => {});
+    if (entry) return member.ban({ reason: `Blacklist : ${entry.reason}` }).catch(() => {});
+    try { await require('../src/utils/joinguard').onJoin(member); } catch (e) { console.error('[joinguard]', e); }
   },
 };

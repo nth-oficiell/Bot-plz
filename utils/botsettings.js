@@ -369,13 +369,33 @@ const GUILD_ADAPTERS = {
 
   // ---------------------------------------------------------------- Shield (antiraid)
   Shield: {
-    load: dir => ({ db: req(dir, 'src/utils/db.js'), mods: req(dir, 'src/settings/modules.js') }),
+    load: dir => ({
+      db: req(dir, 'src/utils/db.js'),
+      mods: req(dir, 'src/settings/modules.js'),
+      jg: fs.existsSync(path.join(dir, 'src/utils/joinguard.js')) ? require(path.join(dir, 'src/utils/joinguard.js')) : null,
+    }),
     sections(m, guild) {
       const g = m.db.guild(guild.id);
       const out = [{
         id: 'general', title: 'Général',
         fields: [{ key: 'logChannel', label: 'Salon des logs', type: 'channel', source: 'text', value: g.logChannel || null }],
       }];
+      if (m.jg) {
+        const c = m.jg.config(guild.id);
+        const L = m.jg.LIMITS;
+        out.push({
+          id: 'joinguard', title: 'Anti-raid des arrivées',
+          desc: 'Sanctionne les comptes trop récents et les vagues de membres qui arrivent en même temps.',
+          fields: [
+            { key: 'jg.enabled', label: 'Activé', type: 'bool', value: c.enabled },
+            { key: 'jg.action', label: 'Sanction', type: 'select', options: [{ value: 'kick', label: 'Expulsion' }, { value: 'ban', label: 'Bannissement' }], value: c.action },
+            { key: 'jg.minAgeDays', label: 'Âge minimum du compte (jours, 0 = aucun)', type: 'number', min: L.minAgeDays[0], max: L.minAgeDays[1], value: c.minAgeDays },
+            { key: 'jg.raidMinutes', label: 'Protection après une vague (minutes)', type: 'number', min: L.raidMinutes[0], max: L.raidMinutes[1], value: c.raidMinutes },
+            { key: 'jg.massCount', label: 'Vague : nombre de membres', type: 'number', min: L.massCount[0], max: L.massCount[1], value: c.massCount },
+            { key: 'jg.massSeconds', label: 'Vague : en combien de secondes', type: 'number', min: L.massSeconds[0], max: L.massSeconds[1], value: c.massSeconds },
+          ],
+        });
+      }
       const types = [
         { value: 'mute', label: 'Mute (exclusion temporaire)' },
         { value: 'kick', label: 'Expulsion' },
@@ -400,6 +420,11 @@ const GUILD_ADAPTERS = {
     save(m, guild, v) {
       const g = m.db.guild(guild.id);
       if ('logChannel' in v) g.logChannel = v.logChannel;
+      if (m.jg) {
+        const patch = {};
+        for (const k of ['enabled', 'action', 'minAgeDays', 'raidMinutes', 'massCount', 'massSeconds']) if (`jg.${k}` in v) patch[k] = v[`jg.${k}`];
+        if (Object.keys(patch).length) m.jg.setConfig(guild.id, patch);
+      }
       for (const id of Object.keys(m.mods)) {
         const mod = g.modules[id];
         if (`mod.${id}.enabled` in v) mod.enabled = v[`mod.${id}.enabled`];
