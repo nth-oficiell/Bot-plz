@@ -23,7 +23,7 @@ module.exports = {
     clientId: '', // vide = ID de l'application du bot manager
     clientSecret: '', // optionnel : jamais requis (la connexion utilise PKCE sans secret)
     redirectUri: '', // vide = relais HTTPS du depot (docs/oauth.html)
-    relayUrl: '', // vide = https://nth-oficiell.github.io/glow-oauth/oauth.html
+    relayUrl: '', // vide = https://nth-oficiell.github.io/Bot-plz/oauth.html
   },
 
   channels: {
@@ -35,6 +35,12 @@ module.exports = {
     // Salon des logs GitHub : pulls (/sync et demarrage), push, pull requests, branches, issues, releases.
     // Mettre une chaine vide pour desactiver.
     github: '1583892425305358366',
+  },
+
+  // Forum de support : message automatique a chaque nouveau post
+  support: {
+    forumId: '1585274015407276164',
+    helperRoleId: '1582773436651151451',
   },
 
   // Durees proposees dans la boutique (en mois)
