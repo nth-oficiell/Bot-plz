@@ -611,7 +611,7 @@
     const typeOpts = STATUS_TYPES.map(t => `<option value="${esc(t)}" ${t === st.type ? 'selected' : ''}>${esc(t)}</option>`).join('');
     const presOpts = PRESENCES.map(([v, l]) => `<option value="${esc(v)}" ${v === st.presence ? 'selected' : ''}>${esc(l)}</option>`).join('');
     const servers = (d.servers || []).length
-      ? d.servers.map(s => `<div class="list-row"><div class="srv-ico">${s.icon ? `<img src="${esc(s.icon)}" alt="">` : esc(initialOf(s.name))}</div><div class="list-main"><div class="list-name">${esc(s.name)}</div><div class="list-sub">#${esc(s.id)}</div></div><div class="list-side"><b>${fmtCount(s.members)}</b>membres</div>${d.configurable ? `<button class="btn small" type="button" data-action="gv4-open" data-gid="${esc(s.id)}">Réglages</button>` : d.guildSettings ? `<button class="btn small" type="button" data-action="bs-open" data-gid="${esc(s.id)}">Réglages</button>` : ''}</div>`).join('')
+      ? d.servers.map(s => `<div class="list-row"><div class="srv-ico">${s.icon ? `<img src="${esc(s.icon)}" alt="">` : esc(initialOf(s.name))}</div><div class="list-main"><div class="list-name">${esc(s.name)}</div><div class="list-sub">#${esc(s.id)}</div></div><div class="list-side"><b>${fmtCount(s.members)}</b>membres</div>${d.configurable ? `<button class="btn small" type="button" data-action="gv4-open" data-gid="${esc(s.id)}">Réglages</button>` : ''}${d.guildSettings ? `<button class="btn small${d.configurable ? ' ghost' : ''}" type="button" data-action="bs-open" data-gid="${esc(s.id)}">${d.configurable ? 'Sanctions auto' : 'Réglages'}</button>` : ''}</div>`).join('')
       : `<div class="empty"><b>Aucun serveur</b>${d.online ? "Ce bot n'est dans aucun serveur." : 'Le bot doit être en ligne pour afficher ses serveurs.'}</div>`;
     const errors = (d.errors || []).length
       ? d.errors.slice(0, 8).map(e => `<div class="err-row"><div class="err-head"><span class="pill danger">${esc(e.source || 'erreur')}</span><span>${esc(fmtAgo(e.at))}</span></div><div class="err-msg">${esc(e.message)}</div></div>`).join('')
@@ -815,7 +815,17 @@
     if (!c) return '';
     const many = c.sections.length > 1;
     const body = c.sections.map((sec, i) => {
-      const inner = `${sec.desc ? `<p class="muted small" style="margin:0 0 10px">${esc(sec.desc)}</p>` : ''}<div class="bs-grid">${sec.fields.map(f => bsFieldHtml(f, c)).join('')}</div>`;
+      // Les champs qui partagent un « row » (ex. un palier) s'affichent sur une même ligne.
+      const parts = [];
+      for (const f of sec.fields) {
+        const prev = parts[parts.length - 1];
+        if (f.row && prev && prev.row === f.row) prev.fields.push(f);
+        else parts.push({ row: f.row || null, fields: [f] });
+      }
+      const grid = parts.map(p => (p.row
+        ? `<div class="bs-row"><div class="bs-row-label">${esc(p.row)}</div><div class="bs-row-fields">${p.fields.map(f => bsFieldHtml(f, c)).join('')}</div></div>`
+        : p.fields.map(f => bsFieldHtml(f, c)).join(''))).join('');
+      const inner = `${sec.desc ? `<p class="muted small" style="margin:0 0 10px">${esc(sec.desc)}</p>` : ''}<div class="bs-grid">${grid}</div>`;
       return many ? foldHtml(`bs-${sec.id}`, esc(sec.title), inner, isGv4Open(`bs-${sec.id}`, i === 0)) : inner;
     }).join('');
     return `

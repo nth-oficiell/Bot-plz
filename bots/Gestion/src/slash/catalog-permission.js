@@ -2,7 +2,7 @@ const { ChannelType } = require('discord.js');
 const { P, fail, respond, isBotOwner, isBotBuyer, botconfig } = require('../slash-core');
 const perms = require('../permissions');
 
-const prefix = () => botconfig.get().prefix || '+';
+const prefix = (i) => require('../owner').guildPrefix(i?.guildId || i?.guild?.id);
 const say = (i, body) => respond(i, { body, ephemeral: false });
 const deny = i => fail(i, "Tu n'as pas la permission d'utiliser cette commande.");
 const canManage = i => isBotOwner(i.user) || isBotBuyer(i.user) || require('../permctx').isBypass() || i.user.id === i.guild.ownerId
@@ -20,7 +20,7 @@ defs.perm = {
   name: 'perm',
   perms: undefined,
   description: 'Afficher la liste des rôles par permission',
-  execute: i => i.reply(perms.renderPerm(i.guild, prefix()))
+  execute: i => i.reply(perms.renderPerm(i.guild, prefix(i)))
 };
 
 defs.helpall = {
@@ -28,7 +28,7 @@ defs.helpall = {
   name: 'helpall',
   perms: undefined,
   description: 'Afficher les commandes accessibles par niveau de permission',
-  execute: i => i.reply(perms.renderHelpAll(i.guild, i.user.id, '0', 0, prefix()))
+  execute: i => i.reply(perms.renderHelpAll(i.guild, i.user.id, '0', 0, prefix(i)))
 };
 
 // block <commande/all> [salon]  (relancer la même commande débloque)
@@ -48,7 +48,7 @@ defs.block = {
     if (cmd === 'list') {
       const lines = [];
       if (st.blocked.length) lines.push(`**Toutes les commandes :** ${st.blocked.map(id => `<#${id}>`).join(' ')}`);
-      for (const [c, ids] of Object.entries(st.blockedCmds)) if (ids.length) lines.push(`**${prefix()}${c} :** ${ids.map(id => `<#${id}>`).join(' ')}`);
+      for (const [c, ids] of Object.entries(st.blockedCmds)) if (ids.length) lines.push(`**${prefix(i)}${c} :** ${ids.map(id => `<#${id}>`).join(' ')}`);
       return respond(i, { title: 'Commandes bloquées', body: lines.length ? lines.join('\n') : '*Aucun blocage.*', ephemeral: false });
     }
 
@@ -69,11 +69,11 @@ defs.block = {
       st.blockedCmds[cmd] = list.filter(id => id !== channel.id);
       if (!st.blockedCmds[cmd].length) delete st.blockedCmds[cmd];
       perms.save();
-      return say(i, `La commande \`${prefix()}${cmd}\` est à nouveau autorisée dans <#${channel.id}>`);
+      return say(i, `La commande \`${prefix(i)}${cmd}\` est à nouveau autorisée dans <#${channel.id}>`);
     }
     st.blockedCmds[cmd] = [...list, channel.id];
     perms.save();
-    return say(i, `La commande \`${prefix()}${cmd}\` est maintenant bloquée dans <#${channel.id}>`);
+    return say(i, `La commande \`${prefix(i)}${cmd}\` est maintenant bloquée dans <#${channel.id}>`);
   }
 };
 
@@ -186,7 +186,7 @@ defs.change = {
     if (cmd === 'all') {
       const from = perms.parseLevel(arg);
       const to = perms.parseLevel(dest);
-      if (from === null || to === null) return fail(i, `Utilisation : \`${prefix()}change all <niveau> <niveau de destination>\``);
+      if (from === null || to === null) return fail(i, `Utilisation : \`${prefix(i)}change all <niveau> <niveau de destination>\``);
       let n = 0;
       for (const [c, lvl] of Object.entries(st.levels)) {
         if (lvl === from) { st.levels[c] = to; n++; }
@@ -200,7 +200,7 @@ defs.change = {
     if (level !== null) {
       st.levels[cmd] = level;
       perms.save();
-      return say(i, `La commande \`${prefix()}${cmd}\` est maintenant accessible à partir de la **${levelName(level)}**`);
+      return say(i, `La commande \`${prefix(i)}${cmd}\` est maintenant accessible à partir de la **${levelName(level)}**`);
     }
     const targets = perms.parseTargets(i.guild, arg);
     if (!targets.length) return fail(i, 'Donne un niveau (public, 1 à 9) ou mentionne un rôle / un membre.');
@@ -208,7 +208,7 @@ defs.change = {
     for (const t of targets) if (!list.includes(t.id)) list.push(t.id);
     st.specific[cmd] = list;
     perms.save();
-    return say(i, `${targets.map(perms.mention).join(', ')} peut maintenant utiliser \`${prefix()}${cmd}\``);
+    return say(i, `${targets.map(perms.mention).join(', ')} peut maintenant utiliser \`${prefix(i)}${cmd}\``);
   }
 };
 
@@ -243,10 +243,10 @@ defs.unchange = {
 
     if (!perms.isKnownCommand(cmd)) return fail(i, `Commande inconnue : \`${cmd}\``);
     if (level !== null) {
-      if (st.levels[cmd] !== level) return fail(i, `\`${prefix()}${cmd}\` n'est pas réglée sur la **${levelName(level)}**.`);
+      if (st.levels[cmd] !== level) return fail(i, `\`${prefix(i)}${cmd}\` n'est pas réglée sur la **${levelName(level)}**.`);
       delete st.levels[cmd];
       perms.save();
-      return say(i, `La commande \`${prefix()}${cmd}\` est remise par défaut`);
+      return say(i, `La commande \`${prefix(i)}${cmd}\` est remise par défaut`);
     }
     const targets = perms.parseTargets(i.guild, arg);
     const list = st.specific[cmd] || [];
@@ -254,7 +254,7 @@ defs.unchange = {
     if (!removed.length) return fail(i, "Cette cible n'a pas d'accès spécifique à cette commande.");
     st.specific[cmd] = list.filter(id => !removed.some(t => t.id === id));
     perms.save();
-    return say(i, `${removed.map(perms.mention).join(', ')} ne peut plus utiliser \`${prefix()}${cmd}\` par accès spécifique`);
+    return say(i, `${removed.map(perms.mention).join(', ')} ne peut plus utiliser \`${prefix(i)}${cmd}\` par accès spécifique`);
   }
 };
 
@@ -271,7 +271,7 @@ defs.setcmd = {
     const st = perms.state(i.guildId);
     const cmd = cleanCmd(i.options.getString('commande'));
     const level = perms.parseLevel(i.options.getString('niveau'));
-    if (!cmd || level === null) return fail(i, `Utilisation : \`${prefix()}setcmd <commande/all> <niveau>\` (niveau : public, 1 à 9 ou perm1 à perm9)`);
+    if (!cmd || level === null) return fail(i, `Utilisation : \`${prefix(i)}setcmd <commande/all> <niveau>\` (niveau : public, 1 à 9 ou perm1 à perm9)`);
 
     if (cmd === 'all') {
       const targets = perms.commandNames().filter(c => !perms.EXEMPT.has(c));
@@ -283,7 +283,7 @@ defs.setcmd = {
     if (!perms.isKnownCommand(cmd)) return fail(i, `Commande inconnue : \`${cmd}\``);
     st.levels[cmd] = level;
     perms.save();
-    return say(i, `La commande \`${prefix()}${cmd}\` est maintenant accessible à partir de la **${levelName(level)}**`);
+    return say(i, `La commande \`${prefix(i)}${cmd}\` est maintenant accessible à partir de la **${levelName(level)}**`);
   }
 };
 
@@ -362,7 +362,7 @@ defs.noperm = {
       perms.save();
       return say(i, 'Le message par défaut est rétabli');
     }
-    if (!value) return fail(i, `Utilisation : \`${prefix()}noperm set <message>\` ou \`${prefix()}noperm set 5s\` pour supprimer la réponse après un délai.`);
+    if (!value) return fail(i, `Utilisation : \`${prefix(i)}noperm set <message>\` ou \`${prefix(i)}noperm set 5s\` pour supprimer la réponse après un délai.`);
     const delay = value.match(/^(\d{1,3})\s*s?$/);
     if (delay) {
       st.noperm.delay = Math.min(Number(delay[1]), 120);
@@ -393,7 +393,7 @@ defs.configperm = {
       const names = Object.keys(all);
       return respond(i, { title: 'Sauvegardes de permissions', body: names.length ? names.map(n => `- \`${n}\``).join('\n') : '*Aucune sauvegarde.*', ephemeral: false });
     }
-    if (!name) return fail(i, `Utilisation : \`${prefix()}configperm ${action} <nom>\``);
+    if (!name) return fail(i, `Utilisation : \`${prefix(i)}configperm ${action} <nom>\``);
     const store = require('../slash-core').store;
     if (action === 'create') {
       if (!all[name] && Object.keys(all).length >= 10) return fail(i, 'Limite de 10 sauvegardes atteinte : supprime-en une avant.');

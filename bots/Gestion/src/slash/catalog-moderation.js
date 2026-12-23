@@ -201,7 +201,7 @@ defs.mute = {
   execute: async i => {
     if (!allowed(i, P.ModerateMembers)) return deny(i);
     const role = findMuteRole(i.guild);
-    if (!role) return fail(i, `Ce serveur ne possède pas de rôle muet. Utilise \`${require('../botconfig').get().prefix || '+'}muterole\`.`);
+    if (!role) return fail(i, `Ce serveur ne possède pas de rôle muet. Utilise \`${require('../owner').guildPrefix(i.guildId)}muterole\`.`);
     const user = i.options.getUser('membre');
     const member = await requireTarget(i, user);
     checkHierarchy(i, member);
@@ -501,8 +501,10 @@ defs.warn = {
     list.push({ id, reason, moderatorId: i.user.id, at: Date.now() });
     store.save();
     await user.send(`Tu as reçu un avertissement sur **${i.guild.name}** par ${i.user} pour la raison suivante :\n\n${reason}`).catch(() => {});
-    await say(i, `${user} a été averti (avertissement n°${id}) : ${reason}`);
+    const auto = await require('../warnsanctions').apply(i.guild, member, list.length, reason);
+    await say(i, `${user} a été averti (avertissement n°${id}) : ${reason}${auto ? `\n**Sanction automatique (${list.length} avertissements) :** ${auto}` : ''}`);
     await logs.record(i.guild, { type: 'warn', userId: user.id, moderatorId: i.user.id, reason });
+    if (auto) await logs.record(i.guild, { type: 'autosanction', userId: user.id, moderatorId: i.user.id, reason: `${auto} après ${list.length} avertissements` });
   }
 };
 

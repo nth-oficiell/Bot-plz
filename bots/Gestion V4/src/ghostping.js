@@ -28,7 +28,7 @@ function renderList(guild) {
 }
 
 async function onCommand(message, args) {
-  const reply = (content) => message.channel.send({ content, allowedMentions: NO_MENTIONS }).catch((e) => console.error(e));
+  const reply = (content) => message.channel.send({ content: require('./settings').withPrefix(content, message.guild.id), allowedMentions: NO_MENTIONS }).catch((e) => console.error(e));
   const sub = (args[0] || 'list').toLowerCase();
   const list = channels(message.guild.id);
 

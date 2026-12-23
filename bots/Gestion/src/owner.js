@@ -886,7 +886,14 @@ async function onInteraction(interaction) {
   }
 }
 
+// Les messages d'aide sont écrits avec « + » : on met le vrai préfixe du serveur à la place.
+function withPrefix(text, guildId) {
+  if (typeof text !== 'string') return text;
+  const p = guildPrefix(guildId);
+  return p === '+' ? text : text.replace(/`\+(?=[a-z])/gi, () => '`' + p);
+}
+
 module.exports = {
-  handles, run, onInteraction, start, enforceBlacklist, onGuildCreate, checkCooldown, logCommand,
+  withPrefix, handles, run, onInteraction, start, enforceBlacklist, onGuildCreate, checkCooldown, logCommand,
   guildPrefix, globalPrefix, accentFor, inviteUrl, SUPPORT, defaultsState, isSystemBlacklisted, OWNER_COMMANDS, CONFIG_COMMANDS,
 };

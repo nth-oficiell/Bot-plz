@@ -7,6 +7,7 @@ const logs = require('../logs');
 const snipe = require('../snipe');
 const tempbans = require('../tempbans');
 const salonsroles = require('../salonsroles');
+const warnsanctions = require('../warnsanctions');
 
 const can = (ctx, perm = P.ModerateMembers) => ctx.can([perm], { mod: true });
 const deny = ctx => ctx.fail("Tu n'as pas la permission d'utiliser cette commande.");
@@ -188,7 +189,49 @@ module.exports = [
       store.set(ctx.guild.id, 'warnings', all);
       await member.send(payload({ title: 'Avertissement', body: `Tu as reçu un avertissement sur **${ctx.guild.name}**.\n**Raison :** ${reason}\n**Total :** ${list.length} avertissement(s)`, color: COLORS.yellow })).catch(() => {});
       await logAction(ctx, 'Warn', `<@${member.id}> (\`${member.user.tag}\`)`, member.id, reason);
-      return ctx.ok('Avertissement enregistré', `**Membre :** <@${member.id}>\n**Raison :** ${reason}\n**Total :** ${list.length}`);
+      const auto = await warnsanctions.apply(ctx.guild, member, list.length, reason);
+      if (auto) await logAction(ctx, `Sanction automatique (${auto})`, `<@${member.id}> (\`${member.user.tag}\`)`, member.id, `${list.length} avertissements`);
+      return ctx.ok('Avertissement enregistré', `**Membre :** <@${member.id}>\n**Raison :** ${reason}\n**Total :** ${list.length}${auto ? `\n**Sanction automatique :** ${auto}` : ''}`);
+    }
+  },
+  {
+    name: 'warnsanction', description: 'Sanctions automatiques après X avertissements', category: 'moderation', perms: [P.ManageGuild], usage: '[on|off|add <nombre> <mute durée|kick|ban>|remove <nombre>|clear]',
+    execute: async ctx => {
+      if (!ctx.can([P.ManageGuild])) return deny(ctx);
+      const gid = ctx.guild.id;
+      const sub = (ctx.args[0] || '').toLowerCase();
+      const show = (title = 'Sanctions automatiques') => {
+        const c = warnsanctions.config(gid);
+        const rules = c.rules.length ? c.rules.map(r => `**${r.count} avertissement${r.count > 1 ? 's' : ''}** → ${warnsanctions.ruleLabel(r)}`).join('\n') : '*Aucun palier.*';
+        return ctx.note(title, `**État :** ${c.enabled ? 'activé' : 'désactivé'}\n\n${rules}\n\n-# \`+warnsanction add 3 mute 1h\` · \`+warnsanction add 5 kick\` · \`+warnsanction remove 3\` · \`+warnsanction on/off\``);
+      };
+      if (!sub || sub === 'list') return show();
+      if (sub === 'on' || sub === 'off') { warnsanctions.setConfig(gid, { enabled: sub === 'on' }); return show(sub === 'on' ? 'Sanctions automatiques activées' : 'Sanctions automatiques désactivées'); }
+      if (sub === 'clear') { warnsanctions.setConfig(gid, { rules: [] }); return show('Paliers supprimés'); }
+      if (sub === 'remove' || sub === 'del') {
+        const n = Number(ctx.args[1]);
+        const c = warnsanctions.config(gid);
+        if (!c.rules.some(r => r.count === n)) return ctx.fail('Aucun palier pour ce nombre. Exemple : `+warnsanction remove 3`');
+        warnsanctions.setConfig(gid, { rules: c.rules.filter(r => r.count !== n) });
+        return show('Palier retiré');
+      }
+      if (sub === 'add') {
+        const n = Number(ctx.args[1]);
+        const action = (ctx.args[2] || '').toLowerCase();
+        if (!Number.isInteger(n) || n < 1 || n > 100 || !warnsanctions.ACTIONS.includes(action)) return ctx.fail('Utilisation : `+warnsanction add <nombre> <mute durée|kick|ban>`\nExemple : `+warnsanction add 3 mute 1h`');
+        const rule = { count: n, action };
+        if (action === 'mute') {
+          const ms = parseDuration(ctx.args[3] || '1h');
+          if (!ms || ms < 60000 || ms > warnsanctions.MAX_MUTE) return ctx.fail('Durée de mute invalide (entre `1m` et `28j`).');
+          rule.duration = ms;
+        }
+        const c = warnsanctions.config(gid);
+        const rules = c.rules.filter(r => r.count !== n);
+        if (rules.length >= warnsanctions.MAX_RULES) return ctx.fail(`${warnsanctions.MAX_RULES} paliers maximum.`);
+        warnsanctions.setConfig(gid, { enabled: true, rules: [...rules, rule] });
+        return show('Palier enregistré');
+      }
+      return show();
     }
   },
   {

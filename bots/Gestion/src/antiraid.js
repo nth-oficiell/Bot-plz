@@ -338,7 +338,7 @@ async function onInteraction(interaction) {
   const action = head.slice(3);
   if (action === 'secon' || action === 'secoff') {
     setAll(guild.id, action === 'secon');
-    return interaction.update(renderSecur(guild, ownerId, botconfig.get().prefix || '+'));
+    return interaction.update(renderSecur(guild, ownerId, require('./owner').guildPrefix(guild.id)));
   }
   if (action.startsWith('pun')) {
     const value = action.slice(3);

@@ -21,7 +21,7 @@ defs.help = {
     .addStringOption(o => o.setName('categorie').setDescription('Catégorie de commandes').addChoices(...CATEGORIES)),
   autocomplete: i => {
     const q = i.options.getFocused().toLowerCase();
-    const prefix = botconfig.get().prefix || '+';
+    const prefix = require('../owner').guildPrefix(i.guildId);
     const all = require('./index').all(true);
     return i.respond(all.filter(c => c.name.includes(q)).slice(0, 25).map(c => ({
       name: `${prefix}${c.name} - ${c.description}`.slice(0, 100),
@@ -30,7 +30,7 @@ defs.help = {
   },
   execute: i => {
     const slash = require('./index');
-    const prefix = botconfig.get().prefix || '+';
+    const prefix = require('../owner').guildPrefix(i.guildId);
     const all = slash.all(true);
     const requested = (i.options.getString('commande') || '').replace(/^[+/]/, '').toLowerCase();
     if (requested) {
@@ -166,7 +166,7 @@ defs.onepage = {
   description: 'Afficher toutes les commandes du bot sur une seule page',
   category: 'info',
   execute: i => {
-    const prefix = botconfig.get().prefix || '+';
+    const prefix = require('../owner').guildPrefix(i.guildId);
     const groups = prefixGroups();
     const total = prefixTotal(groups) + 1;
     const body = [

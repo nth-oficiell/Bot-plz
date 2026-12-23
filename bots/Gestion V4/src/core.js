@@ -182,6 +182,9 @@ function makeContext(message, extra = {}) {
     user: message.author,
     ...extra,
     async send(opts) {
+      if (ctx.prefix && ctx.prefix !== '+' && opts && typeof opts === 'object') {
+        opts = { ...opts, body: settings.withPrefix(opts.body, ctx.prefix), title: settings.withPrefix(opts.title, ctx.prefix) };
+      }
       return ch.send(payload(opts)).catch(e => { console.error('[prefix send]', e); return null; });
     },
     ok(title, body, opts = {}) {

@@ -10,7 +10,7 @@ const EMOJI = /<(a?):(\w{2,32}):(\d{17,20})>/g;
 const data = (g) => store.get(g, 'utility', { afk: {}, sticky: {}, autoClear: true });
 
 const box = (text, ...rows) => ({ components: [new ContainerBuilder().addTextDisplayComponents(td(text)), ...rows], flags: V2, allowedMentions: NONE });
-const say = (message, text) => message.channel.send(box(text));
+const say = (message, text) => message.channel.send(box(require('./owner').withPrefix(text, message.guild?.id)));
 
 // Permission Discord requise par commande (afk et firstmessage sont ouvertes à tous)
 const NEEDED = {

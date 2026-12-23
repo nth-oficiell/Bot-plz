@@ -364,7 +364,7 @@ const mentionId = (s) => s?.match(/^<[@#&!]*(\d{17,20})>$/)?.[1] || (/^\d{17,20}
 async function onCommand(message, cmd, args) {
   const names = ['rename', 'claim', 'unclaim', 'reopen', 'transcript', 'stars', 'ticketadd', 'ticketremove', 'close'];
   if (!names.includes(cmd)) return false;
-  const reply = (m) => message.channel.send(plain(m)).catch(() => {});
+  const reply = (m) => message.channel.send(plain(require('./owner').withPrefix(m, message.guild.id))).catch(() => {});
   const guild = message.guild;
   const d = T.get(guild.id);
   const member = message.member;

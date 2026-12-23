@@ -34,7 +34,7 @@ const save = () => store.save();
 // ---------- Outils ----------
 const slashDefs = () => require('./slash').defs;
 function commandNames() {
-  return [...new Set([...Object.keys(slashDefs()), ...EXTRA_COMMANDS, 'container', 'soutien', 'ghostping', 'compteur', 'honeypot', 'joinsettings', 'variables', ...require('./owner').OWNER_COMMANDS, ...require('./owner').CONFIG_COMMANDS])].sort();
+  return [...new Set([...Object.keys(slashDefs()), ...EXTRA_COMMANDS, ...require('./levelcmds').COMMANDS, 'container', 'soutien', 'ghostping', 'compteur', 'honeypot', 'joinsettings', 'variables', ...require('./owner').OWNER_COMMANDS, ...require('./owner').CONFIG_COMMANDS])].sort();
 }
 const isKnownCommand = (name) => commandNames().includes(name);
 function publicByDefault(cmd) {
@@ -213,7 +213,7 @@ async function onInteraction(interaction) {
   if (interaction.user.id !== parts[1]) {
     return interaction.reply({ content: "Ce menu ne t'appartient pas.", flags: MessageFlags.Ephemeral });
   }
-  const prefix = botconfig.get().prefix || '+';
+  const prefix = require('./owner').guildPrefix(interaction.guildId);
   if (action === 'sel') return interaction.update(renderHelpAll(interaction.guild, parts[1], interaction.values[0], 0, prefix));
   if (action === 'prev') return interaction.update(renderHelpAll(interaction.guild, parts[1], parts[2], Number(parts[3]) - 1, prefix));
   if (action === 'next') return interaction.update(renderHelpAll(interaction.guild, parts[1], parts[2], Number(parts[3]) + 1, prefix));
