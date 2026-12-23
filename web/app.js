@@ -7,6 +7,28 @@
   // - /api/servers  : servers[].bots = un nombre (owner) ou une liste de bots (client).
   const app = document.getElementById('app');
   const modalRoot = document.getElementById('modal-root');
+  // Infobulle du graphique des statistiques (survol ou focus clavier d'un jour).
+  const showStatTip = e => {
+    const day = e.target.closest && e.target.closest('.st-day');
+    const wrap = day && day.closest('.st-wrap');
+    const tip = wrap && wrap.querySelector('.st-tip');
+    if (!tip) return;
+    const box = day.querySelector('.st-hit').getBoundingClientRect();
+    const host = wrap.getBoundingClientRect();
+    tip.textContent = day.dataset.tip;
+    tip.hidden = false;
+    tip.style.left = `${Math.min(host.width - 70, Math.max(70, box.left - host.left + box.width / 2))}px`;
+    tip.style.top = `${box.top - host.top + 8}px`;
+  };
+  const hideStatTip = e => {
+    const wrap = e.target.closest && e.target.closest('.st-wrap');
+    const tip = wrap && wrap.querySelector('.st-tip');
+    if (tip && !(e.relatedTarget && wrap.contains(e.relatedTarget) && e.relatedTarget.closest('.st-day'))) tip.hidden = true;
+  };
+  modalRoot.addEventListener('mouseover', showStatTip);
+  modalRoot.addEventListener('focusin', showStatTip);
+  modalRoot.addEventListener('mouseout', hideStatTip);
+  modalRoot.addEventListener('focusout', hideStatTip);
   const toastRoot = document.getElementById('toasts');
 
   const PRODUCT_COLORS = {
@@ -611,7 +633,7 @@
     const typeOpts = STATUS_TYPES.map(t => `<option value="${esc(t)}" ${t === st.type ? 'selected' : ''}>${esc(t)}</option>`).join('');
     const presOpts = PRESENCES.map(([v, l]) => `<option value="${esc(v)}" ${v === st.presence ? 'selected' : ''}>${esc(l)}</option>`).join('');
     const servers = (d.servers || []).length
-      ? d.servers.map(s => `<div class="list-row"><div class="srv-ico">${s.icon ? `<img src="${esc(s.icon)}" alt="">` : esc(initialOf(s.name))}</div><div class="list-main"><div class="list-name">${esc(s.name)}</div><div class="list-sub">#${esc(s.id)}</div></div><div class="list-side"><b>${fmtCount(s.members)}</b>membres</div>${d.configurable ? `<button class="btn small" type="button" data-action="gv4-open" data-gid="${esc(s.id)}">Réglages</button>` : ''}${d.guildSettings ? `<button class="btn small${d.configurable ? ' ghost' : ''}" type="button" data-action="bs-open" data-gid="${esc(s.id)}">${d.configurable ? 'Sanctions auto' : 'Réglages'}</button>` : ''}</div>`).join('')
+      ? d.servers.map(s => `<div class="list-row"><div class="srv-ico">${s.icon ? `<img src="${esc(s.icon)}" alt="">` : esc(initialOf(s.name))}</div><div class="list-main"><div class="list-name">${esc(s.name)}</div><div class="list-sub">#${esc(s.id)}</div></div><div class="list-side"><b>${fmtCount(s.members)}</b>membres</div>${d.stats ? `<button class="btn small ghost" type="button" data-action="stats-open" data-gid="${esc(s.id)}">Stats</button>` : ''}${d.configurable ? `<button class="btn small" type="button" data-action="gv4-open" data-gid="${esc(s.id)}">Réglages</button>` : ''}${d.guildSettings ? `<button class="btn small${d.configurable ? ' ghost' : ''}" type="button" data-action="bs-open" data-gid="${esc(s.id)}">${d.configurable ? 'Sanctions auto' : 'Réglages'}</button>` : ''}</div>`).join('')
       : `<div class="empty"><b>Aucun serveur</b>${d.online ? "Ce bot n'est dans aucun serveur." : 'Le bot doit être en ligne pour afficher ses serveurs.'}</div>`;
     const errors = (d.errors || []).length
       ? d.errors.slice(0, 8).map(e => `<div class="err-row"><div class="err-head"><span class="pill danger">${esc(e.source || 'erreur')}</span><span>${esc(fmtAgo(e.at))}</span></div><div class="err-msg">${esc(e.message)}</div></div>`).join('')
@@ -849,6 +871,96 @@
       </div>`;
   }
 
+  // ---------- Statistiques d'un serveur ----------
+  async function openStats(gid, days) {
+    if (!S.detail) return;
+    try {
+      S.stats = await api(`/api/bots/${S.detail.id}/guilds/${gid}/stats?days=${days === 30 ? 30 : 7}`);
+      S.modal = 'stats';
+      renderModal();
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  }
+
+  function statsChartSvg(days) {
+    // Barres groupées : arrivées (série 1) et départs (série 2), un groupe par jour.
+    const W = 640, H = 220, padL = 34, padB = 26, padT = 10, padR = 6;
+    const max = Math.max(1, ...days.map(d => Math.max(d.joins, d.leaves)));
+    const step = Math.max(1, Math.ceil(max / 4));
+    const top = step * 4;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const gw = plotW / days.length;
+    const bw = Math.max(3, Math.min(18, (gw - 6) / 2 - 1));
+    const y = v => padT + plotH - (v / top) * plotH;
+    const dayLabel = iso => { const [, m, dd] = iso.split('-'); return `${Number(dd)}/${Number(m)}`; };
+    const every = days.length > 10 ? Math.ceil(days.length / 8) : 1;
+    const bar = (x, v, cls) => {
+      if (!v) return '';
+      const h = Math.max(2, plotH - (y(v) - padT));
+      const yy = padT + plotH - h, r = Math.min(4, bw / 2, h);
+      // Bout arrondi en haut, ancré à la ligne de base.
+      return `<path class="${cls}" d="M${x},${padT + plotH} V${yy + r} Q${x},${yy} ${x + r},${yy} H${x + bw - r} Q${x + bw},${yy} ${x + bw},${yy + r} V${padT + plotH} Z"/>`;
+    };
+    let grid = '';
+    for (let i = 0; i <= 4; i++) {
+      const v = step * i, yy = y(v);
+      grid += `<line class="st-grid" x1="${padL}" x2="${W - padR}" y1="${yy}" y2="${yy}"/><text class="st-axis" x="${padL - 6}" y="${yy + 4}" text-anchor="end">${v}</text>`;
+    }
+    const groups = days.map((d, i) => {
+      const x0 = padL + i * gw + (gw - (bw * 2 + 2)) / 2;
+      const label = (i % every === 0 && days.length - 1 - i >= Math.ceil(every / 2)) || i === days.length - 1 ? `<text class="st-axis" x="${padL + i * gw + gw / 2}" y="${H - 8}" text-anchor="middle">${dayLabel(d.date)}</text>` : '';
+      return `<g class="st-day" tabindex="0" data-tip="${esc(`${dayLabel(d.date)} · ${d.joins} arrivée${d.joins > 1 ? 's' : ''} · ${d.leaves} départ${d.leaves > 1 ? 's' : ''}`)}">
+        <rect class="st-hit" x="${padL + i * gw}" y="${padT}" width="${gw}" height="${plotH}"/>
+        ${bar(x0, d.joins, 'st-b1')}${bar(x0 + bw + 2, d.leaves, 'st-b2')}${label}</g>`;
+    }).join('');
+    return `<svg class="st-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Arrivées et départs par jour">${grid}<line class="st-base" x1="${padL}" x2="${W - padR}" y1="${padT + plotH}" y2="${padT + plotH}"/>${groups}</svg>`;
+  }
+
+  function statsModalHtml() {
+    const c = S.stats;
+    const d = S.detail;
+    if (!c) return '';
+    const t = c.totals;
+    const sanctions = t.bans + t.kicks + t.timeouts;
+    const net = t.joins - t.leaves;
+    const tile = (label, value, sub) => `<div class="st-tile"><div class="st-label">${esc(label)}</div><div class="st-value">${esc(value)}</div>${sub ? `<div class="st-sub">${esc(sub)}</div>` : ''}</div>`;
+    const empty = !c.since;
+    const rows = c.days.slice().reverse().map(r => `<tr><td>${esc(r.date.split('-').reverse().join('/'))}</td><td>${r.joins}</td><td>${r.leaves}</td><td>${fmtCount(r.messages)}</td><td>${r.bans}</td><td>${r.kicks}</td><td>${r.timeouts}</td></tr>`).join('');
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="st-title">
+          <div class="modal-head">
+            <div>
+              <h3 id="st-title" style="margin:0;font-size:18px">${esc(c.guild.name || 'Serveur')}</h3>
+              <div class="muted small">${esc(d.name || d.product)} · ${c.guild.members != null ? `${fmtCount(c.guild.members)} membres · ` : ''}statistiques des ${c.period} derniers jours</div>
+            </div>
+            <button class="icon-btn" type="button" data-action="back-detail" aria-label="Retour">${ICONS.close}</button>
+          </div>
+          <div class="seg" role="tablist" aria-label="Période">
+            <button type="button" role="tab" aria-selected="${c.period === 7}" class="${c.period === 7 ? 'on' : ''}" data-action="stats-period" data-days="7" data-gid="${esc(c.guild.id)}">7 jours</button>
+            <button type="button" role="tab" aria-selected="${c.period === 30}" class="${c.period === 30 ? 'on' : ''}" data-action="stats-period" data-days="30" data-gid="${esc(c.guild.id)}">30 jours</button>
+          </div>
+          ${empty ? `<div class="empty small" style="margin-top:14px">Pas encore de chiffres pour ce serveur. Le bot compte à partir de maintenant : reviens demain.</div>` : `
+          <div class="st-tiles">
+            ${tile('Arrivées', fmtCount(t.joins))}
+            ${tile('Départs', fmtCount(t.leaves))}
+            ${tile('Solde', (net > 0 ? '+' : '') + fmtCount(net), net >= 0 ? 'membres gagnés' : 'membres perdus')}
+            ${tile('Messages', fmtCount(t.messages))}
+            ${tile('Sanctions', fmtCount(sanctions), `${t.bans} ban · ${t.kicks} kick · ${t.timeouts} mute`)}
+          </div>
+          <div class="st-card">
+            <div class="st-legend"><span><i class="st-k1"></i>Arrivées</span><span><i class="st-k2"></i>Départs</span></div>
+            <div class="st-wrap">${statsChartSvg(c.days)}<div class="st-tip" hidden></div></div>
+          </div>
+          <details class="st-table"><summary>Voir le tableau jour par jour</summary>
+            <div class="table-scroll"><table><thead><tr><th>Jour</th><th>Arrivées</th><th>Départs</th><th>Messages</th><th>Bans</th><th>Kicks</th><th>Mutes</th></tr></thead><tbody>${rows}</tbody></table></div>
+          </details>
+          <p class="muted small" style="margin:10px 0 0">Comptés depuis le ${esc(c.since.split('-').reverse().join('/'))}. Gardés 30 jours. Les bans et kicks ne sont comptés que si le bot voit le journal de modération.</p>`}
+        </div>
+      </div>`;
+  }
+
   async function openBs(gid) {
     if (!S.detail) return;
     try {
@@ -979,12 +1091,13 @@
       modalRoot.innerHTML = '';
       return;
     }
-    modalRoot.innerHTML = S.modal === 'token' ? tokenModalHtml() : S.modal === 'gv4' && S.gv4 ? gv4ModalHtml() : S.modal === 'bs' && S.bs ? bsModalHtml() : detailModalHtml();
+    modalRoot.innerHTML = S.modal === 'token' ? tokenModalHtml() : S.modal === 'gv4' && S.gv4 ? gv4ModalHtml() : S.modal === 'bs' && S.bs ? bsModalHtml() : S.modal === 'stats' && S.stats ? statsModalHtml() : detailModalHtml();
   }
 
   function closeModal() {
     S.gv4 = null;
     S.bs = null;
+    S.stats = null;
     S.detail = null;
     S.openFolds = {};
     S.modal = null;
@@ -1227,7 +1340,10 @@
         S.modal = null;
         S.gv4 = null;
         S.bs = null;
+        S.stats = null;
         renderModal();
+      } else if (action === 'stats-open' || action === 'stats-period') {
+        await openStats(actionBtn.dataset.gid, Number(actionBtn.dataset.days) || 7);
       } else if (action === 'bs-open') {
         await openBs(actionBtn.dataset.gid || '');
       } else if (action === 'gv4-open') {

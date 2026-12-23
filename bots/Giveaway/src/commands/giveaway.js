@@ -25,6 +25,7 @@ const MENU_OPTIONS = [
     { label: "Modifier le nombre de gagnants", value: "winners" },
     { label: "Modifier le rôle requis", value: "role" },
     { label: "Modifier l'âge minimum du compte", value: "age" },
+    { label: "Modifier les chances bonus par rôle", value: "bonus" },
     { label: "Activer/désactiver : boosters uniquement", value: "boosters" },
     { label: "Activer/désactiver le lanceur", value: "onoff" },
     { label: "Modifier le gagnant imposé", value: "impose" },
@@ -83,6 +84,7 @@ function buildPanel(guild, customId, disabled = false) {
         `**Rôle requis** : ${s.roleId ? (role ? `<@&${role.id}>` : "`Rôle introuvable`") : "`Aucun`"}`,
         `**Âge minimum du compte** : ${minAge > 0 ? `\`${minAge} jour${minAge > 1 ? "s" : ""}\`` : "`Aucun`"}`,
         `**Boosters uniquement** : \`${s.boostersOnly ? "Oui" : "Non"}\``,
+        `**Chances bonus** : ${giveaway.bonusLabel(s.bonus) || "`Aucune`"}`,
         `**Lanceur du giveaway** : ${s.lanceur ? (lanceur ?? `<@${s.lanceur}>`) : "`Non`"}`,
         `**Gagnant imposé** : ${impose ?? "`Non`"}`
     ];
@@ -190,6 +192,26 @@ const PROMPTS = {
             if (!role && /^\d+$/.test(content)) role = await guild.roles.fetch(content).catch(() => null);
             if (!role) return `Aucun rôle trouvé pour \`${answer.content || "rien"}\`.`;
             s.roleId = role.id;
+        }
+    },
+    bonus: {
+        question: "Quel rôle a plus de chances, et combien de participations compte-t-il ? Ex. `@Booster 3` (3 chances au lieu d'une). Même rôle avec `1` pour le retirer, `delete` pour tout retirer. 5 rôles maximum.",
+        apply: async (answer, s, { guild }) => {
+            const content = answer.content.trim();
+            if (content.toLowerCase() === "delete") { delete s.bonus; return; }
+            const parts = content.split(/\s+/);
+            const n = Number(parts[parts.length - 1]);
+            const ref = parts.slice(0, -1).join(" ").replace(/[<@&>]/g, "");
+            let role = answer.mentions.roles.first() || guild.roles.cache.get(ref);
+            if (!role && /^\d+$/.test(ref)) role = await guild.roles.fetch(ref).catch(() => null);
+            if (!role) return `Aucun rôle trouvé. Exemple : \`@Booster 3\`.`;
+            if (!Number.isInteger(n) || n < 1 || n > 10) return "Le nombre de chances doit être entre 1 et 10.";
+            const list = (Array.isArray(s.bonus) ? s.bonus : []).filter((b) => b.roleId !== role.id);
+            if (n > 1) {
+                if (list.length >= 5) return "5 rôles bonus maximum. Retire-en un d'abord (même rôle avec `1`).";
+                list.push({ roleId: role.id, entries: n });
+            }
+            if (list.length) s.bonus = list; else delete s.bonus;
         }
     },
     age: {
@@ -305,6 +327,7 @@ async function runPanel(client, ctx) {
                     roleId: s.roleId || null,
                     minAgeDays: s.minAgeDays || 0,
                     boostersOnly: !!s.boostersOnly,
+                    bonus: s.bonus,
                     title: s.title || null,
                     description: s.description || null,
                     emoji: reaction,

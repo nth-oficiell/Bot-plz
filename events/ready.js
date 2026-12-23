@@ -79,6 +79,7 @@ module.exports = {
     setInterval(() => updatePresence(client), 60 * 1000);
 
     runner.startAll();
+    require('../utils/botalert').start(client, runner);
 
     // Panneau web de gestion des bots (site sur l'IP de l'hebergeur, connexion Discord OAuth2).
     try {

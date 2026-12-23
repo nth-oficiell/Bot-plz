@@ -169,6 +169,8 @@ function render(gw) {
   if (gw.roleId) rules.push(`· Avoir le rôle <@&${gw.roleId}>`);
   if (maxAge > 0) rules.push(`· Compte créé depuis au moins ${maxAge} jour${maxAge > 1 ? 's' : ''}`);
   if (gw.boostersOnly) rules.push('· Être booster du serveur');
+  const bonusText = bonusLabel(gw.bonus);
+  if (bonusText && !gw.ended) rules.push(`· Chances bonus : ${bonusText}`);
 
   const rows = [];
   if (!gw.ended && mode === 'button') {
@@ -220,6 +222,45 @@ async function getChannel(guild, id) {
   return guild.channels.cache.get(id) || await guild.channels.fetch(id).catch(() => null);
 }
 
+// Chances bonus : [{ roleId, entries }] (2 a 10 participations, 5 roles max). On garde le meilleur bonus du membre.
+function cleanBonus(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const b of list) {
+    const entries = Math.min(10, Math.max(1, parseInt(b?.entries, 10) || 1));
+    if (!/^\d{5,25}$/.test(String(b?.roleId || '')) || entries < 2 || out.some((x) => x.roleId === String(b.roleId))) continue;
+    out.push({ roleId: String(b.roleId), entries });
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+
+function bonusLabel(list) {
+  return cleanBonus(list).map((b) => `<@&${b.roleId}> ×${b.entries}`).join(', ');
+}
+
+function weightOf(member, bonus) {
+  let w = 1;
+  for (const b of bonus) if (member?.roles?.cache?.has(b.roleId)) w = Math.max(w, b.entries);
+  return w;
+}
+
+// Ordre de tirage pondere (Efraimidis-Spirakis) : cle = u^(1/poids), on trie par cle decroissante.
+async function drawOrder(guild, gw, ids) {
+  const bonus = cleanBonus(gw.bonus);
+  if (!bonus.length) return shuffle(ids);
+  const members = new Map();
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100);
+    const got = await guild.members.fetch({ user: chunk }).catch(() => null);
+    if (got) for (const [id, m] of got) members.set(id, m);
+  }
+  return ids
+    .map((id) => ({ id, key: Math.pow((crypto.randomInt(1, 2 ** 31) / 2 ** 31), 1 / weightOf(members.get(id), bonus)) }))
+    .sort((a, b) => b.key - a.key)
+    .map((x) => x.id);
+}
+
 async function pickWinners(guild, gw, count, exclude = []) {
   const winners = [];
   const ids = [...new Set(Array.isArray(gw.participants) ? gw.participants : [])];
@@ -227,7 +268,7 @@ async function pickWinners(guild, gw, count, exclude = []) {
     const forced = await guild.members.fetch(gw.imposedId).catch(() => null);
     if (forced) winners.push(forced.id);
   }
-  for (const id of shuffle(ids.filter((id) => !exclude.includes(id) && id !== gw.imposedId))) {
+  for (const id of await drawOrder(guild, gw, ids.filter((id) => !exclude.includes(id) && id !== gw.imposedId))) {
     if (winners.length >= count) break;
     const member = await guild.members.fetch(id).catch(() => null);
     if (!member) continue;
@@ -367,6 +408,7 @@ async function create(client, guild, user, opts = {}) {
     roleId: opts.roleId || null,
     minAgeDays: Math.max(0, parseInt(opts.minAgeDays, 10) || 0),
     boostersOnly: !!opts.boostersOnly,
+    bonus: cleanBonus(opts.bonus),
     winnersCount: Math.max(1, parseInt(opts.winnersCount, 10) || 1),
     endAt: Date.now() + (Number(opts.durationMs) > 0 ? Number(opts.durationMs) : 12 * 3600 * 1000),
     paused: false,
@@ -462,6 +504,6 @@ async function onReaction(reaction, user, added) {
 
 module.exports = {
   DEFAULT_TITLE, DEFAULT_EMOJI, NO_MENTIONS,
-  listForGuild, find, link, parseEmoji, render, eligible, refusal,
+  listForGuild, find, link, parseEmoji, render, eligible, refusal, cleanBonus, bonusLabel,
   create, endGiveaway, reroll, pause, unpause, start, onInteraction, onReaction, tick
 };

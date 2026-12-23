@@ -43,6 +43,7 @@ module.exports = {
                 roleId,
                 minAgeDays: s.minAgeDays || 0,
                 boostersOnly: !!s.boostersOnly,
+                bonus: s.bonus,
                 title: s.title || null,
                 description: s.description || null,
                 emoji: s.reaction || undefined,
