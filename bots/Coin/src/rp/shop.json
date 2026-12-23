@@ -1,0 +1,26 @@
+{
+  "batiments": {
+    "bar": { "prix": 2000, "gain": 50 },
+    "magasin": { "prix": 5000, "gain": 140 },
+    "garage": { "prix": 10000, "gain": 300 },
+    "cinema": { "prix": 20000, "gain": 650 },
+    "gare": { "prix": 40000, "gain": 1400 },
+    "mairie": { "prix": 80000, "gain": 3000 }
+  },
+  "entrepotMax": 20000,
+  "cycleMinutes": 150,
+  "antirob": { "prix": 1500, "heures": 12 },
+  "wagon": { "prix": 500, "utilisations": 10 },
+  "minerais": { "charbon": 15, "fer": 30, "or": 80, "diamant": 250 },
+  "metiers": {
+    "mineur": { "rep": 3, "info": "Double les minerais trouvés avec mine" },
+    "ouvrier": { "rep": 3, "info": "+50 % sur work" },
+    "banquier": { "rep": 5, "info": "+50 % sur daily" }
+  },
+  "capacites": {
+    "cultivateur": { "rep": 5, "info": "Débloque recolt" },
+    "blanchisseur": { "rep": 5, "info": "Permet de vendre la drogue" }
+  },
+  "drogue": { "prixMin": 40, "prixMax": 120, "recolteMin": 1, "recolteMax": 3, "cooldownRecolteMin": 30, "cooldownVenteMin": 60 },
+  "team": { "creation": 5000, "prixRep": 1000, "repArmee": 5, "cadenas": 3, "troupes": 10, "prixFormation": 500, "minutesFormation": 10, "prixAmelioration": 2000, "minutesAmelioration": 30, "secondesSoinParBlesse": 30 }
+}
