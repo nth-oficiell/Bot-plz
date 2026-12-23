@@ -1,9 +1,20 @@
-const { SlashCommandBuilder } = require('discord.js');
-const { text, sep, v2 } = require('../utils/ui');
+const { SlashCommandBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { text, sep, row, v2 } = require('../utils/ui');
 const webpanel = require('../utils/webpanel');
 
-// Lien cliquable si l'adresse est une vraie URL, sinon code (ex. placeholder <ip-de-l-hebergeur>).
-const link = u => (/^https?:\/\/[^\s<>]+$/i.test(u) ? `[${u}](${u})` : `\`${u}\``);
+const isUrl = u => /^https?:\/\/[^\s<>]+$/i.test(u);
+
+// Bouton lien : toujours cliquable, contrairement a un lien markdown [url](url).
+function openButton(url) {
+  if (!isUrl(url)) return null;
+  return row(
+    new ButtonBuilder()
+      .setStyle(ButtonStyle.Link)
+      .setLabel('Ouvrir le panneau web')
+      .setEmoji('🌐')
+      .setURL(url)
+  );
+}
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -28,20 +39,21 @@ module.exports = {
     const urls = Array.isArray(info.urls) ? info.urls.filter(Boolean) : [];
     const main = urls[0] || '';
     const others = urls.slice(1);
-    const lines = [`**Lien du site :** ${link(main)}`];
+    const valid = isUrl(main);
+
+    const lines = [`**Lien :** ${valid ? main : `\`${main || 'inconnu'}\``}`];
     if (info.port != null) lines.push(`**Port :** \`${info.port}\``);
-    if (others.length) lines.push(`**Autres adresses :** ${others.map(link).join(' · ')}`);
-    if (!main || main.includes('<ip-de-l-hebergeur>')) {
-      lines.push("-# Adresse publique introuvable : remplace `<ip-de-l-hebergeur>` par l'IP de ton hébergeur.");
-    }
-    lines.push('', 'Connecte-toi avec Discord pour gérer tes bots : démarrer, arrêter, statut, token, abonnement, serveurs et erreurs.');
-    return i.editReply({
-      ...v2([
-        text('## 🌐 Panneau web Glow Bots'),
-        sep(),
-        text(lines.join('\n'))
-      ]),
-      allowedMentions: { parse: [] }
-    });
+    if (others.length) lines.push(`**Autres adresses :** ${others.map(u => (isUrl(u) ? u : `\`${u}\``)).join(' · ')}`);
+
+    const parts = [
+      text('## 🌐 Panneau web Glow Bots'),
+      sep(),
+      text(lines.join('\n')),
+      text('Connecte-toi avec Discord pour gérer tes bots : démarrer, arrêter, statut, token, abonnement, serveurs et erreurs.')
+    ];
+    if (!valid) parts.push(text("-# Adresse publique introuvable : remplace `<ip-de-l-hebergeur>` par l'IP de ton hébergeur."));
+    const button = openButton(main);
+    if (button) parts.push(sep(), button);
+    return i.editReply({ ...v2(parts), allowedMentions: { parse: [] } });
   }
 };

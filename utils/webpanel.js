@@ -1326,7 +1326,12 @@ async function siteInfo() {
     return info;
   }
   const ip = await detectPublicIp();
-  if (ip) info.urls.push(`http://${ip}:${port}`);
+  if (ip) {
+    // IP publique trouvee : une seule adresse (les IP locales 172.x/10.x ne servent a rien aux clients).
+    info.urls.push(`http://${ip}:${port}`);
+    return info;
+  }
+  // Secours : adresses locales uniquement si l'IP publique n'a pas pu etre detectee.
   for (const lan of localAddresses()) {
     const u = `http://${lan}:${port}`;
     if (!info.urls.includes(u)) info.urls.push(u);
