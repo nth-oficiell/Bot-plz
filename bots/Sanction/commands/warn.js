@@ -1,8 +1,6 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { getUserPerm, getDb, saveDb } = require('../utils/db.js');
-const {
-  ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize
-} = require('discord.js');
+const { GREEN, card, error, imageOf } = require('../utils/ui.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -20,14 +18,14 @@ module.exports = {
 
   async execute(interaction) {
     const userPerm = getUserPerm(interaction.member);
-    if (userPerm < 1) return interaction.reply({ content: 'Permission insuffisante.', ephemeral: true });
+    if (userPerm < 1) return interaction.reply(error('Permission insuffisante.', { ephemeral: true }));
 
     let target = interaction.options.getUser('utilisateur');
     const idInput = interaction.options.getString('id');
     const raison = interaction.options.getString('raison') || 'Aucune raison fournie.';
 
     if (!target && idInput) target = await interaction.client.users.fetch(idInput).catch(() => null);
-    if (!target) return interaction.reply({ content: 'Sélectionne un membre ou fournis un ID valide.', ephemeral: true });
+    if (!target) return interaction.reply(error('Sélectionne un membre ou fournis un ID valide.', { ephemeral: true }));
 
     const db = getDb();
     if (!db.sanctions) db.sanctions = {};
@@ -43,17 +41,11 @@ module.exports = {
     db.sanctions[target.id].push(warn);
     saveDb(db);
 
-    const container = new ContainerBuilder().setAccentColor(0x6366F1)
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(`## Warn appliqué`)
-      )
-      .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          `Utilisateur : <@${target.id}>\nRaison : ${raison}\nModérateur : <@${interaction.user.id}>`
-        )
-      );
-
-    await interaction.reply({ components: [container], flags: 1 << 15 });
+    await interaction.reply(card({
+      title: 'Warn appliqué',
+      thumb: imageOf(target),
+      color: GREEN,
+      body: [`**Utilisateur :** <@${target.id}>\n**Raison :** ${raison}`, `**Modérateur :** <@${interaction.user.id}>`],
+    }, { notify: target.id }));
   }
 };

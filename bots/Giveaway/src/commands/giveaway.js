@@ -3,10 +3,9 @@ const {
     PermissionsBitField,
     ActionRowBuilder,
     StringSelectMenuBuilder,
-    ContainerBuilder,
     MessageFlags
 } = require("discord.js");
-const { COLOR, text, separator, payload, note } = require("../utils/v2");
+const { card, note, error, success, imageOf } = require("../utils/v2");
 const giveaway = require("../giveaway");
 const panelStore = require("../panelstore");
 
@@ -72,13 +71,13 @@ function buildPanel(guild, customId, disabled = false) {
         ? "Clique sur Participer pour tenter ta chance !"
         : `Réagis avec ${reaction} pour participer au giveaway`;
 
-    const lines = [
-        `**Salon** : ${channel ?? "`Aucun`"}`,
-        `**Prix** : ${s.prix ? `\`${s.prix}\`` : "`Aucun`"}`,
+    const message = [
         `**Titre du message** : \`${s.title ?? DEFAULT_TITLE}\``,
         `**Description du message** : \`${s.description ?? defaultDescription}\``,
         `**Réaction** : ${reaction.startsWith("<") ? reaction : `\`${reaction}\``}`,
-        `**Mode de participation** : \`${mode === "button" ? "Bouton Participer" : "Réaction"}\``,
+        `**Mode de participation** : \`${mode === "button" ? "Bouton Participer" : "Réaction"}\``
+    ];
+    const rules = [
         `**Se termine dans** : \`${s.end ? msToTime(s.end) : "12h"}\``,
         `**Nombre de gagnants** : \`${s.winners ?? 1}\``,
         `**Rôle requis** : ${s.roleId ? (role ? `<@&${role.id}>` : "`Rôle introuvable`") : "`Aucun`"}`,
@@ -98,14 +97,17 @@ function buildPanel(guild, customId, disabled = false) {
             .setOptions(MENU_OPTIONS)
     );
 
-    const container = new ContainerBuilder().setAccentColor(COLOR)
-        .addTextDisplayComponents(text("## Settings Giveaway"))
-        .addSeparatorComponents(separator())
-        .addTextDisplayComponents(text(lines.join("\n")))
-        .addSeparatorComponents(separator())
-        .addActionRowComponents(row);
-
-    return payload(container);
+    return card({
+        title: "Configuration du giveaway",
+        desc: "Choisis une option dans le menu pour la modifier.",
+        thumb: imageOf(guild),
+        body: [
+            `**Salon** : ${channel ?? "`Aucun`"}\n**Prix** : ${s.prix ? `\`${s.prix}\`` : "`Aucun`"}`,
+            `### Message\n${message.join("\n")}`,
+            `### Règles\n${rules.join("\n")}`
+        ],
+        rows: [row]
+    });
 }
 
 const PROMPTS = {
@@ -218,8 +220,8 @@ async function runPanel(client, ctx) {
     const msg = await ctx.open(buildPanel(ctx.guild, customId));
     const refresh = (disabled) => msg.edit(buildPanel(ctx.guild, customId, disabled)).catch(() => null);
 
-    const flash = async (body) => {
-        const m = await ctx.tell(note(body)).catch(() => null);
+    const flash = async (body, view = error) => {
+        const m = await ctx.tell(view(body)).catch(() => null);
         if (m) setTimeout(() => { Promise.resolve(ctx.dismiss(m)).catch(() => null); }, 5000);
     };
 
@@ -228,7 +230,7 @@ async function runPanel(client, ctx) {
     let launching = false;
 
     collector.on("collect", async i => {
-        if (i.user.id !== ctx.user.id) return i.reply(note("Vous ne pouvez pas utiliser ce menu.", { ephemeral: true })).catch(() => null);
+        if (i.user.id !== ctx.user.id) return i.reply(error("Vous ne pouvez pas utiliser ce menu.", { ephemeral: true })).catch(() => null);
         await i.deferUpdate().catch(() => null);
 
         const s = state(ctx.guild.id);
@@ -316,7 +318,7 @@ async function runPanel(client, ctx) {
                 return flash(err?.message || "Impossible de lancer le giveaway. Vérifiez les permissions du bot dans ce salon.");
             }
 
-            await flash(`Giveaway lancé dans le salon ${channel}.`);
+            await flash(`Rendez-vous dans le salon ${channel}.`, (body) => success("Giveaway lancé", body));
             collector.stop();
             return null;
         }

@@ -19,7 +19,7 @@ module.exports = {
     let target = i.user;
     if (targetOpt && targetOpt.id !== i.user.id) {
       if (cfg.ownerId && i.user.id !== cfg.ownerId) {
-        return i.reply(ui.payload({ title: 'Accès refusé', body: 'Tu ne peux voir que tes propres bots.', ephemeral: true }));
+        return i.reply(ui.payload({ title: 'Accès refusé', color: ui.RED, body: 'Tu ne peux voir que tes propres bots.', ephemeral: true }));
       }
       target = targetOpt;
     }
@@ -39,9 +39,11 @@ module.exports = {
       return `**#${s.id}** · ${s.product} · ${state}\n-# ${s.name ?? 'Non setup'} · expire <t:${Math.floor((Number(s.expiresAt) || Date.now()) / 1000)}:R>`;
     });
     if (subs.length > 30) lines.push(`-# … et ${subs.length - 30} autre(s)`);
-    const body = `${lines.join('\n')}${isSelf ? "\n\nPour démarrer ou changer le token : `/changetoken`. Pour les infos et inviter : `/mybot`." : ''}`;
+    const body = [lines.join('\n'), isSelf ? 'Pour démarrer ou changer le token : `/changetoken`. Pour les infos et inviter : `/mybot`.' : null];
     return i.reply(ui.payload({
       title: isSelf ? 'Mes bots' : `Bots de ${target.username}`,
+      desc: `**${subs.length}** bot(s)`,
+      thumb: ui.imageOf(target),
       body,
       ephemeral: true
     }));

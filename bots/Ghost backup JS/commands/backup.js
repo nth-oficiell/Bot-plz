@@ -111,7 +111,7 @@ const backupCommand = {
 
           if (ci.customId === 'backup_back') {
             collector.stop('back');
-            return await ci.update(helpPayload({ edit: true }));
+            return await ci.update(helpPayload({ edit: true, user: i.client?.user }));
           }
 
           if (ci.customId === 'backup_create') {
@@ -208,10 +208,9 @@ const backupCommand = {
         `**Nom :** ${s.name}`,
         `**Serveur d'origine :** ${s.guildName || 'Inconnu'}`,
         `**Créée par :** ${s.createdBy ? `<@${s.createdBy}>` : 'Inconnu'}`,
-        `**Date :** ${fmtDate(s.createdAt)}`,
-        ...contentLines(s)
+        `**Date :** ${fmtDate(s.createdAt)}`
       ].join('\n');
-      return i.reply(ui.payload({ title: `${TITLE} Sauvegarde #${s.id}`, body, ephemeral: true }));
+      return i.reply(ui.payload({ title: `${TITLE} Sauvegarde #${s.id}`, body: [body, contentLines(s).join('\n')], ephemeral: true }));
     }
 
     if (sub === 'restaurer') {
@@ -290,11 +289,15 @@ const backupCommand = {
         data: rec.data
       };
       const buffer = Buffer.from(JSON.stringify(exported, null, 2), 'utf8');
+      const fileName = `backup-${rec.id}-${slug(rec.name)}.json`;
       return i.reply({
-        content: `Sauvegarde #${rec.id} exportée.`,
-        files: [new AttachmentBuilder(buffer, { name: `backup-${rec.id}-${slug(rec.name)}.json` })],
-        flags: MessageFlags.Ephemeral,
-        allowedMentions: { parse: [] }
+        ...ui.payload({
+          title: `${CHECK} Sauvegarde exportée`,
+          body: `**Sauvegarde :** #${rec.id} · ${rec.name}`,
+          file: fileName,
+          ephemeral: true
+        }),
+        files: [new AttachmentBuilder(buffer, { name: fileName })]
       });
     }
 

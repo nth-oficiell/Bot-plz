@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, ChannelType } = require("discord.js");
-const { msg, edit } = require("../lib/v2");
+const { msg, edit, done, fail } = require("../lib/v2");
 const channelType = [ChannelType.GuildVoice, ChannelType.GuildStageVoice];
 
 async function run(guild, channel) {
@@ -12,7 +12,7 @@ async function run(guild, channel) {
 
 module.exports = {
     name: "voicemoveall",
-    description: "Deplace les membres de tous les salons vocaux vers un autre salon vocal",
+    description: "Déplace les membres de tous les salons vocaux vers un autre salon vocal",
     arguments: "<channel>",
     aliases: [],
     permissions: [],
@@ -21,18 +21,18 @@ module.exports = {
     async execute(client, message, args) {
         const arg = args[0];
         const channel = message.mentions.channels.first() || (arg ? (message.guild.channels.cache.get(arg) || await message.guild.channels.fetch(arg).catch(() => null)) : null);
-        if (!channel || !channelType.includes(channel.type)) return message.channel.send(msg("Veuillez mentionner un salon vocal valide"));
+        if (!channel || !channelType.includes(channel.type)) return message.channel.send(msg(fail("Veuillez mentionner un salon vocal valide")));
 
         const i = await run(message.guild, channel);
-        message.channel.send(msg(`${i} membre(s) deplace(s) dans ${channel}`));
+        message.channel.send(msg(done('Membres déplacés', `**${i}** membre(s) déplacé(s) dans ${channel}`)));
     },
     async executeSlash(client, interaction) {
         const channel = interaction.options.getChannel('salon');
-        if (!channel || !channelType.includes(channel.type)) return interaction.reply(msg("Veuillez mentionner un salon vocal valide", { ephemeral: true }));
+        if (!channel || !channelType.includes(channel.type)) return interaction.reply(msg(fail("Veuillez mentionner un salon vocal valide"), { ephemeral: true }));
 
         await interaction.deferReply({ flags: 64 });
         const i = await run(interaction.guild, channel);
-        await interaction.editReply(edit(`${i} membre(s) deplace(s) dans ${channel}`));
+        await interaction.editReply(edit(done('Membres déplacés', `**${i}** membre(s) déplacé(s) dans ${channel}`)));
     },
     get data() {
         return new SlashCommandBuilder()

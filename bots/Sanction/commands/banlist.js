@@ -1,6 +1,7 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { getUserPerm } = require('../utils/db.js');
 const { buildBanListEmbed } = require('../utils/components.js');
+const { error } = require('../utils/ui.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -9,14 +10,14 @@ module.exports = {
 
   async execute(interaction) {
     const userPerm = getUserPerm(interaction.member);
-    if (userPerm < 6) return interaction.reply({ content: 'Permission insuffisante (Perm 6).', ephemeral: true });
+    if (userPerm < 6) return interaction.reply(error('Permission insuffisante (Perm 6).', { ephemeral: true }));
 
     await interaction.deferReply();
     let bans;
     try {
       bans = await interaction.guild.bans.fetch();
     } catch {
-      await interaction.editReply({ content: 'Impossible de lire la liste des bannis : il manque au bot la permission "Bannir des membres".' });
+      await interaction.editReply(error('Impossible de lire la liste des bannis : il manque au bot la permission "Bannir des membres".'));
       return;
     }
     const banArray = [...bans.values()];

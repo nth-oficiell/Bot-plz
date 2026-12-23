@@ -1,8 +1,6 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { getUserPerm } = require('../utils/db.js');
-const {
-  ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize
-} = require('discord.js');
+const { card, error } = require('../utils/ui.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -14,7 +12,7 @@ module.exports = {
 
   async execute(interaction) {
     const userPerm = getUserPerm(interaction.member);
-    if (userPerm < 1) return interaction.reply({ content: 'Permission insuffisante.', ephemeral: true });
+    if (userPerm < 1) return interaction.reply(error('Permission insuffisante.', { ephemeral: true }));
 
     const role = interaction.options.getRole('role');
     await interaction.deferReply();
@@ -22,7 +20,7 @@ module.exports = {
     try {
       await interaction.guild.members.fetch();
     } catch {
-      await interaction.editReply({ content: 'Impossible de charger les membres du serveur.' });
+      await interaction.editReply(error('Impossible de charger les membres du serveur.'));
       return;
     }
     const members = role.members;
@@ -33,23 +31,10 @@ module.exports = {
       shown.push(`... et **${memberList.length - shown.length}** autre(s) membre(s).`);
     }
 
-    const container = new ContainerBuilder().setAccentColor(0x6366F1)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## Membres avec le rôle`))
-      .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          `Rôle : <@&${role.id}>\nTotal : **${members.size}** membre(s)`
-        )
-      )
-      .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          members.size === 0
-            ? 'Aucun membre ne possède ce rôle.'
-            : shown.join('\n')
-        )
-      );
-
-    await interaction.editReply({ components: [container], flags: 1 << 15 });
+    await interaction.editReply(card({
+      title: 'Membres avec le rôle',
+      body: members.size === 0 ? 'Aucun membre ne possède ce rôle.' : shown.join('\n'),
+      desc: `<@&${role.id}> · **${members.size}** membre(s)`,
+    }));
   }
 };

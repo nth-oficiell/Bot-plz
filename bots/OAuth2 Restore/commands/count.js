@@ -5,15 +5,16 @@ const { container } = require('../src/ui');
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('count')
-    .setDescription('Nombre de membres sauvegardes')
+    .setDescription('Nombre de membres sauvegardés')
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
   execute: async i => {
     const rows = store.all();
     const now = Date.now() / 1000;
     const expired = rows.filter(r => !r.expires_at || r.expires_at <= now).length;
     return i.reply(container({
-      title: 'Membres sauvegardes',
-      body: `**Total :** ${rows.length}\n**Jetons expires :** ${expired} (rafraichis automatiquement lors de \`/restore\`)\n\nUtilise \`/restore\` sur ce serveur pour rajouter les membres sauvegardes.`
+      title: 'Membres sauvegardés',
+      thumb: i.guild?.iconURL?.({ size: 256 }) || null,
+      body: [`**Total :** ${rows.length}\n**Jetons expirés :** ${expired}\n-# Rafraîchis automatiquement lors de \`/restore\``, `Utilise \`/restore\` sur ce serveur pour rajouter les membres sauvegardés.`]
     }));
   }
 };

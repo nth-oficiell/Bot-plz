@@ -1,22 +1,16 @@
 const { SlashCommandBuilder, PermissionsBitField } = require("discord.js");
-const { MessageFlags } = require("discord.js");
-const { box, sep, text } = require("../lib/v2");
-
-function lines(client, prefix) {
-    const all = [...(client.commands?.values?.() || [])].sort((a, b) => String(a.name).localeCompare(String(b.name)));
-    return [
-        `**Toutes les commandes (${all.length})**`,
-        `Prefixe actuel : \`${prefix}\``,
-        "",
-        ...all.map(c => `**\`${prefix}${c.name}${c.arguments ? ` ${c.arguments}` : ''}\`** — ${c.description || ''}`),
-        "",
-        `-# ${client.user?.displayName || "Bot"} - Prefixe actuel : ${prefix}`
-    ].join("\n");
-}
+const { card, fit, imageOf } = require("../lib/v2");
 
 function onepagePayload(client, prefix) {
-    const c = box(lines(client, prefix)).addSeparatorComponents(sep()).addTextDisplayComponents(text("-# © Glow Bots"));
-    return { components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
+    const all = [...(client.commands?.values?.() || [])].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    const lines = all.map(c => `· **\`${prefix}${c.name}${c.arguments ? ` ${c.arguments}` : ''}\`** — ${c.description || ''}`);
+    return card({
+        title: 'Toutes les commandes',
+        desc: `**${all.length}** commandes`,
+        thumb: imageOf(client.user),
+        body: fit(lines),
+        footer: `Préfixe actuel : ${prefix}  ·  © Glow Bots`
+    });
 }
 
 module.exports = {

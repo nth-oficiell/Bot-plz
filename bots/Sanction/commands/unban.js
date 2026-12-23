@@ -1,8 +1,6 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { getUserPerm } = require('../utils/db.js');
-const {
-  ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize
-} = require('discord.js');
+const { GREEN, card, error, imageOf } = require('../utils/ui.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -17,34 +15,33 @@ module.exports = {
 
   async execute(interaction) {
     const userPerm = getUserPerm(interaction.member);
-    if (userPerm < 9) return interaction.reply({ content: 'Permission insuffisante (Perm 9).', ephemeral: true });
+    if (userPerm < 9) return interaction.reply(error('Permission insuffisante (Perm 9).', { ephemeral: true }));
 
     const idInput = interaction.options.getString('id').trim();
     const raison = interaction.options.getString('raison') || 'Aucune raison fournie.';
 
     if (!/^\d{15,21}$/.test(idInput)) {
-      return interaction.reply({ content: 'ID invalide : fournis l\'ID numérique de l\'utilisateur (clic droit > Copier l\'identifiant).', ephemeral: true });
+      return interaction.reply(error('ID invalide : fournis l\'ID numérique de l\'utilisateur (clic droit > Copier l\'identifiant).', { ephemeral: true }));
     }
 
     const ban = await interaction.guild.bans.fetch(idInput).catch(() => null);
-    if (!ban) return interaction.reply({ content: 'Cet utilisateur n\'est pas banni.', ephemeral: true });
+    if (!ban) return interaction.reply(error('Cet utilisateur n\'est pas banni.', { ephemeral: true }));
 
     try {
       await interaction.guild.members.unban(idInput, raison);
     } catch (e) {
       const why = e.code === 50013 ? 'le bot n\'a pas la permission de bannir des membres.' : (e.message || 'erreur Discord.');
-      return interaction.reply({ content: `Impossible de débannir cet utilisateur : ${why}`, ephemeral: true });
+      return interaction.reply(error(`Impossible de débannir cet utilisateur : ${why}`, { ephemeral: true }));
     }
 
-    const container = new ContainerBuilder().setAccentColor(0x6366F1)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## Unban effectué`))
-      .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          `Utilisateur : ${ban.user.username} (\`${idInput}\`)\nRaison : ${raison}\nModérateur : <@${interaction.user.id}>`
-        )
-      );
-
-    await interaction.reply({ components: [container], flags: 1 << 15 });
+    await interaction.reply(card({
+      title: 'Unban effectué',
+      thumb: imageOf(ban.user),
+      color: GREEN,
+      body: [
+        `**Utilisateur :** ${ban.user.username} (\`${idInput}\`)\n**Raison :** ${raison}`,
+        `**Modérateur :** <@${interaction.user.id}>`,
+      ],
+    }));
   }
 };

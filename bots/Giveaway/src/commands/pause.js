@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, PermissionsBitField, MessageFlags } = require("discord.js");
-const { note } = require("../utils/v2");
+const { error, success } = require("../utils/v2");
 const giveaway = require("../giveaway");
 
 function errorMessage(err, id) {
@@ -17,27 +17,27 @@ module.exports = {
     guildOwnerOnly: false,
     botOwnerOnly: false,
     async execute(client, message, args) {
-        if (!args[0]) return message.channel.send(note("Veuillez indiquer l'ID du giveaway à mettre en pause."));
+        if (!args[0]) return message.channel.send(error("Veuillez indiquer l'ID du giveaway à mettre en pause."));
         const id = args[0];
         const gw = giveaway.find(id);
-        if (!gw) return message.channel.send(note(errorMessage(new Error("Giveaway introuvable."), id)));
+        if (!gw) return message.channel.send(error(errorMessage(new Error("Giveaway introuvable."), id)));
         try {
             await giveaway.pause(client, gw);
-            return message.channel.send(note(`Le giveaway avec l'ID \`${id}\` a été mis en pause.`));
+            return message.channel.send(success('Giveaway en pause', `Le giveaway avec l'ID \`${id}\` a été mis en pause.`));
         } catch (err) {
-            return message.channel.send(note(errorMessage(err, id)));
+            return message.channel.send(error(errorMessage(err, id)));
         }
     },
     async executeSlash(client, interaction) {
         const id = interaction.options.getString('id');
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const gw = giveaway.find(id);
-        if (!gw) return interaction.editReply(note(errorMessage(new Error("Giveaway introuvable."), id)));
+        if (!gw) return interaction.editReply(error(errorMessage(new Error("Giveaway introuvable."), id)));
         try {
             await giveaway.pause(client, gw);
-            return interaction.editReply(note(`Le giveaway avec l'ID \`${id}\` a été mis en pause.`));
+            return interaction.editReply(success('Giveaway en pause', `Le giveaway avec l'ID \`${id}\` a été mis en pause.`));
         } catch (err) {
-            return interaction.editReply(note(errorMessage(err, id)));
+            return interaction.editReply(error(errorMessage(err, id)));
         }
     },
     get data() {

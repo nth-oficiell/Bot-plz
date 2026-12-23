@@ -1,8 +1,6 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { getUserPerm } = require('../utils/db.js');
-const {
-  ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize
-} = require('discord.js');
+const { GREEN, card, error } = require('../utils/ui.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -14,7 +12,7 @@ module.exports = {
 
   async execute(interaction) {
     const userPerm = getUserPerm(interaction.member);
-    if (userPerm < 6) return interaction.reply({ content: 'Permission insuffisante (Perm 6).', ephemeral: true });
+    if (userPerm < 6) return interaction.reply(error('Permission insuffisante (Perm 6).', { ephemeral: true }));
 
     const nombre = interaction.options.getInteger('nombre');
     await interaction.deferReply({ ephemeral: true });
@@ -26,18 +24,15 @@ module.exports = {
       const why = e.code === 50013
         ? 'le bot n\'a pas la permission de gérer les messages.'
         : 'les messages de plus de 14 jours ne peuvent pas être supprimés en masse.';
-      await interaction.editReply({ content: `Impossible de supprimer les messages : ${why}` });
+      await interaction.editReply(error(`Impossible de supprimer les messages : ${why}`));
       return;
     }
     const count = deleted?.size ?? 0;
 
-    const container = new ContainerBuilder().setAccentColor(0x6366F1)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## Clear effectué`))
-      .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(`**${count}** message(s) supprimé(s) dans <#${interaction.channelId}>.`)
-      );
-
-    await interaction.editReply({ components: [container], flags: 1 << 15 });
+    await interaction.editReply(card({
+      title: 'Messages supprimés',
+      color: GREEN,
+      body: `**${count}** message(s) supprimé(s) dans <#${interaction.channelId}>.`,
+    }));
   }
 };

@@ -17,7 +17,7 @@ module.exports = {
     const cfg = botconfig.get();
     if (cfg.ownerId && i.user.id !== cfg.ownerId) {
       return i.reply(ui.payload({
-        title: 'Accès refusé',
+        title: 'Accès refusé', color: ui.RED,
         body: 'Seul le propriétaire de ce manager peut voir tous les bots donnés.',
         ephemeral: true
       }));

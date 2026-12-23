@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, PermissionsBitField, MessageFlags } = require('discord.js');
-const { note } = require('../utils/v2');
+const { error, success } = require('../utils/v2');
 
 async function unbanAll(guild) {
     const bans = await guild.bans.fetch().catch(() => null);
@@ -26,14 +26,14 @@ module.exports = {
     botOwnerOnly: true,
     async execute(client, message) {
         const r = await unbanAll(message.guild);
-        if (!r) return message.channel.send(note("Aucun utilisateur n'est banni sur le serveur"));
-        return message.channel.send(note(summary(r)));
+        if (!r) return message.channel.send(error("Aucun utilisateur n'est banni sur le serveur"));
+        return message.channel.send(success('Débannissement terminé', summary(r)));
     },
     async executeSlash(client, interaction) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const r = await unbanAll(interaction.guild);
-        if (!r) return interaction.editReply(note("Aucun utilisateur n'est banni sur le serveur"));
-        return interaction.editReply(note(summary(r)));
+        if (!r) return interaction.editReply(error("Aucun utilisateur n'est banni sur le serveur"));
+        return interaction.editReply(success('Débannissement terminé', summary(r)));
     },
     get data() { return new SlashCommandBuilder().setName(this.name).setDescription(this.description); }
 }

@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, PermissionsBitField, MessageFlags } = require("discord.js");
-const { note } = require("../utils/v2");
+const { error, success } = require("../utils/v2");
 const giveaway = require("../giveaway");
 
 function errorMessage(err, id) {
@@ -23,27 +23,27 @@ module.exports = {
     guildOwnerOnly: false,
     botOwnerOnly: false,
     async execute(client, message, args) {
-        if (!args[0]) return message.channel.send(note("Veuillez indiquer l'ID du giveaway à reroll."));
+        if (!args[0]) return message.channel.send(error("Veuillez indiquer l'ID du giveaway à reroll."));
         const id = args[0];
         const gw = giveaway.find(id);
-        if (!gw) return message.channel.send(note(errorMessage(new Error("Giveaway introuvable."), id)));
+        if (!gw) return message.channel.send(error(errorMessage(new Error("Giveaway introuvable."), id)));
         try {
             const winners = await giveaway.reroll(client, gw);
-            return message.channel.send(note(resultText(winners, id)));
+            return message.channel.send(success('Reroll effectué', resultText(winners, id)));
         } catch (err) {
-            return message.channel.send(note(errorMessage(err, id)));
+            return message.channel.send(error(errorMessage(err, id)));
         }
     },
     async executeSlash(client, interaction) {
         const id = interaction.options.getString('id');
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const gw = giveaway.find(id);
-        if (!gw) return interaction.editReply(note(errorMessage(new Error("Giveaway introuvable."), id)));
+        if (!gw) return interaction.editReply(error(errorMessage(new Error("Giveaway introuvable."), id)));
         try {
             const winners = await giveaway.reroll(client, gw);
-            return interaction.editReply(note(resultText(winners, id)));
+            return interaction.editReply(success('Reroll effectué', resultText(winners, id)));
         } catch (err) {
-            return interaction.editReply(note(errorMessage(err, id)));
+            return interaction.editReply(error(errorMessage(err, id)));
         }
     },
     get data() {
