@@ -1,6 +1,6 @@
 # Bot Gestion V4 (Glow Bots)
 
-Bot Discord **public 100 % préfixe** (aucune commande slash) avec **263 commandes** de gestion, de modération, de protection et de configuration. Préfixe par défaut : `+`, modifiable **par serveur** avec `+prefix` (permission Gérer le serveur ou Administrateur).
+Bot Discord **public 100 % préfixe** (aucune commande slash) avec **265 commandes** de gestion, de modération, de protection et de configuration. Préfixe par défaut : `+`, modifiable **par serveur** avec `+prefix` (permission Gérer le serveur ou Administrateur).
 
 Interface : **containers Components V2** avec titre `##`, séparateurs, **sélecteurs**, texte court, boutons colorés et pied de page `-# © Glow Bots`, dans le style pro du bot Gestion. **Tout est gris** (`#99AAB5`) : messages généraux, logs, aide, panneau de configuration, panneaux `joinsettings`, `soutien`, `honeypot`, `container`, `tickets`, `protection`, `permissions`, `vocaux temporaires`, `prison`, `compteurs`, `giveaway` et embeds. Tous les sélecteurs et boutons sont placés **dans** le container gris. Aucun émoji.
 
@@ -23,7 +23,7 @@ Interface : **containers Components V2** avec titre `##`, séparateurs, **sélec
 - **Tout est par serveur** (`data/guilds.json`) : permissions (`+setperm`, `+change`, `+setcmd`, `+block`, `+public`, `+noperm`, `+configperm`), logs, protection antiraid, vocaux temporaires, prison, compteurs, giveaways, préfixe et modules. Aucun contournement owner/buyer global : seules les permissions Discord, les rôles de modération (`+modroleadd`) et les niveaux configurés sur chaque serveur comptent. Le propriétaire du serveur et les Administrateurs peuvent gérer les permissions de leur serveur.
 - `prefix` : permission Gérer le serveur ou Administrateur.
 
-## Les 263 commandes préfixe
+## Les 265 commandes préfixe
 
 ### Général (38)
 `permissions`, `admins`, `botlist`, `newmembers`, `newaccounts`, `joinpos`, `snowflake`, `color`, `serverbanner`, `voicecount`, `serverinvites`, `webhooks`, `auditlog`, `help`, `ping`, `botinfo`, `serverinfo`, `userinfo`, `avatar`, `banner`, `roleinfo`, `channelinfo`, `roles`, `emojis`, `inviteinfo`, `botinvite`, `finduser`, `channels`, `pins`, `search`, `membercount`, `boosters`, `support`, `servericon`, `roleicon`, `membersrole`, `enlarge`, `onepage`.
@@ -39,7 +39,7 @@ Interface : **containers Components V2** avec titre `##`, séparateurs, **sélec
 XP par message, réglé serveur par serveur : activation, XP gagné et délai, salon et message d'annonce, rôles gagnés par niveau, salons et rôles sans XP. Aussi réglable depuis le panel web (bouton « Réglages » à côté de chaque serveur du bot).
 
 ### Modération (49)
-`massban`, `dehoist`, `rolehumans`, `rolebots`, `modnote`, `modnotes`, `ban`, `tempban`, `softban`, `unban`, `kick`, `mute`, `unmute`, `warn`, `warnings`, `unwarn`, `clearwarnings`, `modlogs`, `banlist`, `mutedlist`, `clear`, `purge`, `purgeuser`, `purgecontains`, `slowmode`, `lock`, `unlock`, `lockall`, `unlockall`, `hide`, `unhide`, `nuke`, `addrole`, `removerole`, `voicekick`, `voicemove`, `voicemute`, `voiceunmute`, `deafen`, `undeafen`, `nick`, `resetnick`, `muterole`, `massiverole`, `snipe`, `editsnipe`, `prison`, `jail`, `unjail`.
+`massban`, `dehoist`, `rolehumans`, `rolebots`, `modnote`, `modnotes`, `ban`, `tempban`, `softban`, `unban`, `kick`, `mute`, `unmute`, `warn`, `warnsanction`, `warnings`, `unwarn`, `clearwarnings`, `modlogs`, `banlist`, `mutedlist`, `clear`, `purge`, `purgeuser`, `purgecontains`, `slowmode`, `lock`, `unlock`, `lockall`, `unlockall`, `hide`, `unhide`, `nuke`, `addrole`, `removerole`, `voicekick`, `voicemove`, `voicemute`, `voiceunmute`, `deafen`, `undeafen`, `nick`, `resetnick`, `muterole`, `massiverole`, `snipe`, `editsnipe`, `prison`, `jail`, `unjail`.
 
 ### Salons et rôles (33)
 Commandes publiques reprises de Gestion classic, limitées aux permissions Discord de chaque serveur (aucun contournement owner/buyer) : `topic`, `renamechannel`, `createchannel`, `deletechannel`, `clonechannel`, `hideall`, `unhideall`, `lockreact`, `unlockreact`, `permpic`, `unpermpic`, `permpicall`, `unpermpicall`, `modchannel`, `norenew`, `piconly`, `sync`, `autothread`, `threadmessage`, `antiaddrole`, `antibanrole`, `antidelrole`, `noderank`, `roleboosters`, `autoroles`, `createrole`, `deleterole`, `editrole`, `nickrole`, `limitrole`, `rolesave`, `temprole`, `untemprole`.
@@ -63,7 +63,7 @@ Commandes publiques reprises de Gestion classic, limitées aux permissions Disco
 `editmsg`, `react`, `pin`, `unpin`, `say`, `embed`, `poll`.
 
 ### Utilitaires (13)
-`calc`, `timestamp`, `remind`, `choose`, `afk`, `password`, `firstmessage`, `clearafk`, `clearemojis`, `create`, `delete`, `emojirename`, `editsticker`.
+`calc`, `timestamp`, `remind`, `reminders`, `choose`, `afk`, `password`, `firstmessage`, `clearafk`, `clearemojis`, `create`, `delete`, `emojirename`, `editsticker`.
 
 ### Fun (8)
 `coinflip`, `dice`, `8ball`, `love`, `rate`, `joke`, `rps`, `quote`.
@@ -103,7 +103,13 @@ Commandes publiques reprises de Gestion classic, limitées aux permissions Disco
 - `src/ticketdata.js`, `src/ticketrun.js`, `src/tickets.js` : système de tickets complet copié de Gestion (données, exécution, panneau), en gris et sans émojis.
 - `src/antiraid.js`, `salonsroles.js`, `voice.js`, `tempvoice.js`, `giveaway.js`, `giveawaypanel.js`, `prison.js`, `compteur.js`, `permissions.js`, `permctx.js`, `aliases.js`, `logs.js` : modules Gestion adaptés à Gestion V4 (public, sans owner/buyer, containers gris sans émoji).
 - `events/ready.js` : démarrage du soutien, des invitations, restauration des bannissements temporaires, giveaways, compteurs, nettoyage des vocaux temporaires et des rôles temporaires.
-- `src/prefix.js` : chargement du registre des 263 commandes, résolution des alias, contrôle des permissions, salon de modération puis dispatch préfixe.
+- `src/prefix.js` : chargement du registre des 265 commandes, résolution des alias, contrôle des permissions, salon de modération puis dispatch préfixe.
 - `src/cmds/*.js` : les 13 modules de commandes.
 - `src/help.js` : centre d'aide compact avec sélecteur de catégories sur chaque vue.
 - `src/panel.js` : panneau de gestion compact avec sélecteurs de catégories et de modules sur chaque vue.
+
+## Sanctions automatiques et rappels
+
+- `+warnsanction` : sanction donnée automatiquement quand un membre atteint un nombre d'avertissements, réglée par serveur (`+warnsanction add 3 mute 1h`, `+warnsanction add 5 kick`, `+warnsanction remove 3`, `+warnsanction on/off`). Aussi réglable depuis le panel web (« Sanctions auto » à côté du serveur).
+- `+remind <durée> <texte>` : les rappels sont enregistrés dans `data/reminders.json` et survivent à un redémarrage (30 jours max, 25 par membre). `+reminders` les liste, `+reminders del <numéro>` en supprime un.
+- Les messages d'aide affichent le préfixe du serveur (`?warn` si le préfixe est `?`).

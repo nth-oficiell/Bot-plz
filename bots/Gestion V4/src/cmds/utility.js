@@ -62,6 +62,8 @@ function evaluateExpression(raw) {
   return result;
 }
 
+const reminders = require('../reminders');
+
 module.exports = [
   {
     name: 'calc', description: 'Calculer une expression mathématique', category: 'utility', usage: '<expression>',
@@ -91,26 +93,31 @@ module.exports = [
   },
   {
     name: 'remind', description: 'Recevoir un rappel dans un délai donné', category: 'utility', usage: '<durée> <texte>',
-    execute: ctx => {
+    execute: async ctx => {
       const rawDuration = ctx.args[0];
       const text = ctx.args.slice(1).join(' ').trim();
       if (!rawDuration || !text) return ctx.fail(`Utilisation : \`${ctx.prefix}remind 10m <texte>\``);
       const ms = parseDuration(rawDuration);
       if (!ms || ms < 1000) return ctx.fail('Durée invalide. Exemples : `10m`, `2h`, `1j`.');
-      if (ms > 7 * 24 * 60 * 60 * 1000) return ctx.fail("La durée maximale d'un rappel est de 7 jours.");
-      const authorId = ctx.author.id;
-      const channel = ctx.channel;
-      const timer = setTimeout(async () => {
-        const reminder = payload({ title: 'Rappel', body: `${text.slice(0, 500)}`, color: COLORS.blue, footer: 'Rappel programmé' });
-        try {
-          const user = await ctx.client.users.fetch(authorId);
-          await user.send(reminder);
-        } catch {
-          await channel.send({ ...payload({ title: 'Rappel', body: `<@${authorId}> ${text.slice(0, 500)}`, color: COLORS.blue }), allowedMentions: { users: [authorId] } }).catch(() => {});
-        }
-      }, ms);
-      if (typeof timer.unref === 'function') timer.unref();
-      return ctx.ok('Rappel programmé', `Je te rappellerai dans \`${fmtDuration(ms)}\`.\n**Texte :** ${text.slice(0, 500)}`);
+      if (ms > reminders.MAX_MS) return ctx.fail("La durée maximale d'un rappel est de 30 jours.");
+      const res = reminders.add({ userId: ctx.author.id, guildId: ctx.guild?.id, channelId: ctx.channel.id, text, ms });
+      if (res.error) return ctx.fail(res.error);
+      reminders.start(ctx.client);
+      return ctx.ok('Rappel programmé', `Je te rappellerai <t:${Math.floor(res.reminder.at / 1000)}:R> (\`${fmtDuration(ms)}\`).\n**Texte :** ${text.slice(0, 500)}\n-# \`${ctx.prefix}reminders\` pour voir ou supprimer tes rappels.`);
+    }
+  },
+  {
+    name: 'reminders', description: 'Voir ou supprimer tes rappels en attente', category: 'utility', usage: '[del <numéro>]',
+    execute: async ctx => {
+      const sub = (ctx.args[0] || '').toLowerCase();
+      if (sub === 'del' || sub === 'remove' || sub === 'delete') {
+        const r = reminders.remove(ctx.author.id, Number(ctx.args[1]));
+        if (!r) return ctx.fail(`Numéro invalide. Regarde la liste avec \`${ctx.prefix}reminders\`.`);
+        return ctx.ok('Rappel supprimé', `**Texte :** ${r.text.slice(0, 300)}`);
+      }
+      const mine = reminders.ofUser(ctx.author.id);
+      if (!mine.length) return ctx.note('Tes rappels', `*Aucun rappel en attente.* Crée-en un avec \`${ctx.prefix}remind 10m <texte>\`.`);
+      return ctx.note(`Tes rappels (${mine.length})`, `${mine.map((r, n) => `**${n + 1}.** <t:${Math.floor(r.at / 1000)}:R> · ${r.text.slice(0, 120)}`).join('\n').slice(0, 3700)}\n\n-# \`${ctx.prefix}reminders del <numéro>\` pour en supprimer un.`);
     }
   },
   {

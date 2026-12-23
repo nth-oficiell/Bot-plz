@@ -132,7 +132,7 @@ defs.reroll = {
   execute: async i => {
     if (!allowed(i)) return deny(i);
     const gw = resolve(i);
-    if (!gw.ended) return fail(i, "Ce giveaway n'est pas encore terminé. Utilise `+end` d'abord.");
+    if (!gw.ended) return fail(i, require('../owner').withPrefix("Ce giveaway n'est pas encore terminé. Utilise `+end` d'abord.", i.guildId));
     const winners = await giveaway.reroll(i.client, gw, i.options.getInteger('gagnants'));
     return say(i, 'Nouveau tirage', winners.length ? `${winners.length} nouveau(x) gagnant(s) tiré(s) pour **${gw.prize}**.` : 'Aucun autre participant valide.');
   }

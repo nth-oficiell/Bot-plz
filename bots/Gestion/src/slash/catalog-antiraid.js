@@ -5,7 +5,7 @@ const antiraid = require('../antiraid');
 
 const panelAllowed = i => isBotOwner(i.user) || isBotBuyer(i.user) || require('../permctx').isBypass() || !!i.member?.permissions?.has(P.Administrator);
 const deny = i => fail(i, "Tu n'as pas la permission d'utiliser cette commande.");
-const prefix = () => botconfig.get().prefix || '+';
+const prefix = (i) => require('../owner').guildPrefix(i?.guildId || i?.guild?.id);
 const ONOFF = [{ name: 'Activer', value: 'on' }, { name: 'Désactiver', value: 'off' }];
 const word = v => (v ? 'activé' : 'désactivé');
 
@@ -99,7 +99,7 @@ defs.secur = {
     if (!panelAllowed(i)) return deny(i);
     const etat = i.options.getString('etat');
     if (etat) antiraid.setAll(i.guildId, etat === 'on');
-    return i.reply(antiraid.renderSecur(i.guild, i.user.id, prefix()));
+    return i.reply(antiraid.renderSecur(i.guild, i.user.id, prefix(i)));
   }
 };
 

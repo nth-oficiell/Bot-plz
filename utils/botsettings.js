@@ -211,6 +211,48 @@ const PUNISH = [
   { value: 'ban', label: 'Bannissement' },
 ];
 
+// Paliers de sanctions automatiques (Gestion et Gestion V4) : 5 cases dans le panel.
+const WARN_SLOTS = 5;
+const WARN_ACTIONS = [
+  { value: 'none', label: '—' },
+  { value: 'mute', label: 'Mute' },
+  { value: 'kick', label: 'Expulsion' },
+  { value: 'ban', label: 'Bannissement' },
+];
+
+function warnSections(ws, guildId) {
+  if (!ws) return [];
+  const cfg = ws.config(guildId);
+  const fields = [{ key: 'ws.enabled', label: 'Sanctions automatiques activées', type: 'bool', value: cfg.enabled }];
+  for (let n = 0; n < WARN_SLOTS; n++) {
+    const r = cfg.rules[n];
+    const row = `Palier ${n + 1}`;
+    fields.push(
+      { key: `ws.${n}.count`, row, label: 'Avertissements', type: 'number', min: 0, max: 100, value: r ? r.count : 0 },
+      { key: `ws.${n}.action`, row, label: 'Sanction', type: 'select', options: WARN_ACTIONS, value: r ? r.action : 'none' },
+      { key: `ws.${n}.minutes`, row, label: 'Durée du mute (min)', type: 'number', min: 1, max: 40320, value: r?.duration ? Math.round(r.duration / 60000) : 60 },
+    );
+  }
+  return [{ id: 'warns', title: 'Sanctions automatiques', desc: 'Sanction donnée quand un membre atteint ce nombre d’avertissements. Mets 0 pour vider un palier.', fields }];
+}
+
+function saveWarns(ws, guildId, v) {
+  if (!ws || !Object.keys(v).some(k => k.startsWith('ws.'))) return;
+  const cfg = ws.config(guildId);
+  const rules = [];
+  for (let n = 0; n < WARN_SLOTS; n++) {
+    const cur = cfg.rules[n];
+    const count = v[`ws.${n}.count`] ?? cur?.count ?? 0;
+    const action = v[`ws.${n}.action`] ?? cur?.action ?? 'none';
+    const minutes = v[`ws.${n}.minutes`] ?? (cur?.duration ? Math.round(cur.duration / 60000) : 60);
+    if (!count || action === 'none') continue;
+    rules.push(action === 'mute' ? { count, action, duration: minutes * 60000 } : { count, action });
+  }
+  // Les paliers au-delà des 5 cases (ajoutés par commande) sont gardés.
+  const extra = cfg.rules.slice(WARN_SLOTS).filter(r => !rules.some(x => x.count === r.count));
+  ws.setConfig(guildId, { enabled: 'ws.enabled' in v ? v['ws.enabled'] : cfg.enabled, rules: [...rules, ...extra] });
+}
+
 const GUILD_ADAPTERS = {
   // ---------------------------------------------------------------- Gestion (classique)
   Gestion: {
@@ -220,6 +262,8 @@ const GUILD_ADAPTERS = {
       automod: req(dir, 'src/automod.js'),
       antiraid: req(dir, 'src/antiraid.js'),
       leave: req(dir, 'src/leave.js'),
+      levels: fs.existsSync(path.join(dir, 'src/levels.js')) ? require(path.join(dir, 'src/levels.js')) : null,
+      ws: fs.existsSync(path.join(dir, 'src/warnsanctions.js')) ? require(path.join(dir, 'src/warnsanctions.js')) : null,
     }),
     sections(m, guild) {
       const gid = guild.id;
@@ -227,7 +271,28 @@ const GUILD_ADAPTERS = {
       const raid = m.antiraid.settings(gid);
       const leave = { ...m.leave.DEFAULTS, ...(m.store.peek(gid, m.leave.KEY) || {}) };
       const autorole = m.store.peek(gid, 'autorole')?.roles || [];
+      const lv = m.levels ? m.levels.config(gid) : null;
+      const L = m.levels?.LIMITS || {};
       return [
+        {
+          id: 'general', title: 'Général',
+          fields: [
+            { key: 'prefix', label: 'Préfixe sur ce serveur', type: 'text', maxLength: 5, noSpace: true, value: m.store.peek(gid, 'prefix')?.value || '', placeholder: 'Vide = préfixe du bot' },
+          ],
+        },
+        ...(lv ? [{
+          id: 'levels', title: 'Niveaux',
+          fields: [
+            { key: 'lv.enabled', label: 'Système de niveaux activé', type: 'bool', value: Boolean(lv.enabled) },
+            { key: 'lv.announce', label: 'Annoncer les passages de niveau', type: 'bool', value: lv.channelId !== 'off' },
+            { key: 'lv.xpMin', label: 'XP minimum par message', type: 'number', min: L.xpMin?.[0] ?? 1, max: L.xpMin?.[1] ?? 500, value: lv.xpMin },
+            { key: 'lv.xpMax', label: 'XP maximum par message', type: 'number', min: L.xpMax?.[0] ?? 1, max: L.xpMax?.[1] ?? 1000, value: lv.xpMax },
+            { key: 'lv.cooldown', label: 'Délai entre deux gains (secondes)', type: 'number', min: L.cooldown?.[0] ?? 0, max: L.cooldown?.[1] ?? 3600, value: lv.cooldown },
+            { key: 'lv.channelId', label: 'Salon des annonces', type: 'channel', source: 'text', value: lv.channelId && lv.channelId !== 'off' ? lv.channelId : null, hint: 'Aucun = dans le salon du message.' },
+            { key: 'lv.message', label: 'Message d’annonce', type: 'textarea', maxLength: 500, value: lv.message || '', hint: 'Variables : {user}, {username}, {level}, {server}' },
+          ],
+        }] : []),
+        ...warnSections(m.ws, gid),
         {
           id: 'logs', title: 'Salons de logs',
           fields: [
@@ -262,6 +327,18 @@ const GUILD_ADAPTERS = {
     },
     save(m, guild, v) {
       const gid = guild.id;
+      if ('prefix' in v) m.store.set(gid, 'prefix', { ...(m.store.peek(gid, 'prefix') || {}), value: v.prefix || null });
+      if (m.levels && Object.keys(v).some(k => k.startsWith('lv.'))) {
+        const cur = m.levels.config(gid);
+        const patch = {};
+        for (const k of ['enabled', 'xpMin', 'xpMax', 'cooldown', 'message']) if (`lv.${k}` in v) patch[k] = v[`lv.${k}`];
+        if (patch.message === '') patch.message = m.levels.DEFAULT_MESSAGE;
+        const announce = 'lv.announce' in v ? v['lv.announce'] : cur.channelId !== 'off';
+        const ch = 'lv.channelId' in v ? v['lv.channelId'] : (cur.channelId === 'off' ? null : cur.channelId);
+        patch.channelId = announce ? (ch || null) : 'off';
+        m.levels.setConfig(gid, patch);
+      }
+      saveWarns(m.ws, gid, v);
       if ('logs.default' in v) m.store.set(gid, 'logs', { ...(m.store.peek(gid, 'logs') || {}), channelId: v['logs.default'] });
       for (const k of Object.keys(m.logs.TYPES)) if (`logs.${k}` in v) m.logs.setChannelId(gid, k, v[`logs.${k}`]);
       const am = m.automod.settings(gid);
@@ -280,6 +357,14 @@ const GUILD_ADAPTERS = {
         m.store.set(gid, m.leave.KEY, cur);
       }
     },
+  },
+
+  // ---------------------------------------------------------------- Gestion V4
+  // Le reste de ses réglages est dans son propre modal (utils/gestionpanel.js).
+  'Gestion V4': {
+    load: dir => ({ ws: req(dir, 'src/warnsanctions.js') }),
+    sections: (m, guild) => warnSections(m.ws, guild.id),
+    save: (m, guild, v) => saveWarns(m.ws, guild.id, v),
   },
 
   // ---------------------------------------------------------------- Shield (antiraid)

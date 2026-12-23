@@ -56,6 +56,7 @@ La blacklist est globale : l'utilisateur est banni de tous les serveurs du bot, 
 ### Modération (24)
 `+ban`, `+tempban`, `+softban`, `+unban`, `+kick`, `+nick`, `+muterole`, `+mute`, `+unmute`, `+lock`, `+unlock`, `+hide`, `+unhide`, `+renew`, `+slowmode`, `+clear`, `+purgeuser`, `+snipe`, `+massiverole`, `+emoji`, `+warn`, `+warnings`, `+unwarn`, `+clearwarnings`.
 - Avertissements : `+warn <@membre> [raison]` ajoute un avertissement (MP au membre + log de modération), `+warnings <@membre>` liste ses avertissements numérotés, `+unwarn <@membre> <numéro>` en retire un et `+clearwarnings <@membre>` les supprime tous. Enregistrés par serveur dans `data/guilds.json` (clé `warns`).
+- Sanctions automatiques : `+warnsanction add 3 mute 1h`, `+warnsanction add 5 kick`, `+warnsanction remove 3`, `+warnsanction on/off`. Quand un membre atteint ce nombre d'avertissements, la sanction est donnée toute seule. Réglé par serveur, aussi depuis le panel web.
 - `+tempban <@membre> <durée> [raison]` bannit temporairement (1 minute à 24 jours, ex. `10m`, `2h`, `1j`) et débannit automatiquement à la fin ; les bannissements en cours sont restaurés au redémarrage (`data/guilds.json`, clé `tempbans`). `+softban <@membre> [raison]` bannit puis débannit immédiatement pour supprimer les messages des 7 derniers jours.
 - `+nick <@membre> <pseudo> [raison]` change le pseudo d'un membre (permission « Gérer les pseudos »). `+purgeuser <@membre> [nombre]` supprime les messages d'un membre dans le salon (1 à 100, défaut : 50). `+snipe [nombre]` affiche les derniers messages supprimés du salon (5 par défaut, 10 maximum, conservés en mémoire).
 
@@ -88,3 +89,8 @@ Niveaux Public, Perm1 à Perm9. Une commande sans niveau garde ses permissions D
 
 ### Traqueur d’invitations (8)
 `+addinvites`, `+clearinvites`, `+invited`, `+inviter`, `+invites`, `+lockinvite`, `+removeinvite`, `+topinvites`. Nécessite la permission « Gérer le serveur » pour le bot.
+
+## Niveaux
+
+Système d'XP par serveur (repris de Gestion V4) : les membres gagnent de l'XP en parlant, montent de niveau et peuvent recevoir des rôles.
+`+rank`, `+leaderboard`, `+levels [on|off]`, `+levelchannel`, `+levelmessage`, `+levelreward`, `+levelstack`, `+noxp`, `+xprate`, `+setlevel`, `+addxp`, `+resetxp`. Aussi réglable depuis le panel web (« Réglages » à côté du serveur).

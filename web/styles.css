@@ -399,5 +399,9 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-3); 
 .bs-grid .field.full { grid-column: 1 / -1; }
 .bs-grid .bs-check { display: flex; align-items: flex-end; }
 .bs-grid textarea { width: 100%; resize: vertical; }
-@media (max-width: 560px) { .bs-grid { grid-template-columns: 1fr; } }
+.bs-grid .bs-row { grid-column: 1 / -1; display: grid; grid-template-columns: 70px 1fr; gap: 10px; align-items: end; }
+.bs-row-label { font-size: 12px; font-weight: 600; color: var(--text-2); padding-bottom: 10px; }
+.bs-row-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.bs-row-fields .field { margin: 0; }
+@media (max-width: 560px) { .bs-grid, .bs-row-fields { grid-template-columns: 1fr; } .bs-grid .bs-row { grid-template-columns: 1fr; } }
 form[data-form="bs"] .form-actions { margin-top: 14px; }

@@ -99,6 +99,12 @@ const ALIASES = {
   watch: ['watching'],
   listen: ['listening'],
   stream: ['streaming'],
+
+  // Niveaux
+  rank: ['level', 'niveau', 'xp'],
+  leaderboard: ['lb', 'top', 'classement'],
+  levels: ['niveaux', 'levelconfig'],
+  warnsanction: ['warnsanctions', 'autosanction'],
 };
 
 let table = null; // alias -> commande d'origine

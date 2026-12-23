@@ -20,7 +20,7 @@ const isAdmin = (member, userId) =>
 const canModerate = (member, userId) =>
   isAdmin(member, userId) || !!member?.permissions?.has(PermissionFlagsBits.ModerateMembers);
 
-const plain = (content, ephemeralMsg = true) => box(content, 'Prison', ephemeralMsg);
+const plain = (content, ephemeralMsg = true, guildId = null) => box(guildId ? require('./settings').withPrefix(content, guildId) : content, 'Prison', ephemeralMsg);
 
 function render(guild, userId) {
   const s = settings(guild.id);
@@ -180,11 +180,11 @@ async function jail(message, args) {
   if (!canModerate(message.member, message.author.id)) return;
   const guild = message.guild;
   const state = checkReady(guild);
-  if (state.error) return message.channel.send(plain(state.error, false)).catch(() => {});
+  if (state.error) return message.channel.send(plain(state.error, false, guild.id)).catch(() => {});
   const { s, role } = state;
 
   const target = await resolveTarget(message, args);
-  if (!target) return message.channel.send(plain('Utilisation : `+jail <@membre>`', false)).catch(() => {});
+  if (!target) return message.channel.send(plain('Utilisation : `+jail <@membre>`', false, message.guild.id)).catch(() => {});
   if (target.id === message.author.id) return message.channel.send(plain('Tu ne peux pas t\'emprisonner toi-même.', false)).catch(() => {});
   if (target.id === message.client.user.id || target.id === guild.ownerId) return message.channel.send(plain('Impossible d\'emprisonner ce membre.', false)).catch(() => {});
   if (target.roles.cache.has(role.id)) return message.channel.send(plain(`${target} est déjà en prison.`, false)).catch(() => {});
@@ -227,11 +227,11 @@ async function unjail(message, args) {
   if (!canModerate(message.member, message.author.id)) return;
   const guild = message.guild;
   const state = checkReady(guild);
-  if (state.error) return message.channel.send(plain(state.error, false)).catch(() => {});
+  if (state.error) return message.channel.send(plain(state.error, false, guild.id)).catch(() => {});
   const { s, role } = state;
 
   const target = await resolveTarget(message, args);
-  if (!target) return message.channel.send(plain('Utilisation : `+unjail <@membre>`', false)).catch(() => {});
+  if (!target) return message.channel.send(plain('Utilisation : `+unjail <@membre>`', false, message.guild.id)).catch(() => {});
   if (!target.roles.cache.has(role.id)) return message.channel.send(plain(`${target} n'est pas en prison.`, false)).catch(() => {});
 
   const prisoners = store.get(guild.id, PRISONERS_KEY, {});
