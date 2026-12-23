@@ -111,7 +111,9 @@ function settings() {
   const c = loadConfig();
   const w = c.webPanel && typeof c.webPanel === 'object' ? c.webPanel : {};
   const env = process.env;
-  const rawEnabled = w.enabled !== undefined ? w.enabled : env.WEB_PANEL_ENABLED;
+  // La variable d'environnement WEB_PANEL_ENABLED, si elle est definie, peut desactiver/activer le panneau (sinon webPanel.enabled).
+  const envEnabled = String(env.WEB_PANEL_ENABLED ?? '').trim();
+  const rawEnabled = envEnabled !== '' ? envEnabled : w.enabled;
   const enabled = !(rawEnabled === false || /^(0|false|off|no|non)$/i.test(String(rawEnabled ?? '')));
   const envPort = toPort(env.SERVER_PORT) || toPort(env.PORT) || 0;
   return {
@@ -1312,10 +1314,32 @@ function stop() {
   });
 }
 
+// Adresse(s) du panneau pour la commande /site du manager : URL publique configuree, sinon IP publique + port, sinon adresses locales.
+async function siteInfo() {
+  const s = settings();
+  const info = { enabled: s.enabled, port: null, publicUrl: s.publicUrl || null, urls: [] };
+  if (!s.enabled) return info;
+  const port = (serverInfo && serverInfo.port) || s.port || s.envPort || DEFAULT_PORT;
+  info.port = port;
+  if (s.publicUrl) {
+    info.urls.push(s.publicUrl);
+    return info;
+  }
+  const ip = await detectPublicIp();
+  if (ip) info.urls.push(`http://${ip}:${port}`);
+  for (const lan of localAddresses()) {
+    const u = `http://${lan}:${port}`;
+    if (!info.urls.includes(u)) info.urls.push(u);
+  }
+  if (!info.urls.length) info.urls.push(`http://<ip-de-l-hebergeur>:${port}`);
+  return info;
+}
+
 module.exports = {
   start,
   stop,
   settings,
+  siteInfo,
   configInfo,
   signSession,
   verifySession,
