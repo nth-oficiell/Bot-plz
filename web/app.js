@@ -22,9 +22,9 @@
   const STATE_META = {
     online: ['En ligne', 'ok'],
     starting: ['Démarrage…', 'warn'],
-    offline: ['Hors ligne', 'muted'],
+    offline: ['Arrêté', 'muted'],
     stopped: ['Arrêté', 'muted'],
-    no_token: ['Sans token', 'muted'],
+    no_token: ['Token manquant', 'muted'],
     suspended: ['Suspendu', 'danger'],
     expired: ['Expiré', 'danger'],
   };
@@ -116,6 +116,11 @@
     return Number(n || 0).toLocaleString('fr-FR');
   }
 
+  // Affiche « — » quand la donnée n'existe pas, au lieu d'un faux 0.
+  function fmtCount(n) {
+    return n === null || n === undefined || n === '' || !Number.isFinite(Number(n)) ? '—' : fmtNum(n);
+  }
+
   function fmtRemaining(ms) {
     if (ms == null) return '—';
     if (ms <= 0) return 'expiré';
@@ -204,23 +209,23 @@
   // ---------------------------------- vues ----------------------------------
 
   function viewTitle() {
-    if (S.view === 'overview') return "Vue d'ensemble";
+    if (S.view === 'overview') return "Accueil";
     if (S.view === 'bots') return S.me && S.me.isOwner ? 'Tous les bots' : 'Mes bots';
     if (S.view === 'servers') return 'Serveurs';
-    if (S.view === 'errors') return 'Journal des erreurs';
-    if (S.view === 'blacklist') return 'Blacklist globale';
-    if (S.view === 'audit') return "Journal d'activité";
+    if (S.view === 'errors') return 'Erreurs';
+    if (S.view === 'blacklist') return 'Blacklist';
+    if (S.view === 'audit') return 'Historique';
     return 'Mon compte';
   }
 
   function viewSubtitle() {
-    if (S.view === 'overview') return 'État de tes bots et de ton abonnement en temps réel';
-    if (S.view === 'bots') return S.me && S.me.isOwner ? 'Tous les bots de tous les clients' : 'Démarre, arrête, redémarre et configure tes bots';
-    if (S.view === 'servers') return S.me && S.me.isOwner ? 'Tous les serveurs où les bots sont présents' : 'Les serveurs où tes bots sont présents';
-    if (S.view === 'errors') return 'Les dernières erreurs enregistrées';
-    if (S.view === 'blacklist') return 'Utilisateurs bannis de tous les serveurs de tous les bots';
-    if (S.view === 'audit') return 'Historique des actions faites depuis le panneau';
-    return 'Ton compte Discord et tes accès';
+    if (S.view === 'overview') return 'Résumé de tes bots, mis à jour automatiquement.';
+    if (S.view === 'bots') return S.me && S.me.isOwner ? 'Tous les bots des clients. Clique sur « Gérer » pour ouvrir un bot.' : 'Démarre, arrête ou règle tes bots. Clique sur « Gérer » pour ouvrir un bot.';
+    if (S.view === 'servers') return S.me && S.me.isOwner ? 'Tous les serveurs où les bots sont présents.' : 'Les serveurs où tes bots sont présents.';
+    if (S.view === 'errors') return S.me && S.me.isOwner ? 'Les derniers problèmes signalés par le manager et les bots.' : 'Les derniers problèmes signalés par tes bots.';
+    if (S.view === 'blacklist') return 'Les personnes bannies de tous les serveurs de tous les bots.';
+    if (S.view === 'audit') return 'Les dernières actions faites depuis le panneau.';
+    return 'Ton compte Discord et ce que tu peux faire ici.';
   }
 
   // ---------------------------------- connexion ----------------------------------
@@ -244,7 +249,7 @@
           ${configured
             ? `<a class="btn-discord" href="/auth/login">Se connecter avec Discord</a>`
             : `<button class="btn-discord" disabled>Connexion indisponible</button>`}
-          <div class="login-note">Connexion sécurisée via Discord OAuth2. Aucun mot de passe n'est demandé.</div>
+          <div class="login-note">La connexion se fait avec Discord. Aucun mot de passe n'est demandé.</div>
           ${setup}
         </div>
       </div>`;
@@ -265,22 +270,25 @@
     const b = o.bots || {};
     const expiring = o.expiring || [];
     const owner = o.scope === 'owner';
+    const notOnline = b.offline != null || b.stopped != null ? (Number(b.offline) || 0) + (Number(b.stopped) || 0) : null;
     const stats = [
-      statCard(fmtNum(b.total), 'Bots', '', owner ? `Pour ${fmtNum(o.clients)} client(s)` : 'Liés à ton compte'),
-      statCard(fmtNum(b.online), 'En ligne', 'ok', b.starting ? `${fmtNum(b.starting)} en démarrage` : ''),
-      statCard(fmtNum((b.offline || 0) + (b.stopped || 0)), 'Arrêtés / hors ligne', 'muted', ''),
-      statCard(fmtNum(expiring.length), 'Expirent bientôt', expiring.length ? 'warn' : 'muted', 'Dans les 7 jours'),
+      statCard(fmtCount(b.total), 'Bots', '', owner ? `Pour ${fmtCount(o.clients)} client(s)` : 'Liés à ton compte Discord'),
+      statCard(fmtCount(b.online), 'En ligne', 'ok', b.starting ? `${fmtCount(b.starting)} en cours de démarrage` : 'Allumés et connectés'),
+      statCard(fmtCount(notOnline), 'Pas en ligne', 'muted', 'Arrêtés ou sans token'),
+      statCard(fmtCount(expiring.length), 'Expirent bientôt', expiring.length ? 'warn' : 'muted', 'Dans moins de 7 jours'),
     ].join('');
 
     let ownerBlock = '';
     if (owner) {
       const m = o.manager || {};
+      const sv = o.servers || {};
+      const managerSub = [m.tag, m.sync && m.sync.sha ? `version ${m.sync.sha}` : null].filter(Boolean).join(' · ') || 'Bot manager';
       ownerBlock = `
         <div class="stats-grid">
-          ${statCard(fmtNum(o.clients), 'Clients', '', '')}
-          ${statCard(fmtNum((o.servers || {}).count), 'Serveurs', '', `${fmtNum((o.servers || {}).botCount)} bot(s) connecté(s)${o.servers && o.servers.personalBots ? ` dont ${fmtNum(o.servers.personalBots)} perso` : ''}`)}
-          ${statCard(fmtNum(o.errors24h), 'Erreurs (24 h)', o.errors24h ? 'danger' : 'muted', '')}
-          ${statCard(m.ping != null ? `${m.ping} ms` : '—', 'Manager', m.ping != null && m.ping > 400 ? 'warn' : 'ok', `${m.tag || 'Bot manager'}${m.sync && m.sync.sha ? ` · commit ${m.sync.sha}` : ''}`)}
+          ${statCard(fmtCount(o.clients), 'Clients', '', 'Comptes avec au moins un bot')}
+          ${statCard(fmtCount(sv.count), 'Serveurs', '', `${fmtCount(sv.botCount)} bot(s) connecté(s)${sv.personalBots ? ` dont ${fmtCount(sv.personalBots)} perso` : ''}`)}
+          ${statCard(fmtCount(o.errors24h), 'Erreurs (24 h)', o.errors24h ? 'danger' : 'muted', 'Dernières 24 heures')}
+          ${statCard(m.ping != null && Number.isFinite(Number(m.ping)) ? `${m.ping} ms` : '—', 'Latence du manager', m.ping != null && m.ping > 400 ? 'warn' : 'ok', managerSub)}
         </div>`;
     }
 
@@ -289,14 +297,14 @@
       const mt = o.maintenance || {};
       maintBlock = `
         <div class="card maintenance-card">
-          <h3 class="card-title">Mode maintenance de la boutique ${mt.enabled ? '<span class="pill warn"><i class="dot"></i>Activée</span>' : '<span class="pill ok"><i class="dot"></i>Désactivée</span>'}</h3>
+          <h3 class="card-title">Maintenance de la boutique ${mt.enabled ? '<span class="pill warn"><i class="dot"></i>Activée</span>' : '<span class="pill ok"><i class="dot"></i>Désactivée</span>'}</h3>
           ${mt.enabled
-            ? `<p class="muted small" style="margin-top:-6px">Les achats et renouvellements sont bloqués. Message affiché : « ${esc(mt.message)} »${mt.since ? ` · depuis ${esc(fmtAgo(mt.since))}` : ''}</p>
-               <button class="btn small danger" data-action="maintenance-off">Désactiver la maintenance</button>`
-            : `<p class="muted small" style="margin-top:-6px">Bloque temporairement les achats et renouvellements de la boutique.</p>
+            ? `<p class="card-desc">La boutique est en pause : les clients ne peuvent plus acheter ni renouveler. Message montré aux clients : « ${esc(mt.message)} »${mt.since ? ` · depuis ${esc(fmtAgo(mt.since))}` : ''}</p>
+               <button class="btn small danger" data-action="maintenance-off">Arrêter la maintenance</button>`
+            : `<p class="card-desc">Met la boutique en pause : les clients ne peuvent plus acheter ni renouveler.</p>
                <form data-form="maintenance">
                  <div class="form-row">
-                   <div class="field"><label>Message affiché aux clients (optionnel)</label><input name="message" maxlength="300" placeholder="Les achats et renouvellements sont temporairement suspendus…"></div>
+                   <div class="field"><label>Message montré aux clients (facultatif)</label><input name="message" maxlength="300" placeholder="Les achats reprennent dans quelques minutes."></div>
                    <div class="field" style="justify-content:flex-end"><label>&nbsp;</label><button class="btn small danger" type="submit">Activer la maintenance</button></div>
                  </div>
                </form>`}
@@ -311,7 +319,7 @@
             <div class="product-badge" style="--pc:${esc(color)}">${esc(initialOf(e.product))}</div>
             <div class="list-main"><div class="list-name">${esc(e.name || e.product)} <span class="muted small">· n°${esc(e.id)}</span></div><div class="list-sub">${esc(e.product)} · expire le ${esc(fmtDate(e.expiresAt))}</div></div>
             <div class="list-side"><b>${esc(left)}</b><span class="muted">restant</span></div>
-            <button class="btn ghost small" data-act="detail" data-id="${esc(e.id)}">Détails</button>
+            <button class="btn ghost small" data-act="detail" data-id="${esc(e.id)}">Gérer</button>
           </div>`;
         }).join('')}</div>`
       : `<div class="empty"><b>Tout est à jour</b>Aucun bot n'expire dans les 7 prochains jours.</div>`;
@@ -328,11 +336,28 @@
         }).join('')}</div>`
       : `<div class="empty">Aucun bot pour le moment.</div>`;
 
+    const helpSteps = owner
+      ? [
+          'Dans « Tous les bots », clique sur « Démarrer » ou « Arrêter » pour lancer ou couper un bot.',
+          'Clique sur « Gérer » pour ouvrir un bot : token, statut, abonnement, suspension, suppression.',
+          '« Clients », « Blacklist », la maintenance et l’« Historique » servent à gérer la boutique et les clients.',
+        ]
+      : [
+          'Dans « Mes bots », clique sur « Démarrer » pour lancer un bot et sur « Arrêter » pour le couper.',
+          'Clique sur « Gérer » pour ouvrir un bot : changer son token, son statut, l’inviter sur un serveur ou voir ses erreurs.',
+          'Un bot expiré ou suspendu ne peut pas démarrer. Pour le renouveler, utilise /renewbot sur Discord.',
+        ];
+    const helpHtml = `
+      <div class="card">
+        <h3 class="card-title">Comment utiliser le panneau</h3>
+        <ol class="help-list">${helpSteps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+      </div>`;
+
     return `
       <div class="hero-card">
         <div>
           <h2>Bonjour, ${esc(name)}</h2>
-          <p>${owner ? 'Tu es owner : tu vois et gères tous les bots du manager.' : 'Voici l’état de tes bots. Tout se gère depuis ce panneau.'}</p>
+          <p>${owner ? 'Tu es owner : tu vois et gères tous les bots du manager.' : 'Voici l’état de tes bots. Ouvre « Mes bots » pour en gérer un.'}</p>
         </div>
         <div class="hero-actions">
           <button class="btn primary" data-view="bots">Voir ${S.me.isOwner ? 'tous les bots' : 'mes bots'}</button>
@@ -344,14 +369,17 @@
       ${maintBlock}
       <div class="grid-2">
         <div class="card">
-          <h3 class="card-title">Prochaines expirations</h3>
+          <h3 class="card-title">Expirent bientôt</h3>
+          <p class="card-desc">Bots dont l’abonnement se termine dans moins de 7 jours.</p>
           ${expiringHtml}
         </div>
         <div class="card">
-          <h3 class="card-title">Répartition par produit</h3>
+          <h3 class="card-title">Bots par produit</h3>
+          <p class="card-desc">Nombre de bots pour chaque type de bot.</p>
           ${productsHtml}
         </div>
-      </div>`;
+      </div>
+      ${helpHtml}`;
   }
 
   function filteredBots() {
@@ -385,8 +413,8 @@
         </div>
         ${ownerLine}
         <div class="bot-meta">
-          <div class="meta-item"><span class="meta-key">Expiration</span><span class="meta-val">${esc(exp)}</span></div>
-          <div class="meta-item"><span class="meta-key">Serveurs</span><span class="meta-val">${b.state === 'online' ? fmtNum(b.guilds) : '—'}</span></div>
+          <div class="meta-item"><span class="meta-key">Temps restant</span><span class="meta-val">${esc(exp)}</span></div>
+          <div class="meta-item"><span class="meta-key">Serveurs</span><span class="meta-val">${b.state === 'online' && b.guilds != null ? fmtNum(b.guilds) : '—'}</span></div>
           <div class="meta-item"><span class="meta-key">Latence</span><span class="meta-val">${b.ping != null ? `${b.ping} ms` : '—'}</span></div>
           <div class="meta-item"><span class="meta-key">Token</span><span class="meta-val">${b.hasToken ? 'Enregistré' : 'Manquant'}</span></div>
         </div>
@@ -396,7 +424,7 @@
             ? `<button class="btn danger small" data-act="stop" data-id="${esc(b.id)}">Arrêter</button>`
             : `<button class="btn primary small" data-act="start" data-id="${esc(b.id)}" ${blocked ? 'disabled' : ''}>Démarrer</button>`}
           <button class="btn small" data-act="restart" data-id="${esc(b.id)}" ${blocked ? 'disabled' : ''}>Redémarrer</button>
-          <button class="btn ghost small" data-act="detail" data-id="${esc(b.id)}">Détails</button>
+          <button class="btn ghost small" data-act="detail" data-id="${esc(b.id)}">Gérer</button>
         </div>
       </article>`;
   }
@@ -413,7 +441,7 @@
     const pills = filters.map(([id, label, n]) => `<button class="filter ${S.filter === id ? 'active' : ''}" data-filter="${id}">${esc(label)} <span class="muted">${n}</span></button>`).join('');
     const cards = list.length
       ? `<div class="bot-grid">${list.map(botCard).join('')}</div>`
-      : `<div class="empty"><b>Aucun bot trouvé</b>${S.search ? 'Essaie une autre recherche.' : (S.me && S.me.isOwner ? 'Aucun bot sur le manager.' : "Aucun bot n'est associé à ce compte Discord.")}</div>`;
+      : `<div class="empty"><b>Aucun bot trouvé</b>${S.search || S.filter !== 'all' ? 'Essaie un autre filtre ou une autre recherche.' : (S.me && S.me.isOwner ? 'Aucun bot sur le manager.' : "Aucun bot n'est associé à ce compte Discord.")}</div>`;
     const bulk = `
       <div class="bulk-bar">
         <button class="btn small" data-bulk="start" ${S.bulkBusy ? 'disabled' : ''}>Tout démarrer</button>
@@ -422,7 +450,7 @@
         <button class="btn small" data-bulk="update" ${S.bulkBusy ? 'disabled' : ''}>Mettre à jour le code</button>
       </div>`;
     return `
-      <div class="toolbar"><div class="filters">${pills}</div><div class="toolbar-right"><span class="muted small">${list.length} bot(s) affiché(s)</span>${bulk}</div></div>
+      <div class="toolbar"><div class="filters">${pills}</div><div class="toolbar-right"><span class="muted small">${list.length === (S.bots || []).length ? `${list.length} bot(s)` : `${list.length} bot(s) affiché(s) sur ${(S.bots || []).length}`}</span>${bulk}</div></div>
       ${cards}`;
   }
 
@@ -432,11 +460,13 @@
     const q = S.search.trim().toLowerCase();
     let list = (d.servers || []).slice();
     if (q) list = list.filter(s => String(s.name || '').toLowerCase().includes(q) || (s.bots || []).some(b => typeof b === 'object' && String(b.name || '').toLowerCase().includes(q)));
+    const allServers = d.servers || [];
+    const biggest = allServers.length ? allServers.reduce((n, s) => Math.max(n, Number(s.members) || 0), 0) : null;
     const summary = `
       <div class="stats-grid">
-        ${statCard(fmtNum((d.servers || []).length), 'Serveurs', '', '')}
-        ${statCard(fmtNum(d.botCount || 0), 'Bots connectés', 'ok', d.personalBots ? `dont ${fmtNum(d.personalBots)} perso` : '')}
-        ${statCard(fmtNum((d.servers || []).reduce((n, s) => Math.max(n, Number(s.members) || 0), 0)), 'Plus gros serveur', 'muted', 'Membres')}
+        ${statCard(fmtCount(allServers.length), 'Serveurs', '', 'Où les bots sont présents')}
+        ${statCard(fmtCount(d.botCount), 'Bots connectés', 'ok', d.personalBots ? `dont ${fmtCount(d.personalBots)} perso` : 'Bots en ligne comptés')}
+        ${statCard(fmtCount(biggest), 'Plus gros serveur', 'muted', 'Nombre de membres')}
       </div>`;
     const rows = list.length
       ? `<div class="list">${list.map(s => {
@@ -448,21 +478,25 @@
           return `<div class="list-row">
             ${ico}
             <div class="list-main"><div class="list-name">${esc(s.name)}</div><div class="list-sub">${esc(botsLabel)}${link}</div></div>
-            <div class="list-side"><b>${fmtNum(s.members)}</b>membres</div>
+            <div class="list-side"><b>${fmtCount(s.members)}</b>membres</div>
           </div>`;
         }).join('')}</div>`
-      : `<div class="empty"><b>Aucun serveur trouvé</b>Les serveurs apparaissent quand les bots sont en ligne.</div>`;
-    return `${summary}<div class="card">${rows}</div>`;
+      : `<div class="empty"><b>Aucun serveur trouvé</b>${S.search ? 'Essaie une autre recherche.' : 'Les serveurs apparaissent quand les bots sont en ligne.'}</div>`;
+    return `${summary}<div class="card">
+      <h3 class="card-title">Liste des serveurs</h3>
+      <p class="card-desc">${d.scope === 'owner' ? 'Chaque serveur avec le nombre de bots présents et de membres.' : 'Sous chaque serveur : les bots qui y sont. À droite : le nombre de membres.'}</p>
+      ${rows}
+    </div>`;
   }
 
   function errorsHtml() {
     const d = S.errors;
-    if (!d) return `<div class="empty">Chargement du journal...</div>`;
+    if (!d) return `<div class="empty">Chargement des erreurs...</div>`;
     const q = S.search.trim().toLowerCase();
     let list = (d.errors || []).slice();
     if (q) list = list.filter(e => [e.product, e.name, e.source, e.message, e.subId].filter(Boolean).join(' ').toLowerCase().includes(q));
     const opts = [['', 'Tous les bots']].concat((S.bots || []).map(b => [String(b.id), `n°${b.id} · ${b.name || b.product}`]));
-    if (d.scope === 'owner') opts.push(['manager', 'Manager (hors bots)']);
+    if (d.scope === 'owner') opts.push(['manager', 'Manager (pas un bot)']);
     const sel = `<select data-errorbot class="filter-select" aria-label="Filtrer par bot">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(S.errorBot) === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
     const bar = `
       <div class="toolbar">
@@ -493,34 +527,34 @@
           <div class="list-row">
             <div class="srv-ico">${ICONS.blacklist}</div>
             <div class="list-main">
-              <div class="list-name">${esc(e.username || 'Utilisateur Discord')} <span class="muted small">· ${esc(e.id)}</span></div>
+              <div class="list-name">${esc(e.username || 'Nom inconnu')} <span class="muted small">· ${esc(e.id)}</span></div>
               <div class="list-sub">${e.reason ? `Raison : ${esc(e.reason)} · ` : ''}ajouté ${esc(fmtAgo(e.at))}${e.by ? ` · par ${esc(e.by)}` : ''}</div>
             </div>
             <div class="list-side"><button class="btn small" data-action="unbl" data-id="${esc(e.id)}">Retirer</button></div>
           </div>`).join('')}</div>`
-      : `<div class="empty"><b>Blacklist vide</b>Aucun utilisateur banni sur tous les serveurs.</div>`;
+      : `<div class="empty"><b>Personne dans la blacklist</b>Aucune personne bannie sur les serveurs des bots.</div>`;
     return `
       <div class="card">
-        <h3 class="card-title">Blacklister un utilisateur</h3>
-        <p class="muted small" style="margin-top:-6px">La personne est bannie de tous les serveurs de tous les bots connectés (manager et bots clients), puis re-bannie si elle revient.</p>
+        <h3 class="card-title">Blacklister une personne</h3>
+        <p class="card-desc">La personne est bannie de tous les serveurs de tous les bots connectés. Elle est bannie de nouveau si elle revient.</p>
         <form data-form="blacklist">
           <div class="form-row">
-            <div class="field"><label>ID Discord de l'utilisateur</label><input name="userId" maxlength="21" inputmode="numeric" placeholder="Ex. 123456789012345678" required></div>
-            <div class="field"><label>Raison (optionnel)</label><input name="reason" maxlength="300" placeholder="Ex. Spam, arnaque…"></div>
+            <div class="field"><label>ID Discord de la personne</label><input name="userId" maxlength="21" inputmode="numeric" placeholder="Ex. 123456789012345678" required></div>
+            <div class="field"><label>Raison (facultatif)</label><input name="reason" maxlength="300" placeholder="Ex. Spam, arnaque…"></div>
           </div>
           <div class="form-actions"><button class="btn danger small" type="submit">Blacklister partout</button></div>
         </form>
       </div>
-      <div class="card"><h3 class="card-title">Utilisateurs blacklistés <span class="muted small">(${items.length})</span></h3>${rows}</div>`;
+      <div class="card"><h3 class="card-title">Personnes blacklistées <span class="muted small">(${items.length})</span></h3>${rows}</div>`;
   }
 
   function auditHtml() {
     const d = S.audit;
-    if (!d) return `<div class="empty">Chargement de l'activité...</div>`;
+    if (!d) return `<div class="empty">Chargement de l'historique...</div>`;
     const q = S.search.trim().toLowerCase();
     let list = (d.entries || []).slice();
     if (q) list = list.filter(e => [e.action, e.detail, e.actor, e.product, e.subId].filter(Boolean).join(' ').toLowerCase().includes(q));
-    if (!list.length) return `<div class="empty"><b>Aucune activité</b>Les actions faites depuis le panneau apparaîtront ici.</div>`;
+    if (!list.length) return `<div class="empty"><b>Aucune action</b>Les actions faites depuis le panneau apparaîtront ici.</div>`;
     return `<div class="list">${list.map(e => {
       const meta = AUDIT_META[e.action] || [e.action || 'action', 'muted'];
       return `<div class="list-row audit-row">
@@ -532,7 +566,6 @@
 
   function accountHtml() {
     const me = S.me;
-    const info = S.info || {};
     return `
       <div class="card">
         <div class="profile-card">
@@ -546,30 +579,31 @@
       </div>
       <div class="grid-2">
         <div class="card">
-          <h3 class="card-title">Identité Discord</h3>
+          <h3 class="card-title">Ton compte</h3>
           <div class="kv">
             <div class="mini"><span>ID Discord</span><b>${esc(me.id)}</b></div>
-            <div class="mini"><span>Rôle</span><b>${me.isOwner ? 'Owner (tous les bots)' : 'Client (ses bots)'}</b></div>
-            <div class="mini"><span>Connexion</span><b>Discord OAuth2</b></div>
-            <div class="mini"><span>Session</span><b>7 jours</b></div>
+            <div class="mini"><span>Rôle</span><b>${me.isOwner ? 'Owner : voit et gère tous les bots' : 'Client : voit et gère ses bots'}</b></div>
+            <div class="mini"><span>Connexion</span><b>Via Discord</b></div>
+            <div class="mini"><span>Durée de la session</span><b>7 jours</b></div>
           </div>
         </div>
         <div class="card">
-          <h3 class="card-title">Accès</h3>
-          <p class="muted small" style="margin-top:-4px">${me.isOwner ? "En tant qu'owner, tu vois et gères tous les bots, les serveurs de tous les bots et le journal complet des erreurs." : 'Tu vois et gères uniquement les bots liés à ton compte Discord. Les autres clients ne voient pas tes bots.'}</p>
+          <h3 class="card-title">Ce que tu peux faire</h3>
+          <p class="card-desc">${me.isOwner ? 'Tu vois et gères tous les bots, tous les serveurs et toutes les erreurs. Tu as aussi la blacklist, la maintenance et l’historique.' : 'Tu vois et gères seulement les bots liés à ton compte Discord. Les autres clients ne voient pas tes bots.'}</p>
           <div class="kv">
-            <div class="mini"><span>Bots visibles</span><b>${me.isOwner ? 'Tous' : 'Les tiens'}</b></div>
-            <div class="mini"><span>Actions</span><b>${me.isOwner ? 'Tout : tokens, statuts, abonnements, suspension, blacklist, maintenance' : 'Démarrer, arrêter, token, statut, renommer, mise à jour'}</b></div>
+            <div class="mini"><span>Bots visibles</span><b>${me.isOwner ? 'Tous les bots' : 'Tes bots'}</b></div>
+            <div class="mini"><span>Actions</span><b>${me.isOwner ? 'Tout : démarrer, arrêter, token, statut, abonnement, suspension, suppression' : 'Démarrer, arrêter, redémarrer, token, statut, nom, mise à jour'}</b></div>
           </div>
         </div>
       </div>
       <div class="card">
-        <h3 class="card-title">Bon à savoir</h3>
-        <p class="muted small" style="margin:0">• Le renouvellement d'un abonnement se fait avec <code>/renewbot</code> sur Discord, ou avec « Prolonger » dans les détails d'un bot (owners).<br>
-        • Le code source d'un bot se met à jour avec le bouton « Mettre à jour » dans ses détails (ou « Mettre à jour le code » pour tous).<br>
-        • Ne partage jamais le token d'un bot : il donne le contrôle total du bot.<br>
-        • Côté owner : suspension, blacklist globale, mode maintenance et journal d'activité sont dans le menu.<br>
-        • Le panneau se trouve sur l'adresse de l'hébergeur, port du panneau web (configuré dans <code>webPanel</code>).</p>
+        <h3 class="card-title">À savoir</h3>
+        <ul class="help-list">
+          <li>Pour renouveler un bot : commande <code>/renewbot</code> sur Discord${me.isOwner ? ', ou bouton « Renouveler » dans « Gérer »' : ''}.</li>
+          <li>Le bouton « Mettre à jour » dans « Gérer » remet le code du bot à jour.</li>
+          <li>Ne partage jamais le token d’un bot : il donne le contrôle total du bot.</li>
+          <li>Les chiffres du panneau viennent directement du bot manager. Le panneau se met à jour toutes les 20 secondes.</li>
+        </ul>
       </div>`;
   }
 
@@ -588,13 +622,13 @@
   function shellHtml() {
     const me = S.me;
     const views = [
-      ['overview', "Vue d'ensemble"],
+      ['overview', 'Accueil'],
       ['bots', me.isOwner ? 'Tous les bots' : 'Mes bots'],
       ['servers', 'Serveurs'],
       ['errors', 'Erreurs'],
       ...(me.isOwner ? [['blacklist', 'Blacklist']] : []),
-      ['audit', 'Activité'],
-      ['account', 'Compte'],
+      ['audit', 'Historique'],
+      ['account', 'Mon compte'],
     ];
     const nav = views.map(([id, label]) => `<button class="nav-item ${S.view === id ? 'active' : ''}" data-view="${id}"><span class="nav-ico">${ICONS[id] || ''}</span><span>${esc(label)}</span></button>`).join('');
     return `
@@ -617,7 +651,7 @@
           <header class="topbar">
             <div class="topbar-title"><h1>${esc(viewTitle())}</h1><p>${esc(viewSubtitle())}</p></div>
             <div class="topbar-tools">
-              <div class="search"><span>${ICONS.search}</span><input id="search" type="search" placeholder="Rechercher…" value="${esc(S.search)}" autocomplete="off"></div>
+              <div class="search"><span>${ICONS.search}</span><input id="search" type="search" placeholder="Rechercher…" aria-label="Rechercher" value="${esc(S.search)}" autocomplete="off"></div>
               <button class="btn ghost" data-action="refresh">${ICONS.refresh}Actualiser</button>
             </div>
           </header>
@@ -655,14 +689,14 @@
     const typeOpts = STATUS_TYPES.map(t => `<option value="${esc(t)}" ${t === st.type ? 'selected' : ''}>${esc(t)}</option>`).join('');
     const presOpts = PRESENCES.map(([v, l]) => `<option value="${esc(v)}" ${v === st.presence ? 'selected' : ''}>${esc(l)}</option>`).join('');
     const servers = (d.servers || []).length
-      ? d.servers.map(s => `<div class="list-row"><div class="srv-ico">${s.icon ? `<img src="${esc(s.icon)}" alt="">` : esc(initialOf(s.name))}</div><div class="list-main"><div class="list-name">${esc(s.name)}</div><div class="list-sub">#${esc(s.id)}</div></div><div class="list-side"><b>${fmtNum(s.members)}</b>membres</div></div>`).join('')
+      ? d.servers.map(s => `<div class="list-row"><div class="srv-ico">${s.icon ? `<img src="${esc(s.icon)}" alt="">` : esc(initialOf(s.name))}</div><div class="list-main"><div class="list-name">${esc(s.name)}</div><div class="list-sub">#${esc(s.id)}</div></div><div class="list-side"><b>${fmtCount(s.members)}</b>membres</div></div>`).join('')
       : `<div class="empty"><b>Aucun serveur</b>${d.online ? "Ce bot n'est dans aucun serveur." : 'Le bot doit être en ligne pour afficher ses serveurs.'}</div>`;
     const errors = (d.errors || []).length
       ? d.errors.slice(0, 8).map(e => `<div class="err-row"><div class="err-head"><span class="pill danger">${esc(e.source || 'erreur')}</span><span>${esc(fmtAgo(e.at))}</span></div><div class="err-msg">${esc(e.message)}</div></div>`).join('')
       : `<div class="empty">Aucune erreur récente pour ce bot.</div>`;
     const isOwner = Boolean(S.me && S.me.isOwner);
     const ownerTools = isOwner ? `
-      <h4>Gestion owner</h4>
+          <h4>Options owner</h4>
       <div class="owner-tools">
         <div class="tool-block">
           <div class="tool-title">Prolonger l'abonnement</div>
@@ -670,7 +704,7 @@
             ${[1, 7, 30, 90].map(n => `<button class="btn small" type="button" data-act="extend" data-days="${n}" data-id="${esc(d.id)}">+${n} j</button>`).join('')}
           </div>
           <form data-form="extend" data-id="${esc(d.id)}" class="inline-form">
-            <input name="days" type="number" min="1" max="365" placeholder="Jours" required>
+            <input name="days" type="number" min="1" max="365" placeholder="Nombre de jours" required>
             <button class="btn small" type="submit">Ajouter</button>
           </form>
         </div>
@@ -679,12 +713,13 @@
           ${d.suspended
             ? `<button class="btn small primary" type="button" data-act="unsuspend" data-id="${esc(d.id)}">Réactiver le bot</button>`
             : `<form data-form="suspend" data-id="${esc(d.id)}" class="inline-form">
-                 <input name="reason" maxlength="300" placeholder="Raison (optionnel)">
+                 <input name="reason" maxlength="300" placeholder="Raison (facultatif)">
                  <button class="btn small danger" type="submit">Suspendre</button>
                </form>`}
         </div>
         <div class="tool-block danger-zone">
-          <div class="tool-title">Supprimer définitivement</div>
+          <div class="tool-title">Supprimer le bot</div>
+          <div class="muted small">Définitif : le bot est arrêté et son abonnement est supprimé.</div>
           <button class="btn small danger" type="button" data-action="ask-delete">Supprimer le bot</button>
         </div>
       </div>` : '';
@@ -701,6 +736,7 @@
             </div>
             <button class="icon-btn" type="button" data-action="close-modal" aria-label="Fermer">${ICONS.close}</button>
           </div>
+          <h4 style="margin:0 0 8px">Actions</h4>
           <div class="modal-actions">
             ${online
               ? `<button class="btn danger small" type="button" data-act="stop" data-id="${esc(d.id)}">Arrêter</button>`
@@ -712,14 +748,14 @@
             <button class="btn ghost small" type="button" data-action="renew">Renouveler</button>
           </div>
           <div class="mini-grid">
-            <div class="mini"><span>ID</span><b>#${esc(d.id)}</b></div>
+            <div class="mini"><span>Numéro</span><b>#${esc(d.id)}</b></div>
             <div class="mini"><span>Propriétaire</span><b>${esc(d.owner ? (d.owner.globalName || d.owner.username || d.owner.id) : '—')}</b></div>
-            <div class="mini"><span>Expiration</span><b>${d.expired ? 'Expiré' : esc(fmtDate(d.expiresAt))}${!d.expired && d.remainingMs != null ? ` (${esc(fmtRemaining(d.remainingMs))})` : ''}</b></div>
-            <div class="mini"><span>Serveurs</span><b>${d.online ? fmtNum(d.guilds) : '—'}</b></div>
+            <div class="mini"><span>Expire le</span><b>${d.expired ? 'Expiré' : esc(fmtDate(d.expiresAt))}${!d.expired && d.remainingMs != null ? ` (${esc(fmtRemaining(d.remainingMs))})` : ''}</b></div>
+            <div class="mini"><span>Serveurs</span><b>${d.online && d.guilds != null ? fmtNum(d.guilds) : '—'}</b></div>
             <div class="mini"><span>Latence</span><b>${d.ping != null ? `${d.ping} ms` : '—'}</b></div>
             <div class="mini"><span>En ligne depuis</span><b>${d.online && d.uptime ? esc(fmtUptime(d.uptime)) : '—'}</b></div>
             <div class="mini"><span>Token</span><b>${d.hasToken ? 'Enregistré' : 'Manquant'}</b></div>
-            <div class="mini"><span>App ID</span><b>${esc(d.appId || '—')}</b></div>
+            <div class="mini"><span>ID de l'application</span><b>${esc(d.appId || '—')}</b></div>
           </div>
           ${d.suspended ? `<div class="setup-box"><b>Bot suspendu.</b> ${esc(d.suspendedReason || 'Contacte le support.')}</div>` : ''}
           ${ownerTools}
@@ -730,19 +766,19 @@
             <button class="btn small" type="submit">Renommer</button>
           </form>
 
-          <h4>Statut personnalisé</h4>
+          <h4>Statut affiché dans Discord</h4>
           <form data-form="status" data-id="${esc(d.id)}">
             <div class="form-row">
-              <div class="field"><label>Texte d'activité</label><input name="text" maxlength="128" value="${esc(st.text || '')}" placeholder="Ex. /help · Glow Bots"></div>
-              <div class="field"><label>Type d'activité</label><select name="type">${typeOpts}</select></div>
+              <div class="field"><label>Texte du statut</label><input name="text" maxlength="128" value="${esc(st.text || '')}" placeholder="Ex. /help · Glow Bots"></div>
+              <div class="field"><label>Type de statut</label><select name="type">${typeOpts}</select></div>
             </div>
-            <div class="field"><label>Présence</label><select name="presence">${presOpts}</select></div>
+            <div class="field"><label>Disponibilité</label><select name="presence">${presOpts}</select></div>
             <div class="form-actions"><button class="btn primary small" type="submit">Enregistrer le statut</button></div>
           </form>
 
-          <h4>Serveurs du bot</h4>
+          <h4>Serveurs où le bot est présent</h4>
           <div class="list">${servers}</div>
-          <h4>Erreurs récentes</h4>
+          <h4>Dernières erreurs</h4>
           <div class="list">${errors}</div>
           ${d.code ? `<div class="code-box">Code de récupération : <code>${esc(d.code)}</code> — utile si ton compte Discord est banni (commande <code>/recupbot</code>).</div>` : ''}
         </div>
@@ -761,7 +797,7 @@
             </div>
             <button class="icon-btn" type="button" data-action="back-detail" aria-label="Retour">${ICONS.close}</button>
           </div>
-          <p class="hint">Colle le token du bot (Developer Portal → Bot → Reset Token). Le bot redémarre avec le nouveau token. Le token n'est jamais affiché ni renvoyé.</p>
+          <p class="hint">Colle ici le nouveau token du bot (Discord Developer Portal → Bot → Reset Token). Le bot redémarre avec ce token. Il n’est jamais affiché ensuite.</p>
           <form data-form="token" data-id="${esc(d.id)}">
             <div class="field"><label>Token du bot</label><input name="token" type="password" autocomplete="off" spellcheck="false" placeholder="Colle le token ici" required></div>
             <div class="form-actions">
