@@ -1,0 +1,8 @@
+{
+  "token": "TON_TOKEN",
+  "prefix": "=",
+  "version": "1.0.0",
+  "creatorID": "ID_DU_CREATEUR_ICI",
+  "support": "https://discord.gg/TONSERVEUR",
+  "invite": "https://discord.com/oauth2/authorize?client_id=CLIENT_ID&permissions=8&scope=bot"
+}
