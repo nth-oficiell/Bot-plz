@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const path = require('node:path');
 const { Events } = require('discord.js');
 const botconfig = require('../src/botconfig');
 
@@ -6,9 +7,11 @@ module.exports = {
   name: Events.ClientReady,
   once: true,
   async execute(client) {
-    Object.defineProperty(client, 'config', { get: () => botconfig.config, configurable: true });
+    Object.defineProperty(client, 'config', { get: () => botconfig.get(), configurable: true });
 
-    const file = botconfig.dbFile();
+    const dir = path.join(__dirname, '..', 'data');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'coin.json');
     let db = { owners: [], perms: {}, users: {} };
     try {
       const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));

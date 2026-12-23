@@ -48,7 +48,7 @@ const bannerFile = () => path.join(__dirname, '..', 'banner.png');
 const bannerFiles = () => (fs.existsSync(bannerFile()) ? [bannerFile()] : []);
 
 function helpView(client, key, userId, prefix) {
-  const p = prefix || (client.config || botconfig.config).prefix;
+  const p = prefix || (client.config || botconfig.get()).prefix;
   const body = key
     ? HELP[key][1].map(([c, d]) => `\`${p}${c}\` - ${d}`).join('\n')
     : 'Choisis une catégorie dans le menu.';
@@ -66,7 +66,7 @@ function helpView(client, key, userId, prefix) {
 
 async function handleInteraction(i, client) {
   if (!i.isStringSelectMenu() || !i.customId.startsWith('help:')) return;
-  const cfgPrefix = (client.config || botconfig.config).prefix;
+  const cfgPrefix = (client.config || botconfig.get()).prefix;
   const p = client.db?.prefix?.[i.guildId] || cfgPrefix;
   try {
     if (i.customId !== `help:${i.user.id}`) {
@@ -106,7 +106,7 @@ async function findUser(message, client, raw) {
 
 async function onMessage(message, client) {
   if (!message.guild || message.author.bot) return;
-  const c = client.config || botconfig.config;
+  const c = client.config || botconfig.get() || {};
   const db = client.db;
   if (!db) return;
   const gid = message.guild.id;
