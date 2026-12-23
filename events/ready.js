@@ -80,6 +80,11 @@ module.exports = {
 
     runner.startAll();
 
+    // Panneau web de gestion des bots (site sur l'IP de l'hebergeur, connexion Discord OAuth2).
+    try {
+      Promise.resolve(require('../utils/webpanel').start(client)).catch(e => console.error('[web]', e.message));
+    } catch (e) { console.error('[web]', e.message); }
+
     const syncRole = () => clientRole.sync(client).catch(e => console.error('[clientrole]', e.message));
     syncRole();
     // Le role client change rarement : une verification toutes les 5 minutes suffit.
