@@ -12,3 +12,8 @@ Le préfixe se change dans Buyer/<numero>/config.js (prefix). Le propriétaire d
 - Les réglages du panneau sont mémorisés par serveur dans `Buyer/<numero>/data/panel.json` et rechargés après un redémarrage.
 - Les giveaways (en cours et terminés récemment) sont sauvegardés dans `Buyer/<numero>/data/giveaways.json` (conservés lors d'une mise à jour). Les anciens giveaways au format discord-giveaways encore en cours sont convertis automatiquement au démarrage.
 - Le bot a besoin de la permission « Ajouter des réactions » dans le salon pour le mode réaction, et de « Voir le salon » / « Envoyer des messages » / « Joindre des fichiers » pour les messages Components V2.
+
+## Lancement rapide
+
+`!gstart <durée> <gagnants> <prix>` lance un giveaway dans le salon en une ligne (ex. `!gstart 1h 1 Nitro`). L'emoji, le mode de participation, le titre et le rôle requis reprennent les réglages du panneau `!giveaway`.
+Les commandes `end`, `reroll`, `pause` et `unpause` ne trouvent que les giveaways du serveur où elles sont tapées.
