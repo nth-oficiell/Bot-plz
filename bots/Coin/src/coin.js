@@ -211,8 +211,9 @@ async function onMessage(message, client) {
   const who = target ?? message.author;
   if (command === 'latence') return reply(message, 'Latence', `**${Math.max(0, Math.round(client.ws.ping))} ms**`);
   if (command === 'avatar') {
+    if (args[0] && !target) return reply(message, 'Erreur', 'Utilisateur introuvable.');
     const url = who.displayAvatarURL({ size: 1024 });
-    const view = box('Avatar', `${who}`).addMediaGalleryComponents(
+    const view = box(`Avatar de ${who.username ?? who}`, `${who}`).addMediaGalleryComponents(
       new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(url)));
     return message.reply({ components: [view], flags: V2, allowedMentions: { parse: [] } });
   }
