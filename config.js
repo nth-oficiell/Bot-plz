@@ -23,7 +23,7 @@ module.exports = {
     clientId: '', // vide = ID de l'application du bot manager
     clientSecret: '', // optionnel : jamais requis (la connexion utilise PKCE sans secret)
     redirectUri: '', // vide = relais HTTPS du depot (docs/oauth.html)
-    relayUrl: '', // vide = https://nth-oficiell.github.io/Bot-plz/oauth.html
+    relayUrl: '', // vide = https://nth-oficiell.github.io/glow-oauth/oauth.html
   },
 
   channels: {

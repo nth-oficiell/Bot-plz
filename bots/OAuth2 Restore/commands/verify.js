@@ -15,7 +15,7 @@ module.exports = {
     if (err) {
       return i.reply(container({
         title: 'Configuration requise',
-        body: `${err}\n\n**A renseigner dans \`config.js\` :**\n- \`clientSecret\` : secret OAuth2 de l'application du bot\n- \`publicUrl\` (optionnel) : URL HTTP publique du bot, ex. \`http://1.2.3.4:20280/callback\` (vide = adresse IP publique detectee automatiquement)\n\n**Sans HTTPS sur ton hebergeur :** laisse \`redirectUri\` et \`relayUrl\` vides. Le bot utilise le relais HTTPS par defaut \`https://nth-oficiell.github.io/Bot-plz/oauth.html\` : ajoute cette URL dans Developer Portal > OAuth2 > Redirects.\n\n**Application du bot :** \`${appId || 'inconnue'}\`\n\nUtilise \`/tuto\` pour la configuration complete.`
+        body: `${err}\n\n**A renseigner dans \`config.js\` :**\n- \`clientSecret\` : secret OAuth2 de l'application du bot\n- \`publicUrl\` (optionnel) : URL HTTP publique du bot, ex. \`http://1.2.3.4:20280/callback\` (vide = adresse IP publique detectee automatiquement)\n\n**Sans HTTPS sur ton hebergeur :** laisse \`redirectUri\` et \`relayUrl\` vides. Le bot utilise le relais HTTPS par defaut \`https://nth-oficiell.github.io/glow-oauth/oauth.html\` : ajoute cette URL dans Developer Portal > OAuth2 > Redirects.\n\n**Application du bot :** \`${appId || 'inconnue'}\`\n\nUtilise \`/tuto\` pour la configuration complete.`
       }));
     }
     const server = await web.ensure(sub, client || i.client);

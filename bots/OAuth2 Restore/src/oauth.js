@@ -2,7 +2,7 @@ const API = 'https://discord.com/api/v10';
 const SCOPES = 'identify guilds.join';
 // Relais HTTPS par defaut : page statique docs/oauth.html du depot (GitHub Pages).
 // Discord redirige vers cette page HTTPS, qui renvoie ensuite le code vers le callback HTTP du bot.
-const DEFAULT_RELAY_URL = 'https://nth-oficiell.github.io/Bot-plz/oauth.html';
+const DEFAULT_RELAY_URL = 'https://nth-oficiell.github.io/glow-oauth/oauth.html';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let ipCache = { ip: '', at: 0 };
@@ -140,7 +140,7 @@ function ready(cfg, appId) {
   try { u = new URL(target); } catch { return relay ? 'relayUrl invalide : URL impossible a lire.' : 'redirectUri invalide : URL impossible a lire.'; }
   const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
   if (relay && u.protocol !== 'https:' && !local) {
-    return "relayUrl en http:// refuse par Discord : utilisez une URL https:// (par defaut https://nth-oficiell.github.io/Bot-plz/oauth.html).";
+    return "relayUrl en http:// refuse par Discord : utilisez une URL https:// (par defaut https://nth-oficiell.github.io/glow-oauth/oauth.html).";
   }
   if (!relay && u.protocol === 'http:' && !local) {
     return "redirectUri en http:// refuse par Discord : laissez redirectUri vide pour utiliser le relais HTTPS par defaut, ou utilisez https:// (reverse proxy ou tlsCert et tlsKey).";

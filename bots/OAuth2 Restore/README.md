@@ -19,7 +19,7 @@ Toutes les reponses sont publiques, dans un container Components V2, sans emoji.
 
 Discord exige une URL de redirection OAuth2 en HTTPS (sauf `localhost`). Pour un hebergeur qui n'a que du HTTP, le bot utilise un **relais HTTPS** :
 
-1. Discord redirige le membre vers la page HTTPS du relais : `https://nth-oficiell.github.io/Bot-plz/oauth.html` (fichier `docs/oauth.html` du depot, publie par GitHub Pages).
+1. Discord redirige le membre vers la page HTTPS du relais : `https://nth-oficiell.github.io/glow-oauth/oauth.html` (page statique hebergee sur le depot public separe `nth-oficiell/glow-oauth`, publiee par GitHub Pages ; une copie du fichier est dans `docs/oauth.html` du depot de code).
 2. Cette page statique renvoie le `code` vers le callback **HTTP** du bot : `publicUrl` si renseigne, sinon `http://<IP publique>:<port>/callback/<numero>` (IP detectee automatiquement).
 3. Le bot echange le code avec Discord en utilisant l'URL du relais comme `redirect_uri`. Le `state` contient un jeton stable propre au bot : le meme lien `/verify` fonctionne pour tous les membres, autant de fois que necessaire, sans expiration.
 
@@ -31,7 +31,7 @@ Le manager genere `Buyer/<numero>/config.js` avec les valeurs de `product.json` 
 
 - `clientSecret` : le secret OAuth2 de **l'application du bot** (Developer Portal > OAuth2).
 - `redirectUri` : **laissez vide** pour utiliser le relais HTTPS par defaut. Ne mettez pas l'URL du relais ici : elle va seulement dans Developer Portal > OAuth2 > Redirects. (Si vous l'y mettez quand meme, le bot la traite comme le relais.) Sinon, URL de callback exacte en HTTPS (ex. `https://mondomaine.fr/callback`) pour un mode direct avec reverse proxy.
-- `relayUrl` : **laissez vide** pour le relais par defaut (`https://nth-oficiell.github.io/Bot-plz/oauth.html`). Vous pouvez mettre une autre page de relais HTTPS (par ex. hebergee chez vous).
+- `relayUrl` : **laissez vide** pour le relais par defaut (`https://nth-oficiell.github.io/glow-oauth/oauth.html`). Vous pouvez mettre une autre page de relais HTTPS (par ex. hebergee chez vous).
 - `publicUrl` (optionnel) : URL HTTP publique du bot, par ex. `http://1.2.3.4:20280/callback`. Si vide, le bot detecte son IP publique et utilise `http://IP:<port>/callback`. A renseigner si le bot est derriere une redirection de port ou un tunnel. Si `publicUrl` est une URL `http://` avec un port (ex. `http://1.2.3.4:25565/callback`), le bot ecoute sur ce port.
 - `port` : port du serveur web du callback (20280 par defaut). **Plusieurs bots OAuth2 Restore du meme manager partagent automatiquement le meme port** : un seul serveur ecoute et chaque bot a son propre chemin de callback (par ex. `/callback/<numero>`). Un autre programme (ou un ancien manager) ne doit pas utiliser ce port. **Si l'hebergeur fournit un port public (variable `SERVER_PORT`, panneaux Pterodactyl/KataBump, ou `PORT`), le bot ecoute automatiquement sur ce port** : c'est le seul joignable depuis Internet. Sur ces hebergeurs partages (KataBump, etc.), n'utilisez pas le port 80 : il appartient a l'hebergeur. Si aucun port d'hebergeur n'est fourni et que le port demande est deja utilise, le bot essaie les ports suivants (20281, 20282...) puis un port libre choisi par le systeme. Le port utilise est affiche dans la console au demarrage et dans le lien `/verify`.
 - `tlsCert` et `tlsKey` (optionnel) : chemins des certificats et cle pour servir le HTTPS directement depuis le bot (mode direct).
@@ -44,10 +44,10 @@ Le manager genere `Buyer/<numero>/config.js` avec les valeurs de `product.json` 
 Dans **OAuth2 > Redirects**, ajoutez l'URL du relais :
 
 ```
-https://nth-oficiell.github.io/Bot-plz/oauth.html
+https://nth-oficiell.github.io/glow-oauth/oauth.html
 ```
 
-Cote depot GitHub, activez GitHub Pages une seule fois (Settings > Pages > Deploy from a branch > `main` > dossier `/docs`). La page `https://nth-oficiell.github.io/Bot-plz/oauth.html` devient alors disponible.
+Cette page est hebergee sur le depot public separe `nth-oficiell/glow-oauth` (fichier `oauth.html`, GitHub Pages depuis la branche `main`, dossier `/`). Le depot de code des bots peut rester prive : le relais ne contient aucun code source.
 
 ### Exemple de config.js (sans HTTPS)
 
