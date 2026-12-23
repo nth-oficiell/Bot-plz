@@ -55,6 +55,7 @@
     bl_remove: ['Retrait blacklist', 'ok'],
     maintenance: ['Maintenance', 'warn'],
     errors_clear: ['Journal vidé', 'muted'],
+    gestion_config: ['Réglages serveur', 'muted'],
   };
   const BULK_META = {
     start: ['Tout démarrer', 'Tous les bots éligibles (token valide, non suspendus, non expirés) seront démarrés.', 'Tout démarrer', false],
@@ -594,7 +595,7 @@
     const typeOpts = STATUS_TYPES.map(t => `<option value="${esc(t)}" ${t === st.type ? 'selected' : ''}>${esc(t)}</option>`).join('');
     const presOpts = PRESENCES.map(([v, l]) => `<option value="${esc(v)}" ${v === st.presence ? 'selected' : ''}>${esc(l)}</option>`).join('');
     const servers = (d.servers || []).length
-      ? d.servers.map(s => `<div class="list-row"><div class="srv-ico">${s.icon ? `<img src="${esc(s.icon)}" alt="">` : esc(initialOf(s.name))}</div><div class="list-main"><div class="list-name">${esc(s.name)}</div><div class="list-sub">#${esc(s.id)}</div></div><div class="list-side"><b>${fmtCount(s.members)}</b>membres</div></div>`).join('')
+      ? d.servers.map(s => `<div class="list-row"><div class="srv-ico">${s.icon ? `<img src="${esc(s.icon)}" alt="">` : esc(initialOf(s.name))}</div><div class="list-main"><div class="list-name">${esc(s.name)}</div><div class="list-sub">#${esc(s.id)}</div></div><div class="list-side"><b>${fmtCount(s.members)}</b>membres</div>${d.configurable ? `<button class="btn small" type="button" data-action="gv4-open" data-gid="${esc(s.id)}">Réglages</button>` : ''}</div>`).join('')
       : `<div class="empty"><b>Aucun serveur</b>${d.online ? "Ce bot n'est dans aucun serveur." : 'Le bot doit être en ligne pour afficher ses serveurs.'}</div>`;
     const errors = (d.errors || []).length
       ? d.errors.slice(0, 8).map(e => `<div class="err-row"><div class="err-head"><span class="pill danger">${esc(e.source || 'erreur')}</span><span>${esc(fmtAgo(e.at))}</span></div><div class="err-msg">${esc(e.message)}</div></div>`).join('')
@@ -687,6 +688,133 @@
       </div>`;
   }
 
+  // ------------------------- réglages Gestion V4 d'un serveur -------------------------
+
+  function gv4Options(list, selected, extra) {
+    return (extra || []).concat(list.map(c => [c.id, c.name])).map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(selected ?? '') ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  }
+
+  function gv4Check(name, label, on) {
+    return `<label class="gv4-check"><input type="checkbox" name="${esc(name)}" ${on ? 'checked' : ''}> <span>${esc(label)}</span></label>`;
+  }
+
+  function gv4Multi(name, list, selected, prefix) {
+    const set = new Set((selected || []).map(String));
+    return `<select name="${esc(name)}" multiple size="6" class="gv4-multi">${list.map(c => `<option value="${esc(c.id)}" ${set.has(String(c.id)) ? 'selected' : ''}>${esc(prefix(c) + c.name)}</option>`).join('')}</select>`;
+  }
+
+  function gv4RewardRow(r, roles) {
+    const opts = roles.filter(x => x.usable || x.id === r.roleId).map(x => `<option value="${esc(x.id)}" ${x.id === r.roleId ? 'selected' : ''}>@${esc(x.name)}</option>`).join('');
+    return `<div class="gv4-reward"><input type="number" min="1" max="500" data-rw="level" value="${esc(r.level || '')}" placeholder="Niveau"><select data-rw="role"><option value="">Choisir un rôle…</option>${opts}</select><button class="btn small ghost" type="button" data-action="gv4-rw-del">Retirer</button></div>`;
+  }
+
+  function gv4ModalHtml() {
+    const c = S.gv4;
+    const d = S.detail;
+    if (!c) return '';
+    const l = c.levels;
+    const chName = ch => (ch.type === 4 ? 'Catégorie · ' : ch.type === 2 || ch.type === 13 ? 'Vocal · ' : '#');
+    const textCh = c.channels;
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal" role="dialog" aria-modal="true">
+          <div class="modal-head">
+            <div>
+              <h3 style="margin:0;font-size:18px">Réglages de ${esc(c.guild.name)}</h3>
+              <div class="muted small">${esc(d.name || d.product)} · ces réglages ne valent que pour ce serveur</div>
+            </div>
+            <button class="icon-btn" type="button" data-action="back-detail" aria-label="Retour">${ICONS.close}</button>
+          </div>
+          <form data-form="gv4" data-id="${esc(d.id)}" data-gid="${esc(c.guild.id)}">
+            <div class="fold-stack">
+              ${foldHtml('gv4-general', 'Général', `
+                <div class="form-row">
+                  <div class="field"><label>Préfixe</label><input name="prefix" maxlength="5" value="${esc(c.prefix)}" placeholder="${esc(c.defaultPrefix)}"></div>
+                  <div class="field"><label>Salon des logs</label><select name="logsChannel">${gv4Options(textCh, c.logsChannel, [['', 'Aucun']])}</select></div>
+                </div>`, isGv4Open('gv4-general', true))}
+              ${foldHtml('gv4-levels', 'Niveaux', `
+                ${gv4Check('lv_enabled', 'Activer le système de niveaux', l.enabled)}
+                <div class="form-row">
+                  <div class="field"><label>XP minimum par message</label><input type="number" name="lv_xpMin" min="1" max="500" value="${esc(l.xpMin)}"></div>
+                  <div class="field"><label>XP maximum par message</label><input type="number" name="lv_xpMax" min="1" max="1000" value="${esc(l.xpMax)}"></div>
+                  <div class="field"><label>Délai entre deux gains (s)</label><input type="number" name="lv_cooldown" min="0" max="3600" value="${esc(l.cooldown)}"></div>
+                </div>
+                <div class="field"><label>Annonce des passages de niveau</label><select name="lv_channelId">${gv4Options(textCh, l.channelId ?? '', [['', 'Dans le salon du message'], ['off', 'Ne pas annoncer']])}</select></div>
+                <div class="field"><label>Message d'annonce</label><input name="lv_message" maxlength="500" value="${esc(l.message)}"><div class="muted small">Variables : {user}, {username}, {level}, {server}</div></div>
+                ${gv4Check('lv_stack', 'Garder tous les rôles de niveau (sinon seulement le plus haut)', l.stack)}
+                <div class="field"><label>Rôles gagnés par niveau</label>
+                  <div class="gv4-rewards">${l.rewards.map(r => gv4RewardRow(r, c.roles)).join('')}</div>
+                  <button class="btn small" type="button" data-action="gv4-rw-add">Ajouter une récompense</button>
+                </div>
+                <div class="form-row">
+                  <div class="field"><label>Salons sans XP</label>${gv4Multi('lv_noXpChannels', c.noXpChannelChoices, l.noXpChannels, chName)}</div>
+                  <div class="field"><label>Rôles sans XP</label>${gv4Multi('lv_noXpRoles', c.roles, l.noXpRoles, () => '@')}</div>
+                </div>
+                <div class="muted small">Ctrl + clic pour en choisir plusieurs.</div>`, isGv4Open('gv4-levels', true))}
+              ${foldHtml('gv4-automod', 'Automod', c.automod.map(a => gv4Check(`am_${a.key}`, a.label, a.on)).join(''), isGv4Open('gv4-automod'))}
+              ${foldHtml('gv4-protect', 'Protections antiraid', `
+                <div class="gv4-grid">${c.protections.map(a => gv4Check(`pr_${a.key}`, a.label, a.on)).join('')}</div>
+                <div class="field"><label>Punition</label><select name="punition">${c.punitions.map(p => `<option value="${esc(p)}" ${p === c.punition ? 'selected' : ''}>${esc({ derank: 'Retirer les rôles', kick: 'Expulser', ban: 'Bannir' }[p] || p)}</option>`).join('')}</select></div>`, isGv4Open('gv4-protect'))}
+            </div>
+            <div class="form-actions">
+              <button class="btn ghost small" type="button" data-action="back-detail">Retour</button>
+              <button class="btn primary small" type="submit">Enregistrer</button>
+            </div>
+          </form>
+        </div>
+      </div>`;
+  }
+
+  function isGv4Open(key, dflt) {
+    if (S.openFolds && key in S.openFolds) return Boolean(S.openFolds[key]);
+    return Boolean(dflt);
+  }
+
+  async function openGv4(gid) {
+    if (!S.detail) return;
+    try {
+      S.gv4 = await api(`/api/bots/${S.detail.id}/guilds/${gid}/config`);
+      S.openFolds = {};
+      S.modal = 'gv4';
+      renderModal();
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  }
+
+  function gv4Body(form) {
+    const val = n => form.querySelector(`[name="${n}"]`);
+    const checked = n => Boolean(val(n) && val(n).checked);
+    const multi = n => [...(val(n) ? val(n).selectedOptions : [])].map(o => o.value);
+    const c = S.gv4;
+    const rewards = [...form.querySelectorAll('.gv4-reward')].map(row => ({
+      level: Number(row.querySelector('[data-rw=level]').value),
+      roleId: row.querySelector('[data-rw=role]').value,
+    })).filter(r => r.level && r.roleId);
+    const body = {
+      prefix: val('prefix').value.trim(),
+      logsChannel: val('logsChannel').value || null,
+      levels: {
+        enabled: checked('lv_enabled'),
+        xpMin: Number(val('lv_xpMin').value),
+        xpMax: Number(val('lv_xpMax').value),
+        cooldown: Number(val('lv_cooldown').value),
+        channelId: val('lv_channelId').value || null,
+        message: val('lv_message').value,
+        stack: checked('lv_stack'),
+        rewards,
+        noXpChannels: multi('lv_noXpChannels'),
+        noXpRoles: multi('lv_noXpRoles'),
+      },
+      automod: {},
+      protections: {},
+      punition: val('punition').value,
+    };
+    for (const a of c.automod) body.automod[a.key] = checked(`am_${a.key}`);
+    for (const a of c.protections) body.protections[a.key] = checked(`pr_${a.key}`);
+    return body;
+  }
+
   function tokenModalHtml() {
     const d = S.detail;
     return `
@@ -738,10 +866,11 @@
       modalRoot.innerHTML = '';
       return;
     }
-    modalRoot.innerHTML = S.modal === 'token' ? tokenModalHtml() : detailModalHtml();
+    modalRoot.innerHTML = S.modal === 'token' ? tokenModalHtml() : S.modal === 'gv4' && S.gv4 ? gv4ModalHtml() : detailModalHtml();
   }
 
   function closeModal() {
+    S.gv4 = null;
     S.detail = null;
     S.openFolds = {};
     S.modal = null;
@@ -894,6 +1023,15 @@
         return;
       }
       if (!Number.isFinite(id)) return;
+      if (kind === 'gv4') {
+        const gid = form.dataset.gid;
+        const res = await api(`/api/bots/${id}/guilds/${gid}/config`, { method: 'POST', body: gv4Body(form) });
+        S.openFolds = openFoldsInModal();
+        S.gv4 = res.config || S.gv4;
+        renderModal();
+        toast(res.message || 'Réglages enregistrés.', 'success');
+        return;
+      }
       if (kind === 'token') {
         const token = String(form.querySelector('[name=token]')?.value || '').trim();
         if (!token) return toast('Colle le token du bot.', 'error');
@@ -964,7 +1102,16 @@
         closeModal();
       } else if (action === 'back-detail') {
         S.modal = null;
+        S.gv4 = null;
         renderModal();
+      } else if (action === 'gv4-open') {
+        await openGv4(actionBtn.dataset.gid);
+      } else if (action === 'gv4-rw-add') {
+        const box = modalRoot.querySelector('.gv4-rewards');
+        if (box && S.gv4) box.insertAdjacentHTML('beforeend', gv4RewardRow({ level: '', roleId: '' }, S.gv4.roles));
+      } else if (action === 'gv4-rw-del') {
+        const row = actionBtn.closest('.gv4-reward');
+        if (row) row.remove();
       } else if (action === 'logout') {
         window.location.href = '/auth/logout';
       } else if (action === 'refresh') {

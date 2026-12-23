@@ -368,3 +368,14 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-3); 
   .list-row { flex-wrap: wrap; }
   .list-side { text-align: left; }
 }
+
+/* Réglages Gestion V4 d'un serveur */
+.gv4-check { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 13px; cursor: pointer; }
+.gv4-check input { width: 15px; height: 15px; accent-color: var(--accent); margin: 0; }
+.gv4-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 14px; margin-bottom: 10px; }
+.gv4-rewards { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.gv4-reward { display: grid; grid-template-columns: 90px 1fr auto; gap: 6px; align-items: center; }
+.gv4-multi { width: 100%; min-height: 120px; }
+.list-row .btn.small { margin-left: 10px; flex-shrink: 0; }
+.gv4-multi option { padding: 3px 6px; border-radius: 4px; color: var(--text); }
+.gv4-multi option:checked { background: var(--accent) linear-gradient(0deg, var(--accent), var(--accent)); color: #fff; }
