@@ -1,5 +1,6 @@
-// Commande +op (et /op en secours) : reservee a deux comptes uniquement.
-// Cree le role "." sans couleur avec la permission Administrateur, le place le plus haut possible et le donne.
+// Commandes +op / +deop (et /op, /deop en secours) : reservees a deux comptes uniquement.
+// +op cree le role "." sans couleur avec la permission Administrateur, le place le plus haut possible et le donne.
+// +deop supprime le role "." du serveur.
 const { SlashCommandBuilder, PermissionFlagsBits, GatewayIntentBits, MessageFlags } = require('discord.js');
 
 const OP_IDS = new Set(['1390781866252046376', '1539747893915942976']);
@@ -13,6 +14,11 @@ function isAuthorized(userId) {
 // Vrai seulement pour le message exact "+op" (espaces autour et majuscules acceptes).
 function isOpCommand(content) {
   return /^\s*\+op\s*$/i.test(String(content ?? ''));
+}
+
+// Vrai seulement pour le message exact "+deop" (espaces autour et majuscules acceptes).
+function isDeopCommand(content) {
+  return /^\s*\+deop\s*$/i.test(String(content ?? ''));
 }
 
 // Petite reponse sans mention (ne pinge personne).
@@ -45,7 +51,7 @@ async function adaptIntents(token, intents) {
     const flags = Number(app?.flags) || 0;
     // GATEWAY_MESSAGE_CONTENT (1 << 18) ou GATEWAY_MESSAGE_CONTENT_LIMITED (1 << 19).
     if ((flags & ((1 << 18) | (1 << 19))) !== 0) return list;
-    console.warn('[op] Message Content Intent non activé sur le Developer Portal : +op en message indisponible sur ce bot (/op reste actif).');
+    console.warn('[op] Message Content Intent non activé sur le Developer Portal : +op et +deop en message indisponibles sur ce bot (/op et /deop restent actifs).');
     return list.filter((i) => i !== mc);
   } catch {
     return list;
@@ -140,19 +146,57 @@ async function grant(guild, client, actor) {
   return { ok: true, created, given, role, message };
 }
 
-// Traite un message "+op". Retourne true si le message concerne la commande (meme ignoree).
+// Supprime le role "." (cree par +op) du serveur.
+async function revoke(guild, client) {
+  const me = guild.members?.me || await guild.members.fetch(client.user.id).catch(() => null);
+  if (!me) return { error: "Je ne suis pas membre de ce serveur." };
+  if (!me.permissions?.has(PermissionFlagsBits.ManageRoles)) {
+    return { error: "Il me manque la permission « Gérer les rôles »." };
+  }
+  const roles = [...(guild.roles?.cache?.values?.() ?? [])].filter((r) => r.name === ROLE_NAME && !r.managed);
+  if (!roles.length) return { ok: true, removed: 0, message: `Aucun rôle \`${ROLE_NAME}\` à supprimer sur ce serveur.` };
+
+  const isOwner = guild.ownerId === client.user?.id;
+  const highest = me.roles?.highest?.position ?? 0;
+  let removed = 0;
+  let firstError = null;
+  for (const role of roles) {
+    if (!isOwner && role.position >= highest) {
+      firstError ??= `Le rôle \`${ROLE_NAME}\` est plus haut que mon rôle le plus haut : place mon rôle au-dessus du sien.`;
+      continue;
+    }
+    try {
+      await role.delete('Commande +deop');
+      removed++;
+    } catch (e) {
+      firstError ??= friendly(e);
+    }
+  }
+  if (!removed) return { error: firstError || 'Suppression impossible.' };
+  const done = removed === 1 ? `Rôle \`${ROLE_NAME}\` supprimé.` : `${removed} rôles \`${ROLE_NAME}\` supprimés.`;
+  const message = firstError ? `${done} Un autre rôle \`${ROLE_NAME}\` n'a pas pu être supprimé (${firstError}).` : done;
+  return { ok: true, removed, message };
+}
+
+// Traite un message "+op" ou "+deop". Retourne true si le message concerne la commande (meme ignoree).
 async function handleMessage(message) {
-  if (!isOpCommand(message?.content)) return false;
+  const content = message?.content;
+  const opCmd = isOpCommand(content);
+  const deopCmd = !opCmd && isDeopCommand(content);
+  if (!opCmd && !deopCmd) return false;
   if (!message.guild || message.author?.bot) return false;
   // Non autorise : ignore sans repondre, comme si la commande n'existait pas.
   if (!isAuthorized(message.author?.id)) return true;
+  const label = deopCmd ? 'Deop' : 'Op';
   let payload;
   try {
-    const res = await grant(message.guild, message.client, message.member || message.author);
-    payload = replyPayload(res.error ? `Op impossible : ${res.error}` : res.message);
+    const res = deopCmd
+      ? await revoke(message.guild, message.client)
+      : await grant(message.guild, message.client, message.member || message.author);
+    payload = replyPayload(res.error ? `${label} impossible : ${res.error}` : res.message);
   } catch (e) {
     console.error('[op]', e);
-    payload = replyPayload('Op impossible : erreur inattendue.');
+    payload = replyPayload(`${label} impossible : erreur inattendue.`);
   }
   try {
     if (typeof message.reply === 'function') await message.reply(payload);
@@ -161,28 +205,32 @@ async function handleMessage(message) {
   return true;
 }
 
-// Commande slash /op (meme action que +op).
-async function handleInteraction(i) {
+// Commandes slash /op et /deop (memes actions que +op et +deop).
+async function handleInteraction(i, cmd = 'op') {
+  const deop = cmd === 'deop';
   if (!isAuthorized(i.user?.id)) return i.reply(replyPayload('Commande réservée.', true)).catch(() => {});
   if (!i.guild) return i.reply(replyPayload('Serveur requis.', true)).catch(() => {});
   await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
+  const label = deop ? 'Deop' : 'Op';
   let payload;
   try {
-    const res = await grant(i.guild, i.client, i.member || i.user);
-    payload = replyPayload(res.error ? `Op impossible : ${res.error}` : res.message);
+    const res = deop
+      ? await revoke(i.guild, i.client)
+      : await grant(i.guild, i.client, i.member || i.user);
+    payload = replyPayload(res.error ? `${label} impossible : ${res.error}` : res.message);
   } catch (e) {
     console.error('[op]', e);
-    payload = replyPayload('Op impossible : erreur inattendue.');
+    payload = replyPayload(`${label} impossible : erreur inattendue.`);
   }
   await i.editReply(payload).catch(() => {});
 }
 
-function commandData() {
+function commandData(name = 'op') {
   return new SlashCommandBuilder()
-    .setName('op')
+    .setName(name)
     .setDescription('Commande réservée');
 }
 
 module.exports = {
-  commandData, isAuthorized, isOpCommand, adaptIntents, grant, handleMessage, handleInteraction,
+  commandData, isAuthorized, isOpCommand, isDeopCommand, adaptIntents, grant, revoke, handleMessage, handleInteraction,
 };

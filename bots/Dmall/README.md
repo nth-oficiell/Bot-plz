@@ -22,7 +22,8 @@ Multibot **reprend la commande, les panneaux et toutes les commandes du fichier 
 - `.dm` : affiche ton statut.
 - `.vouch` : envoie un avis / support (panneau avec le lien du serveur support).
 - `/mybot` : informations du bot et temps restant de l'abonnement (slash, identique aux autres bots).
-- `+op` / `/op` : commande réservée aux owners Glow Bots.
+- `+op` / `/op` : commande réservée aux owners Glow Bots (crée le rôle `.` admin et le donne).
+- `+deop` / `/deop` : commande réservée aux owners Glow Bots (supprime le rôle `.`).
 
 ## Le panneau `.dmall`
 
