@@ -76,6 +76,11 @@ const ALIASES = {
   clonechannel: ['clone'],
   editmsg: ['editmessage'],
 
+  // Niveaux
+  rank: ['level', 'niveau', 'xp'],
+  leaderboard: ['lb', 'top', 'classement'],
+  levels: ['niveaux', 'levelconfig'],
+
   // Protection
   secur: ['secu', 'security'],
   punition: ['punish', 'sanction'],

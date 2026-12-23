@@ -11,6 +11,7 @@ const tickets = require('../src/tickets');
 const ticketrun = require('../src/ticketrun');
 const op = require('../src/op');
 const salonsroles = require('../src/salonsroles');
+const levels = require('../src/levels');
 
 module.exports = {
   name: 'messageCreate',
@@ -58,6 +59,7 @@ module.exports = {
     if (!handled) {
       try { await autoresponder.onMessage(message); } catch (e) { console.error('[autoresponder]', e); }
       try { await afk.onMessage(message); } catch (e) { console.error('[afk]', e); }
+      try { await levels.onMessage(message); } catch (e) { console.error('[levels]', e); }
     }
     try { sticky.onMessage(message); } catch (e) { console.error('[sticky]', e); }
   }

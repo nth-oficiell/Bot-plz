@@ -12,6 +12,7 @@ const { data, save } = require('./db');
 const runner = require('./runner');
 const errorlog = require('./errorlog');
 const blacklist = require('./blacklist');
+const gestionpanel = require('./gestionpanel');
 
 const ROOT = path.join(__dirname, '..');
 const WEB_DIR = path.join(ROOT, 'web');
@@ -973,7 +974,7 @@ async function botDetail(s, isOwnerView) {
     : null;
   const owner = await publicUser(s.ownerId);
   if (owner) view.owner = owner;
-  return { ...view, servers, errors, invite, ownerView: Boolean(isOwnerView) };
+  return { ...view, servers, errors, invite, ownerView: Boolean(isOwnerView), configurable: gestionpanel.isGestion(s) };
 }
 
 function serversPayload(uid, isOwner) {
@@ -1199,6 +1200,26 @@ async function handle(req, res) {
     if (!parsed) return;
     const result = await actBlacklistRemove(parsed.body.userId, await actorOf(uid));
     return json(res, result.ok ? 200 : 400, result);
+  }
+
+  // Réglages Gestion V4 d'un serveur : GET pour lire, POST pour enregistrer.
+  const gm = /^\/api\/bots\/(\d+)\/guilds\/(\d{15,22})\/config$/.exec(pathname);
+  if (gm) {
+    const sub = findBot(gm[1]);
+    if (!sub) return json(res, 404, { error: 'Bot introuvable.' });
+    if (!isOwner && String(sub.ownerId) !== String(uid)) return json(res, 403, { error: 'Accès refusé.' });
+    if (!gestionpanel.isGestion(sub)) return json(res, 400, { error: `Réglages disponibles seulement pour ${gestionpanel.PRODUCT}.` });
+    try {
+      if (method === 'GET') return json(res, 200, gestionpanel.getConfig(sub, runner, gm[2]));
+      if (method !== 'POST') return json(res, 405, { error: 'Méthode non autorisée.' });
+      const parsed = await readBody();
+      if (!parsed) return;
+      const { guild, changed } = gestionpanel.applyConfig(sub, runner, gm[2], parsed.body);
+      logAudit(await actorOf(uid), 'gestion_config', `${guild.name} : ${changed.join(', ') || 'aucun changement'}`, targetOf(sub));
+      return json(res, 200, { ok: true, message: 'Réglages enregistrés.', config: gestionpanel.getConfig(sub, runner, gm[2]) });
+    } catch (e) {
+      return json(res, e.status || 500, { ok: false, error: e.status ? e.message : 'Erreur interne.' });
+    }
   }
 
   const m = /^\/api\/bots\/(\d+)(?:\/([a-z]+))?$/.exec(pathname);
