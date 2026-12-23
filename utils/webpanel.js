@@ -845,13 +845,43 @@ async function actBulk(uid, isOwner, action, actor) {
 
 // ------------------------------- blacklist globale (owners) -------------------------------
 
+function usernameOf(id) {
+  const known = knownUser(id);
+  return known && known.username && known.username !== 'Utilisateur' ? known.username : null;
+}
+
+// Blacklists des bots du produit Blacklist : stockées par le bot dans Buyer/<id>/data/db.json
+// sous la forme { utilisateurId: { reason, date, authorId } }.
+function productBlacklistLists() {
+  const lists = [];
+  for (const s of Array.isArray(data.subs) ? data.subs : []) {
+    if (String(s.product || '').toLowerCase() !== 'blacklist') continue;
+    let raw = null;
+    try {
+      raw = JSON.parse(fs.readFileSync(path.join(runner.dirOf(s), 'data', 'db.json'), 'utf8'));
+    } catch { continue; }
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const items = Object.entries(raw)
+      .filter(([id, e]) => /^\d{15,21}$/.test(id) && e && typeof e === 'object')
+      .map(([id, e]) => ({
+        id,
+        username: usernameOf(id),
+        reason: String(e.reason || '').slice(0, 300),
+        at: Number(e.date ?? e.at) || null,
+        by: e.authorId ? String(e.authorId) : null,
+      }))
+      .sort((a, b) => (b.at || 0) - (a.at || 0));
+    if (!items.length) continue;
+    lists.push({ subId: s.id, name: s.name || s.product || `Bot n°${s.id}`, total: items.length, items });
+  }
+  return lists;
+}
+
 function blacklistPayload() {
-  const items = blacklist.list().map(e => {
-    const known = knownUser(e.id);
-    const username = known && known.username && known.username !== 'Utilisateur' ? known.username : null;
-    return { ...e, username };
-  }).sort((a, b) => (b.at || 0) - (a.at || 0));
-  return { scope: 'owner', total: items.length, items };
+  const items = blacklist.list().map(e => ({ ...e, username: usernameOf(e.id) })).sort((a, b) => (b.at || 0) - (a.at || 0));
+  const botLists = productBlacklistLists();
+  const botTotal = botLists.reduce((n, l) => n + l.total, 0);
+  return { scope: 'owner', total: items.length, items, botLists, botTotal };
 }
 
 async function actBlacklistAdd(userId, reason, actor) {

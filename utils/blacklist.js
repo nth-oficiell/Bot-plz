@@ -6,9 +6,40 @@ const { data, save } = require('./db');
 // Partage via globalThis pour que les copies du produit Manager (bots perso) y accedent aussi.
 const clients = (globalThis.__glowBotClients ??= new Map());
 
+function normalizeEntry(value) {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    return {
+      by: value.by ? String(value.by) : null,
+      reason: String(value.reason || '').trim().slice(0, 300),
+      at: Number(value.at) || Date.now()
+    };
+  }
+  return { by: null, reason: typeof value === 'string' ? value.trim().slice(0, 300) : '', at: Date.now() };
+}
+
 function store() {
-  if (!data.blacklist || typeof data.blacklist !== 'object' || Array.isArray(data.blacklist)) data.blacklist = {};
-  return data.blacklist;
+  const current = data.blacklist;
+  // Format normal : objet { id: { by, reason, at } }.
+  if (current && typeof current === 'object' && !Array.isArray(current)) {
+    if (current.users === undefined || Object.keys(current).some(k => k !== 'users')) return current;
+  }
+  // Anciens formats possibles : tableau [id, ...], { users: [...] } ou { users: { id: ... } }.
+  const source = Array.isArray(current) ? current : (current && typeof current === 'object' ? current.users : null);
+  const next = {};
+  if (Array.isArray(source)) {
+    for (const item of source) {
+      const isObj = Boolean(item && typeof item === 'object');
+      const id = String(isObj ? item.id ?? '' : item ?? '').trim();
+      if (id) next[id] = isObj ? normalizeEntry(item) : { by: null, reason: '', at: Date.now() };
+    }
+  } else if (source && typeof source === 'object') {
+    for (const [id, item] of Object.entries(source)) {
+      if (String(id).trim()) next[id] = normalizeEntry(item);
+    }
+  }
+  data.blacklist = next;
+  save();
+  return next;
 }
 
 function isBlacklisted(userId) {

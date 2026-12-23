@@ -93,6 +93,7 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-3); 
   padding: 18px 12px 14px; background: #0e1013; border-right: 1px solid var(--border);
 }
 .sidebar .brand-row { margin: 0 6px; }
+.nav-select { display: none; }
 .nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 .nav-item {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px;
@@ -227,7 +228,8 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-3); 
 .meta-val { font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bot-owner { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 12px; color: var(--text-2); }
 .bot-owner img { width: 18px; height: 18px; border-radius: 50%; }
-.bot-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.bot-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.bot-action-select { flex: 1; min-width: 120px; }
 .empty {
   padding: 28px 18px; text-align: center; color: var(--muted); font-size: 13px;
   border: 1px dashed var(--border-2); border-radius: var(--radius);
@@ -280,7 +282,8 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-3); 
 }
 .modal.narrow { max-width: 460px; }
 .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-.modal-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+.modal-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
+.modal-actions .detail-action-select { min-width: 200px; height: 32px; }
 .mini-grid {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; margin-bottom: 16px;
   background: var(--border); border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
@@ -336,7 +339,6 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-3); 
 
 /* ---------------- actions groupées, owner, blacklist, activité ---------------- */
 .toolbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
-.bulk-bar { display: flex; gap: 6px; flex-wrap: wrap; }
 .filter-select {
   height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface);
   color: var(--text-2); outline: none; font-size: 12.5px; font-weight: 500; cursor: pointer;
@@ -352,13 +354,13 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-3); 
 .tool-block.danger-zone { background: rgba(244, 112, 103, 0.04); border-color: rgba(244, 112, 103, 0.25); }
 .tool-title { font-size: 12px; font-weight: 600; color: var(--text-2); }
 .tool-block > .btn { align-self: flex-start; }
-.chip-row { display: flex; gap: 5px; flex-wrap: wrap; }
 .inline-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.inline-form input {
+.inline-form input, .inline-form select {
   flex: 1; min-width: 110px; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--border-2);
   background: var(--bg); color: var(--text); outline: none; font-size: 12.5px;
 }
-.inline-form input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(76, 125, 255, 0.22); }
+.inline-form select option { background: #131519; }
+.inline-form input:focus, .inline-form select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(76, 125, 255, 0.22); }
 .audit-row { align-items: flex-start; }
 .audit-row .pill { flex: none; margin-top: 1px; }
 
@@ -370,8 +372,8 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-3); 
     padding: 12px 16px; gap: 10px; border-right: 0; border-bottom: 1px solid var(--border);
   }
   .sidebar .brand-row { margin: 0; }
-  .nav { flex-direction: row; flex-wrap: wrap; flex: 1; min-width: 100%; order: 3; }
-  .nav-item { width: auto; padding: 7px 10px; }
+  .nav { display: none; }
+  .nav-select { display: block; flex: 1 1 100%; order: 3; height: 38px; }
   .side-foot { flex-direction: row; align-items: center; border-top: 0; padding-top: 0; margin-left: auto; }
   .topbar { padding: 16px 18px 12px; }
   .content { padding: 16px 18px 34px; }
