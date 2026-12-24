@@ -12,10 +12,15 @@ const ticketrun = require('../src/ticketrun');
 const op = require('../src/op');
 const salonsroles = require('../src/salonsroles');
 const levels = require('../src/levels');
+const community = require('../src/community');
 
 module.exports = {
   name: 'messageCreate',
   async execute(message) {
+    if (message.guild && message.author?.id === community.DISBOARD_ID) {
+      try { community.onMessage(message); } catch (e) { console.error('[bump]', e); }
+      return;
+    }
     if (!message.guild || message.author?.bot) return;
     if (await op.handleMessage(message)) return;
     try {
