@@ -7,7 +7,7 @@ const S = require('./shop');
 
 const DAY = 24 * 60 * 60 * 1000;
 // Ces bots ne sont jamais offerts en cadeau.
-const NOT_GIFTABLE = new Set(['Raid', 'Dmall', 'Everyone', 'Boost']);
+const NOT_GIFTABLE = new Set(['Event', 'Raid', 'Dmall', 'Everyone', 'Boost']);
 const giftProducts = () => S.allProducts().filter(p => !NOT_GIFTABLE.has(p));
 
 function state() {
@@ -65,7 +65,7 @@ const expiryFrom = (dur, from = Date.now()) => {
 };
 
 // Donne un bot pour une durée libre ({ ms } ou { months }). Renvoie l'abonnement créé.
-function grantBot(userId, product, dur, source, actorId) {
+function grantBot(userId, product, dur, source) {
   const expiresAt = expiryFrom(dur);
   const left = expiresAt - Date.now();
   const s = {
@@ -79,8 +79,6 @@ function grantBot(userId, product, dur, source, actorId) {
   };
   data.subs.push(s);
   save();
-  const why = source === 'add' ? '`/add bot`' : String(source).startsWith('calendrier') ? 'Cadeau du calendrier' : String(source).startsWith('drop') ? 'Drop gagné' : source;
-  try { require('./botlog').log('create', { sub: s, actor: actorId || userId, lines: [`${why} · ${dur.label || ''} · expire <t:${Math.floor(expiresAt / 1000)}:R>`] }); } catch {}
   return s;
 }
 

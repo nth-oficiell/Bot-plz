@@ -41,7 +41,7 @@ const getS = id => {
 };
 
 // Bots retires de la vente (/buybot et /add bot) : ils restent disponibles pour le renouvellement.
-const HIDDEN_PRODUCTS = ['Ghost backup JS', 'Gestion V4', 'OAuth2 Restore', 'Everyone', 'Dmall'];
+const HIDDEN_PRODUCTS = ['Event', 'Ghost backup JS', 'Gestion V4', 'OAuth2 Restore', 'Everyone', 'Dmall'];
 const isHiddenProduct = name => HIDDEN_PRODUCTS.includes(name);
 
 const readProducts = includeHidden => {
@@ -346,7 +346,6 @@ function grantOrder(order) {
       }
     }
   }
-  try { for (const g of out) require('./botlog').log(g.renewed ? 'renew' : 'create', { sub: g.sub, actor: order.userId, lines: [`Commande \`${order.id}\` · expire <t:${Math.floor(g.sub.expiresAt / 1000)}:R>`] }); } catch {}
   if (order.coupon) {
     const coupon = coupons()[normalizeCode(order.coupon)];
     if (coupon) coupon.uses = (coupon.uses || 0) + 1;
