@@ -12,7 +12,6 @@ const { data, save } = require('./db');
 const runner = require('./runner');
 const errorlog = require('./errorlog');
 const blacklist = require('./blacklist');
-const gestionpanel = require('./gestionpanel');
 const botsettings = require('./botsettings');
 const guildstats = require('./guildstats');
 
@@ -994,7 +993,7 @@ async function botDetail(s, isOwnerView) {
     : null;
   const owner = await publicUser(s.ownerId);
   if (owner) view.owner = owner;
-  return { ...view, servers, errors, invite, ownerView: Boolean(isOwnerView), configurable: gestionpanel.isGestion(s), guildSettings: botsettings.hasGuildSettings(s), stats: !botsettings.BLOCKED.has(s.product), botSettings: botsettings.hasBotSettings(s, runner) };
+  return { ...view, servers, errors, invite, ownerView: Boolean(isOwnerView), guildSettings: botsettings.hasGuildSettings(s), stats: !botsettings.BLOCKED.has(s.product), botSettings: botsettings.hasBotSettings(s, runner) };
 }
 
 function serversPayload(uid, isOwner) {
@@ -1116,6 +1115,7 @@ async function statePayload(req) {
   return {
     brand: s.brand,
     shop: require('./shop').shopCatalog(),
+    banner: await require('./banner').url(clientRef),
     configured: info.ok,
     info: { appId: info.appId, mode: info.mode, auth: info.auth, redirectUri: info.redirectUri, missing: info.missing },
     user,
@@ -1130,7 +1130,7 @@ function readJson(req) {
     let size = 0;
     req.on('data', chunk => {
       size += chunk.length;
-      if (size > 32768) {
+      if (size > 131072) {
         reject(httpError(413, 'Corps trop volumineux.'));
         try { req.destroy(); } catch {}
         return;
@@ -1236,24 +1236,33 @@ async function handle(req, res) {
     return json(res, result.ok ? 200 : 400, result);
   }
 
-  // Réglages Gestion V4 d'un serveur : GET pour lire, POST pour enregistrer.
-  const gm = /^\/api\/bots\/(\d+)\/guilds\/(\d{15,22})\/config$/.exec(pathname);
-  if (gm) {
-    const sub = findBot(gm[1]);
+  // Bouton d'une section de réglages (ex. envoyer le panneau de tickets).
+  const am = /^\/api\/bots\/(\d+)\/guilds\/(\d{15,22})\/action$/.exec(pathname);
+  if (am) {
+    const sub = findBot(am[1]);
     if (!sub) return json(res, 404, { error: 'Bot introuvable.' });
     if (!isOwner && String(sub.ownerId) !== String(uid)) return json(res, 403, { error: 'Accès refusé.' });
-    if (!gestionpanel.isGestion(sub)) return json(res, 400, { error: `Réglages disponibles seulement pour ${gestionpanel.PRODUCT}.` });
+    if (method !== 'POST') return json(res, 405, { error: 'Méthode non autorisée.' });
+    const parsed = await readBody();
+    if (!parsed) return;
     try {
-      if (method === 'GET') return json(res, 200, gestionpanel.getConfig(sub, runner, gm[2]));
-      if (method !== 'POST') return json(res, 405, { error: 'Méthode non autorisée.' });
-      const parsed = await readBody();
-      if (!parsed) return;
-      const { guild, changed } = gestionpanel.applyConfig(sub, runner, gm[2], parsed.body);
-      logAudit(await actorOf(uid), 'gestion_config', `${guild.name} : ${changed.join(', ') || 'aucun changement'}`, targetOf(sub));
-      return json(res, 200, { ok: true, message: 'Réglages enregistrés.', config: gestionpanel.getConfig(sub, runner, gm[2]) });
+      const { guild, message } = await botsettings.runGuildAction(sub, runner, am[2], parsed.body.action);
+      logAudit(await actorOf(uid), 'bot_settings', `${sub.product} · ${guild.name} : ${message}`, targetOf(sub));
+      return json(res, 200, { ok: true, message });
     } catch (e) {
+      if (!e.status) console.error('[panel] action :', e);
       return json(res, e.status || 500, { ok: false, error: e.status ? e.message : 'Erreur interne.' });
     }
+  }
+
+  // Mesures en direct d'un bot (latence, événements, membres…).
+  const pm = /^\/api\/bots\/(\d+)\/perf$/.exec(pathname);
+  if (pm) {
+    const sub = findBot(pm[1]);
+    if (!sub) return json(res, 404, { error: 'Bot introuvable.' });
+    if (!isOwner && String(sub.ownerId) !== String(uid)) return json(res, 403, { error: 'Accès refusé.' });
+    if (method !== 'GET') return json(res, 405, { error: 'Méthode non autorisée.' });
+    return json(res, 200, require('./monitor').botPerf(sub.id));
   }
 
   // Statistiques d'un serveur (arrivées, départs, messages, sanctions) : GET ?days=7|30.
@@ -1293,7 +1302,7 @@ async function handle(req, res) {
       if (!parsed) return;
       let message = 'Réglages enregistrés.';
       if (gid) {
-        const { guild, changed } = botsettings.applyGuildSettings(sub, runner, gid, parsed.body);
+        const { guild, changed } = await botsettings.applyGuildSettings(sub, runner, gid, parsed.body);
         if (!changed.length) message = 'Aucun changement.';
         else logAudit(await actorOf(uid), 'bot_settings', `${sub.product} · ${guild.name} : ${changed.slice(0, 6).join(', ')}${changed.length > 6 ? '…' : ''}`, targetOf(sub));
       } else {

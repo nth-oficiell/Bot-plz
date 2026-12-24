@@ -1,5 +1,6 @@
 // Surveillance : console en mémoire, redémarrage automatique, alertes et santé des bots.
 const os = require('os');
+const { monitorEventLoopDelay } = require('perf_hooks');
 const util = require('util');
 const { data } = require('./db');
 const config = require('../config');
@@ -47,7 +48,83 @@ async function check(manager) {
   }
 }
 
+// ------------------------------- mesures en direct -------------------------------
+// Un point toutes les 5 s, 15 minutes gardées en mémoire.
+const SAMPLE_MS = 5000;
+const KEEP = 180;
+const history = [];              // { at, ram, heap, cpu, lag, free }
+const bots = new Map();          // id -> { client, count, points: [{ at, ping, events }] }
+const MB = 1048576;
+const round1 = n => Math.round(n * 10) / 10;
+let loop = null;
+let last = null;
+
+const push = (list, item) => { list.push(item); if (list.length > KEEP) list.shift(); };
+
+// Limite de mémoire de l'hébergement si elle existe (conteneur), sinon la RAM de la machine.
+function ramLimit() {
+  const total = os.totalmem();
+  const limit = typeof process.constrainedMemory === 'function' ? process.constrainedMemory() : 0;
+  return limit && limit < total ? limit : total;
+}
+
+function sample() {
+  const now = Date.now();
+  const mem = process.memoryUsage();
+  const cpu = process.cpuUsage();
+  const spent = last ? (cpu.user + cpu.system - last.cpu) / 1000 : 0; // ms de calcul depuis le dernier point
+  const elapsed = last ? now - last.at : 0;
+  last = { at: now, cpu: cpu.user + cpu.system };
+  const lag = loop ? Math.max(0, loop.mean / 1e6 - 20) : 0; // 20 ms = pas de mesure de l'horloge
+  loop?.reset();
+  if (elapsed > 0) {
+    push(history, {
+      at: now, ram: Math.round(mem.rss / MB), heap: Math.round(mem.heapUsed / MB),
+      cpu: round1(spent / elapsed * 100), lag: Number.isFinite(lag) ? round1(lag) : 0,
+    });
+  }
+  const seen = new Set();
+  for (const s of data.subs) {
+    const c = runner.get(s.id);
+    if (!c) continue;
+    seen.add(s.id);
+    let b = bots.get(s.id);
+    if (!b || b.client !== c) {
+      if (b) b.client.off?.('raw', b.onRaw);
+      const entry = { client: c, count: 0, points: b ? b.points : [] };
+      entry.onRaw = () => { entry.count++; };
+      c.on?.('raw', entry.onRaw);
+      bots.set(s.id, (b = entry));
+      continue; // premier point complet à la mesure suivante
+    }
+    const up = Boolean(c.isReady?.());
+    push(b.points, { at: now, ping: up && c.ws.ping >= 0 ? Math.round(c.ws.ping) : null, events: b.count });
+    b.count = 0;
+  }
+  for (const [id, b] of bots) if (!seen.has(id)) { b.client.off?.('raw', b.onRaw); bots.delete(id); }
+}
+
+// Événements reçus de Discord pendant la dernière minute.
+const perMinute = points => (points || []).filter(p => p.at > Date.now() - 60000).reduce((n, p) => n + p.events, 0);
+
+function botPerf(id) {
+  const c = runner.get(id);
+  const up = Boolean(c?.isReady?.());
+  const points = bots.get(id)?.points || [];
+  const guilds = up ? [...c.guilds.cache.values()] : [];
+  return {
+    up,
+    uptime: up ? c.uptime : 0,
+    ping: up && c.ws.ping >= 0 ? Math.round(c.ws.ping) : null,
+    events: perMinute(points),
+    guilds: guilds.length,
+    members: guilds.reduce((n, g) => n + (Number(g.memberCount) || 0), 0),
+    points,
+  };
+}
+
 let timer = null;
+let sampler = null;
 let busy = false;
 function start(manager) {
   if (timer) return;
@@ -57,25 +134,35 @@ function start(manager) {
     try { await check(manager); } catch (e) { console.error('[surveillance]', e); } finally { busy = false; }
   }, 60 * 1000);
   timer.unref?.();
+  loop = monitorEventLoopDelay({ resolution: 20 });
+  loop.enable();
+  sample();
+  sampler = setInterval(() => { try { sample(); } catch (e) { console.error('[mesures]', e.message); } }, SAMPLE_MS);
+  sampler.unref?.();
 }
 
 function payload(uid, isOwner) {
-  const bots = data.subs.filter(s => isOwner || String(s.ownerId) === String(uid)).map(s => {
-    const c = runner.get(s.id);
-    const up = Boolean(c?.isReady());
-    return { id: s.id, name: s.name || s.product, up, uptime: up ? c.uptime : 0, ping: up ? Math.max(0, Math.round(c.ws.ping)) : null };
+  const list = data.subs.filter(s => isOwner || String(s.ownerId) === String(uid)).map(s => {
+    const { points, ...perf } = botPerf(s.id);
+    return { id: s.id, name: s.name || s.product, product: s.product, avatar: s.avatar || null, ...perf };
   });
-  if (!isOwner) return { bots };
-  const cpu = process.cpuUsage();
+  if (!isOwner) return { bots: list };
+  const now = history[history.length - 1];
   return {
-    bots,
+    bots: list,
     lines,
     process: {
-      ram: Math.round(process.memoryUsage().rss / 1048576),
-      cpu: Math.round((cpu.user + cpu.system) / 10000 / process.uptime() / os.cpus().length * 10) / 10,
+      ram: now?.ram ?? Math.round(process.memoryUsage().rss / MB),
+      heap: now?.heap ?? 0,
+      ramLimit: Math.round(ramLimit() / MB),
+      cpu: now?.cpu ?? 0,
+      cores: os.cpus().length,
+      lag: now?.lag ?? 0,
       uptime: process.uptime() * 1000,
+      node: process.version,
+      history,
     },
   };
 }
 
-module.exports = { start, payload };
+module.exports = { start, payload, botPerf, sample };

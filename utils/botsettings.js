@@ -20,7 +20,8 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 // ------------------------------------------------------------------ outils discord
 
 const TEXT_TYPES = [0, 5];
-const VOICE_TYPES = [2];
+const VOICE_TYPES = [2, 13];
+const CHANNEL_SOURCES = { text: TEXT_TYPES, voice: VOICE_TYPES, category: [4], any: [0, 2, 4, 5, 13], members: [0, 2, 4, 5, 13, 15] };
 
 function guildOf(client, gid) {
   const g = client?.guilds?.cache?.get(String(gid));
@@ -32,7 +33,7 @@ function channelsOf(guild, types) {
   return [...guild.channels.cache.values()]
     .filter(c => types.includes(c.type))
     .sort((a, b) => (a.rawPosition ?? 0) - (b.rawPosition ?? 0))
-    .map(c => ({ id: c.id, name: c.name }));
+    .map(c => ({ id: c.id, name: c.name, type: c.type }));
 }
 
 function rolesOf(guild) {
@@ -61,17 +62,62 @@ function clean(field, raw, guild) {
     return v;
   }
   if (t === 'channel') {
-    if (!raw) return null;
+    if (!raw) {
+      if (field.required) throw fail(400, `« ${field.label} » : choisis un salon.`);
+      return null;
+    }
     const id = String(raw);
-    const types = field.source === 'voice' ? VOICE_TYPES : TEXT_TYPES;
+    const types = CHANNEL_SOURCES[field.source] || TEXT_TYPES;
     const ch = guild?.channels?.cache?.get(id);
     if (!ch || !types.includes(ch.type)) throw fail(400, `« ${field.label} » : salon introuvable.`);
     return id;
   }
+  if (t === 'channels') {
+    const types = CHANNEL_SOURCES[field.source] || TEXT_TYPES;
+    return [...new Set((Array.isArray(raw) ? raw : []).map(String))].filter(id => types.includes(guild?.channels?.cache?.get(id)?.type)).slice(0, field.maxItems || 50);
+  }
+  if (t === 'lines') {
+    const lines = [...new Set((Array.isArray(raw) ? raw : String(raw ?? '').split(/\r?\n/)).map(x => String(x).trim()).filter(Boolean))];
+    if (field.maxItems && lines.length > field.maxItems) throw fail(400, `« ${field.label} » : ${field.maxItems} lignes maximum.`);
+    for (const l of lines) {
+      if (l.length > (field.maxLength || 200)) throw fail(400, `« ${field.label} » : ${field.maxLength || 200} caractères maximum par ligne.`);
+      if (field.format === 'id' && !/^\d{15,22}$/.test(l)) throw fail(400, `« ${field.label} » : « ${l} » n’est pas un identifiant Discord.`);
+    }
+    return lines;
+  }
+  if (t === 'list') {
+    const items = Array.isArray(raw) ? raw : [];
+    if (field.maxItems && items.length > field.maxItems) throw fail(400, `« ${field.label} » : ${field.maxItems} maximum.`);
+    return items.map((it, i) => {
+      const src = it && typeof it === 'object' ? it : {};
+      const old = (field.value || []).find(o => o._id && o._id === src._id);
+      const out = src._id ? { _id: String(src._id).slice(0, 80) } : {};
+      for (const f of field.fields) {
+        try { out[f.key] = clean({ ...f, value: old ? old[f.key] : f.value }, f.key in src ? src[f.key] : f.value, guild); } catch (e) {
+          throw fail(e.status || 400, `${field.itemLabel || field.label} ${i + 1} : ${e.message}`);
+        }
+      }
+      return out;
+    });
+  }
+  if (t === 'color') {
+    const c = String(raw ?? '').trim().toLowerCase();
+    if (!c) return '';
+    const m = /^#?([0-9a-f]{6})$/.exec(c);
+    if (!m) throw fail(400, `« ${field.label} » : écris une couleur comme #8b7cff.`);
+    return `#${m[1]}`;
+  }
   if (t === 'role') {
-    if (!raw) return null;
+    if (!raw) {
+      if (field.required) throw fail(400, `« ${field.label} » : choisis un rôle.`);
+      return null;
+    }
     const id = String(raw);
     if (!guild?.roles?.cache?.has(id) || id === guild.id) throw fail(400, `« ${field.label} » : rôle introuvable.`);
+    if (field.give && id !== field.value) {
+      const role = guild.roles.cache.get(id);
+      if (role.managed || role.position >= (guild.members?.me?.roles?.highest?.position ?? 0)) throw fail(400, `« ${field.label} » : le bot ne peut pas donner ce rôle, place le rôle du bot au-dessus.`);
+    }
     return id;
   }
   if (t === 'roles') {
@@ -92,6 +138,7 @@ function clean(field, raw, guild) {
 }
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const extras = require('./gestionextras');
 
 // Garde seulement les champs connus, valides et réellement modifiés.
 // Un secret laissé vide ne change pas.
@@ -203,7 +250,7 @@ function applyBotSettings(sub, runner, isOwner, body) {
 
 function req(dir, rel) {
   const file = path.join(dir, rel);
-  if (!fs.existsSync(file)) throw fail(409, 'Cette copie du bot est trop ancienne : clique sur « Mettre à jour » puis réessaie.');
+  if (!fs.existsSync(file)) throw fail(409, 'Cette copie du bot est trop ancienne : un owner doit lancer /sync, puis réessaie.');
   return require(file);
 }
 
@@ -255,6 +302,35 @@ function saveWarns(ws, guildId, v) {
   ws.setConfig(guildId, { enabled: 'ws.enabled' in v ? v['ws.enabled'] : cfg.enabled, rules: [...rules, ...extra] });
 }
 
+// Niveaux : même module dans les deux bots Gestion.
+function levelExtraFields(lv) {
+  return [
+    { key: 'lv.stack', label: 'Garder tous les rôles gagnés (sinon seulement le plus haut)', type: 'bool', value: Boolean(lv.stack) },
+    {
+      key: 'lv.rewards', label: 'Rôles gagnés par niveau', type: 'list', maxItems: 25, itemLabel: 'Récompense', addLabel: 'Ajouter une récompense', compact: true,
+      fields: [
+        { key: 'level', label: 'Niveau', type: 'number', min: 1, max: 500, value: 5 },
+        { key: 'roleId', label: 'Rôle', type: 'role', required: true, value: null },
+      ],
+      value: lv.rewards.map(r => ({ level: r.level, roleId: r.roleId })),
+    },
+    { key: 'lv.noXpChannels', label: 'Salons sans XP', type: 'channels', source: 'members', value: lv.noXpChannels },
+    { key: 'lv.noXpRoles', label: 'Rôles sans XP', type: 'roles', maxItems: 50, value: lv.noXpRoles },
+  ];
+}
+
+function saveLevels(levels, gid, v) {
+  if (!Object.keys(v).some(k => k.startsWith('lv.'))) return;
+  const cur = levels.config(gid);
+  const patch = {};
+  for (const k of ['enabled', 'xpMin', 'xpMax', 'cooldown', 'message', 'stack', 'rewards', 'noXpChannels', 'noXpRoles']) if (`lv.${k}` in v) patch[k] = v[`lv.${k}`];
+  if (patch.message === '') patch.message = levels.DEFAULT_MESSAGE;
+  const announce = 'lv.announce' in v ? v['lv.announce'] : cur.channelId !== 'off';
+  const ch = 'lv.channelId' in v ? v['lv.channelId'] : (cur.channelId === 'off' ? null : cur.channelId);
+  patch.channelId = announce ? (ch || null) : 'off';
+  levels.setConfig(gid, patch);
+}
+
 const GUILD_ADAPTERS = {
   // ---------------------------------------------------------------- Gestion (classique)
   Gestion: {
@@ -266,6 +342,7 @@ const GUILD_ADAPTERS = {
       leave: req(dir, 'src/leave.js'),
       levels: fs.existsSync(path.join(dir, 'src/levels.js')) ? require(path.join(dir, 'src/levels.js')) : null,
       ws: fs.existsSync(path.join(dir, 'src/warnsanctions.js')) ? require(path.join(dir, 'src/warnsanctions.js')) : null,
+      x: extras.load(dir),
     }),
     sections(m, guild) {
       const gid = guild.id;
@@ -277,9 +354,12 @@ const GUILD_ADAPTERS = {
       const L = m.levels?.LIMITS || {};
       return [
         {
-          id: 'general', title: 'Général',
+          id: 'general', title: 'Préfixe et apparence',
           fields: [
             { key: 'prefix', label: 'Préfixe sur ce serveur', type: 'text', maxLength: 5, noSpace: true, value: m.store.peek(gid, 'prefix')?.value || '', placeholder: 'Vide = préfixe du bot' },
+            { key: 'g.color', label: 'Couleur des messages du bot', type: 'color', value: m.store.peek(gid, 'color')?.value != null ? `#${Number(m.store.peek(gid, 'color').value).toString(16).padStart(6, '0')}` : '', placeholder: 'Vide = couleur du bot' },
+            { key: 'g.cooldown', label: 'Délai entre deux commandes activé', type: 'bool', value: Boolean(m.store.peek(gid, 'cooldown')?.enabled) },
+            { key: 'g.cooldownSeconds', label: 'Délai (secondes)', type: 'number', min: 1, max: 3600, value: m.store.peek(gid, 'cooldown')?.seconds ?? 3 },
           ],
         },
         ...(lv ? [{
@@ -292,6 +372,7 @@ const GUILD_ADAPTERS = {
             { key: 'lv.cooldown', label: 'Délai entre deux gains (secondes)', type: 'number', min: L.cooldown?.[0] ?? 0, max: L.cooldown?.[1] ?? 3600, value: lv.cooldown },
             { key: 'lv.channelId', label: 'Salon des annonces', type: 'channel', source: 'text', value: lv.channelId && lv.channelId !== 'off' ? lv.channelId : null, hint: 'Aucun = dans le salon du message.' },
             { key: 'lv.message', label: 'Message d’annonce', type: 'textarea', maxLength: 500, value: lv.message || '', hint: 'Variables : {user}, {username}, {level}, {server}' },
+            ...levelExtraFields(lv),
           ],
         }] : []),
         ...warnSections(m.ws, gid),
@@ -300,6 +381,13 @@ const GUILD_ADAPTERS = {
           fields: [
             { key: 'logs.default', label: 'Salon des logs (par défaut)', type: 'channel', source: 'text', value: m.store.peek(gid, 'logs')?.channelId || null },
             ...Object.entries(m.logs.TYPES).map(([k, label]) => ({ key: `logs.${k}`, label: label.charAt(0).toUpperCase() + label.slice(1), type: 'channel', source: 'text', value: m.logs.getChannelId(gid, k) })),
+          ],
+        },
+        {
+          id: 'cmdlog', group: 'Général', title: 'Logs des commandes',
+          fields: [
+            { key: 'g.cmdlog', label: 'Noter chaque commande utilisée', type: 'bool', value: Boolean(m.store.peek(gid, 'cmdlog')?.enabled) },
+            { key: 'g.cmdlogChannel', label: 'Salon', type: 'channel', source: 'text', value: m.store.peek(gid, 'cmdlog')?.channelId || null },
           ],
         },
         {
@@ -322,24 +410,26 @@ const GUILD_ADAPTERS = {
             { key: 'autorole', label: 'Rôles donnés à l’arrivée', type: 'roles', maxItems: 10, value: autorole },
             { key: 'leave.enabled', label: 'Message de départ', type: 'bool', value: Boolean(leave.enabled) },
             { key: 'leave.channelId', label: 'Salon du message de départ', type: 'channel', source: 'text', value: leave.channelId || null },
-            { key: 'leave.message', label: 'Texte du message de départ', type: 'textarea', maxLength: 1500, value: leave.message || '', hint: 'Variables : (user.displayname), (user.mention), (server.name)…' },
+            { key: 'leave.message', label: 'Texte du message de départ', type: 'textarea', maxLength: 1500, value: leave.message || '', hint: 'Variables : (user.displayname), (user.mention), (guild.name)…' },
           ],
         },
+        ...extras.sections(m.x, guild),
       ];
     },
-    save(m, guild, v) {
+    async save(m, guild, v) {
       const gid = guild.id;
-      if ('prefix' in v) m.store.set(gid, 'prefix', { ...(m.store.peek(gid, 'prefix') || {}), value: v.prefix || null });
-      if (m.levels && Object.keys(v).some(k => k.startsWith('lv.'))) {
-        const cur = m.levels.config(gid);
-        const patch = {};
-        for (const k of ['enabled', 'xpMin', 'xpMax', 'cooldown', 'message']) if (`lv.${k}` in v) patch[k] = v[`lv.${k}`];
-        if (patch.message === '') patch.message = m.levels.DEFAULT_MESSAGE;
-        const announce = 'lv.announce' in v ? v['lv.announce'] : cur.channelId !== 'off';
-        const ch = 'lv.channelId' in v ? v['lv.channelId'] : (cur.channelId === 'off' ? null : cur.channelId);
-        patch.channelId = announce ? (ch || null) : 'off';
-        m.levels.setConfig(gid, patch);
+      await extras.save(m.x, guild, v);
+      if ('g.color' in v) m.store.set(gid, 'color', { value: v['g.color'] ? parseInt(v['g.color'].slice(1), 16) : null });
+      if ('g.cooldown' in v || 'g.cooldownSeconds' in v) {
+        const c = { enabled: false, seconds: 3, ...(m.store.peek(gid, 'cooldown') || {}) };
+        m.store.set(gid, 'cooldown', { ...c, enabled: v['g.cooldown'] ?? c.enabled, seconds: v['g.cooldownSeconds'] ?? c.seconds });
       }
+      if ('g.cmdlog' in v || 'g.cmdlogChannel' in v) {
+        const c = { enabled: false, channelId: null, ...(m.store.peek(gid, 'cmdlog') || {}) };
+        m.store.set(gid, 'cmdlog', { ...c, enabled: v['g.cmdlog'] ?? c.enabled, channelId: 'g.cmdlogChannel' in v ? v['g.cmdlogChannel'] : c.channelId });
+      }
+      if ('prefix' in v) m.store.set(gid, 'prefix', { ...(m.store.peek(gid, 'prefix') || {}), value: v.prefix || null });
+      if (m.levels) saveLevels(m.levels, gid, v);
       saveWarns(m.ws, gid, v);
       if ('logs.default' in v) m.store.set(gid, 'logs', { ...(m.store.peek(gid, 'logs') || {}), channelId: v['logs.default'] });
       for (const k of Object.keys(m.logs.TYPES)) if (`logs.${k}` in v) m.logs.setChannelId(gid, k, v[`logs.${k}`]);
@@ -362,11 +452,149 @@ const GUILD_ADAPTERS = {
   },
 
   // ---------------------------------------------------------------- Gestion V4
-  // Le reste de ses réglages est dans son propre modal (utils/gestionpanel.js).
+  // Tous ses réglages passent par ce schéma ; la lecture et l'écriture du cœur (préfixe, niveaux,
+  // automod, protections) restent dans les modules de la copie du bot.
   'Gestion V4': {
-    load: dir => ({ ws: req(dir, 'src/warnsanctions.js') }),
-    sections: (m, guild) => warnSections(m.ws, guild.id),
-    save: (m, guild, v) => saveWarns(m.ws, guild.id, v),
+    load: dir => ({
+      settings: req(dir, 'src/settings.js'),
+      store: req(dir, 'src/store.js'),
+      logs: req(dir, 'src/logs.js'),
+      levels: req(dir, 'src/levels.js'),
+      automod: req(dir, 'src/automod.js'),
+      antiraid: req(dir, 'src/antiraid.js'),
+      leave: req(dir, 'src/leave.js'),
+      ws: req(dir, 'src/warnsanctions.js'),
+      x: extras.load(dir),
+    }),
+    sections(m, guild) {
+      const gid = guild.id;
+      const lv = m.levels.config(gid);
+      const L = m.levels.LIMITS;
+      const lc = m.logs.getConfig(gid);
+      const am = m.automod.normalize(m.store.peek(gid, m.automod.KEY));
+      const raid = m.store.peek(gid, m.antiraid.KEY || 'raid') || {};
+      const leave = { ...m.leave.DEFAULTS, ...(m.store.peek(gid, m.leave.KEY || 'leave') || {}) };
+      const def = m.settings.defaultPrefix();
+      return [
+        {
+          id: 'general', group: 'Général', title: 'Préfixe et rôles',
+          fields: [
+            { key: 'prefix', label: 'Préfixe sur ce serveur', type: 'text', maxLength: 5, noSpace: true, value: m.store.peek(gid, 'prefix')?.value || '', placeholder: def },
+            { key: 'modroles', label: 'Rôles modérateurs', type: 'roles', maxItems: 25, value: m.store.peek(gid, 'modroles')?.roles || [] },
+            { key: 'muterole', label: 'Rôle ajouté lors d’un mute', type: 'role', give: true, value: m.store.peek(gid, 'muterole')?.roleId || null },
+          ],
+        },
+        {
+          id: 'logs', group: 'Général', title: 'Salons de logs',
+          fields: [
+            { key: 'logs.default', label: 'Salon des logs (par défaut)', type: 'channel', source: 'text', value: lc.channelId },
+            ...Object.entries(m.logs.TYPES).map(([k, label]) => ({ key: `logs.${k}`, label: label.charAt(0).toUpperCase() + label.slice(1), type: 'channel', source: 'text', value: lc.typeChannels[k] || null })),
+            { key: 'logev.messages', label: 'Noter les messages supprimés et modifiés', type: 'bool', value: lc.events.messages !== false },
+            { key: 'logev.moderation', label: 'Noter la modération', type: 'bool', value: lc.events.moderation !== false },
+            { key: 'logev.members', label: 'Noter les arrivées et départs', type: 'bool', value: lc.events.members !== false },
+          ],
+        },
+        {
+          id: 'levels', group: 'Communauté', title: 'Niveaux',
+          fields: [
+            { key: 'lv.enabled', label: 'Système de niveaux activé', type: 'bool', value: Boolean(lv.enabled) },
+            { key: 'lv.announce', label: 'Annoncer les passages de niveau', type: 'bool', value: lv.channelId !== 'off' },
+            { key: 'lv.xpMin', label: 'XP minimum par message', type: 'number', min: L.xpMin[0], max: L.xpMin[1], value: lv.xpMin },
+            { key: 'lv.xpMax', label: 'XP maximum par message', type: 'number', min: L.xpMax[0], max: L.xpMax[1], value: lv.xpMax },
+            { key: 'lv.cooldown', label: 'Délai entre deux gains (secondes)', type: 'number', min: L.cooldown[0], max: L.cooldown[1], value: lv.cooldown },
+            { key: 'lv.channelId', label: 'Salon des annonces', type: 'channel', source: 'text', value: lv.channelId && lv.channelId !== 'off' ? lv.channelId : null, hint: 'Aucun = dans le salon du message.' },
+            { key: 'lv.message', label: 'Message d’annonce', type: 'textarea', maxLength: 500, value: lv.message || '', hint: 'Variables : {user}, {username}, {level}, {server}' },
+            ...levelExtraFields(lv),
+          ],
+        },
+        ...warnSections(m.ws, gid),
+        {
+          id: 'automod', title: 'Automod',
+          fields: [
+            { key: 'automod.antilink', label: 'Anti-liens', type: 'bool', value: Boolean(am.antilink) },
+            { key: 'automod.antiinvite', label: 'Anti-invitations Discord', type: 'bool', value: Boolean(am.antiinvite) },
+            { key: 'automod.antispam', label: 'Anti-spam', type: 'bool', value: Boolean(am.antispam) },
+            { key: 'automod.anticaps', label: 'Anti-majuscules', type: 'bool', value: Boolean(am.anticaps) },
+            { key: 'automod.antimention', label: 'Anti-mentions de masse', type: 'bool', value: Boolean(am.antimention) },
+            { key: 'amt.spamCount', label: 'Spam : nombre de messages', type: 'number', min: 2, max: 50, value: am.thresholds.spamCount },
+            { key: 'amt.spamSeconds', label: 'Spam : en combien de secondes', type: 'number', min: 1, max: 120, value: Math.round(am.thresholds.spamWindowMs / 1000) },
+            { key: 'amt.capsMin', label: 'Majuscules : longueur minimum', type: 'number', min: 1, max: 500, value: am.thresholds.capsMin },
+            { key: 'amt.capsPercent', label: 'Majuscules : pourcentage', type: 'number', min: 1, max: 100, value: am.thresholds.capsPercent },
+            { key: 'amt.mentionUsers', label: 'Mentions : membres', type: 'number', min: 1, max: 100, value: am.thresholds.mentionUsers },
+            { key: 'amt.mentionRoles', label: 'Mentions : rôles', type: 'number', min: 1, max: 100, value: am.thresholds.mentionRoles },
+            { key: 'automod.badwords', label: 'Mots interdits', type: 'lines', maxItems: 200, maxLength: 50, value: am.badwords },
+            { key: 'automod.exemptRoles', label: 'Rôles ignorés', type: 'roles', maxItems: 25, value: am.exemptRoles },
+            { key: 'automod.exemptChannels', label: 'Salons ignorés', type: 'channels', value: am.exemptChannels },
+          ],
+        },
+        {
+          id: 'raid', title: 'Protections antiraid',
+          fields: [
+            { key: 'raid.punition', label: 'Punition', type: 'select', options: PUNISH, value: raid.punition || 'derank' },
+            ...m.antiraid.FLAGS.map(([k, label]) => ({ key: `raid.flag.${k}`, label, type: 'bool', value: m.antiraid.isOn(gid, k) })),
+          ],
+        },
+        {
+          id: 'join', title: 'Rôles d’arrivée et départs',
+          fields: [
+            { key: 'autorole', label: 'Rôles donnés à l’arrivée', type: 'roles', maxItems: 10, value: m.store.peek(gid, 'autorole')?.roles || [] },
+            { key: 'leave.enabled', label: 'Message de départ', type: 'bool', value: Boolean(leave.enabled) },
+            { key: 'leave.channelId', label: 'Salon du message de départ', type: 'channel', source: 'text', value: leave.channelId || null },
+            { key: 'leave.message', label: 'Texte du message de départ', type: 'textarea', maxLength: 1500, value: leave.message || '', hint: 'Variables : (user.displayname), (user.mention), (guild.name)…' },
+          ],
+        },
+        {
+          id: 'autoresponder', group: 'Communauté', title: 'Réponses automatiques',
+          fields: [{
+            key: 'ar', label: 'Réponses', type: 'list', maxItems: 50, itemLabel: 'Réponse', addLabel: 'Ajouter une réponse',
+            fields: [
+              { key: 'trigger', label: 'Quand un message contient', type: 'text', maxLength: 100, required: true, value: '' },
+              { key: 'response', label: 'Le bot répond', type: 'textarea', maxLength: 2000, required: true, value: '' },
+            ],
+            value: (m.store.peek(gid, 'autoresponder')?.triggers || []).map(t => ({ trigger: t.trigger, response: t.response })),
+          }],
+        },
+        ...extras.sections(m.x, guild),
+      ];
+    },
+    async save(m, guild, v) {
+      const gid = guild.id;
+      if ('ar' in v && new Set(v.ar.map(x => x.trigger.toLowerCase())).size !== v.ar.length) throw fail(400, 'Deux réponses automatiques ont le même déclencheur.');
+      await extras.save(m.x, guild, v);
+      if ('prefix' in v) { if (v.prefix) m.settings.setPrefix(gid, v.prefix); else m.settings.resetPrefix(gid); }
+      if ('modroles' in v) m.store.set(gid, 'modroles', { roles: v.modroles });
+      if ('muterole' in v) m.store.set(gid, 'muterole', { roleId: v.muterole });
+      const patch = { typeChannels: {}, events: {} };
+      if ('logs.default' in v) patch.channelId = v['logs.default'];
+      for (const k of Object.keys(m.logs.TYPES)) if (`logs.${k}` in v) patch.typeChannels[k] = v[`logs.${k}`];
+      for (const k of ['messages', 'moderation', 'members']) if (`logev.${k}` in v) patch.events[k] = v[`logev.${k}`];
+      if ('channelId' in patch || Object.keys(patch.typeChannels).length || Object.keys(patch.events).length) m.logs.setConfig(gid, patch);
+      saveLevels(m.levels, gid, v);
+      saveWarns(m.ws, gid, v);
+      if (Object.keys(v).some(k => k.startsWith('automod.') || k.startsWith('amt.'))) {
+        const s = m.automod.normalize(m.store.peek(gid, m.automod.KEY));
+        for (const k of ['antilink', 'antiinvite', 'antispam', 'anticaps', 'antimention', 'exemptRoles', 'exemptChannels']) if (`automod.${k}` in v) s[k] = v[`automod.${k}`];
+        if ('automod.badwords' in v) s.badwords = [...new Set(v['automod.badwords'].map(w => w.toLowerCase()))];
+        s.thresholds = { ...s.thresholds };
+        for (const k of ['spamCount', 'capsMin', 'capsPercent', 'mentionUsers', 'mentionRoles']) if (`amt.${k}` in v) s.thresholds[k] = v[`amt.${k}`];
+        if ('amt.spamSeconds' in v) s.thresholds.spamWindowMs = v['amt.spamSeconds'] * 1000;
+        m.store.set(gid, m.automod.KEY, s);
+      }
+      if ('raid.punition' in v) { m.antiraid.settings(gid).punition = v['raid.punition']; m.store.save(); }
+      for (const [k] of m.antiraid.FLAGS) if (`raid.flag.${k}` in v) m.antiraid.setFlag(gid, k, v[`raid.flag.${k}`]);
+      if ('autorole' in v) m.store.set(gid, 'autorole', { ...(m.store.peek(gid, 'autorole') || {}), roles: v.autorole });
+      const leaveKeys = ['enabled', 'channelId', 'message'].filter(k => `leave.${k}` in v);
+      if (leaveKeys.length) {
+        const cur = { ...m.leave.DEFAULTS, ...(m.store.peek(gid, 'leave') || {}) };
+        for (const k of leaveKeys) cur[k] = v[`leave.${k}`];
+        if (!cur.message) cur.message = m.leave.DEFAULTS.message;
+        m.store.set(gid, 'leave', cur);
+      }
+      if ('ar' in v) {
+        const old = m.store.peek(gid, 'autoresponder')?.triggers || [];
+        m.store.set(gid, 'autoresponder', { triggers: v.ar.map(x => ({ createdAt: Date.now(), ...(old.find(o => o.trigger === x.trigger) || {}), ...x })) });
+      }
+    },
   },
 
   // ---------------------------------------------------------------- Shield (antiraid)
@@ -517,6 +745,9 @@ const hasBotSettings = (sub, runner) => {
   return Object.keys(defaults).some(k => !BOT_SKIP.has(k));
 };
 
+// Rangement des sections dans le menu de la page du bot.
+const GROUPS = { general: 'Général', logs: 'Général', levels: 'Communauté', warns: 'Protection', automod: 'Protection', raid: 'Protection', joinguard: 'Protection', join: 'Membres' };
+
 function guildContext(sub, runner, gid) {
   if (!hasGuildSettings(sub)) throw fail(400, 'Ce bot n’a pas de réglages par serveur.');
   const adapter = GUILD_ADAPTERS[sub.product];
@@ -531,24 +762,31 @@ function getGuildSettings(sub, runner, gid) {
     scope: 'guild',
     title: `Réglages · ${guild.name}`,
     guild: { id: guild.id, name: guild.name },
-    sections: publicSections(adapter.sections(m, guild)),
-    channels: { text: channelsOf(guild, TEXT_TYPES), voice: channelsOf(guild, VOICE_TYPES) },
+    sections: publicSections(adapter.sections(m, guild)).map(s => ({ ...s, group: s.group || GROUPS[s.id] || (s.id.startsWith('mod-') ? 'Protection' : 'Réglages') })),
+    channels: Object.fromEntries(Object.entries(CHANNEL_SOURCES).map(([k, types]) => [k, channelsOf(guild, types)])),
     roles: rolesOf(guild),
   };
 }
 
-function applyGuildSettings(sub, runner, gid, body) {
+async function applyGuildSettings(sub, runner, gid, body) {
   const { adapter, m, guild } = guildContext(sub, runner, gid);
   const sections = adapter.sections(m, guild);
   const values = cleanValues(sections, body?.values, guild);
   const keys = Object.keys(values);
-  if (keys.length) adapter.save(m, guild, values);
+  if (keys.length) await adapter.save(m, guild, values);
   const labels = new Map();
   for (const s of sections) for (const f of s.fields) labels.set(f.key, s.fields.length > 1 && s.id.startsWith('mod-') ? `${s.title} : ${f.label}` : f.label);
   return { guild, changed: keys.map(k => labels.get(k) || k) };
 }
 
+// Bouton d'une section (ex. envoyer le panneau de tickets).
+async function runGuildAction(sub, runner, gid, id) {
+  const { m, guild } = guildContext(sub, runner, gid);
+  if (!m.x) throw fail(404, 'Action inconnue.');
+  return { guild, message: await extras.action(m.x, guild, String(id || '')) };
+}
+
 module.exports = {
-  BLOCKED, hasGuildSettings, hasBotSettings,
+  BLOCKED, runGuildAction, hasGuildSettings, hasBotSettings,
   getBotSettings, applyBotSettings, getGuildSettings, applyGuildSettings,
 };
