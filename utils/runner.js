@@ -7,6 +7,7 @@ const errorlog = require('./errorlog');
 const config = require('../config');
 const op = require('./op');
 const blacklist = require('./blacklist');
+const guildstats = require('./guildstats');
 
 const root = path.join(__dirname, '..');
 const botsDir = path.join(root, config.botsFolder);
@@ -223,6 +224,7 @@ async function start(sub) {
     blacklist.register(`sub:${id}`, client);
     blacklist.attach(client);
     client.commands = commands;
+    if (!require('./botsettings').BLOCKED.has(sub.product)) guildstats.attach(sub, client);
     client.supportNotice = (user, channel) => sendSupportOnce(sub, user, channel);
     client.on(Events.Error, e => {
       console.error(`[bot ${sub.id}] erreur client :`, e);

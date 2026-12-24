@@ -182,8 +182,9 @@ function applyBotSettings(sub, runner, isOwner, body) {
   const sections = botSections(sub, runner, isOwner);
   if (!sections.length) throw fail(400, 'Ce bot n’a pas de configuration réglable ici.');
   const values = cleanValues(sections, body?.values, null);
+  const changed = [];
   const keys = Object.keys(values);
-  if (!keys.length) return { changed: [], restart: false };
+  if (!keys.length) return { changed, restart: false };
   const { file, cfg } = readCopyConfig(sub, runner);
   const next = { ...cfg, ...values };
   const content = `// Fichier genere automatiquement par le bot manager.\nmodule.exports = ${JSON.stringify(next, null, 2)};\n`;
@@ -192,7 +193,7 @@ function applyBotSettings(sub, runner, isOwner, body) {
   fs.renameSync(tmp, file);
   const byKey = Object.fromEntries(sections[0].fields.map(f => [f.key, f]));
   return {
-    changed: keys.map(k => byKey[k]?.label || k),
+    changed: [...changed, ...keys.map(k => byKey[k]?.label || k)],
     restart: keys.some(k => byKey[k]?.restart),
   };
 }

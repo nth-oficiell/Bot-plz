@@ -38,7 +38,7 @@ const HELP = {
     ['perms', 'Liste les rôles autorisés'], ['addcoins @membre montant', 'Ajoute des coins (ou addmoney)'],
     ['removecoins @membre montant', 'Retire des coins (ou removemoney)']]],
   coin: ['Coin', [
-    ['balance [@membre]', 'Voir le solde'], ['daily', 'Récompense quotidienne'], ['work', 'Travailler (1 fois par heure)'],
+    ['balance [@membre]', 'Voir le solde'], ['daily', 'Récompense quotidienne (série = plus de coins)'], ['work', 'Travailler (1 fois par heure)'],
     ['pay @membre montant', 'Donner des coins'], ['dep montant|all', 'Déposer en banque'],
     ['with montant|all', 'Retirer de la banque'], ['coinflip montant pile|face', 'Pile ou face'],
     ['leaderboard', 'Classement du serveur'], ['weekly', 'Récompense de la semaine'],
@@ -391,11 +391,32 @@ async function onMessage(message, client) {
     const left = (acc[command] ?? 0) + delay - Date.now();
     if (left > 0) return reply(message, 'Patiente', `Reviens ${wait(left)}.`);
     const bonus = rpAccount(client, gid, me).metier === (command === 'daily' ? 'banquier' : 'ouvrier') ? 1.5 : 1;
-    const gain = Math.floor((command === 'daily' ? 500 : rand(50, 200)) * bonus);
+    if (command === 'daily') {
+      // Serie : un daily dans les 48 h apres le precedent la prolonge, sinon elle repart a 1.
+      // +10 % par jour de serie (plafond +90 % au jour 10), et 1000 coins bonus tous les 7 jours.
+      const kept = acc.daily && Date.now() - acc.daily < 2 * 86400000;
+      const lost = acc.daily && !kept && (acc.streak || 0) > 1 ? acc.streak : 0;
+      acc.streak = kept ? (acc.streak || 1) + 1 : 1;
+      acc.bestStreak = Math.max(acc.bestStreak || 0, acc.streak);
+      const base = Math.floor(500 * (1 + 0.1 * (Math.min(acc.streak, 10) - 1)) * bonus);
+      const milestone = acc.streak % 7 === 0 ? 1000 : 0;
+      acc.wallet += base + milestone;
+      acc.daily = Date.now();
+      saveDb();
+      const next = 7 - (acc.streak % 7);
+      const lines = [
+        `Tu gagnes **${base + milestone}** coins.`,
+        `🔥 Série : **${acc.streak} jour${acc.streak > 1 ? 's' : ''}** (record : ${acc.bestStreak})`,
+        milestone ? `🎁 Bonus de série : **+${milestone}** coins !` : `🎁 Bonus de **1000** coins dans ${next} jour${next > 1 ? 's' : ''}.`,
+        lost ? `-# Ta série de ${lost} jours s'est arrêtée : il faut revenir dans les 48 h.` : `-# Reviens entre 24 h et 48 h pour garder ta série.`,
+      ];
+      return reply(message, 'Daily', lines.join('\n'));
+    }
+    const gain = Math.floor(rand(50, 200) * bonus);
     acc.wallet += gain;
     acc[command] = Date.now();
     saveDb();
-    return reply(message, command === 'daily' ? 'Daily' : 'Work', `Tu gagnes **${gain}** coins.`);
+    return reply(message, 'Work', `Tu gagnes **${gain}** coins.`);
   }
   if (command === 'pay') {
     const n = amountOf(args[1], acc.wallet);

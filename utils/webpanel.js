@@ -14,6 +14,7 @@ const errorlog = require('./errorlog');
 const blacklist = require('./blacklist');
 const gestionpanel = require('./gestionpanel');
 const botsettings = require('./botsettings');
+const guildstats = require('./guildstats');
 
 const ROOT = path.join(__dirname, '..');
 const WEB_DIR = path.join(ROOT, 'web');
@@ -985,7 +986,7 @@ async function botDetail(s, isOwnerView) {
     : null;
   const owner = await publicUser(s.ownerId);
   if (owner) view.owner = owner;
-  return { ...view, servers, errors, invite, ownerView: Boolean(isOwnerView), configurable: gestionpanel.isGestion(s), guildSettings: botsettings.hasGuildSettings(s), botSettings: botsettings.hasBotSettings(s, runner) };
+  return { ...view, servers, errors, invite, ownerView: Boolean(isOwnerView), configurable: gestionpanel.isGestion(s), guildSettings: botsettings.hasGuildSettings(s), stats: !botsettings.BLOCKED.has(s.product), botSettings: botsettings.hasBotSettings(s, runner) };
 }
 
 function serversPayload(uid, isOwner) {
@@ -1245,6 +1246,28 @@ async function handle(req, res) {
     } catch (e) {
       return json(res, e.status || 500, { ok: false, error: e.status ? e.message : 'Erreur interne.' });
     }
+  }
+
+  // Statistiques d'un serveur (arrivées, départs, messages, sanctions) : GET ?days=7|30.
+  const stm = /^\/api\/bots\/(\d+)\/guilds\/(\d{15,22})\/stats$/.exec(pathname);
+  if (stm) {
+    const sub = findBot(stm[1]);
+    if (!sub) return json(res, 404, { error: 'Bot introuvable.' });
+    if (!isOwner && String(sub.ownerId) !== String(uid)) return json(res, 403, { error: 'Accès refusé.' });
+    if (botsettings.BLOCKED.has(sub.product)) return json(res, 400, { error: 'Pas de statistiques pour ce bot.' });
+    if (method !== 'GET') return json(res, 405, { error: 'Méthode non autorisée.' });
+    const bot = runner.get(sub.id);
+    const guild = bot?.guilds?.cache?.get(stm[2]);
+    const days = url.searchParams.get('days') === '30' ? 30 : 7;
+    // Compteurs que ce bot ne peut pas voir faute d'intent (ex. Coin n'a pas GuildMembers) : affichés comme indisponibles.
+    const has = name => { try { return Boolean(bot?.options?.intents?.has?.(name)); } catch { return false; } };
+    const unavailable = [];
+    if (bot) {
+      if (!has('GuildMembers')) unavailable.push('joins', 'leaves', 'timeouts');
+      if (!has('GuildMessages')) unavailable.push('messages');
+      if (!has('GuildModeration')) unavailable.push('bans', 'kicks');
+    }
+    return json(res, 200, { guild: { id: stm[2], name: guild?.name || null, members: guild?.memberCount ?? null }, period: days, unavailable, ...guildstats.series(sub.id, stm[2], days) });
   }
 
   // Réglages génériques : du bot entier (/settings) ou d'un serveur (/guilds/<id>/settings).
