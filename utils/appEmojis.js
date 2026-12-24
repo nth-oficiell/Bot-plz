@@ -3,25 +3,50 @@
 
 // Emoji classique -> noms possibles sur le Developer Portal du bot racine (le premier trouvé gagne).
 const MAP = {
-  '📜': ['silverscrollicon', '175477blurplescrollicon'],
-  '🟢': ['toggleon', '609502toggleon'],
-  '🌙': ['23699blurplesparklesicon'],
-  '⛔': ['2572donotdisturb'],
-  '⚫': ['toggleoff', '286064blurplegemicon'],
+  '📜': ['silverscrollicon'],
+  '📝': ['silverscrollicon'],
+  '🟢': ['toggleon'],
+  '⚫': ['toggleoff'],
+  '🚫': ['toggleoff'],
+  '🌙': ['blurplesparklesicon'],
+  '⛔': ['donotdisturb', 'toggleoff'],
   '📨': ['silverenvelopeicon'],
+  '💌': ['silverenvelopeicon'],
   '🔗': ['silverlinkchainicon'],
-  '🗑': ['trash', '67017delete'],
-  '⚙': ['silversettingsgearicon', '571728blurplesettingsgearicon'],
-  '✏': ['571728blurplesettingsgearicon'],
-  '🖼': ['174146blurplepuzzlepieceicon'],
+  '🗑': ['trash', 'delete'],
+  '💥': ['trash', 'delete'],
+  '⚙': ['silversettingsgearicon', 'blurplesettingsgearicon'],
+  '✏': ['blurplesettingsgearicon'],
+  '🖼': ['blurplepuzzlepieceicon'],
   '🛒': ['polishedchromeshoppingcart'],
-  '✅': ['success', '237470blurplecheckmarkshieldicon'],
-  '❌': ['439506blurplecodebracketsicon'],
-  '⚠': ['780439blurplewarningtriangleicon'],
+  '✅': ['success', 'succès', 'blurplecheckmarkshieldicon'],
+  '🔓': ['success', 'succès'],
+  '🤝': ['success', 'succès'],
+  '❌': ['blurplecodebracketsicon'],
+  '⚠': ['blurplewarningtriangleicon'],
+  '🎁': ['silvergiftboxicon'],
+  '🏆': ['silvertrophyicon'],
+  '🏁': ['silvertrophyicon'],
+  '🎉': ['silversparklesicon'],
+  '✨': ['silversparklesicon'],
+  '🎯': ['silverlightningbolticon'],
+  '📋': ['silverclipboardicon'],
+  '👤': ['silvereyeicon'],
+  '👥': ['silvereyeicon'],
+  '🎙': ['silvermicrophoneicon'],
+  '🔊': ['silverheadseticon'],
+  '🌍': ['silvercompassicon'],
+  '👑': ['silvercrownicon'],
+  '⏰': ['autorenew'],
+  '🙋': ['autorenew'],
+  '🚪': ['silverrightarrowicon'],
+  '👢': ['silverrightarrowicon'],
 };
 
 const CUSTOM = /<(a?):(\w{2,32}):(\d{17,20})>/g;
 const strip = s => String(s).replace(/\uFE0F/g, '');
+// Les noms du portail commencent souvent par des chiffres (ex. 761536silvertrophyicon).
+const bare = name => name.replace(/^\d+/, '');
 
 let resolveSource;
 const sourceReady = new Promise(r => { resolveSource = r; });
@@ -64,7 +89,7 @@ async function sync(client, maps) {
         ?? await client.application.emojis.create({ name: src.name, attachment: src.imageURL() });
       const entry = { id: copy.id, name: copy.name, animated: !!copy.animated, text: `<${copy.animated ? 'a' : ''}:${copy.name}:${copy.id}>` };
       maps.byRootId.set(src.id, entry);
-      byName.set(src.name, entry);
+      byName.set(bare(src.name), entry);
     } catch (e) {
       console.error(`[emojis] ${client.user.tag} : ${src.name} :`, e.message);
     }
