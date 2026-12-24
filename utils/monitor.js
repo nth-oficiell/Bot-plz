@@ -144,7 +144,7 @@ function start(manager) {
 function payload(uid, isOwner) {
   const list = data.subs.filter(s => isOwner || String(s.ownerId) === String(uid)).map(s => {
     const { points, ...perf } = botPerf(s.id);
-    return { id: s.id, name: s.name || s.product, product: s.product, avatar: s.avatar || null, ...perf };
+    return { id: s.id, name: s.name || s.product, product: s.product, avatar: runner.get(s.id)?.user?.displayAvatarURL?.({ extension: 'png', size: 128 }) || s.avatar || null, ...perf };
   });
   if (!isOwner) return { bots: list };
   const now = history[history.length - 1];

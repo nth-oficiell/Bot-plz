@@ -25,10 +25,10 @@
     const tip = wrap && wrap.querySelector('.st-tip');
     if (tip && !(e.relatedTarget && wrap.contains(e.relatedTarget) && e.relatedTarget.closest('.st-day'))) tip.hidden = true;
   };
-  modalRoot.addEventListener('mouseover', showStatTip);
-  modalRoot.addEventListener('focusin', showStatTip);
-  modalRoot.addEventListener('mouseout', hideStatTip);
-  modalRoot.addEventListener('focusout', hideStatTip);
+  document.addEventListener('mouseover', showStatTip);
+  document.addEventListener('focusin', showStatTip);
+  document.addEventListener('mouseout', hideStatTip);
+  document.addEventListener('focusout', hideStatTip);
   const toastRoot = document.getElementById('toasts');
 
   const PRODUCT_COLORS = {
@@ -44,6 +44,12 @@
     'Boost': '#eab308',
     'Manager': '#818cf8',
     'Raid': '#f43f5e',
+    'Gestion V4': '#7c6cff',
+    'Coin': '#fbbf24',
+    'Event': '#fb7185',
+    'Musique V2': '#c084fc',
+    'Ghost backup JS': '#94a3b8',
+    'OAuth2 Restore': '#2dd4bf',
   };
   const STATE_META = {
     online: ['En ligne', 'ok'],
@@ -187,10 +193,48 @@
     return `<span class="pill ${meta[1]}"><i class="dot"></i>${esc(meta[0])}</span>`;
   }
 
-  // Photo de profil du bot si on la connaît, sinon la première lettre du produit.
-  function productBadge(product, avatar) {
-    if (avatar && /^https:\/\/cdn\.discordapp\.com\//.test(avatar)) return `<div class="product-badge has-avatar" style="--pc:${esc(colorOf(product))}"><img src="${esc(avatar)}" alt="" loading="lazy" onerror="this.parentNode.classList.remove('has-avatar');this.parentNode.textContent='${esc(initialOf(product)).replace(/'/g, '')}'"></div>`;
-    return `<div class="product-badge" style="--pc:${esc(colorOf(product))}">${esc(initialOf(product))}</div>`;
+  // Petit robot dessiné, affiché tant que le bot n'a pas de photo. Couleur et tête selon le produit.
+  function mascot(product, asleep) {
+    const n = [...String(product || '')].reduce((a, c) => a + c.charCodeAt(0), 0);
+    const eyes = asleep
+      ? '<path class="m-line" d="M15 27q3 3 6 0M27 27q3 3 6 0"/>'
+      : ['<circle cx="18" cy="26" r="3.2"/><circle cx="30" cy="26" r="3.2"/>', '<rect x="15.5" y="22" width="5" height="8" rx="2.5"/><rect x="27.5" y="22" width="5" height="8" rx="2.5"/>', '<path class="m-line" d="M15 28q3-5 6 0M27 28q3-5 6 0"/>'][n % 3];
+    const mouth = asleep ? '<circle cx="24" cy="34" r="1.6"/>' : ['<path class="m-line" d="M20 33q4 4 8 0"/>', '<path d="M20 32h8a4 4 0 0 1-8 0z"/>', '<path class="m-line" d="M21 34h6"/>'][(n >> 2) % 3];
+    return `<svg class="mascot" viewBox="0 0 48 48" aria-hidden="true"><path class="m-stem" d="M24 13V7"/><circle class="m-ball" cx="24" cy="6" r="3.4"/><rect class="m-ear" x="3" y="23" width="6" height="11" rx="3"/><rect class="m-ear" x="39" y="23" width="6" height="11" rx="3"/><rect class="m-head" x="7" y="12" width="34" height="31" rx="11"/><rect class="m-face" x="11" y="18" width="26" height="20" rx="8"/><g class="m-eyes">${eyes}</g><g class="m-mouth">${mouth}</g></svg>`;
+  }
+
+  // Photo de profil du bot, ou son petit robot. Une photo qui ne charge plus est remplacée (voir « error » plus bas).
+  function productBadge(product, avatar, state) {
+    const asleep = Boolean(state) && state !== 'online' && state !== 'starting';
+    const ok = avatar && /^https:\/\/cdn\.discordapp\.com\//.test(avatar);
+    return `<div class="product-badge${ok ? ' has-avatar' : ''}${asleep ? ' asleep' : ''}" style="--pc:${esc(colorOf(product))}" data-product="${esc(product || '')}">${ok ? `<img src="${esc(avatar)}" alt="" loading="lazy">` : mascot(product, asleep)}</div>`;
+  }
+
+  // Badge d'un bot connu seulement par son numéro (erreurs, historique, performances…).
+  function badgeById(id, product, avatar) {
+    const b = (S.bots || []).find(x => Number(x.id) === Number(id));
+    return productBadge((b && b.product) || product, (b && b.avatar) || avatar, b && b.state);
+  }
+
+  document.addEventListener('error', (e) => {
+    const srv = e.target.tagName === 'IMG' && e.target.closest('.srv-ico');
+    if (srv) { srv.textContent = srv.dataset.letter || '?'; return; }
+    const box = e.target.tagName === 'IMG' && e.target.closest('.product-badge');
+    if (!box) return;
+    box.classList.remove('has-avatar');
+    box.innerHTML = mascot(box.dataset.product, box.classList.contains('asleep'));
+  }, true);
+
+  // Confettis quand un bot se réveille.
+  function party() {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const box = document.createElement('div');
+    box.className = 'party';
+    box.setAttribute('aria-hidden', 'true');
+    const colors = ['#8b7cff', '#22d3ee', '#ff5ad1', '#ffd23f', '#4ade80'];
+    box.innerHTML = Array.from({ length: 44 }, (_, i) => `<i style="--x:${Math.round((Math.random() - 0.5) * 90)}vw;--y:${Math.round(30 + Math.random() * 60)}vh;--r:${Math.round(Math.random() * 900)}deg;--d:${(Math.random() * 0.25).toFixed(2)}s;background:${colors[i % colors.length]}"></i>`).join('');
+    document.body.appendChild(box);
+    setTimeout(() => box.remove(), 2200);
   }
 
   // Bloc repliable : une ligne visible, le contenu s'ouvre au clic.
@@ -246,6 +290,8 @@
 
   // ---------------------------------- connexion ----------------------------------
 
+  // Ces bots ne sont pas mis en avant en haut de la page d'accueil.
+  const HERO_SKIP = new Set(['Raid', 'Dmall', 'Everyone', 'Boost']);
   const euros = (n) => `${Number(n).toLocaleString('fr-FR')} €`;
 
   function loginHtml() {
@@ -256,13 +302,14 @@
       ? '<a class="btn-discord" href="/auth/login">Se connecter avec Discord</a>'
       : '<button class="btn-discord" disabled>Connexion indisponible</button>';
     const products = Object.entries(shop.prices).filter(([, p]) => p && okPrice(p[months]))
-      .map(([name, p]) => `<div class="card product"><h3>${esc(name)}</h3><div class="stat-value">${euros(p[months])}</div></div>`).join('');
+      .map(([name, p]) => `<div class="card product">${productBadge(name, (shop.avatars || {})[name])}<h3>${esc(name)}</h3><div class="stat-value">${euros(p[months])}</div></div>`).join('');
     const durations = shop.durations.map((d) => `<button type="button" class="btn ${d.months === months ? 'primary' : ''}" data-months="${Number(d.months)}" aria-pressed="${d.months === months}">${esc(d.label)}</button>`).join('');
     const faq = shop.faq.map((f) => `<details class="card"><summary>${esc(f.q)}</summary><p>${esc(String(f.a).replace(/`/g, ''))}</p></details>`).join('');
     return `
       <div class="home">
         <header class="home-nav"><div class="brand-name">${esc(S.brand)}</div><a href="#tarifs">Tarifs</a><a href="#faq">Questions</a><a href="https://discord.gg/aHF89FbYR3" target="_blank" rel="noopener">Support</a></header>
         <section class="home-hero">
+          <div class="crew home-crew" aria-hidden="true">${Object.keys(shop.prices).filter(n => !HERO_SKIP.has(n)).slice(0, 7).map((n, i) => `<span class="crew-bot" style="--i:${i}">${productBadge(n, (shop.avatars || {})[n])}</span>`).join('')}</div>
           <h1>Ton bot Discord, à toi, prêt à tourner</h1>
           <p>Choisis un bot ${esc(S.brand)}, puis gère-le depuis ton panneau : démarrage, statut et réglages.</p>
           <div class="home-login">${login}</div>
@@ -287,11 +334,30 @@
     return `<div class="stat-card ${cls || ''}"><div class="stat-label">${esc(label)}</div><div class="stat-value">${esc(value)}</div></div>`;
   }
 
+  // La bande : tous les bots avec leur photo. Ceux qui tournent sautillent, les autres dorment.
+  function crewHtml() {
+    const awake = b => b.state === 'online' || b.state === 'starting';
+    const list = (S.bots || []).slice().sort((a, b) => awake(b) - awake(a));
+    if (!list.length) return '';
+    const max = 18;
+    return `<div class="crew">${list.slice(0, max).map((b, i) => `<a class="crew-bot ${awake(b) ? '' : 'zzz'}" style="--i:${i % 7}" href="#/bot/${esc(b.id)}/apercu" title="${esc(`${b.name || b.product}, ${(STATE_META[b.state] || ['?'])[0]}`)}">${productBadge(b.product, b.avatar, b.state)}<span class="crew-name">${esc(b.name || b.product)}</span></a>`).join('')}${list.length > max ? `<a class="crew-bot crew-more" href="#/bots"><span class="crew-count">+${list.length - max}</span><span class="crew-name">Voir tout</span></a>` : ''}</div>`;
+  }
+
+  function helloText(b) {
+    const total = Number(b.total) || 0;
+    const on = (Number(b.online) || 0) + (Number(b.starting) || 0);
+    if (!total) return 'Pas encore de bot ici. Passe sur le Discord pour choisir le premier !';
+    if (on === total) return total > 1 ? `Tes ${fmtNum(total)} bots sont réveillés et au travail.` : 'Ton bot est réveillé et au travail.';
+    if (!on) return total > 1 ? 'Chut, tous les bots dorment. Clique sur un bot pour le réveiller.' : 'Chut, ton bot dort. Clique dessus pour le réveiller.';
+    const off = total - on;
+    return `${fmtNum(on)} bot${on > 1 ? 's' : ''} au travail, ${fmtNum(off)} qui dor${off > 1 ? 'ment' : 't'}.`;
+  }
+
   function overviewHtml() {
     const o = S.overview;
     const name = S.me ? (S.me.globalName || S.me.username) : '';
     if (!o) {
-      return `<div class="hero-card"><div><h2>Bonjour, ${esc(name)}</h2><p>Chargement de tes données...</p></div></div>`;
+      return `<div class="hero-card"><div><h2>Salut ${esc(name)} !</h2><p>Chargement de tes données...</p></div></div>`;
     }
     const b = o.bots || {};
     const expiring = o.expiring || [];
@@ -322,7 +388,7 @@
           <div class="list">${expiring.map(e => {
             const left = fmtRemaining(e.remainingMs);
             return `<div class="list-row">
-              ${productBadge(e.product, e.avatar)}
+              ${badgeById(e.id, e.product, e.avatar)}
               <div class="list-main"><div class="list-name">${esc(e.name || e.product)} <span class="muted small">· n°${esc(e.id)}</span></div><div class="list-sub">${esc(e.product)} · expire le ${esc(fmtDate(e.expiresAt))}</div></div>
               <div class="list-side"><b>${esc(left)}</b>restant</div>
               <button class="btn ghost small" data-act="detail" data-id="${esc(e.id)}">Gérer</button>
@@ -332,11 +398,12 @@
       : '';
 
     return `
-      <div class="hero-card">
-        <div><h2>Bonjour, ${esc(name)}</h2></div>
+      <div class="hero-card hello">
+        <div><h2>Salut ${esc(name)} !</h2><p>${esc(helloText(b))}</p></div>
         <div class="hero-actions">
           <button class="btn primary" data-view="bots">Voir ${owner ? 'tous les bots' : 'mes bots'}</button>
         </div>
+        ${crewHtml()}
       </div>
       <div class="stats-grid">${stats}</div>
       ${expiringHtml}
@@ -366,7 +433,7 @@
     return `
       <article class="bot-card" style="--pc:${esc(colorOf(b.product))}">
         <div class="bot-head">
-          ${productBadge(b.product, b.avatar)}
+          ${productBadge(b.product, b.avatar, b.state)}
           <div class="bot-title">
             <h3>${esc(b.name || b.product)}</h3>
             <div class="sub">${esc(b.product)} · n°${esc(b.id)}${b.tag ? ` · ${esc(b.tag)}` : ''}</div>
@@ -429,11 +496,14 @@
           const botsLabel = Array.isArray(s.bots)
             ? s.bots.map(b => typeof b === 'object' ? (b.name || b.product || `Bot n°${b.id}`) : s.bots.length).join(', ')
             : `${s.bots || 0} bot(s)`;
-          const srvIco = s.icon ? `<div class="srv-ico"><img src="${esc(s.icon)}" alt=""></div>` : `<div class="srv-ico">${esc(initialOf(s.name))}</div>`;
+          const srvIco = serverIcon(s);
+          const who = Array.isArray(s.who) ? s.who : [];
+          const faces = who.length ? `<div class="faces" aria-hidden="true">${who.map(w => w.id ? badgeById(w.id, w.product, w.avatar) : productBadge(w.product, w.avatar)).join('')}${s.whoTotal > who.length ? `<span class="faces-more">+${s.whoTotal - who.length}</span>` : ''}</div>` : '';
           const link = s.vanity ? ` · <a href="https://discord.gg/${esc(s.vanity)}" target="_blank" rel="noopener">discord.gg/${esc(s.vanity)}</a>` : '';
           return `<div class="list-row">
             ${srvIco}
             <div class="list-main"><div class="list-name">${esc(s.name)}</div><div class="list-sub">${esc(botsLabel)}${link}</div></div>
+            ${faces}
             <div class="list-side"><b>${fmtCount(s.members)}</b>membres</div>
           </div>`;
         }).join('')}</div>`
@@ -465,6 +535,7 @@
     return `${bar}<div class="list">${list.map(e => `
       <div class="err-row">
         <div class="err-head">
+          ${e.subId ? badgeById(e.subId, e.product) : productBadge('Manager', S.brandAvatar)}
           <span class="pill danger">${esc(e.source || 'erreur')}</span>
           <b>${esc(e.subId ? `Bot n°${e.subId}` : 'Manager')}</b>${e.name ? ` · ${esc(e.name)}` : ''}${e.product ? ` · ${esc(e.product)}` : ''}
           <span>· ${esc(fmtAgo(e.at))}</span>
@@ -484,14 +555,14 @@
     const globalAll = (d.items || []).map(e => ({ ...e, source: 'Blacklist globale', canRemove: true }));
     const botAll = [];
     for (const list of d.botLists || []) {
-      for (const e of list.items || []) botAll.push({ ...e, source: `Bot n°${list.subId} · ${list.name}`, canRemove: false });
+      for (const e of list.items || []) botAll.push({ ...e, source: `Bot n°${list.subId} · ${list.name}`, subId: list.subId, canRemove: false });
     }
     const all = globalAll.concat(botAll);
     const items = all.filter(match);
     const rows = items.length
       ? `<div class="list">${items.map(e => `
           <div class="list-row">
-            <div class="srv-ico">${ICONS.blacklist}</div>
+            ${e.subId ? badgeById(e.subId, 'Blacklist') : `<div class="srv-ico">${ICONS.blacklist}</div>`}
             <div class="list-main">
               <div class="list-name">${esc(e.username || 'Nom inconnu')} <span class="muted small">· ${esc(e.id)}</span></div>
               <div class="list-sub">${esc(e.source)}${e.reason ? ` · Raison : ${esc(e.reason)}` : ''} · ${e.canRemove || e.at ? `ajouté ${esc(fmtAgo(e.at))}` : 'date inconnue'}${e.by ? ` · par ${esc(e.by)}` : ''}</div>
@@ -528,6 +599,7 @@
     return `<div class="list">${list.map(e => {
       const meta = AUDIT_META[e.action] || [e.action || 'action', 'muted'];
       return `<div class="list-row audit-row">
+        ${e.subId ? badgeById(e.subId, e.product) : productBadge('Manager', S.brandAvatar)}
         <span class="pill ${meta[1]}">${esc(meta[0])}</span>
         <div class="list-main"><div class="list-name">${esc(e.detail || meta[0])}</div><div class="list-sub">${esc(fmtAgo(e.at))} · par ${esc(e.actor || '—')}${e.product ? ` · ${esc(e.product)}` : ''}${e.subId ? ` · n°${esc(e.subId)}` : ''}</div></div>
       </div>`;
@@ -606,7 +678,7 @@
       <div class="layout">
         <aside class="sidebar">
           <div class="brand-row">
-            <div class="brand-logo">${esc(initialOf(S.brand))}</div>
+            ${S.brandAvatar ? productBadge('Manager', S.brandAvatar) : `<div class="brand-logo">${esc(initialOf(S.brand))}</div>`}
             <div><div class="brand-name">${esc(S.brand)}</div><div class="brand-sub">Panneau de gestion</div></div>
           </div>
           <nav class="nav" aria-label="Pages">${navHtml}</nav>
@@ -622,7 +694,7 @@
         </aside>
         <main class="main">
           <header class="topbar">
-            <h1>${esc(viewTitle())}</h1>
+            <div class="topbar-title">${S.view === 'bot' && S.detail ? productBadge(S.detail.product, S.detail.avatar, S.detail.state) : ''}<h1>${esc(viewTitle())}</h1></div>
             <div class="topbar-tools">
               <div class="search" ${['bots', 'servers', 'errors', 'blacklist', 'audit'].includes(S.view) ? '' : 'hidden'}><span>${ICONS.search}</span><input id="search" type="search" placeholder="Rechercher…" aria-label="Rechercher" value="${esc(S.search)}" autocomplete="off"></div>
               <button class="btn ghost" data-action="refresh">${ICONS.refresh}Actualiser</button>
@@ -665,10 +737,16 @@
 
   const hashOf = p => `#/bot/${p.id}/${p.tab}${p.gid ? `/${p.gid}${p.section ? `/${p.section}` : ''}` : (p.section ? `/-/${p.section}` : '')}`;
 
+  // Photo du serveur, ou sa première lettre.
+  function serverIcon(s) {
+    return `<span class="srv-ico" data-letter="${esc(initialOf(s.name))}">${s.icon ? `<img src="${esc(s.icon)}" alt="" loading="lazy">` : esc(initialOf(s.name))}</span>`;
+  }
+
   function serverPicker(d, gid) {
     const list = d.servers || [];
     if (!list.length) return '';
-    return `<label class="srv-pick"><span>Serveur</span><select class="filter-select" data-server-pick aria-label="Choisir un serveur">${list.map(s => `<option value="${esc(s.id)}" ${s.id === gid ? 'selected' : ''}>${esc(s.name)} (${fmtCount(s.members)} membres)</option>`).join('')}</select></label>`;
+    const cur = list.find(s => s.id === gid) || list[0];
+    return `<label class="srv-pick">${serverIcon(cur)}<span>Serveur</span><select class="filter-select" data-server-pick aria-label="Choisir un serveur">${list.map(s => `<option value="${esc(s.id)}" ${s.id === gid ? 'selected' : ''}>${esc(s.name)} (${fmtCount(s.members)} membres)</option>`).join('')}</select></label>`;
   }
 
   function noServer(d) {
@@ -688,7 +766,7 @@
       <a class="back-link" href="#/bots">Retour aux bots</a>
       <div class="hero-card bot-hero">
         <div class="bot-head">
-          ${productBadge(d.product, d.avatar)}
+          ${productBadge(d.product, d.avatar, d.state)}
           <div class="bot-title"><h2>${esc(d.name || d.product)}</h2><div class="sub">${esc(d.product)}, bot n°${esc(d.id)}${d.tag ? `, ${esc(d.tag)}` : ''}</div></div>
           ${statePill(d.state)}
         </div>
@@ -717,7 +795,7 @@
     const presOpts = PRESENCES.map(([v, l]) => `<option value="${esc(v)}" ${v === st.presence ? 'selected' : ''}>${esc(l)}</option>`).join('');
     const isOwner = Boolean(S.me && S.me.isOwner);
     const servers = (d.servers || []).length
-      ? `<div class="list">${d.servers.map(s => `<div class="list-row"><div class="srv-ico">${s.icon ? `<img src="${esc(s.icon)}" alt="">` : esc(initialOf(s.name))}</div><div class="list-main"><div class="list-name">${esc(s.name)}</div><div class="list-sub">${fmtCount(s.members)} membres</div></div>
+      ? `<div class="list">${d.servers.map(s => `<div class="list-row">${serverIcon(s)}<div class="list-main"><div class="list-name">${esc(s.name)}</div><div class="list-sub">${fmtCount(s.members)} membres</div></div>
           ${d.stats ? `<a class="btn small ghost" href="${esc(hashOf({ id: d.id, tab: 'stats', gid: s.id }))}">Statistiques</a>` : ''}${d.guildSettings ? `<a class="btn small" href="${esc(hashOf({ id: d.id, tab: 'reglages', gid: s.id }))}">Régler</a>` : ''}</div>`).join('')}</div>`
       : `<p class="hint">${d.online ? "Ce bot n'est dans aucun serveur." : 'Le bot doit être en ligne pour afficher ses serveurs.'}</p>`;
     return `
@@ -764,18 +842,18 @@
   }
 
   // Choix de plusieurs rôles ou salons : des étiquettes, et un menu pour en ajouter.
-  function picksHtml(list, value, label) {
+  function picksHtml(list, value, label, locked) {
     const set = new Set((value || []).map(String));
     const names = new Map(list);
     const chips = [...set].filter(id => names.has(id)).map(id => chipHtml(id, names.get(id))).join('');
-    return `<div class="picks"><div class="chips">${chips}</div><select data-pick aria-label="Ajouter : ${esc(label)}"><option value="">Ajouter…</option>${list.map(([v, l]) => `<option value="${esc(v)}" ${set.has(v) ? 'hidden' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
+    return `<div class="picks${locked ? ' locked' : ''}"><div class="chips">${chips}</div><select data-pick ${locked ? 'hidden' : ''} aria-label="Ajouter : ${esc(label)}"><option value="">Ajouter…</option>${list.map(([v, l]) => `<option value="${esc(v)}" ${set.has(v) ? 'hidden' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
   }
   const chipHtml = (id, name) => `<span class="chip" data-id="${esc(id)}">${esc(name)}<button type="button" data-action="chip-del" aria-label="Retirer ${esc(name)}">${ICONS.close}</button></span>`;
 
   function fieldHtml(f, value, c, sub) {
     const dis = f.readOnly ? 'disabled' : '';
     const attr = `${sub ? 'data-sub' : 'data-field'}="${esc(f.key)}" data-type="${esc(f.type)}"`;
-    const hint = f.readOnly ? 'Réservé aux owners.' : (f.hint || '');
+    const hint = f.readOnly ? (f.lockHint || 'Réservé aux owners.') : (f.hint || '');
     const wrap = (inner, full, tag) => `<${tag || 'label'} class="field${full ? ' full' : ''}" ${attr}><span class="f-label">${esc(f.label)}</span>${inner}${hint ? `<span class="muted small">${esc(hint)}</span>` : ''}</${tag || 'label'}>`;
     const channels = () => ((c.channels && c.channels[f.source || 'text']) || []).map(x => [x.id, chLabel(x)]);
     const roles = keep => (c.roles || []).filter(r => !keep || r.usable || String(value) === r.id).map(x => [x.id, `@${x.name}`]);
@@ -785,6 +863,11 @@
     if (f.type === 'role') return wrap(`<select ${dis}>${optionsHtml(roles(f.give), value, f.required ? 'Choisir…' : 'Aucun')}</select>`);
     if (f.type === 'roles') return wrap(picksHtml(roles(false), value, f.label), true, 'div');
     if (f.type === 'channels') return wrap(picksHtml(channels(), value, f.label), true, 'div');
+    if (f.type === 'choices') return wrap(picksHtml(f.options.map(o => [o.value, o.label]), value, f.label, f.readOnly), true, 'div');
+    if (f.type === 'image') {
+      const src = value && (/^data:image\//.test(value) || /^https:\/\/cdn\.discordapp\.com\//.test(value)) ? value : '';
+      return wrap(`<span class="img-pick ${f.shape === 'banner' ? 'wide' : ''}"><span class="img-prev">${src ? `<img src="${esc(src)}" alt="">` : ''}</span>${f.readOnly ? '' : `<span class="btn small">Choisir une image</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-image="${esc(f.shape || '')}">`}</span>`, f.shape === 'banner');
+    }
     if (f.type === 'lines') return wrap(`<textarea rows="4" placeholder="${esc(f.placeholder || 'Un par ligne')}" ${dis}>${esc((value || []).join('\n'))}</textarea>${hint ? '' : '<span class="muted small">Un par ligne.</span>'}`, true);
     if (f.type === 'textarea') return wrap(`<textarea rows="4" maxlength="${esc(f.maxLength || 2000)}" placeholder="${esc(f.placeholder || '')}" ${dis}>${esc(value || '')}</textarea>`, true);
     if (f.type === 'number') return wrap(`<input type="number" ${f.min != null ? `min="${esc(f.min)}"` : ''} ${f.max != null ? `max="${esc(f.max)}"` : ''} value="${esc(value ?? '')}" ${dis}>`);
@@ -805,7 +888,8 @@
   // Lit la valeur d'un champ affiché.
   function readField(el, f) {
     if (f.type === 'bool') return el.querySelector('input').checked;
-    if (f.type === 'roles' || f.type === 'channels') return [...el.querySelectorAll('.chip')].map(x => x.dataset.id);
+    if (f.type === 'roles' || f.type === 'channels' || f.type === 'choices') return [...el.querySelectorAll('.chip')].map(x => x.dataset.id);
+    if (f.type === 'image') { const im = el.querySelector('.img-prev img'); return im && im.src.startsWith('data:') ? im.src : ''; }
     if (f.type === 'lines') return el.querySelector('textarea').value.split('\n').map(x => x.trim()).filter(Boolean);
     if (f.type === 'color') return el.querySelector('[data-color-text]').value.trim().toLowerCase();
     if (f.type === 'list') {
@@ -819,6 +903,30 @@
     if (f.type === 'number') return v === '' ? null : Number(v);
     if (f.type === 'channel' || f.type === 'role') return v || null;
     return v;
+  }
+
+  // Prépare une image avant l'envoi : redimensionnée ici, sauf les GIF pour garder l'animation.
+  async function readImage(file, shape) {
+    if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) throw new Error('Choisis une image PNG, JPG, GIF ou WebP.');
+    const raw = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('Image illisible.')); r.readAsDataURL(file); });
+    if (file.type === 'image/gif') {
+      if (file.size > 2 * 1024 * 1024) throw new Error('Ce GIF est trop lourd, 2 Mo maximum.');
+      return raw;
+    }
+    const img = new Image();
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('Image illisible.')); img.src = raw; });
+    const c = document.createElement('canvas');
+    const g = c.getContext('2d');
+    if (shape === 'banner') {
+      const k = Math.min(1, 1360 / img.width, 1360 / img.height);
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      g.drawImage(img, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.9);
+    }
+    const side = Math.min(img.width, img.height);
+    c.width = c.height = Math.min(512, side);
+    g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, c.width, c.height);
+    return c.toDataURL('image/png');
   }
 
   const currentSection = () => S.cfg && (S.cfg.sections.find(s => s.id === S.page.section) || S.cfg.sections[0]);
@@ -901,11 +1009,13 @@
       const base = p.tab === 'reglages' ? `/api/bots/${p.id}/guilds/${p.gid}/settings` : `/api/bots/${p.id}/settings`;
       const res = await api(base, { method: 'POST', body: { values: S.draft } });
       if (S.page !== p && scopeOf(S.page) !== scopeOf(p)) return true;
+      const profile = Object.keys(S.draft).some(k => k.startsWith('pf.'));
       S.cfg = res.settings || S.cfg;
       S.draft = {};
       S.base = {};
       renderBotBody();
       toast(res.message || 'Réglages enregistrés.', 'success');
+      if (profile) { await loadAll(); S.detail = await api(`/api/bots/${p.id}`); if (S.page === p) render(); }
       return true;
     } catch (e) {
       toast(e.message, 'error');
@@ -1078,7 +1188,7 @@
         ${lineChart('cpu', 'CPU (%)', p.history.map(h => [h.at, h.cpu]), '%', 4)}
       </div>
       <p class="hint">Mesuré toutes les 5 secondes. Le manager et tous les bots tournent dans le même programme : la RAM et le CPU sont communs, on ne peut pas les séparer par bot.</p>` : '';
-    const rows = m.bots.map(b => `<tr><td><a href="#/bot/${esc(b.id)}/perf">${esc(b.name)}</a> <span class="muted small">n°${esc(b.id)}</span></td><td><span class="pill ${b.up ? 'ok' : 'muted'}"><span class="dot"></span>${b.up ? 'En ligne' : 'Arrêté'}</span></td><td>${b.ping != null ? `${b.ping} ms` : '—'}</td><td>${b.up ? fmtNum(b.events) : '—'}</td><td>${b.up ? fmtNum(b.guilds) : '—'}</td><td>${b.up ? fmtNum(b.members) : '—'}</td><td>${b.up ? duration(b.uptime) : '—'}</td></tr>`).join('');
+    const rows = m.bots.map(b => `<tr><td>${badgeById(b.id, b.product, b.avatar)}<a href="#/bot/${esc(b.id)}/perf">${esc(b.name)}</a> <span class="muted small">n°${esc(b.id)}</span></td><td><span class="pill ${b.up ? 'ok' : 'muted'}"><span class="dot"></span>${b.up ? 'En ligne' : 'Arrêté'}</span></td><td>${b.ping != null ? `${b.ping} ms` : '—'}</td><td>${b.up ? fmtNum(b.events) : '—'}</td><td>${b.up ? fmtNum(b.guilds) : '—'}</td><td>${b.up ? fmtNum(b.members) : '—'}</td><td>${b.up ? duration(b.uptime) : '—'}</td></tr>`).join('');
     const table = m.bots.length ? `<div class="card"><h3 class="card-title">Bots</h3><div class="table-scroll st-table"><table><thead><tr><th>Bot</th><th>État</th><th>Latence</th><th>Événements/min</th><th>Serveurs</th><th>Membres</th><th>En ligne depuis</th></tr></thead><tbody>${rows}</tbody></table></div></div>` : '<div class="empty"><b>Aucun bot</b>Tes bots apparaîtront ici.</div>';
     const term = m.lines ? `<div class="card"><h3 class="card-title">Console</h3><pre class="console">${m.lines.map((l) => `<span class="${l.level}">${new Date(l.at).toLocaleTimeString('fr-FR')} ${esc(l.text)}</span>`).join('\n') || 'Aucun message.'}</pre></div>` : '';
     return `${stats}${table}${term}`;
@@ -1340,6 +1450,7 @@
     try {
       const res = await api(`/api/bots/${id}/${act}`, { method: 'POST', body: {} });
       toast(res.message || 'C’est fait.', 'success');
+      if (act === 'start' || act === 'unsuspend') party();
     } catch (e) {
       toast(e.message, 'error');
     } finally {
@@ -1604,7 +1715,15 @@
     const target = e.target;
     if (!target || !target.dataset) return;
     const ds = target.dataset;
-    if (ds.pick !== undefined) {
+    if (ds.image !== undefined) {
+      if (!target.files[0]) return;
+      try {
+        const url = await readImage(target.files[0], ds.image);
+        target.closest('.img-pick').querySelector('.img-prev').innerHTML = `<img src="${url}" alt="">`;
+        collect();
+      } catch (e2) { toast(e2.message, 'error'); }
+      target.value = '';
+    } else if (ds.pick !== undefined) {
       const opt = target.selectedOptions[0];
       if (!opt || !opt.value) return;
       target.parentNode.querySelector('.chips').insertAdjacentHTML('beforeend', chipHtml(opt.value, opt.textContent));
@@ -1648,6 +1767,7 @@
       S.brand = st.brand || 'Glow Bots';
       S.configured = Boolean(st.configured);
       S.shop = st.shop;
+      S.brandAvatar = st.brandAvatar || null;
       S.me = st.user || null;
       if (st.banner && /^https:\/\/cdn\.discordapp\.com\/[\w\-./?=&]+$/.test(st.banner)) {
         document.documentElement.style.setProperty('--banner', `url("${st.banner}")`);

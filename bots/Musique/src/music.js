@@ -1,7 +1,7 @@
 const lavalink = require('./lavalink');
+const botconfig = require('./botconfig');
 const { card, RED } = require('./v2');
 
-const IDLE_MS = 2 * 60 * 1000;
 const MAX_QUEUE = 100;
 
 // guildId -> etat local (le player Lavalink garde la file, la piste en cours et la boucle).
@@ -60,7 +60,7 @@ function makeState(guildId, voiceChannelId, textChannel) {
     voiceChannelId,
     textChannel,
     player: null,
-    volume: 100,
+    volume: botconfig.get().defaultVolume,
     loop: 'off',
     skipStartAnnounce: false,
     lastAnnouncedId: null,
@@ -111,7 +111,7 @@ function onQueueEnd(player) {
   if (player.queue?.current || (player.queue?.tracks?.length || 0) > 0) return;
   s.lastAnnouncedId = null;
   s.skipStartAnnounce = false;
-  send(s, 'File terminée', 'Je quitte le salon vocal dans 2 minutes.');
+  send(s, 'File terminée', `Je quitte le salon vocal dans ${lavalink.idleMinutes()} minute${lavalink.idleMinutes() > 1 ? 's' : ''}.`);
 }
 
 function onTrackError(player, track, payload) {
@@ -412,7 +412,6 @@ function cleanupAll() {
 
 module.exports = {
   MAX_QUEUE,
-  IDLE_MS,
   states,
   fmtDuration,
   fmtLong,

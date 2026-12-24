@@ -100,6 +100,16 @@ function clean(field, raw, guild) {
       return out;
     });
   }
+  if (t === 'choices') {
+    const known = new Set(field.options.map(o => o.value));
+    return [...new Set((Array.isArray(raw) ? raw : []).map(String))].filter(x => known.has(x));
+  }
+  // Image envoyée par le navigateur : jamais un lien, pour que le manager n'aille rien chercher ailleurs.
+  if (t === 'image') {
+    const img = String(raw ?? '');
+    if (!/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(img)) throw fail(400, `« ${field.label} » : envoie une image PNG, JPG, GIF ou WebP.`);
+    return img;
+  }
   if (t === 'color') {
     const c = String(raw ?? '').trim().toLowerCase();
     if (!c) return '';
@@ -139,6 +149,7 @@ function clean(field, raw, guild) {
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const extras = require('./gestionextras');
+const more = require('./botextras');
 
 // Garde seulement les champs connus, valides et réellement modifiés.
 // Un secret laissé vide ne change pas.
@@ -148,7 +159,7 @@ function cleanValues(sections, values, guild) {
   for (const s of sections) {
     for (const f of s.fields) {
       if (f.readOnly || !(f.key in v)) continue;
-      if (f.type === 'secret' && !String(v[f.key] ?? '').trim()) continue;
+      if ((f.type === 'secret' || f.type === 'image') && !String(v[f.key] ?? '').trim()) continue;
       const val = clean(f, v[f.key], guild);
       const cur = f.type === 'text' || f.type === 'textarea' || f.type === 'url' || f.type === 'id' ? String(f.value ?? '') : f.value;
       if (f.type !== 'secret' && same(val, cur)) continue;
@@ -181,6 +192,11 @@ const BOT_FIELDS = {
   redirectUri: { label: 'Redirect URI', type: 'url', maxLength: 300 },
   relayUrl: { label: 'Adresse du relais', type: 'url', maxLength: 300 },
   publicUrl: { label: 'Adresse publique', type: 'url', maxLength: 300 },
+  defaultVolume: { label: 'Volume au démarrage (%)', type: 'number', min: 1, max: 100 },
+  idleMinutes: { label: 'Quitter le vocal après (minutes sans musique)', type: 'number', min: 1, max: 120, restart: true },
+  backupMax: { label: 'Sauvegardes maximum par personne', type: 'number', min: 1, max: 25 },
+  backupCooldown: { label: 'Attente entre deux sauvegardes (minutes)', type: 'number', min: 5, max: 1440 },
+  backupModules: { label: 'Déjà cochés dans le panneau de sauvegarde', type: 'choices', options: [['channels', 'Salons'], ['settings', 'Paramètres'], ['categories', 'Catégories'], ['roles', 'Rôles'], ['members', 'Membres'], ['bans', 'Bannis'], ['emojis', 'Émojis'], ['stickers', 'Stickers'], ['messages', 'Messages']].map(([value, label]) => ({ value, label })) },
   lavalinkHost: { label: 'Hôte Lavalink', type: 'text', maxLength: 200, restart: true },
   lavalinkPort: { label: 'Port Lavalink', type: 'number', min: 1, max: 65535, restart: true },
   lavalinkPassword: { label: 'Mot de passe Lavalink', type: 'secret', restart: true, hint: 'Laisse vide pour garder la valeur actuelle.' },
@@ -208,7 +224,9 @@ function botSections(sub, runner, isOwner) {
   if (BLOCKED.has(sub.product)) return [];
   const defaults = runner.metaOf(sub.product).defaults || {};
   const keys = Object.keys(defaults).filter(k => !BOT_SKIP.has(k));
-  if (!keys.length) return [];
+  const ctx = botContext(sub, runner, isOwner);
+  const extra = more.BOT[sub.product]?.sections(ctx) || [];
+  if (!keys.length) return extra;
   let cfg = {};
   try { cfg = readCopyConfig(sub, runner).cfg; } catch {}
   const fields = keys.map(key => {
@@ -216,34 +234,51 @@ function botSections(sub, runner, isOwner) {
     const value = cfg[key] !== undefined ? cfg[key] : defaults[key];
     return { key, ...meta, value, readOnly: Boolean(meta.ownerOnly && !isOwner) };
   });
-  return [{ id: 'bot', title: 'Configuration du bot', desc: 'Valable sur tous les serveurs de ce bot.', fields }];
+  return [{ id: 'bot', title: 'Réglages du bot', desc: 'Valables sur tous les serveurs de ce bot.', fields }, ...extra];
 }
 
-function getBotSettings(sub, runner, isOwner) {
-  const sections = botSections(sub, runner, isOwner);
-  if (!sections.length) throw fail(400, 'Ce bot n’a pas de configuration réglable ici.');
-  readCopyConfig(sub, runner);
+// Tout ce dont les réglages « bot entier » ont besoin.
+function botContext(sub, runner, isOwner) {
+  return {
+    sub, runner, isOwner, blocked: BLOCKED, client: runner.get(sub.id) || null,
+    get products() { return require('./shop').allProducts(); },
+    saveDb: () => require('./db').save(),
+  };
+}
+
+async function getBotSettings(sub, runner, isOwner) {
+  if (BLOCKED.has(sub.product)) throw fail(400, 'Ce bot n’a pas de configuration réglable ici.');
+  const sections = [await more.profileSection(runner.get(sub.id)), ...botSections(sub, runner, isOwner)];
   return { scope: 'bot', title: `Configuration · ${sub.product}`, sections: publicSections(sections) };
 }
 
-function applyBotSettings(sub, runner, isOwner, body) {
-  const sections = botSections(sub, runner, isOwner);
-  if (!sections.length) throw fail(400, 'Ce bot n’a pas de configuration réglable ici.');
-  const values = cleanValues(sections, body?.values, null);
-  const changed = [];
+async function applyBotSettings(sub, runner, isOwner, body) {
+  if (BLOCKED.has(sub.product)) throw fail(400, 'Ce bot n’a pas de configuration réglable ici.');
+  const sections = [await more.profileSection(runner.get(sub.id)), ...botSections(sub, runner, isOwner)];
+  const all = cleanValues(sections, body?.values, null);
+  const labels = Object.keys(all).map(k => sections.flatMap(s => s.fields).find(f => f.key === k)?.label || k);
+  if (!labels.length) return { changed: [], restart: false };
+  const ctx = botContext(sub, runner, isOwner);
+  // Champs de config.js d'un côté, réglages gardés ailleurs (base du bot, profil Discord) de l'autre.
+  const own = new Set(sections.find(s => s.id === 'bot')?.fields.map(f => f.key));
+  const values = Object.fromEntries(Object.entries(all).filter(([k]) => own.has(k)));
+  more.BOT[sub.product]?.save(ctx, all);
+  const restart = writeBotConfig(sub, runner, sections, values);
+  await more.saveProfile(ctx, all);
+  return { changed: labels, restart };
+}
+
+function writeBotConfig(sub, runner, sections, values) {
   const keys = Object.keys(values);
-  if (!keys.length) return { changed, restart: false };
+  if (!keys.length) return false;
   const { file, cfg } = readCopyConfig(sub, runner);
   const next = { ...cfg, ...values };
   const content = `// Fichier genere automatiquement par le bot manager.\nmodule.exports = ${JSON.stringify(next, null, 2)};\n`;
   const tmp = `${file}.tmp-${process.pid}`;
   fs.writeFileSync(tmp, content);
   fs.renameSync(tmp, file);
-  const byKey = Object.fromEntries(sections[0].fields.map(f => [f.key, f]));
-  return {
-    changed: [...changed, ...keys.map(k => byKey[k]?.label || k)],
-    restart: keys.some(k => byKey[k]?.restart),
-  };
+  const byKey = Object.fromEntries(sections.find(s => s.id === 'bot').fields.map(f => [f.key, f]));
+  return keys.some(k => byKey[k]?.restart);
 }
 
 // ------------------------------------------------------------------ réglages par serveur
@@ -332,6 +367,8 @@ function saveLevels(levels, gid, v) {
 }
 
 const GUILD_ADAPTERS = {
+  ...more.GUILD,
+
   // ---------------------------------------------------------------- Gestion (classique)
   Gestion: {
     load: dir => ({
@@ -739,11 +776,8 @@ const GUILD_ADAPTERS = {
 };
 
 const hasGuildSettings = sub => Boolean(sub && !BLOCKED.has(sub.product) && GUILD_ADAPTERS[sub.product]);
-const hasBotSettings = (sub, runner) => {
-  if (!sub || BLOCKED.has(sub.product)) return false;
-  const defaults = runner.metaOf(sub.product).defaults || {};
-  return Object.keys(defaults).some(k => !BOT_SKIP.has(k));
-};
+// Tous les bots (sauf BLOCKED) ont au moins leur profil Discord à régler.
+const hasBotSettings = sub => Boolean(sub && !BLOCKED.has(sub.product));
 
 // Rangement des sections dans le menu de la page du bot.
 const GROUPS = { general: 'Général', logs: 'Général', levels: 'Communauté', warns: 'Protection', automod: 'Protection', raid: 'Protection', joinguard: 'Protection', join: 'Membres' };
@@ -781,7 +815,8 @@ async function applyGuildSettings(sub, runner, gid, body) {
 
 // Bouton d'une section (ex. envoyer le panneau de tickets).
 async function runGuildAction(sub, runner, gid, id) {
-  const { m, guild } = guildContext(sub, runner, gid);
+  const { adapter, m, guild } = guildContext(sub, runner, gid);
+  if (adapter.action) return { guild, message: await adapter.action(m, guild, String(id || '')) };
   if (!m.x) throw fail(404, 'Action inconnue.');
   return { guild, message: await extras.action(m.x, guild, String(id || '')) };
 }

@@ -14,6 +14,7 @@ const NO_NODE = 'Aucun serveur Lavalink connecté pour le moment. Réessaie dans
 const LOG_THROTTLE_MS = 30000;
 
 let manager = null;
+let idleMs = 2 * 60 * 1000;
 let clientRef = null;
 const lastLog = new Map();
 
@@ -69,6 +70,7 @@ function attach(client) {
   if (manager || !client || !client.user) return manager;
   clientRef = client;
   let m;
+  idleMs = botconfig.get().idleMinutes * 60 * 1000; // lu une fois : changer ce réglage demande un redémarrage
   try {
     m = new LavalinkManager({
       nodes: nodesFromConfig(),
@@ -86,7 +88,7 @@ function attach(client) {
         volumeDecrementer: 1,
         useUnresolvedData: true,
         onDisconnect: { autoReconnect: true, destroyPlayer: false },
-        onEmptyQueue: { destroyAfterMs: 2 * 60 * 1000 },
+        onEmptyQueue: { destroyAfterMs: idleMs },
       },
       queueOptions: { maxPreviousTracks: 5 },
     });
@@ -240,6 +242,7 @@ function cleanup() {
 }
 
 module.exports = {
+  idleMinutes: () => Math.round(idleMs / 60000),
   DEFAULT_NODES,
   NO_NODE,
   attach,
