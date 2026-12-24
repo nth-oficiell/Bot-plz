@@ -7,6 +7,23 @@ const config = require('./config');
 const errorlog = require('./utils/errorlog');
 
 const ROOT = __dirname;
+
+// Depot GitHub prive : le manager a besoin d'un token GitHub (lecture seule) pour telecharger le code.
+// Ordre : variable d'environnement GITHUB_TOKEN, puis githubToken dans config.js, puis GITHUB_TOKEN=... dans un fichier .env.
+// Le token est recopie dans process.env pour le processus du manager et le journal GitHub (utils/githublog.js).
+function loadGithubToken() {
+  if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN;
+  let token = String(config.githubToken || '').trim();
+  if (!token) {
+    try {
+      const line = fs.readFileSync(path.join(ROOT, '.env'), 'utf8').split(/\r?\n/).find(l => /^\s*GITHUB_TOKEN\s*=/.test(l));
+      if (line) token = line.split('=').slice(1).join('=').trim().replace(/^['"]|['"]$/g, '');
+    } catch {}
+  }
+  if (token) process.env.GITHUB_TOKEN = token;
+  return token;
+}
+loadGithubToken();
 const GITHUB_OWNER = 'nth-oficiell';
 const GITHUB_REPO = 'Bot-plz';
 const GITHUB_BRANCH = process.env.GITHUB_BRANCH || 'main';
@@ -290,6 +307,14 @@ async function syncFromGithub(options = {}) {
       author: String(ref.commit?.commit?.author?.name || ref.commit?.author?.login || '').slice(0, 80)
     };
   } catch (e) {
+    const rateLimited = e.status === 403 && /rate limit/i.test(e.message);
+    if (rateLimited) {
+      warn('Limite de requetes GitHub atteinte (60 par heure sans token) : un githubToken dans config.js la monte a 5000 par heure.');
+    } else if ((e.status === 404 || e.status === 401 || e.status === 403) && !process.env.GITHUB_TOKEN) {
+      warn('Le depot GitHub est prive (ou introuvable) : ajoute un token GitHub dans config.js (githubToken) ou dans .env (GITHUB_TOKEN=...) pour que la synchronisation marche.');
+    } else if (e.status === 401) {
+      warn('Token GitHub refuse (expire ou invalide) : remplace githubToken dans config.js.');
+    }
     warn(`Verification GitHub impossible (${e.message}). Demarrage avec les fichiers locaux.`);
     summary.error = e.message;
     return summary;

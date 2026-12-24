@@ -296,10 +296,13 @@ async function start(sub) {
       save();
     }
     applyStatus(client, sub);
+    running.set(id, client);
     // N'enregistre les commandes que si elles ont change : un PUT global est lent et limite par Discord.
-    try {
+    // Fait en arriere-plan : le bot est deja en ligne, inutile d'attendre la reponse de Discord.
+    (async () => {
       const payload = [...commands.values()].map(c => c.data.toJSON());
       const existing = await client.application.commands.fetch();
+      if (!isCurrent()) return;
       // ApplicationCommand#toJSON contient des BigInt (permissions) : JSON.stringify plante.
       // On utilise donc ApplicationCommand#equals de discord.js, qui compare proprement.
       const unchanged = existing.size === payload.length && payload.every(p => {
@@ -307,12 +310,7 @@ async function start(sub) {
         return cur && cur.equals(p, true);
       });
       if (!unchanged) await client.application.commands.set(payload);
-    } catch (e) { console.error(e); }
-    if (!isCurrent()) {
-      drop();
-      return supersededError;
-    }
-    running.set(id, client);
+    })().catch(e => console.error(`[bot ${sub.id}] commandes :`, e.message));
     return { ok: true, name: sub.name };
   } catch (e) {
     drop();
@@ -335,12 +333,23 @@ function stop(id) {
   if (c) { blacklist.unregister(`sub:${id}`, c); killClient(c); running.delete(id); }
 }
 
+// Demarre tous les bots en parallele (plusieurs a la fois) au lieu de l'un apres l'autre :
+// chaque bot a son propre token, donc ses propres limites Discord.
 async function startAll() {
-  for (const s of data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended)) {
-    const r = await start(s);
-    if (!r.ok) console.log(`[bot ${s.id}] ${r.error}`);
-    await new Promise(r => setTimeout(r, 250));
-  }
+  const list = data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended);
+  const limit = Math.max(1, Math.min(16, Number(config.startConcurrency) || 6));
+  const t0 = Date.now();
+  let next = 0, ok = 0;
+  const worker = async () => {
+    while (next < list.length) {
+      const s = list[next++];
+      const r = await start(s).catch(e => ({ ok: false, error: e.message }));
+      if (r.ok) ok++;
+      else if (!r.superseded) console.log(`[bot ${s.id}] ${r.error}`);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, list.length) }, worker));
+  if (list.length) console.log(`[bots] ${ok}/${list.length} bot(s) démarré(s) en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }
 
 module.exports = { start, stop, startAll, writeConfig, refreshSource, sourceDiff, metaOf, applyStatus, sendSupportOnce, get: id => running.get(id), isRunning: id => running.has(id), generation: id => generations.get(id), dirOf };
