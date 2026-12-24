@@ -1,6 +1,7 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { getUserPerm } = require('../utils/db.js');
 const { GREEN, card, error, imageOf } = require('../utils/ui.js');
+const panel = require('../utils/panel.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -43,5 +44,6 @@ module.exports = {
         `**Modérateur :** <@${interaction.user.id}>`,
       ],
     }));
+    await panel.after(interaction, ban.user, { type: 'Unban', reason: raison, quiet: true });
   }
 };

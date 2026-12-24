@@ -1,5 +1,6 @@
 const { error } = require('../src/utils/v2');
 const op = require('../src/op');
+const { guard } = require('../src/guard');
 
 module.exports = {
   name: 'messageCreate',
@@ -9,9 +10,8 @@ module.exports = {
     if (!client.db) return;
 
     if (client.db[message.author.id]) {
-      const reason = client.db[message.author.id].reason;
       const member = message.member || await message.guild.members.fetch(message.author.id).catch(() => null);
-      if (member) await member.ban({ reason }).catch(err => console.error('[blacklist] ban impossible :', err.message));
+      if (member) await guard(client, member, 'message');
       return;
     }
 
@@ -32,6 +32,7 @@ module.exports = {
         return message.reply(error("Vous n'avez pas les permissions nécessaires pour exécuter cette commande.")).catch(() => {});
       }
     }
+    if (typeof client.commandGate === 'function' && !(await client.commandGate(message, command.name))) return;
     if (typeof client.supportNotice === 'function') await client.supportNotice(message.author, message.channel);
     try { await command.execute(client, message, args); } catch (e) { console.error(e); }
   },

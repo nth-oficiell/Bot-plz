@@ -829,7 +829,7 @@
             ${d.suspended ? `<button class="btn small primary" type="button" data-act="unsuspend" data-id="${esc(d.id)}">Réactiver le bot</button>` : `<form data-form="suspend" data-id="${esc(d.id)}" class="inline-form"><input name="reason" maxlength="300" placeholder="Raison (facultatif)" aria-label="Raison"><button class="btn small danger" type="submit">Suspendre</button></form>`}</div>
           <div class="tool-block danger-zone"><div class="tool-title">Supprimer le bot</div><div class="muted small">Définitif : le bot est arrêté et son abonnement est supprimé.</div><button class="btn small danger" type="button" data-action="ask-delete">Supprimer le bot</button></div>
         </div></div>` : '<p class="hint">Pour renouveler ce bot, utilise <code>/renewbot</code> sur Discord.</p>'}
-      ${d.code ? `<div class="code-box">Code de récupération : <code>${esc(d.code)}</code>. Il sert si ton compte Discord est banni (commande <code>/recupbot</code>).</div>` : ''}`;
+      ${d.code ? `<div class="code-box">Code de récupération : <span class="secret-code" tabindex="0" role="button" aria-label="Code de récupération, passe la souris ou appuie pour le voir"><code>${esc(d.code)}</code></span>. Il sert si ton compte Discord est banni (commande <code>/recupbot</code>).</div>` : ''}`;
   }
 
   // ---------------------------------- réglages (schéma envoyé par le serveur) ----------------------------------
@@ -957,6 +957,16 @@
     });
   }
 
+  // Éléments déjà en place (giveaways, sauvegardes…) avec leurs boutons.
+  function itemsHtml(sec) {
+    if (!sec.items) return '';
+    if (!sec.items.length) return `<p class="hint items-empty">${esc(sec.empty || 'Rien pour l’instant.')}</p>`;
+    return `<div class="list sec-items">${sec.items.map(it => `<div class="list-row">
+      <div class="list-main"><div class="list-name">${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a>` : esc(it.title)}</div><div class="list-sub">${esc(it.sub || '')}</div></div>
+      ${(it.actions || []).map(a => `<button class="btn small" type="button" data-action="guild-action" data-gaction="${esc(a.id)}" ${a.confirm ? `data-confirm="${esc(a.confirm)}" data-label="${esc(a.label)}"` : ''}>${esc(a.label)}</button>`).join('')}
+    </div>`).join('')}</div>`;
+  }
+
   function sectionHtml(sec, c) {
     const val = f => (f.key in S.draft ? S.draft[f.key] : f.value);
     const parts = [];
@@ -968,8 +978,8 @@
     const grid = parts.map(p => (p.row
       ? `<div class="bs-row"><div class="bs-row-label">${esc(p.row)}</div><div class="bs-row-fields">${p.fields.map(f => fieldHtml(f, val(f), c)).join('')}</div></div>`
       : p.fields.map(f => fieldHtml(f, val(f), c)).join(''))).join('');
-    const actions = (sec.actions || []).map(a => `<div class="sec-action"><button class="btn" type="button" data-action="guild-action" data-gaction="${esc(a.id)}">${esc(a.label)}</button><span class="muted small">${esc(a.hint || '')}</span></div>`).join('');
-    return `<div class="card sec-card"><h2>${esc(sec.title)}</h2>${sec.desc ? `<p class="hint">${esc(sec.desc)}</p>` : ''}<div class="bs-grid" id="sec-fields">${grid}</div>${actions}</div>`;
+    const actions = (sec.actions || []).map(a => `<div class="sec-action"><button class="btn${a.primary ? ' primary' : ''}" type="button" data-action="guild-action" data-gaction="${esc(a.id)}">${esc(a.label)}</button><span class="muted small">${esc(a.hint || '')}</span></div>`).join('');
+    return `<div class="card sec-card"><h2>${esc(sec.title)}</h2>${sec.desc ? `<p class="hint">${esc(sec.desc)}</p>` : ''}<div class="bs-grid" id="sec-fields">${grid}</div>${actions}${itemsHtml(sec)}</div>`;
   }
 
   function settingsHtml() {
@@ -1029,6 +1039,12 @@
     try {
       const res = await api(`/api/bots/${p.id}/guilds/${p.gid}/action`, { method: 'POST', body: { action: id } });
       toast(res.message, 'success');
+      // La liste (giveaways, sauvegardes…) a pu changer.
+      const cfg = await api(`/api/bots/${p.id}/guilds/${p.gid}/settings`);
+      if (scopeOf(S.page) !== scopeOf(p) || isDirty()) return;
+      S.cfg = cfg;
+      S.base = {};
+      renderBotBody();
     } catch (e) { toast(e.message, 'error'); }
   }
 
@@ -1498,6 +1514,8 @@
         S.draft = {};
         go('#/bots');
         await loadAll();
+      } else if (c.kind === 'guild-action') {
+        await guildAction(c.id);
       } else if (c.kind === 'leave') {
         S.draft = {};
         go(c.target);
@@ -1624,6 +1642,9 @@
       } else if (action === 'draft-reset') {
         S.draft = {};
         renderBotBody();
+      } else if (action === 'guild-action' && actionBtn.dataset.confirm) {
+        S.confirm = { kind: 'guild-action', id: actionBtn.dataset.gaction, title: `${actionBtn.dataset.label} ?`, text: actionBtn.dataset.confirm, label: actionBtn.dataset.label, danger: true };
+        renderModal();
       } else if (action === 'guild-action') {
         actionBtn.disabled = true;
         await guildAction(actionBtn.dataset.gaction);

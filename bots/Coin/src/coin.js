@@ -106,6 +106,14 @@ async function handleInteraction(i, client) {
   } catch (e) { console.error(e); }
 }
 
+// ---------- Montants réglables par serveur (site) ----------
+const MONEY = {
+  daily: 500, streakEvery7: 1000, weekly: 3000, workMin: 50, workMax: 200, workMinutes: 60, begMin: 5, begMax: 50, begMinutes: 5,
+  crimeMin: 200, crimeMax: 600, crimeFail: 45, crimeMinutes: 120, robWin: 40, robPercent: 30, robMinutes: 120, robFine: 100, start: 0, maxBet: 0,
+};
+const money = (db, gid) => ({ ...MONEY, ...(db.money?.[gid] || {}) });
+const between = (a, b) => rand(Math.min(a, b), Math.max(a, b));
+
 // ---------- Commandes ----------
 const amountOf = (raw, max) => (raw === 'all' ? max : /^\d+$/.test(raw ?? '') ? Number(raw) : 0);
 const wait = ms => `<t:${Math.ceil((Date.now() + ms) / 1000)}:R>`;
@@ -170,7 +178,8 @@ async function onMessage(message, client) {
   const p = db.prefix?.[gid] || cfgPrefix;
   if (!message.content.startsWith(p)) return;
   const saveDb = () => client.saveDB?.();
-  const account = (guild, id) => (db.users[`${guild}-${id}`] ??= { wallet: 0, bank: 0, daily: 0, work: 0 });
+  const cfg = money(db, gid);
+  const account = (guild, id) => rpAccount(client, guild, id);
 
   const args = message.content.slice(p.length).trim().split(/\s+/);
   const rawCommand = args.shift().toLowerCase();
@@ -187,6 +196,7 @@ async function onMessage(message, client) {
   const no = () => reply(message, 'Refusé', "Tu n'as pas la permission.");
 
   if (!known.includes(command) && command !== 'help') return;
+  if (typeof client.commandGate === 'function' && !(await client.commandGate(message, command))) return;
   if (typeof client.supportNotice === 'function') {
     try { await client.supportNotice(message.author, message.channel); } catch {}
   }
@@ -200,6 +210,11 @@ async function onMessage(message, client) {
   const badTarget = !!args[0] && !target;
 
   recover(client);
+  const BET = { slots: 0, roulette: 0, blackjack: 0, dice: 0, coinflip: 0, gunfight: 1, pfc: 1, puissance4: 1 };
+  if (cfg.maxBet && command in BET) {
+    const raw = args[BET[command]];
+    if (amountOf(raw, account(gid, me).wallet) > cfg.maxBet) return reply(message, 'Mise trop haute', `La mise maximum est de **${cfg.maxBet}** coins sur ce serveur.`);
+  }
   if (Object.hasOwn(RP, command)) return RP[command]({ message, client, gid, me, p, args, target, command });
 
   // Owner
@@ -336,7 +351,7 @@ async function onMessage(message, client) {
   // Coin
   const acc = account(gid, me);
   if (['weekly', 'beg', 'crime', 'rob'].includes(command)) {
-    const delay = { weekly: 7 * 86400000, beg: 300000, crime: 7200000, rob: 7200000 }[command];
+    const delay = { weekly: 7 * 86400000, beg: cfg.begMinutes * 60000, crime: cfg.crimeMinutes * 60000, rob: cfg.robMinutes * 60000 }[command];
     const left = (acc[command] ?? 0) + delay - Date.now();
     if (left > 0) return reply(message, 'Patiente', `Reviens ${wait(left)}.`);
     let result;
@@ -345,22 +360,22 @@ async function onMessage(message, client) {
       const victim = account(gid, target.id);
       if (victim.antirob > Date.now()) return reply(message, 'Erreur', 'Ce membre est protégé par un anti-rob.');
       if (victim.wallet < 100) return reply(message, 'Erreur', 'Ce membre a moins de 100 coins sur lui.');
-      if (Math.random() < 0.4) {
-        const n = rand(1, Math.floor(victim.wallet * 0.3));
+      if (Math.random() < cfg.robWin / 100) {
+        const n = rand(1, Math.max(1, Math.floor(victim.wallet * cfg.robPercent / 100)));
         victim.wallet -= n;
         acc.wallet += n;
         result = `Tu voles **${n}** coins à ${target}.`;
       } else {
-        const n = Math.min(acc.wallet, 100);
+        const n = Math.min(acc.wallet, cfg.robFine);
         acc.wallet -= n;
         result = `Raté, tu paies **${n}** coins d'amende.`;
       }
-    } else if (command === 'crime' && Math.random() < 0.45) {
+    } else if (command === 'crime' && Math.random() < cfg.crimeFail / 100) {
       const n = Math.min(acc.wallet, rand(100, 300));
       acc.wallet -= n;
       result = `Tu te fais prendre et perds **${n}** coins.`;
     } else {
-      const n = { weekly: 3000, beg: rand(5, 50), crime: rand(200, 600) }[command];
+      const n = { weekly: cfg.weekly, beg: between(cfg.begMin, cfg.begMax), crime: between(cfg.crimeMin, cfg.crimeMax) }[command];
       acc.wallet += n;
       result = `Tu gagnes **${n}** coins.`;
     }
@@ -387,7 +402,7 @@ async function onMessage(message, client) {
     return reply(message, 'Solde', `${user}\nPortefeuille : **${a.wallet ?? 0}**\nBanque : **${a.bank ?? 0}**`);
   }
   if (command === 'daily' || command === 'work') {
-    const delay = command === 'daily' ? 86400000 : 3600000;
+    const delay = command === 'daily' ? 86400000 : cfg.workMinutes * 60000;
     const left = (acc[command] ?? 0) + delay - Date.now();
     if (left > 0) return reply(message, 'Patiente', `Reviens ${wait(left)}.`);
     const bonus = rpAccount(client, gid, me).metier === (command === 'daily' ? 'banquier' : 'ouvrier') ? 1.5 : 1;
@@ -398,8 +413,8 @@ async function onMessage(message, client) {
       const lost = acc.daily && !kept && (acc.streak || 0) > 1 ? acc.streak : 0;
       acc.streak = kept ? (acc.streak || 1) + 1 : 1;
       acc.bestStreak = Math.max(acc.bestStreak || 0, acc.streak);
-      const base = Math.floor(500 * (1 + 0.1 * (Math.min(acc.streak, 10) - 1)) * bonus);
-      const milestone = acc.streak % 7 === 0 ? 1000 : 0;
+      const base = Math.floor(cfg.daily * (1 + 0.1 * (Math.min(acc.streak, 10) - 1)) * bonus);
+      const milestone = acc.streak % 7 === 0 ? cfg.streakEvery7 : 0;
       acc.wallet += base + milestone;
       acc.daily = Date.now();
       saveDb();
@@ -407,12 +422,12 @@ async function onMessage(message, client) {
       const lines = [
         `Tu gagnes **${base + milestone}** coins.`,
         `🔥 Série : **${acc.streak} jour${acc.streak > 1 ? 's' : ''}** (record : ${acc.bestStreak})`,
-        milestone ? `🎁 Bonus de série : **+${milestone}** coins !` : `🎁 Bonus de **1000** coins dans ${next} jour${next > 1 ? 's' : ''}.`,
+        milestone ? `🎁 Bonus de série : **+${milestone}** coins !` : `🎁 Bonus de **${cfg.streakEvery7}** coins dans ${next} jour${next > 1 ? 's' : ''}.`,
         lost ? `-# Ta série de ${lost} jours s'est arrêtée : il faut revenir dans les 48 h.` : `-# Reviens entre 24 h et 48 h pour garder ta série.`,
       ];
       return reply(message, 'Daily', lines.join('\n'));
     }
-    const gain = Math.floor(rand(50, 200) * bonus);
+    const gain = Math.floor(between(cfg.workMin, cfg.workMax) * bonus);
     acc.wallet += gain;
     acc[command] = Date.now();
     saveDb();
@@ -456,4 +471,4 @@ async function onMessage(message, client) {
   }
 }
 
-module.exports = { onMessage, handleInteraction };
+module.exports = { onMessage, handleInteraction, COMMANDS: known, MONEY, money };

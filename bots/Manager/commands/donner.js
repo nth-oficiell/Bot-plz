@@ -29,7 +29,7 @@ module.exports = {
       .setRequired(true))
     .addIntegerOption(o => o
       .setName('mois')
-      .setDescription('Durée en mois (1 par défaut)')
+      .setDescription('Durée en mois')
       .setRequired(false)
       .setMinValue(1)
       .setMaxValue(24)),
@@ -45,7 +45,8 @@ module.exports = {
 
   async execute(i) {
     const cfg = botconfig.get();
-    if (cfg.ownerId && i.user.id !== cfg.ownerId) {
+    const panel = i.client.panelConf?.('bot')?.mg || {};
+    if (cfg.ownerId && i.user.id !== cfg.ownerId && !(panel.staff || []).includes(i.user.id)) {
       return i.reply(ui.payload({
         title: 'Accès refusé', color: ui.RED,
         body: 'Seul le propriétaire de ce manager peut donner des bots.',
@@ -73,7 +74,7 @@ module.exports = {
     if (member.bot) {
       return i.reply(ui.payload({ title: 'Impossible', color: ui.RED, body: "Un bot ne peut pas recevoir d'abonnement.", ephemeral: true }));
     }
-    const months = i.options.getInteger('mois') || 1;
+    const months = Math.min(i.options.getInteger('mois') || panel.months || 1, panel.maxMonths || 24);
     const meta = runner.metaOf(product);
     const expiresAt = addMonths(Date.now(), months);
     const added = store.add({

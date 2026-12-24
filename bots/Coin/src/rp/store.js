@@ -1,7 +1,7 @@
 const { shop, rand } = require('./ui');
 
 function account(client, gid, id) {
-  const a = (client.db.users[`${gid}-${id}`] ??= { wallet: 0, bank: 0, daily: 0, work: 0 });
+  const a = (client.db.users[`${gid}-${id}`] ??= { wallet: Number(client.db.money?.[gid]?.start) || 0, bank: 0, daily: 0, work: 0 });
   a.rep ??= 0;
   a.bats ??= [];
   a.entrepot ??= 0;

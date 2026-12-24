@@ -27,8 +27,8 @@ module.exports = {
       return i.editReply(E.box([`## ${E.EMO.erreur} Envoi impossible`, 'Vérifie que je peux voir ce salon et y écrire.']));
     }
     quiz.enabled = true;
-    quiz.nextAt = Date.now() + E.QUIZ_HOURS * E.HOUR;
+    quiz.nextAt = Date.now() + E.conf(i.guildId).quizHours * E.HOUR;
     E.save();
-    await i.editReply(E.box([`## ${E.EMO.succes} Quiz lancé`, `Une question toutes les **${E.QUIZ_HOURS} h** dans <#${quiz.channelId}>. La première vient d’être envoyée.`]));
+    await i.editReply(E.box([`## ${E.EMO.succes} Quiz lancé`, `Une question toutes les **${E.conf(i.guildId).quizHours} h** dans <#${quiz.channelId}>. La première vient d’être envoyée.`]));
   }
 };

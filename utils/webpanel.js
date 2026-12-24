@@ -696,7 +696,7 @@ function actStatus(s, body, actor) {
   const text = String(body?.text ?? '').replace(/[\r\n]+/g, ' ').slice(0, 128);
   const type = STATUS_TYPES.includes(body?.type) ? body.type : 'Playing';
   const presence = PRESENCES.includes(body?.presence) ? body.presence : 'online';
-  s.status = { text, type, presence };
+  s.status = { ...(s.status || {}), text, type, presence };
   save();
   const c = runner.get(s.id);
   if (c) runner.applyStatus?.(c, s);
@@ -1426,6 +1426,32 @@ function localAddresses() {
   return out;
 }
 
+// Photo des bots éteints : les autres l'enregistrent à leur démarrage.
+// L'identifiant de l'application est la première partie du token, le reste n'est pas lu.
+async function fillAvatars() {
+  let changed = false;
+  for (const s of data.subs || []) {
+    if (runner.isRunning(s.id)) continue;
+    let id = s.appId;
+    if (!id && s.token) id = Buffer.from(String(s.token).split('.')[0], 'base64').toString('utf8');
+    if (!/^\d{15,22}$/.test(String(id || ''))) continue;
+    const u = await clientRef?.users?.fetch?.(String(id), { force: true }).catch(() => null);
+    const url = u?.displayAvatarURL?.({ extension: 'png', size: 128 });
+    if (url && url !== s.avatar) { s.avatar = url; changed = true; }
+  }
+  if (changed) save();
+}
+
+let avatarTimer = null;
+function watchAvatars() {
+  if (avatarTimer) return;
+  const run = () => fillAvatars().catch(e => console.error('[web] photos des bots :', e.message));
+  // Laisse d'abord les bots démarrer.
+  setTimeout(run, 90000).unref?.();
+  avatarTimer = setInterval(run, 6 * 3600000);
+  avatarTimer.unref?.();
+}
+
 async function start(client, options = {}) {
   clientRef = client || clientRef;
   const s = settings();
@@ -1434,6 +1460,7 @@ async function start(client, options = {}) {
     return null;
   }
   if (server) return serverInfo;
+  watchAvatars();
 
   const forced = Number.isInteger(options.port) ? options.port : null;
   const configured = forced !== null ? forced : (s.port || s.envPort || 0);

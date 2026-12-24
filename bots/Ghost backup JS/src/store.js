@@ -82,6 +82,7 @@ function summarize(rec) {
     createdAt: Number(rec.createdAt) || 0,
     createdBy: rec.createdBy || null,
     guildName: rec.guildName || '',
+    auto: rec.auto || null,
     roles: Array.isArray(data.roles) ? data.roles.length : 0,
     categories: Array.isArray(data.categories) ? data.categories.length : 0,
     channels: Array.isArray(data.channels) ? data.channels.length : 0,
@@ -107,7 +108,7 @@ function get(ownerId, id) {
   return g.backups.find(b => String(b.id) === String(id)) || null;
 }
 
-function create(ownerId, { name, createdBy, data, guildName, cooldown = false }) {
+function create(ownerId, { name, createdBy, data, guildName, cooldown = false, auto = null }) {
   const d = load();
   const g = guildEntry(d, ownerId, true);
   if (g.backups.length >= maxBackups()) {
@@ -119,6 +120,7 @@ function create(ownerId, { name, createdBy, data, guildName, cooldown = false })
     createdAt: Date.now(),
     createdBy: createdBy || null,
     guildName: String(guildName || '').slice(0, 100),
+    ...(auto ? { auto: String(auto) } : {}),
     data
   };
   g.backups.push(rec);

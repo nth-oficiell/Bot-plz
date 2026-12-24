@@ -1,6 +1,7 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { getUserPerm, getDb, saveDb } = require('../utils/db.js');
 const { GREEN, card, error, imageOf } = require('../utils/ui.js');
+const panel = require('../utils/panel.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -35,6 +36,7 @@ module.exports = {
       id: `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
       reason: raison,
       moderator: interaction.user.id,
+      guildId: interaction.guildId,
       date: new Date().toLocaleDateString('fr-FR'),
     };
     db.avertissements[target.id].push(avert);
@@ -56,5 +58,6 @@ module.exports = {
         `**Total des avertissements :** ${total}\n**Modérateur :** <@${interaction.user.id}>`,
       ],
     }, { notify: target.id }));
+    await panel.after(interaction, target, { type: 'Avertissement', reason: raison });
   }
 };

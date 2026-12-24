@@ -2,7 +2,7 @@ const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const botconfig = require('../src/botconfig');
 const store = require('../src/store');
 const { ready, getValidToken, addMember, explainError } = require('../src/oauth');
-const { giveVerifyRole } = require('../src/roles');
+const { giveVerifyRole, roleFor } = require('../src/roles');
 const { container, GREEN, RED } = require('../src/ui');
 
 module.exports = {
@@ -21,11 +21,12 @@ module.exports = {
     const err = ready(cfg, appId);
     if (err) return i.reply(container({ title: 'Configuration requise', color: RED, body: err }));
 
+    const roleId = roleFor(client || i.client, cfg, i.guildId);
     const perms = i.appPermissions ?? i.guild?.members?.me?.permissions;
     if (perms && !perms.has(PermissionFlagsBits.CreateInstantInvite)) {
       return i.reply(container({
         title: 'Permission manquante', color: RED,
-        body: "Le bot doit avoir la permission **Créer une invitation** sur ce serveur pour pouvoir rajouter des membres. Réinvite-le avec la permission Administrateur ou Créer une invitation." + (cfg.verifyRoleId ? " Pour attribuer le rôle de vérification (verifyRoleId), il a aussi besoin de la permission **Gérer les rôles** et son rôle doit être au-dessus du rôle à donner." : '')
+        body: "Le bot doit avoir la permission **Créer une invitation** sur ce serveur pour pouvoir rajouter des membres. Réinvite-le avec la permission Administrateur ou Créer une invitation." + (roleId ? " Pour attribuer le rôle de vérification (verifyRoleId), il a aussi besoin de la permission **Gérer les rôles** et son rôle doit être au-dessus du rôle à donner." : '')
       }));
     }
 
@@ -62,7 +63,7 @@ module.exports = {
       if (res.status === 201 || res.status === 204) {
         if (res.status === 201) added++;
         else already++;
-        if (cfg.verifyRoleId) {
+        if (roleId) {
           try {
             const role = await giveVerifyRole(bot, cfg, i.guild, row.user_id);
             if (role.ok) roled++;
@@ -90,7 +91,7 @@ module.exports = {
       `**Déjà présents :** ${already}`,
       `**Échecs :** ${failed}`,
     ];
-    if (cfg.verifyRoleId) {
+    if (roleId) {
       lines.push(`**Rôle de vérification attribué :** ${roled}`);
       if (roleFailed) lines.push(`**Rôles non attribués :** ${roleFailed}`);
     }

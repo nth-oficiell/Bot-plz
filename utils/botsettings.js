@@ -150,6 +150,8 @@ function clean(field, raw, guild) {
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const extras = require('./gestionextras');
 const more = require('./botextras');
+const panel = require('./botpanel');
+const guildconf = require('./guildconf');
 
 // Garde seulement les champs connus, valides et réellement modifiés.
 // Un secret laissé vide ne change pas.
@@ -225,7 +227,7 @@ function botSections(sub, runner, isOwner) {
   const defaults = runner.metaOf(sub.product).defaults || {};
   const keys = Object.keys(defaults).filter(k => !BOT_SKIP.has(k));
   const ctx = botContext(sub, runner, isOwner);
-  const extra = more.BOT[sub.product]?.sections(ctx) || [];
+  const extra = [panel.statusSection(sub), ...(more.BOT[sub.product]?.sections(ctx) || []), ...(panel.BOT[sub.product]?.sections(ctx) || [])];
   if (!keys.length) return extra;
   let cfg = {};
   try { cfg = readCopyConfig(sub, runner).cfg; } catch {}
@@ -240,7 +242,7 @@ function botSections(sub, runner, isOwner) {
 // Tout ce dont les réglages « bot entier » ont besoin.
 function botContext(sub, runner, isOwner) {
   return {
-    sub, runner, isOwner, blocked: BLOCKED, client: runner.get(sub.id) || null,
+    sub, runner, isOwner, dir: runner.dirOf(sub), blocked: BLOCKED, client: runner.get(sub.id) || null,
     get products() { return require('./shop').allProducts(); },
     saveDb: () => require('./db').save(),
   };
@@ -262,7 +264,11 @@ async function applyBotSettings(sub, runner, isOwner, body) {
   // Champs de config.js d'un côté, réglages gardés ailleurs (base du bot, profil Discord) de l'autre.
   const own = new Set(sections.find(s => s.id === 'bot')?.fields.map(f => f.key));
   const values = Object.fromEntries(Object.entries(all).filter(([k]) => own.has(k)));
+  panel.BOT[sub.product]?.check?.(ctx, all);
   more.BOT[sub.product]?.save(ctx, all);
+  panel.BOT[sub.product]?.save?.(ctx, all);
+  panel.saveConf(ctx.dir, 'bot', all);
+  panel.saveStatus(ctx, all);
   const restart = writeBotConfig(sub, runner, sections, values);
   await more.saveProfile(ctx, all);
   return { changed: labels, restart };
@@ -715,8 +721,9 @@ const GUILD_ADAPTERS = {
     sections(m, guild) {
       const s = m.store.get(guild.id);
       return [{
-        id: 'next', title: 'Prochain giveaway',
-        desc: 'Ces réglages servent au prochain giveaway lancé avec la commande giveaway sur Discord.',
+        id: 'next', group: 'Giveaways', title: 'Nouveau giveaway',
+        desc: 'Remplis le salon et le prix, puis lance. Ces réglages restent pour le suivant.',
+        actions: [{ id: 'gw-start', label: 'Lancer le giveaway', primary: true, hint: 'Il part tout de suite dans le salon choisi.' }],
         fields: [
           { key: 'channel', label: 'Salon du giveaway', type: 'channel', source: 'text', value: s.channel || null },
           { key: 'prix', label: 'Prix à gagner', type: 'text', maxLength: 200, value: s.prix || '' },
@@ -729,6 +736,7 @@ const GUILD_ADAPTERS = {
           { key: 'roleId', label: 'Rôle requis', type: 'role', value: s.roleId || null },
           { key: 'minAgeDays', label: 'Âge minimum du compte (jours)', type: 'number', min: 0, max: 365, value: Number(s.minAgeDays) || 0 },
           { key: 'boostersOnly', label: 'Boosters uniquement', type: 'bool', value: Boolean(s.boostersOnly) },
+          { key: 'lanceur', label: 'Afficher l’organisateur', type: 'bool', value: Boolean(s.lanceur) },
         ],
       }];
     },
@@ -750,6 +758,7 @@ const GUILD_ADAPTERS = {
       if ('minutes' in v) s.end = v.minutes * 60000;
       if ('winners' in v) s.winners = v.winners;
       if ('minAgeDays' in v) s.minAgeDays = v.minAgeDays;
+      if ('lanceur' in v) s.lanceur = v.lanceur;
       if ('boostersOnly' in v) s.boostersOnly = v.boostersOnly;
       m.store.save();
     },
@@ -775,39 +784,54 @@ const GUILD_ADAPTERS = {
   },
 };
 
-const hasGuildSettings = sub => Boolean(sub && !BLOCKED.has(sub.product) && GUILD_ADAPTERS[sub.product]);
+const hasGuildSettings = sub => Boolean(sub && !BLOCKED.has(sub.product) && (GUILD_ADAPTERS[sub.product] || panel.GUILD[sub.product]));
 // Tous les bots (sauf BLOCKED) ont au moins leur profil Discord à régler.
 const hasBotSettings = sub => Boolean(sub && !BLOCKED.has(sub.product));
 
 // Rangement des sections dans le menu de la page du bot.
-const GROUPS = { general: 'Général', logs: 'Général', levels: 'Communauté', warns: 'Protection', automod: 'Protection', raid: 'Protection', joinguard: 'Protection', join: 'Membres' };
+const GROUPS = { general: 'Général', logs: 'Général', levels: 'Communauté', warns: 'Protection', automod: 'Protection', raid: 'Protection', tempvoc: 'Vocaux', joinguard: 'Protection', join: 'Membres' };
 
 function guildContext(sub, runner, gid) {
   if (!hasGuildSettings(sub)) throw fail(400, 'Ce bot n’a pas de réglages par serveur.');
-  const adapter = GUILD_ADAPTERS[sub.product];
-  const m = adapter.load(runner.dirOf(sub));
+  const adapter = GUILD_ADAPTERS[sub.product] || {};
+  const more2 = panel.GUILD[sub.product] || {};
   const guild = guildOf(runner.get(sub.id), gid);
-  return { adapter, m, guild };
+  const dir = runner.dirOf(sub);
+  const m = adapter.load?.(dir) || {};
+  const ctx = { sub, dir, get conf() { return guildconf.get(dir, gid); } };
+  return { adapter, more: more2, m, guild, ctx };
+}
+
+// Réglages du bot, ses compléments, puis les commandes (communes à tous).
+function guildSections({ adapter, more: more2, m, guild, ctx }) {
+  return [...(adapter.sections?.(m, guild) || []), ...(more2.sections?.(m, guild, ctx) || []), panel.commandSection(ctx, guild)];
 }
 
 function getGuildSettings(sub, runner, gid) {
-  const { adapter, m, guild } = guildContext(sub, runner, gid);
+  const c = guildContext(sub, runner, gid);
+  const { guild } = c;
   return {
     scope: 'guild',
     title: `Réglages · ${guild.name}`,
     guild: { id: guild.id, name: guild.name },
-    sections: publicSections(adapter.sections(m, guild)).map(s => ({ ...s, group: s.group || GROUPS[s.id] || (s.id.startsWith('mod-') ? 'Protection' : 'Réglages') })),
+    sections: publicSections(guildSections(c)).map(s => ({ ...s, group: s.group || GROUPS[s.id] || (s.id.startsWith('mod-') ? 'Protection' : 'Réglages') })),
     channels: Object.fromEntries(Object.entries(CHANNEL_SOURCES).map(([k, types]) => [k, channelsOf(guild, types)])),
     roles: rolesOf(guild),
   };
 }
 
 async function applyGuildSettings(sub, runner, gid, body) {
-  const { adapter, m, guild } = guildContext(sub, runner, gid);
-  const sections = adapter.sections(m, guild);
+  const c = guildContext(sub, runner, gid);
+  const { adapter, m, guild, ctx } = c;
+  const sections = guildSections(c);
   const values = cleanValues(sections, body?.values, guild);
   const keys = Object.keys(values);
-  if (keys.length) await adapter.save(m, guild, values);
+  if (keys.length) {
+    c.more.check?.(m, guild, values, ctx);
+    await adapter.save?.(m, guild, values);
+    await c.more.save?.(m, guild, values, ctx);
+    panel.saveConf(ctx.dir, guild.id, values);
+  }
   const labels = new Map();
   for (const s of sections) for (const f of s.fields) labels.set(f.key, s.fields.length > 1 && s.id.startsWith('mod-') ? `${s.title} : ${f.label}` : f.label);
   return { guild, changed: keys.map(k => labels.get(k) || k) };
@@ -815,7 +839,8 @@ async function applyGuildSettings(sub, runner, gid, body) {
 
 // Bouton d'une section (ex. envoyer le panneau de tickets).
 async function runGuildAction(sub, runner, gid, id) {
-  const { adapter, m, guild } = guildContext(sub, runner, gid);
+  const { adapter, more: more2, m, guild, ctx } = guildContext(sub, runner, gid);
+  if (more2.action) return { guild, message: await more2.action(m, guild, String(id || ''), ctx) };
   if (adapter.action) return { guild, message: await adapter.action(m, guild, String(id || '')) };
   if (!m.x) throw fail(404, 'Action inconnue.');
   return { guild, message: await extras.action(m.x, guild, String(id || '')) };

@@ -1,6 +1,7 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { getUserPerm, getDb, saveDb } = require('../utils/db.js');
 const { GREEN, card, error, imageOf } = require('../utils/ui.js');
+const panel = require('../utils/panel.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -36,6 +37,8 @@ module.exports = {
     if (!member.kickable) {
       return interaction.reply(error('Impossible d\'expulser ce membre : son rôle est plus haut que celui du bot ou c\'est le propriétaire du serveur.', { ephemeral: true }));
     }
+    // Avant l'expulsion : après, le bot ne peut plus lui écrire.
+    await panel.dm(interaction, target, { type: 'Kick', reason: raison });
     try {
       await member.kick(raison);
     } catch (e) {
@@ -55,5 +58,6 @@ module.exports = {
       color: GREEN,
       body: [`**Utilisateur :** <@${target.id}> (\`${target.username}\`)\n**Raison :** ${raison}`, `**Modérateur :** <@${interaction.user.id}>`],
     }, { notify: target.id }));
+    await panel.after(interaction, target, { type: 'Kick', reason: raison }, { sent: true });
   }
 };

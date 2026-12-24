@@ -145,8 +145,8 @@ async function play(i) {
   if (existing && existing.voiceChannelId !== vc.id) {
     return fail(i, 'Salon vocal', `Rejoins le salon <#${existing.voiceChannelId}> pour ajouter une musique.`);
   }
-  if (existing && existing.queue.length >= music.MAX_QUEUE) {
-    return fail(i, 'File pleine', `La file est limitée à ${music.MAX_QUEUE} musiques.`);
+  if (existing && existing.queue.length >= music.maxQueue(i.guildId)) {
+    return fail(i, 'File pleine', `La file est limitée à ${music.maxQueue(i.guildId)} musiques.`);
   }
   if (!existing) {
     const perms = vc.permissionsFor(i.guild.members.me);
@@ -174,7 +174,7 @@ async function play(i) {
   } catch (e) {
     return fail(i, 'Lecture impossible', e.message);
   }
-  if (!res.ok) return fail(i, 'File pleine', `La file est limitée à ${music.MAX_QUEUE} musiques.`);
+  if (!res.ok) return fail(i, 'File pleine', `La file est limitée à ${music.maxQueue(i.guildId)} musiques.`);
   if (res.started) return reply(i, 'Lecture lancée', music.trackLine(track), { thumb: music.trackArt(track) });
   return reply(i, 'Ajouté à la file', [music.trackLine(track), `**Position :** ${res.position}`], { thumb: music.trackArt(track) });
 }
@@ -230,7 +230,7 @@ async function search(i) {
   } catch (e) {
     return fail(i, 'Lecture impossible', e.message);
   }
-  if (!res.ok) return fail(i, 'File pleine', `La file est limitée à ${music.MAX_QUEUE} musiques.`);
+  if (!res.ok) return fail(i, 'File pleine', `La file est limitée à ${music.maxQueue(i.guildId)} musiques.`);
   if (res.started) return reply(i, 'Lecture lancée', music.trackLine(track), { thumb: music.trackArt(track) });
   return reply(i, 'Ajouté à la file', [music.trackLine(track), `**Position :** ${res.position}`], { thumb: music.trackArt(track) });
 }
@@ -482,6 +482,8 @@ async function run(name, i, client) {
     // Même notice qu'avant avec les commandes à préfixe (non bloquant : on ne retarde pas la réponse).
     Promise.resolve().then(() => client.supportNotice(i.user, i.channel)).catch(() => {});
   }
+  const refused = music.djRefusal(i, name);
+  if (refused) return fail(i, null, refused);
   try {
     await handler(i, client);
   } catch (e) {

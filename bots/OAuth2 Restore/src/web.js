@@ -4,7 +4,8 @@ const http = require('http');
 const https = require('https');
 const botconfig = require('./botconfig');
 const store = require('./store');
-const { giveVerifyRoleAll } = require('./roles');
+const { container } = require('./ui');
+const { giveVerifyRoleAll, hasRole } = require('./roles');
 const {
   ready, authUrl, tokenRequest, API, relayUrl, effectiveRedirectUri, publicCallback,
   encodeState, decodeState, callbackPath: callbackPathOf
@@ -73,6 +74,15 @@ async function issueAuthUrl(cfg, appId, actualPort) {
   };
 }
 
+// Prévient dans le salon choisi sur le site, sur chaque serveur où la personne est membre.
+async function logVerified(client, user) {
+  for (const guild of client?.guilds?.cache?.values?.() || []) {
+    const ch = guild.channels.cache.get(client.panelConf?.(guild.id)?.oa?.log);
+    if (!ch || !await guild.members.fetch(user.id).catch(() => null)) continue;
+    await ch.send(container({ title: 'Compte vérifié', body: `<@${user.id}> peut maintenant être rajouté si le serveur est recréé.` })).catch(() => {});
+  }
+}
+
 async function handleCallback(cfg, appId, req, res, url, client) {
   if (url.searchParams.get('error')) {
     return sendPage(res, 400, 'Autorisation refusee', "Tu n'as pas autorise le bot. Tu peux relancer /verify quand tu veux.");
@@ -101,8 +111,9 @@ async function handleCallback(cfg, appId, req, res, url, client) {
   const user = await userRes.json().catch(() => ({}));
   if (!user.id) return sendPage(res, 400, 'Erreur', 'Impossible de lire le profil Discord.');
   store.saveMember(user.id, user.username, tok);
+  logVerified(client, user).catch(() => {});
   let roleNote = '';
-  if (cfg.verifyRoleId && client) {
+  if (client && hasRole(client, cfg)) {
     try {
       const role = await giveVerifyRoleAll(client, cfg, user.id);
       if (role.given > 0) roleNote = " Le role de verification t'a ete attribue.";

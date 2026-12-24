@@ -40,7 +40,7 @@ const GUILD = {
       return [
         {
           id: 'drops', group: 'Points', title: 'Points à attraper',
-          desc: 'Le bot envoie un ou deux points dans le salon. Le premier qui clique les gagne.',
+          desc: 'Le bot envoie des points dans le salon. Le premier qui clique les gagne.',
           actions: [{ id: 'event-drop', label: 'Envoyer des points maintenant', hint: 'Dans le salon choisi au-dessus.' }],
           fields: [
             { key: 'ev.drop', label: 'Envoi automatique activé', type: 'bool', value: Boolean(g.channelId && g.hours) },
@@ -50,7 +50,7 @@ const GUILD = {
         },
         {
           id: 'quiz', group: 'Points', title: 'Quiz',
-          desc: `Une question toutes les ${E.QUIZ_HOURS} h, un point pour le premier qui trouve. La première part moins d’une minute après l’activation.`,
+          desc: `Une question toutes les ${E.conf(guild.id).quizHours} h, des points pour le premier qui trouve. La première part moins d’une minute après l’activation.`,
           fields: [
             { key: 'ev.quiz', label: 'Quiz automatique activé', type: 'bool', value: Boolean(quiz.enabled) },
             { key: 'ev.quizChannel', label: 'Salon du quiz', type: 'channel', source: 'text', value: quiz.channelId || null },
@@ -58,7 +58,7 @@ const GUILD = {
         },
         {
           id: 'wheel', group: 'Panneaux', title: 'La roue',
-          desc: `Un tour coûte ${E.COST} points et fait gagner un bot pendant 1 à 5 jours.`,
+          desc: `Un tour coûte ${E.conf(guild.id).cost} points et fait gagner un bot (${E.conf(guild.id).prizes.join(', ')}).`,
           actions: [{ id: 'event-wheel', label: 'Envoyer la roue', hint: 'Enregistre d’abord, puis envoie le panneau.' }],
           fields: [{ key: 'ev.wheelChannel', label: 'Salon de la roue', type: 'channel', source: 'text', value: g.wheelChannelId || null }],
         },
@@ -103,7 +103,7 @@ const GUILD = {
         return 'Points envoyés.';
       }
       if (id === 'event-wheel') {
-        await send(guild, g.wheelChannelId, E.wheelView());
+        await send(guild, g.wheelChannelId, E.wheelView(guild.id));
         return 'Roue envoyée.';
       }
       if (id === 'event-top') {
