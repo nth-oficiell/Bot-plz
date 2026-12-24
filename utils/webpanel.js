@@ -1107,7 +1107,7 @@ async function statePayload(req) {
   }
   return {
     brand: s.brand,
-    shop: (({ prices = {}, durations = [], faq = [] }) => ({ prices, durations, faq }))(require('../config')),
+    shop: require('./shop').shopCatalog(),
     configured: info.ok,
     info: { appId: info.appId, mode: info.mode, auth: info.auth, redirectUri: info.redirectUri, missing: info.missing },
     user,
