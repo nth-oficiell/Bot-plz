@@ -41,6 +41,7 @@ module.exports = {
   async execute(c, client) {
     console.log(`Manager connecté : ${client.user.tag}`);
     errorlog.setClient(client);
+    require('../utils/botlog').setClient(client);
     blacklist.register('manager', client);
     blacklist.attach(client);
     try {
@@ -96,6 +97,7 @@ module.exports = {
       for (const s of data.subs) {
         if (s.expired || s.expiresAt > now) continue;
         s.expired = true;
+        try { require('../utils/botlog').log('expire', { sub: s }); } catch {}
         runner.stop(s.id);
         s.token = null;
         save();

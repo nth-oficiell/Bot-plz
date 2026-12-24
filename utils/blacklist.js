@@ -233,6 +233,7 @@ async function handleMemberAdd(member) {
 function attach(client) {
   if (!client || typeof client.on !== 'function' || client.__glowBlacklistAttached) return;
   client.__glowBlacklistAttached = true;
+  try { require('./botlog').attachGuilds(client); } catch {}
   client.on('guildMemberAdd', member => {
     handleMemberAdd(member).catch(() => {});
   });

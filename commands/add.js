@@ -32,7 +32,7 @@ module.exports = {
     if (user.bot) return i.reply(v2e([text('Impossible d\'ajouter un bot à un compte bot.')]));
     if (!S.allProducts().includes(type)) return i.reply(v2e([text('Type de bot introuvable.')]));
 
-    const sub = G.grantBot(user.id, type, dur, 'add');
+    const sub = G.grantBot(user.id, type, dur, 'add', i.user.id);
 
     try {
       await user.send(v2([

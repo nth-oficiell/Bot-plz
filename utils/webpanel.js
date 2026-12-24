@@ -590,6 +590,12 @@ function logAudit(actor, action, detail, opts = {}) {
   });
   if (list.length > AUDIT_MAX) list.splice(0, list.length - AUDIT_MAX);
   cacheAudit(list);
+  if (action !== 'login') {
+    try {
+      const sub = opts.subId != null ? (require('./db').data.subs || []).find(x => x.id === Number(opts.subId)) : null;
+      require('./botlog').log('web', { sub, actor: who.id || null, lines: [String(detail || action).slice(0, 300)] });
+    } catch {}
+  }
 }
 
 function cacheAudit(list) {

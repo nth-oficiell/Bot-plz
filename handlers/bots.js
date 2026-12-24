@@ -1,6 +1,7 @@
 const fs = require('fs');
 const { MessageFlags } = require('discord.js');
 const config = require('../config');
+const botlog = require('../utils/botlog');
 const { data, save, genCode } = require('../utils/db');
 const { text, sep, v2, v2e } = require('../utils/ui');
 const S = require('../utils/shop');
@@ -34,6 +35,7 @@ module.exports = {
     try { fs.rmSync(runner.dirOf(s), { recursive: true, force: true }); } catch (e) { console.error(e); }
     data.subs.splice(idx, 1);
     save();
+    botlog.log('delete', { sub: s, actor: i.user.id });
     try {
       const u = await i.client.users.fetch(s.ownerId);
       await u.send(v2([text('## Bot supprimé'), sep(), text(`Votre bot n°${s.id} (**${s.product}**) a été supprimé par l'équipe.`)]));
@@ -67,6 +69,7 @@ module.exports = {
       runner.writeConfig(s);
       const c = runner.get(s.id);
       if (c) runner.applyStatus(c, s);
+      botlog.log('status', { sub: s, actor: i.user.id, lines: [`« ${next.text || '(vide)'} » · ${next.type} · ${next.presence}`] });
     }
     return i.update(v2(manage(i, s, changed ? 'Statut mis à jour.' : 'Statut inchangé.')));
   },
@@ -100,6 +103,7 @@ module.exports = {
       return i.editReply(v2([text(`## Échec\n${r.error}`)]));
     }
     save();
+    botlog.log('token', { sub: s, actor: i.user.id, lines: [`Bot Discord **${r.name}**${s.appId ? ` (\`${s.appId}\`)` : ''} démarré avec le nouveau token`] });
     return i.editReply(v2([
       text('## Token enregistré'),
       sep(),
@@ -118,6 +122,7 @@ module.exports = {
       if (s.disabled !== false) { s.disabled = false; save(); }
       const r = await runner.start(s);
       note = r.ok ? `${E.success} Bot démarré.` : `${E.error} ${r.error}`;
+      if (r.ok) botlog.log('start', { sub: s, actor: i.user.id });
     }
     return i.editReply(v2(manage(i, s, note)));
   },
@@ -133,6 +138,7 @@ module.exports = {
       if (s.disabled !== false) { s.disabled = false; save(); }
       const r = await runner.start(s);
       note = r.ok ? `${E.success} Bot redémarré.` : `${E.error} ${r.error}`;
+      if (r.ok) botlog.log('restart', { sub: s, actor: i.user.id });
     }
     return i.editReply(v2(manage(i, s, note)));
   },
@@ -142,6 +148,7 @@ module.exports = {
     if (!s) return notFound(i);
     if (s.disabled !== true) { s.disabled = true; save(); }
     runner.stop(s.id);
+    botlog.log('stop', { sub: s, actor: i.user.id });
     return i.update(v2(manage(i, s, `${E.success} Bot arrêté.`)));
   },
 
@@ -185,6 +192,7 @@ module.exports = {
     if (diff.changed.length) parts.push(`**Modifié (${diff.changed.length}) :** ${names(diff.changed)}`);
     if (diff.removed.length) parts.push(`**Supprimé (${diff.removed.length}) :** ${names(diff.removed)}`);
     const summary = parts.length ? parts.join('\n') : 'Aucun changement : votre bot était déjà à jour.';
+    botlog.log('update', { sub: s, actor: i.user.id, lines: [`${diff.added.length} ajouté(s), ${diff.changed.length} modifié(s), ${diff.removed.length} supprimé(s)${token ? ' · nouveau token configuré' : ''}`] });
     if (token) s.token = token;
     if (!s.token) {
       save();
