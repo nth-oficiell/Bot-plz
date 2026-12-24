@@ -41,14 +41,15 @@ module.exports = {
   async execute(c, client) {
     console.log(`Manager connecté : ${client.user.tag}`);
     errorlog.setClient(client);
+    const appEmojis = require('../utils/appEmojis');
+    globalThis.__glowEmojis = appEmojis;
+    appEmojis.setSource(client);
     require('../utils/botlog').setClient(client);
     blacklist.register('manager', client);
     blacklist.attach(client);
     try {
       require('../utils/githublog').start(client).catch(e => console.error('[githublog]', e.message));
     } catch (e) { console.error('[githublog]', e.message); }
-    // Les bots demarrent tout de suite, sans attendre l'enregistrement des commandes du manager.
-    runner.startAll().catch(e => console.error('[bots]', e.message));
     const body = [...client.commands.values()].map(x => x.data.toJSON());
     try {
       let cmds = null;
@@ -81,6 +82,7 @@ module.exports = {
     updatePresence(client);
     setInterval(() => updatePresence(client), 60 * 1000);
 
+    runner.startAll();
 
     // Panneau web de gestion des bots (site sur l'IP de l'hebergeur, connexion Discord OAuth2).
     try {
