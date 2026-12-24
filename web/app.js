@@ -221,30 +221,39 @@
 
   // ---------------------------------- connexion ----------------------------------
 
+  const euros = (n) => `${Number(n).toLocaleString('fr-FR')} €`;
+
   function loginHtml() {
-    const configured = S.configured;
-    const setup = configured ? '' : `
-      <div class="setup-box">
-        <b>Connexion Discord indisponible.</b> Le bot manager n'est pas encore connecté à Discord.
-        Vérifie qu'il est démarré (token valide dans <code>config.js</code>), puis recharge cette page.
-      </div>`;
+    const shop = S.shop || { prices: {}, durations: [], faq: [] };
+    const months = S.months || (shop.durations[0] && shop.durations[0].months) || 1;
+    const login = S.configured
+      ? '<a class="btn-discord" href="/auth/login">Se connecter avec Discord</a>'
+      : '<button class="btn-discord" disabled>Connexion indisponible</button>';
+    const products = Object.entries(shop.prices).filter(([, p]) => p[months] !== undefined)
+      .map(([name, p]) => `<div class="card product"><h3>${esc(name)}</h3><div class="stat-value">${euros(p[months])}</div></div>`).join('');
+    const durations = shop.durations.map((d) => `<button type="button" class="btn ${d.months === months ? 'primary' : ''}" data-months="${Number(d.months)}" aria-pressed="${d.months === months}">${esc(d.label)}</button>`).join('');
+    const faq = shop.faq.map((f) => `<details class="card"><summary>${esc(f.q)}</summary><p>${esc(String(f.a).replace(/`/g, ''))}</p></details>`).join('');
     return `
-      <div class="login-wrap">
-        <div class="login-card">
-          <div class="brand-row">
-            <div class="brand-logo">${esc(initialOf(S.brand))}</div>
-            <div><div class="brand-name">${esc(S.brand)}</div><div class="brand-sub">Panneau de gestion</div></div>
-          </div>
-          <h1>Connexion</h1>
-          <p>Connecte-toi avec le compte Discord qui possède tes bots (ou un compte owner).</p>
-          ${configured
-            ? `<a class="btn-discord" href="/auth/login">Se connecter avec Discord</a>`
-            : `<button class="btn-discord" disabled>Connexion indisponible</button>`}
-          <div class="login-note">La connexion se fait avec Discord. Aucun mot de passe n'est demandé.</div>
-          ${setup}
-        </div>
+      <div class="home">
+        <header class="home-nav"><div class="brand-name">${esc(S.brand)}</div><a href="#tarifs">Tarifs</a><a href="#faq">Questions</a><a href="https://discord.gg/aHF89FbYR3" target="_blank" rel="noopener">Support</a></header>
+        <section class="home-hero">
+          <h1>Ton bot Discord, à toi, prêt à tourner</h1>
+          <p>Choisis un bot ${esc(S.brand)}, puis gère-le depuis ton panneau : démarrage, statut et réglages.</p>
+          <div class="home-login">${login}</div>
+        </section>
+        <section id="tarifs"><h2>Nos bots et leurs tarifs</h2><div class="home-durations">${durations}</div><div class="bot-grid">${products}</div></section>
+        <section id="faq"><h2>Questions fréquentes</h2><div class="list">${faq}</div></section>
       </div>`;
   }
+
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-months]');
+    if (!b || S.me) return;
+    S.months = Number(b.dataset.months);
+    const y = window.scrollY;
+    render();
+    window.scrollTo(0, y);
+  });
 
   // ---------------------------------- contenu ----------------------------------
 
@@ -1371,6 +1380,7 @@
       const st = await api('/api/state');
       S.brand = st.brand || 'Glow Bots';
       S.configured = Boolean(st.configured);
+      S.shop = st.shop;
       S.me = st.user || null;
       if (!S.me) {
         render();
