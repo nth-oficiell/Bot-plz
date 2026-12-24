@@ -104,6 +104,7 @@
 
   const S = {
     brand: 'Glow Bots',
+    picked: new Set(), // chemins cochés dans la page Fichiers
     configured: false,
     me: null,
     view: 'overview',
@@ -355,16 +356,17 @@
     return `<details class="fold" data-fold="${esc(key)}"${open ? ' open' : ''}><summary><span class="fold-title">${title}</span><span class="fold-sign" aria-hidden="true"></span></summary><div class="fold-body">${body}</div></details>`;
   }
 
-  function toast(message, kind) {
+  function toast(message, kind, undo) {
     if (!toastRoot) return;
     const el = document.createElement('div');
     el.className = `toast ${kind || 'info'}`;
     el.textContent = message;
+    if (undo) el.insertAdjacentHTML('beforeend', `<button class="btn small" type="button" data-action="file-undo" data-sha="${esc(undo)}">Annuler</button>`);
     toastRoot.appendChild(el);
     setTimeout(() => {
       el.classList.add('out');
       setTimeout(() => el.remove(), 300);
-    }, 4200);
+    }, undo ? 12000 : 4200);
   }
 
   async function api(path, opts) {
@@ -1169,26 +1171,64 @@
 
   // ---------------------------------- fichiers GitHub (owners) ----------------------------------
 
+  const CHANGES = '@changements'; // fausse adresse, à la place d'un chemin de fichier
   const fileHash = path => `#/files${path ? `/${path.split('/').map(encodeURIComponent).join('/')}` : ''}`;
   const parentOf = path => path.split('/').slice(0, -1).join('/');
   const nameOf = path => path.split('/').pop();
   const fileSize = n => (n < 1024 ? `${n} o` : n < 1048576 ? `${Math.round(n / 1024)} Ko` : `${(n / 1048576).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`);
   const isLocked = path => (S.repo.locked || []).some(p => `${path}/`.toLowerCase().startsWith(p));
-  const fileRow = f => `<a class="file-row" href="${esc(fileHash(f.path))}"><span aria-hidden="true">${/\.(png|jpe?g|gif|webp)$/i.test(f.path) ? '🖼️' : '📄'}</span><b>${esc(f.label || nameOf(f.path))}</b><span class="muted">${fileSize(f.size)}</span></a>`;
+  const svgIcon = d => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+  const FILE_ICONS = { rename: svgIcon('M4 20h4L19 9l-4-4L4 16zM13 7l4 4'), copy: svgIcon('M9 9h11v11H9zM5 15H4V4h11v1'), download: svgIcon('M12 4v11M7 11l5 5 5-5M5 20h14'), delete: svgIcon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M11 11v5M13 11v5') };
+  const rowAction = (act, path, label) => `<button class="icon-btn${act === 'delete' ? ' danger' : ''}" type="button" data-action="file-${act}" data-path="${esc(path)}" title="${label}" aria-label="${label} ${esc(nameOf(path))}">${FILE_ICONS[act]}</button>`;
+  // Une ligne : case à cocher, lien, puis les actions. « dir » : nombre de fichiers si c'est un dossier.
+  function fileRow(f) {
+    const name = f.label || nameOf(f.path), locked = isLocked(f.path);
+    const icon = f.dir ? '📁' : /\.(png|jpe?g|gif|webp)$/i.test(f.path) ? '🖼️' : '📄';
+    return `<div class="file-row"><input type="checkbox" data-file-pick="${esc(f.path)}" aria-label="Choisir ${esc(name)}" ${S.picked.has(f.path) ? 'checked' : ''}>
+      <a href="${esc(fileHash(f.path))}"><span aria-hidden="true">${icon}</span><b>${esc(name)}</b><span class="muted">${f.dir ? `${f.dir} fichier${f.dir > 1 ? 's' : ''}` : fileSize(f.size)}</span></a>
+      <div class="file-acts">${locked ? '' : rowAction('rename', f.path, 'Renommer') + rowAction('copy', f.path, 'Copier')}${f.dir ? '' : rowAction('download', f.path, 'Télécharger')}${rowAction('delete', f.path, 'Supprimer')}</div></div>`;
+  }
+
+  // Barre affichée dès qu'une ligne est cochée.
+  function pickBarHtml() {
+    const n = S.picked.size;
+    return `<div class="pick-bar" ${n ? '' : 'hidden'}><b aria-live="polite">${n} choisi${n > 1 ? 's' : ''}</b><div><button class="btn small ghost" type="button" data-action="file-unpick">Tout décocher</button>${[...S.picked].some(isLocked) ? '' : '<button class="btn small" type="button" data-action="file-move">Déplacer</button>'}<button class="btn small danger" type="button" data-action="file-delete-picked">Supprimer</button></div></div>`;
+  }
+
+  function refreshPicks() {
+    const boxes = [...document.querySelectorAll('[data-file-pick]')];
+    boxes.forEach(b => { b.checked = S.picked.has(b.dataset.filePick); });
+    const all = document.querySelector('[data-file-all]');
+    if (all) { all.checked = boxes.length > 0 && boxes.every(b => b.checked); all.indeterminate = !all.checked && boxes.some(b => b.checked); }
+    const bar = document.querySelector('.pick-bar');
+    if (bar) bar.outerHTML = pickBarHtml();
+  }
+
+  const pickAll = '<label class="pick-all"><input type="checkbox" data-file-all> Tout cocher</label>';
+
+  // Page « Derniers changements » : chaque ligne peut s'annuler.
+  function changesHtml() {
+    const back = '<div class="toolbar"><nav class="crumbs" aria-label="Dossier"><a href="#/files">Bot-plz</a><span aria-hidden="true">/</span><b aria-current="page">Derniers changements</b></nav></div>';
+    if (!S.changes) return `${back}<div class="card muted">Chargement…</div>`;
+    return `${back}<p class="hint" style="margin:0">« Annuler » remet les fichiers comme avant ce changement. Fais ensuite <code>/sync</code>.</p>
+      <div class="files-drop">${S.changes.map(c => `<div class="file-row change"><a href="${esc(`${S.repo.url}/commit/${c.sha}`)}" target="_blank" rel="noopener"><b>${esc(c.title)}</b><span class="muted">${esc(c.by)}, ${esc(new Date(c.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span></a>${c.undo ? `<button class="btn small" type="button" data-action="file-undo-ask" data-sha="${esc(c.sha)}">Annuler</button>` : ''}</div>`).join('')}</div>`;
+  }
+
   const lineNumbers = text => Array.from({ length: text.split('\n').length }, (_, i) => i + 1).join('\n');
 
   function filesHtml() {
     if (S.repoError) return `<div class="card"><h3 class="card-title">GitHub n’est pas accessible</h3><p class="hint" style="margin:0">${esc(S.repoError)}</p></div>`;
     if (!S.repo) return '<div class="card muted">Chargement…</div>';
+    if (S.path === CHANGES) return changesHtml();
     const q = S.search.trim().toLowerCase();
     if (q) {
       const hits = S.repo.files.filter(f => f.path.toLowerCase().includes(q));
-      return hits.length ? `<div class="files-drop">${hits.slice(0, 100).map(f => fileRow({ ...f, label: f.path })).join('')}</div>${hits.length > 100 ? `<p class="hint">Les 100 premiers sur ${hits.length}. Précise ta recherche.</p>` : ''}` : '<div class="card muted">Aucun fichier avec ce nom.</div>';
+      return hits.length ? `${pickAll}<div class="files-drop">${hits.slice(0, 100).map(f => fileRow({ ...f, label: f.path })).join('')}</div>${pickBarHtml()}${hits.length > 100 ? `<p class="hint">Les 100 premiers sur ${hits.length}. Précise ta recherche.</p>` : ''}` : '<div class="card muted">Aucun fichier avec ce nom.</div>';
     }
     const path = S.path, parts = path ? path.split('/') : [];
     const crumbs = `<nav class="crumbs" aria-label="Dossier"><a href="#/files">Bot-plz</a>${parts.map((p, i) => `<span aria-hidden="true">/</span>${i === parts.length - 1 ? `<b aria-current="page">${esc(p)}</b>` : `<a href="${esc(fileHash(parts.slice(0, i + 1).join('/')))}">${esc(p)}</a>`}`).join('')}</nav>`;
     const locked = path && isLocked(path);
-    const tools = path ? `${locked ? '' : '<button class="btn small" type="button" data-action="file-rename">Renommer</button>'}<button class="btn small danger" type="button" data-action="file-delete">Supprimer</button>` : '';
+    const tools = path ? `${S.file && S.file.kind !== 'other' ? `<button class="btn small" type="button" data-action="file-download">Télécharger</button>` : ''}${locked ? '' : '<button class="btn small" type="button" data-action="file-rename">Renommer</button>'}<button class="btn small danger" type="button" data-action="file-delete">Supprimer</button>` : '';
     if (S.repo.files.some(f => f.path === path)) {
       const f = S.file;
       const body = !f ? '<div class="card muted">Chargement…</div>'
@@ -1207,9 +1247,10 @@
       if (cut < 0) files.push(f); else dirs.set(rest.slice(0, cut), (dirs.get(rest.slice(0, cut)) || 0) + 1);
     }
     const byName = (a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base', numeric: true });
-    return `<div class="toolbar">${crumbs}<div class="toolbar-right">${locked ? '' : '<button class="btn small primary" type="button" data-action="file-new">Nouveau fichier</button><button class="btn small" type="button" data-action="file-upload">Envoyer des fichiers</button><input id="file-input" type="file" multiple hidden>'}${tools}</div></div>
+    return `<div class="toolbar">${crumbs}<div class="toolbar-right">${locked ? '' : '<button class="btn small primary" type="button" data-action="file-new">Nouveau fichier</button><button class="btn small" type="button" data-action="file-upload">Envoyer des fichiers</button><input id="file-input" type="file" multiple hidden>'}<a class="btn small" href="${fileHash(CHANGES)}">Derniers changements</a>${tools}</div></div>
       <p class="hint" style="margin:0">Ce que tu changes ici part directement sur GitHub. Les bots le reçoivent quand tu fais <code>/sync</code>.</p>
-      <div class="files-drop" ${locked ? '' : 'data-drop'}>${[...dirs].sort((a, b) => byName(a[0], b[0])).map(([d, n]) => `<a class="file-row" href="${esc(fileHash(base + d))}"><span aria-hidden="true">📁</span><b>${esc(d)}</b><span class="muted">${n} fichier${n > 1 ? 's' : ''}</span></a>`).join('')}${files.sort((a, b) => byName(a.path, b.path)).map(fileRow).join('')}</div>`;
+      ${pickAll}
+      <div class="files-drop" ${locked ? '' : 'data-drop'}>${[...dirs].sort((a, b) => byName(a[0], b[0])).map(([d, n]) => fileRow({ path: base + d, dir: n })).join('')}${files.sort((a, b) => byName(a.path, b.path)).map(fileRow).join('')}</div>${pickBarHtml()}`;
   }
 
   async function loadFiles(force) {
@@ -1219,6 +1260,12 @@
       S.repoError = '';
       if (S.view !== 'files' || S.path !== path) return;
       renderContent();
+      if (path === CHANGES) {
+        const changes = (await api('/api/files?history=1')).commits;
+        if (S.view !== 'files' || S.path !== path) return;
+        S.changes = changes;
+        renderContent();
+      }
       if (S.repo.files.some(f => f.path === path)) {
         const file = await api(`/api/files?path=${encodeURIComponent(path)}`);
         if (S.view !== 'files' || S.path !== path) return;
@@ -1233,17 +1280,31 @@
   }
 
   // Un seul commit pour tous les changements, puis la liste est relue. « next » : page à ouvrir ensuite.
+  // « changes » peut aussi être { undo: numéro du commit }.
   async function saveFiles(changes, message, next) {
     if (S.fileBusy) return;
     S.fileBusy = true;
+    // Un seul message à la fois : l'ancien « Annuler » ne vaut plus après un nouvel envoi.
+    toastRoot.innerHTML = '';
     toast('Envoi sur GitHub…', 'info');
     try {
-      const res = await api('/api/files', { method: 'POST', body: { changes, message } });
-      toast(res.message, 'success');
+      const res = await api('/api/files', { method: 'POST', body: changes.undo ? changes : { changes, message } });
+      toastRoot.innerHTML = '';
+      toast(res.message, 'success', changes.undo ? null : res.commit);
       S.file = null;
-      S.repo = null;
+      S.picked.clear();
+      S.changes = null;
+      S.repo = await api('/api/files');
+      // Dossier vidé : on remonte au premier dossier qui existe encore.
+      if (next == null && S.path !== CHANGES) {
+        next = S.path;
+        while (next && !S.repo.files.some(f => f.path === next || f.path.startsWith(`${next}/`))) next = parentOf(next);
+      }
       if (next != null && fileHash(next) !== location.hash) go(fileHash(next));
       else await loadFiles();
+    } catch (e) {
+      toastRoot.innerHTML = '';
+      throw e;
     } finally {
       S.fileBusy = false;
     }
@@ -1272,15 +1333,20 @@
   }
 
   function fileNameModalHtml() {
-    const rename = S.modal === 'file-rename';
+    const rename = S.modal !== 'file-new', from = S.modalPath;
+    const title = { 'file-new': 'Nouveau fichier', 'file-rename': `Renommer ${nameOf(from)}`, 'file-copy': `Copier ${nameOf(from)}`, 'file-move': `Déplacer ${S.picked.size} élément${S.picked.size > 1 ? 's' : ''}` }[S.modal];
+    const ok = { 'file-new': 'Créer', 'file-rename': 'Renommer', 'file-copy': 'Copier', 'file-move': 'Déplacer' }[S.modal];
+    const start = S.modal === 'file-move' || !rename ? (S.path && !S.repo.files.some(f => f.path === S.path) ? `${S.path}/` : '') : S.modal === 'file-copy' ? from.replace(/(\.[^./]+)?$/, '-copie$1') : from;
+    const folders = [...new Set(S.repo.files.flatMap(f => f.path.split('/').slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join('/'))))].filter(d => !isLocked(d)).sort();
     return `
       <div class="modal-backdrop" data-action="close-modal">
-        <div class="modal narrow" role="dialog" aria-modal="true" aria-label="${rename ? 'Renommer' : 'Nouveau fichier'}">
-          <div class="modal-head"><div><h3 style="margin:0;font-size:18px">${rename ? 'Renommer' : 'Nouveau fichier'}</h3></div><button class="icon-btn" type="button" data-action="close-modal" aria-label="Fermer">${ICONS.close}</button></div>
+        <div class="modal narrow" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+          <div class="modal-head"><div><h3 style="margin:0;font-size:18px;overflow-wrap:anywhere">${esc(title)}</h3></div><button class="icon-btn" type="button" data-action="close-modal" aria-label="Fermer">${ICONS.close}</button></div>
           <form data-form="${S.modal}">
-            <label class="field"><span>${rename ? 'Nouveau nom, avec le dossier' : 'Nom, avec le dossier'}</span><input name="path" maxlength="300" required autocomplete="off" spellcheck="false" value="${esc(rename ? S.path : S.path ? `${S.path}/` : '')}"></label>
+            <label class="field"><span>${S.modal === 'file-move' ? 'Dossier d’arrivée (vide : tout en haut)' : 'Nom, avec le dossier'}</span><input name="path" maxlength="300" ${S.modal === 'file-move' ? 'list="file-folders"' : 'required'} autocomplete="off" spellcheck="false" value="${esc(start)}"></label>
+            <datalist id="file-folders">${folders.map(d => `<option value="${esc(d)}"></option>`).join('')}</datalist>
             <p class="hint">Un « / » dans le nom crée un dossier.</p>
-            <div class="form-actions"><button class="btn ghost small" type="button" data-action="close-modal">Annuler</button><button class="btn small primary" type="submit">${rename ? 'Renommer' : 'Créer'}</button></div>
+            <div class="form-actions"><button class="btn ghost small" type="button" data-action="close-modal">Annuler</button><button class="btn small primary" type="submit">${ok}</button></div>
           </form>
         </div>
       </div>`;
@@ -1316,7 +1382,7 @@
       return;
     }
     lastHash = location.hash;
-    if (!r.page) { S.page = null; S.detail = null; S.cfg = null; S.path = r.path || ''; S.file = null; goView(r.view); if (S.view === 'files') loadFiles(); return; }
+    if (!r.page) { S.page = null; S.detail = null; S.cfg = null; S.path = r.path || ''; S.file = null; S.changes = null; S.lastPick = -1; S.picked.clear(); goView(r.view); if (S.view === 'files') loadFiles(); return; }
     const old = S.page;
     const p = S.page = r.page;
     S.view = 'bot';
@@ -1647,7 +1713,7 @@
       modalRoot.innerHTML = confirmModalHtml();
       return;
     }
-    if (S.modal === 'file-new' || S.modal === 'file-rename') {
+    if (S.modal && S.modal.startsWith('file-')) {
       modalRoot.innerHTML = fileNameModalHtml();
       const input = modalRoot.querySelector('[name=path]');
       input.focus();
@@ -1782,7 +1848,9 @@
         S.file = null;
         go(c.target);
       } else if (c.kind === 'file-delete') {
-        await saveFiles([{ op: 'delete', path: c.path }], '', parentOf(c.path));
+        await saveFiles(c.paths.map(path => ({ op: 'delete', path })), '', c.paths.includes(S.path) ? parentOf(S.path) : null);
+      } else if (c.kind === 'file-undo') {
+        await saveFiles({ undo: c.sha });
       } else if (c.kind === 'file-replace') {
         await saveFiles(c.changes, '');
       } else if (c.kind === 'clear-errors') {
@@ -1809,11 +1877,14 @@
     const kind = form.dataset.form;
     const id = Number(form.dataset.id);
     try {
-      if (kind === 'file-new' || kind === 'file-rename') {
+      if (kind.startsWith('file-')) {
         const path = form.querySelector('[name=path]').value.trim().replace(/^\/+|\/+$/g, '');
-        const from = S.path;
+        const from = S.modalPath;
+        if (kind === 'file-move') await saveFiles([...S.picked].filter(p => parentOf(p) !== path).map(p => ({ op: 'move', path: p, to: `${path ? `${path}/` : ''}${nameOf(p)}` })), '');
         // Un .json vide n'est pas valide : on part de « {} ».
-        await saveFiles([kind === 'file-new' ? { op: 'write', path, text: path.endsWith('.json') ? '{}\n' : '' } : { op: 'move', path: from, to: path }], '', path);
+        else if (kind === 'file-new') await saveFiles([{ op: 'write', path, text: path.endsWith('.json') ? '{}\n' : '' }], '', path);
+        // Renommé depuis sa propre page : on suit le fichier. Depuis une liste : on y reste.
+        else await saveFiles([{ op: kind === 'file-copy' ? 'copy' : 'move', path: from, to: path }], '', from === S.path ? path : null);
         closeModal();
         return;
       }
@@ -1886,6 +1957,7 @@
   document.addEventListener('click', async (e) => {
     const target = e.target instanceof Element ? e.target : null;
     if (!target) return;
+    S.shift = e.shiftKey;
 
     const viewBtn = target.closest('[data-view]');
     if (viewBtn) {
@@ -1963,15 +2035,38 @@
         }
       } else if (action === 'file-save') {
         await saveOpenFile().catch(e2 => toast(e2.message, 'error'));
-      } else if (action === 'file-new' || action === 'file-rename') {
+      } else if (['file-new', 'file-rename', 'file-copy', 'file-move'].includes(action)) {
         if (fileDirty()) return toast('Enregistre d’abord tes changements.', 'error');
+        S.modalPath = actionBtn.dataset.path || S.path;
         S.modal = action;
         renderModal();
       } else if (action === 'file-upload') {
         document.getElementById('file-input').click();
-      } else if (action === 'file-delete') {
-        const n = S.repo.files.filter(f => f.path.startsWith(`${S.path}/`)).length;
-        S.confirm = { kind: 'file-delete', path: S.path, title: `Supprimer ${nameOf(S.path)} ?`, text: `${n ? `Ce dossier contient ${n} fichier${n > 1 ? 's' : ''}. ` : ''}Tu pourras le retrouver dans l’historique de GitHub.`, label: 'Supprimer', danger: true };
+      } else if (action === 'file-unpick') {
+        S.picked.clear();
+        refreshPicks();
+      } else if (action === 'file-delete' || action === 'file-delete-picked') {
+        const paths = action === 'file-delete' ? [actionBtn.dataset.path || S.path] : [...S.picked];
+        const n = S.repo.files.filter(f => paths.some(p => f.path === p || f.path.startsWith(`${p}/`))).length;
+        const names = paths.slice(0, 6).map(nameOf).join(', ') + (paths.length > 6 ? ` et ${paths.length - 6} autres` : '');
+        S.confirm = { kind: 'file-delete', paths, title: paths.length > 1 ? `Supprimer ${paths.length} éléments ?` : `Supprimer ${nameOf(paths[0])} ?`, text: `${paths.length > 1 ? `${names}. ` : ''}${n > paths.length ? `Ça fait ${n} fichiers en tout. ` : ''}Tu pourras annuler dans « Derniers changements ».`, label: 'Supprimer', danger: true };
+        renderModal();
+      } else if (action === 'file-download') {
+        const path = actionBtn.dataset.path || S.path;
+        try {
+          const f = await api(`/api/files?path=${encodeURIComponent(path)}`);
+          if (f.kind === 'other') throw new Error('Ce fichier se télécharge seulement sur GitHub.');
+          const url = URL.createObjectURL(f.kind === 'text' ? new Blob([f.text]) : await (await fetch(f.image)).blob());
+          Object.assign(document.createElement('a'), { href: url, download: nameOf(path) }).click();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+        } catch (e2) { toast(e2.message, 'error'); }
+      } else if (action === 'file-undo') {
+        if (fileDirty()) return toast('Enregistre d’abord tes changements.', 'error');
+        actionBtn.closest('.toast').remove();
+        await saveFiles({ undo: actionBtn.dataset.sha }).catch(e2 => toast(e2.message, 'error'));
+      } else if (action === 'file-undo-ask') {
+        const c = S.changes.find(x => x.sha === actionBtn.dataset.sha);
+        S.confirm = { kind: 'file-undo', sha: c.sha, title: 'Annuler ce changement ?', text: `« ${c.title} ». Les fichiers touchés reviennent comme avant.`, label: 'Annuler le changement', danger: true };
         renderModal();
       } else if (action === 'motion') {
         const m = actionBtn.dataset.motion === 'on' ? 'on' : 'off';
@@ -2040,6 +2135,7 @@
       document.querySelector('[data-action="file-save"]').disabled = !fileDirty();
     }
     if (target && target.id === 'search') {
+      S.picked.clear();
       S.search = target.value;
       renderContent();
     }
@@ -2054,6 +2150,16 @@
     const target = e.target;
     if (!target || !target.dataset) return;
     const ds = target.dataset;
+    if (ds.filePick !== undefined || ds.fileAll !== undefined) {
+      const boxes = [...document.querySelectorAll('[data-file-pick]')];
+      const i = boxes.indexOf(target);
+      // Maj + clic coche tout ce qui est entre les deux lignes.
+      const range = ds.fileAll !== undefined ? boxes : S.shift && S.lastPick >= 0 && S.lastPick < boxes.length ? boxes.slice(Math.min(i, S.lastPick), Math.max(i, S.lastPick) + 1) : [target];
+      range.forEach(b => (target.checked ? S.picked.add(b.dataset.filePick) : S.picked.delete(b.dataset.filePick)));
+      S.lastPick = i;
+      refreshPicks();
+      return;
+    }
     if (target.id === 'file-input') {
       await sendFiles(target.files).catch(e2 => toast(e2.message, 'error'));
       target.value = '';
