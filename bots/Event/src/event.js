@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const {
   ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, ActionRowBuilder,
-  ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, MessageFlags
+  ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MessageFlags
 } = require('discord.js');
 
 // Modules du manager racine (le bot Event tourne dans le meme processus).
@@ -21,8 +21,14 @@ const EMO = {
   succes: '<:644302whiteverifiedbadgeicon:1585631271936204920>',
   erreur: '<a:7047refused:1585632660083052826>'
 };
-// Durees de la roue (meme chance pour chacune).
-const PRIZES = ['1h', '1j', '2j', '3j', '4j', '5j'];
+// Role ping a chaque envoi de points.
+const PING_ROLE = '1585594464737431575';
+// Durees et bots de la roue (tirage au hasard, meme chance pour chacun).
+const PRIZES = ['1j', '2j', '3j', '4j', '5j'];
+const EXCLUDED = new Set(['Event', 'Manager', 'Musique', 'Musique V2', 'Raid', 'Boost', 'Coin']);
+const IMAGE = path.join(__dirname, '..', 'assets', 'roue.jpg');
+const wheelBots = () => fromRoot('utils/shop').products().filter(p => !EXCLUDED.has(p));
+const pick = list => list[Math.floor(Math.random() * list.length)];
 const HOUR = 3600 * 1000;
 
 const FILE = path.join(__dirname, '..', 'data', 'state.json');
@@ -59,38 +65,42 @@ const isOwner = (userId, sub) => userId === sub?.ownerId || fromRoot('config').o
 // La roue ne donne des bots que si ce bot Event appartient a un owner du manager.
 const canGrant = sub => fromRoot('config').ownerIds.includes(sub?.ownerId);
 
-function dropView(dropId, winnerId) {
+function dropView(dropId, amount, winnerId) {
   const button = new ButtonBuilder().setCustomId(`ev_claim:${dropId}`)
     .setLabel(winnerId ? 'Déjà récupéré' : 'Récupérer')
     .setStyle(winnerId ? ButtonStyle.Secondary : ButtonStyle.Success)
     .setDisabled(!!winnerId)
     .setEmoji(winnerId ? EMO.pris : EMO.recup);
-  return box([
-    `## ${EMO.point} Point à récupérer`,
-    winnerId ? `<@${winnerId}> a remporté le point.` : 'Le premier qui clique gagne **1 point**.',
-    `-# ${COST} points = 1 tour de roue`
+  const pts = `**${amount} point${amount > 1 ? 's' : ''}**`;
+  const view = box([
+    `## ${EMO.point} Points à récupérer`,
+    `<@&${PING_ROLE}>`,
+    winnerId ? `<@${winnerId}> a remporté ${pts}.` : `Le premier qui clique gagne ${pts}.`,
+    `-# ${COST} points = 1 tour de roue pour gagner un bot`
   ], button);
+  view.allowedMentions = { roles: [PING_ROLE] };
+  return view;
 }
 
 function wheelView() {
-  const S = fromRoot('utils/shop');
-  const bots = S.products().filter(p => p !== 'Event').slice(0, 25);
-  const menu = new StringSelectMenuBuilder().setCustomId('ev_wheel')
-    .setPlaceholder('Faire tourner la roue : choisis ton bot')
-    .addOptions(bots.map(p => ({ label: p, value: p, emoji: EMO.bot })));
-  return box([
-    `## ${EMO.roue} La roue`,
-    `Un tour coûte **${COST} points**.`,
-    `Choisis ton bot, la roue tire sa durée : ${PRIZES.join(', ')}.`
-  ], menu);
+  const c = new ContainerBuilder()
+    .addTextDisplayComponents(text(`## ${EMO.roue} La roue`))
+    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems({ media: { url: 'attachment://roue.jpg' } }))
+    .addTextDisplayComponents(text(`Un tour coûte **${COST} points**.\nBot et durée (1 à 5 jours) tirés au hasard : ${wheelBots().join(', ')}.`))
+    .addActionRowComponents(new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('ev_spin').setLabel('Lancer la roue')
+        .setStyle(ButtonStyle.Primary).setEmoji(EMO.roue)));
+  return { components: [c], files: [{ attachment: IMAGE, name: 'roue.jpg' }], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
 }
 
 async function sendDrop(client, guildId) {
   const g = guild(guildId);
   const channel = await client.channels.fetch(g.channelId);
   const id = Date.now().toString(36);
-  await channel.send(dropView(id));
+  const amount = pick([1, 2]);
+  await channel.send(dropView(id, amount));
   g.dropId = id;
+  g.amount = amount;
   save();
 }
 
@@ -109,27 +119,27 @@ async function claim(i) {
   // Verification et attribution sans await : un seul gagnant possible.
   if (g.dropId !== dropId) return i.reply(secret([`## ${EMO.erreur} Trop tard`, 'Ce point n’est plus disponible.']));
   g.dropId = null;
-  const total = (g.points[i.user.id] || 0) + 1;
+  const amount = g.amount || 1;
+  const total = (g.points[i.user.id] || 0) + amount;
   g.points[i.user.id] = total;
   save();
-  await i.update(dropView(dropId, i.user.id));
-  await i.followUp(secret([`## ${EMO.succes} Point gagné`, `Tu as **${total} point(s)**.`]));
+  await i.update(dropView(dropId, amount, i.user.id));
+  await i.followUp(secret([`## ${EMO.succes} Points gagnés`, `Tu as **${total} point(s)**.`]));
 }
 
 async function spin(i, sub) {
-  await i.update(wheelView()); // remet le menu a zero
-  const answer = lines => i.followUp(secret(lines));
+  const answer = lines => i.reply(secret(lines));
   if (!canGrant(sub)) return answer([`## ${EMO.erreur} Roue désactivée`, 'Ce bot doit appartenir à un owner du manager.']);
-  const S = fromRoot('utils/shop');
   const G = fromRoot('utils/gifts');
-  const product = i.values[0];
-  if (product === 'Event' || !S.products().includes(product)) return answer([`## ${EMO.erreur} Indisponible`, 'Ce bot n’est plus proposé.']);
+  const bots = wheelBots();
+  if (!bots.length) return answer([`## ${EMO.erreur} Indisponible`, 'Aucun bot à gagner pour le moment.']);
   const g = guild(i.guildId);
   const points = g.points[i.user.id] || 0;
   if (points < COST) return answer([`## ${EMO.erreur} Pas assez de points`, `Tu as **${points}/${COST}** points.`]);
   g.points[i.user.id] = points - COST;
   save();
-  const prize = PRIZES[Math.floor(Math.random() * PRIZES.length)];
+  const product = pick(bots);
+  const prize = pick(PRIZES);
   let won;
   try {
     won = G.grantBot(i.user.id, product, G.parseDuration(prize), 'roue');
@@ -140,7 +150,7 @@ async function spin(i, sub) {
   }
   const lines = [
     `## ${EMO.gain} La roue a tourné`,
-    `Tu gagnes **${product}** pendant **${prize}** (n°${won.id}).`,
+    `${EMO.bot} Tu gagnes **${product}** pendant **${prize}** (n°${won.id}).`,
     `Expire <t:${Math.floor(won.expiresAt / 1000)}:R>.`,
     'Sur le bot manager, fais `/changetoken` pour le démarrer, puis `/mybots` pour le gérer.'
   ];
