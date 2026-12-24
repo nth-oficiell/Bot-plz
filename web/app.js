@@ -556,7 +556,8 @@
       ['audit', 'Historique'],
       ['account', 'Mon compte'],
     ];
-    const navSelect = `<select class="filter-select nav-select" data-view-select aria-label="Choisir une page">${views.map(([id, label]) => `<option value="${id}" ${S.view === id ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
+    const navIcons = {overview: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',bots: 'M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01',servers: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',errors: 'M12 3l10 18H2zM12 10v5M12 18h.01',blacklist: 'M12 3a9 9 0 100 18 9 9 0 000-18zM6 6l12 12',audit: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2',account: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0'};
+    const navHtml = views.map(([id, label]) => `<button type="button" class="nav-item" data-view="${id}" ${S.view === id ? 'aria-current="page"' : ''}><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${navIcons[id]}"/></svg>${label}</button>`).join('');
     return `
       <div class="layout">
         <aside class="sidebar">
@@ -564,7 +565,7 @@
             <div class="brand-logo">${esc(initialOf(S.brand))}</div>
             <div><div class="brand-name">${esc(S.brand)}</div><div class="brand-sub">Panneau de gestion</div></div>
           </div>
-          <nav class="nav" aria-label="Pages">${navSelect}</nav>
+          <nav class="nav" aria-label="Pages">${navHtml}</nav>
           <div class="side-foot">
             <div class="user-card">
               <img class="avatar" src="${esc(me.avatar)}" alt="">
