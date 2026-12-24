@@ -2,7 +2,6 @@ const { text, sep, ts, v2, v2eph } = require('../utils/ui');
 const { isBlacklisted } = require('../utils/blacklist');
 const G = require('../utils/gifts');
 
-const editTimers = new Map();
 
 const botSteps = sub => `Ton bot **${sub.product}** (n°${sub.id}) expire <t:${ts(sub.expiresAt)}:R>.\nUtilise \`/mybots\` pour le voir, puis \`/changetoken\` pour le démarrer.`;
 
@@ -12,20 +11,25 @@ module.exports = {
     if (isBlacklisted(i.user.id)) return i.reply(v2eph([text('Tu ne peux pas recevoir de cadeau.')]));
     const r = G.claimCalendar(id, i.user.id);
     if (!r.ok) {
-      if (r.closed) {
-        const c = G.state().calendars[id];
-        if (c) await i.message.edit(G.calendarView(c)).catch(() => {});
+      const c = G.state().calendars[id];
+      // Le cadeau est fini : on grise le bouton (via l'interaction, sans dépendre du cache du salon).
+      if (r.closed && c) {
+        await i.update(G.calendarView(c));
+        return i.followUp(v2eph([text(r.error)]));
       }
       return i.reply(v2eph([text(r.error)]));
     }
-    await i.reply(v2eph([text('## 🎁 Joyeux Noël !'), sep(), text(`Tu as reçu **${G.durationText(r.cal)}** d'essai d'un bot **${r.sub.product}**.\n${botSteps(r.sub)}`)]));
-    // Met à jour le compteur sans spammer l'API : au plus une édition toutes les 5 secondes.
-    const c = r.cal;
-    if (!editTimers.has(c.id)) {
-      const t = setTimeout(() => { editTimers.delete(c.id); i.message.edit(G.calendarView(c)).catch(() => {}); }, 5000);
-      t.unref?.();
-      editTimers.set(c.id, t);
-    }
+    // Met à jour le compteur du message tout de suite, puis répond en privé à la personne.
+    // Le bot est déjà donné : si le panneau a disparu, la personne reçoit quand même sa confirmation.
+    const success = v2eph([text('## 🎁 Joyeux Noël !'), sep(), text(`Tu as reçu **${G.durationText(r.cal)}** d'essai d'un bot **${r.sub.product}**.\n${botSteps(r.sub)}`)]);
+    const shown = r.cal.claimed.length;
+    const updated = await i.update(G.calendarView(r.cal)).then(() => true).catch(() => false);
+    if (updated) {
+      await i.followUp(success).catch(() => {});
+      // Deux clics très rapprochés : on renvoie le compteur le plus récent pour qu'une ancienne version ne reste pas affichée.
+      if (r.cal.claimed.length !== shown) await i.editReply(G.calendarView(r.cal)).catch(() => {});
+    } else if (!i.replied && !i.deferred) await i.reply(success).catch(() => {});
+    else await i.followUp(success).catch(() => {});
     i.user.send(v2([text('## 🎁 Cadeau du calendrier'), sep(), text(botSteps(r.sub))])).catch(() => {});
   },
 
