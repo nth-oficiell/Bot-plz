@@ -20,8 +20,16 @@ module.exports = {
       return i.reply(v2eph([text(r.error)]));
     }
     // Met à jour le compteur du message tout de suite, puis répond en privé à la personne.
-    await i.update(G.calendarView(r.cal));
-    await i.followUp(v2eph([text('## 🎁 Joyeux Noël !'), sep(), text(`Tu as reçu **${G.durationText(r.cal)}** d'essai d'un bot **${r.sub.product}**.\n${botSteps(r.sub)}`)]));
+    // Le bot est déjà donné : si le panneau a disparu, la personne reçoit quand même sa confirmation.
+    const success = v2eph([text('## 🎁 Joyeux Noël !'), sep(), text(`Tu as reçu **${G.durationText(r.cal)}** d'essai d'un bot **${r.sub.product}**.\n${botSteps(r.sub)}`)]);
+    const shown = r.cal.claimed.length;
+    const updated = await i.update(G.calendarView(r.cal)).then(() => true).catch(() => false);
+    if (updated) {
+      await i.followUp(success).catch(() => {});
+      // Deux clics très rapprochés : on renvoie le compteur le plus récent pour qu'une ancienne version ne reste pas affichée.
+      if (r.cal.claimed.length !== shown) await i.editReply(G.calendarView(r.cal)).catch(() => {});
+    } else if (!i.replied && !i.deferred) await i.reply(success).catch(() => {});
+    else await i.followUp(success).catch(() => {});
     i.user.send(v2([text('## 🎁 Cadeau du calendrier'), sep(), text(botSteps(r.sub))])).catch(() => {});
   },
 
