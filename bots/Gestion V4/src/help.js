@@ -16,10 +16,11 @@ const CATS = {
   vocal: { label: 'Gestion des vocals', desc: 'Modération et vocaux temporaires' },
   giveaway: { label: 'Giveaway', desc: 'Lancer et gérer les giveaways' },
   messages: { label: 'Messages', desc: 'Dire, embed, sondage' },
+  community: { label: 'Communauté', desc: 'Anniversaires, starboard, annonces, YouTube, bump' },
   utility: { label: 'Utilitaires', desc: 'Outils pratiques' },
   fun: { label: 'Fun', desc: 'Jeux et commandes amusantes' }
 };
-const ORDER = ['general', 'config', 'features', 'levels', 'moderation', 'salons', 'protection', 'logs', 'permission', 'vocal', 'giveaway', 'messages', 'utility', 'fun'];
+const ORDER = ['general', 'config', 'features', 'levels', 'moderation', 'salons', 'protection', 'logs', 'permission', 'vocal', 'giveaway', 'messages', 'community', 'utility', 'fun'];
 const FOOTER = '© Glow Bots';
 
 const getPrefixModule = () => require('./prefix');

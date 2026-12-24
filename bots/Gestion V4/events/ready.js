@@ -7,6 +7,7 @@ const compteur = require('../src/compteur');
 const tempvoice = require('../src/tempvoice');
 const salonsroles = require('../src/salonsroles');
 const reminders = require('../src/reminders');
+const community = require('../src/community');
 
 module.exports = {
   name: Events.ClientReady,
@@ -21,5 +22,6 @@ module.exports = {
     try { await tempvoice.sweep(client); } catch (e) { console.error('[tempvoice]', e); }
     try { salonsroles.start(client); } catch (e) { console.error('[salonsroles]', e); }
     try { reminders.start(client); } catch (e) { console.error('[rappels]', e); }
+    try { community.start(client); } catch (e) { console.error('[communauté]', e); }
   }
 };
