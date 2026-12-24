@@ -38,16 +38,17 @@ module.exports = {
     const p = pending.get(key);
     if (!p) return i.reply(v2eph([text('Ce formulaire a expiré, relance `/drop lancer`.')]));
     pending.delete(key);
-    const channel = i.client.channels.cache.get(p.channelId);
     const d = G.createDrop({ ...p, title: i.fields.getTextInputValue('title').trim(), message: i.fields.getTextInputValue('message').trim(), by: i.user.id });
+    if (d.scheduledAt) {
+      return i.reply(v2eph([text('## Drop programmé'), sep(), text(`À gagner : ${G.dropPrize(d)}\nIl sera envoyé dans <#${p.channelId}> le <t:${ts(d.scheduledAt)}:F> (<t:${ts(d.scheduledAt)}:R>)${d.pingRoleId ? ` avec un ping <@&${d.pingRoleId}>` : ''}.\n-# \`/drop programmes\` pour voir ou annuler les drops prévus.`)]));
+    }
     let msg;
-    try { msg = await channel.send({ ...G.dropView(d), allowedMentions: { roles: d.pingRoleId ? [d.pingRoleId] : [] } }); }
+    try { msg = await G.postDrop(i.client, d); }
     catch {
       delete G.state().drops[d.id];
+      require('../utils/db').save();
       return i.reply(v2eph([text(`Impossible d'envoyer le drop dans <#${p.channelId}> : vérifie mes permissions.`)]));
     }
-    d.messageId = msg.id;
-    require('../utils/db').save();
     return i.reply(v2eph([text('## Drop lancé'), sep(), text(`À gagner : ${G.dropPrize(d)}\nDans <#${p.channelId}>${d.pingRoleId ? ` avec un ping <@&${d.pingRoleId}>` : ''}, le premier qui clique gagne.\n[Voir le message](${msg.url})`)]));
   },
 

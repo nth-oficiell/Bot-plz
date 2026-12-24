@@ -18,7 +18,12 @@ module.exports = {
       .addStringOption(o => o.setName('bot').setDescription('Bot à gagner (donné automatiquement)').setAutocomplete(true))
       .addStringOption(o => o.setName('temps').setDescription('Durée du bot gagné : 1h, 12h, 1j, 7j, 1 mois, 1 an…').setAutocomplete(true).setMaxLength(20))
       .addStringOption(o => o.setName('lot').setDescription('Autre lot à gagner (ex : Nitro, code promo…), remis par le staff').setMaxLength(200))
-      .addBooleanOption(o => o.setName('ping').setDescription('Pinger le rôle des drops (par défaut : oui s\'il existe)')))
+      .addBooleanOption(o => o.setName('ping').setDescription('Pinger le rôle des drops (par défaut : oui s\'il existe)'))
+      .addStringOption(o => o.setName('quand').setDescription('Programmer le drop : 18:00, 25/12 10:00, dans 2h… (heure de Paris, vide = maintenant)').setMaxLength(30)))
+    .addSubcommand(sc => sc
+      .setName('programmes')
+      .setDescription('Voir ou annuler les drops programmés')
+      .addStringOption(o => o.setName('annuler').setDescription('Drop programmé à annuler').setAutocomplete(true)))
     .addSubcommand(sc => sc
       .setName('role')
       .setDescription('Envoyer le bouton pour prendre le rôle pingé aux drops (rôle créé tout seul)')
@@ -27,6 +32,10 @@ module.exports = {
   autocomplete: i => {
     const f = i.options.getFocused(true);
     if (f.name === 'temps') return i.respond(G.durationChoices(f.value));
+    if (f.name === 'annuler') {
+      const q = String(f.value).toLowerCase();
+      return i.respond(G.scheduledDrops().map(d => ({ name: `${new Date(d.scheduledAt).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${d.title || G.DEFAULT_DROP_TITLE}`.slice(0, 100), value: d.id })).filter(c => c.name.toLowerCase().includes(q)).slice(0, 25));
+    }
     const q = String(f.value).toLowerCase();
     return i.respond(G.giftProducts().filter(p => p.toLowerCase().includes(q)).slice(0, 25).map(p => ({ name: p, value: p })));
   },
@@ -36,6 +45,20 @@ module.exports = {
     if (!i.guild) return i.reply(v2eph([text('Utilise cette commande dans un serveur.')]));
     const channel = i.options.getChannel('salon') || i.channel;
     if (!channel?.isTextBased?.() || !channel.send) return i.reply(v2eph([text('Je ne peux pas écrire dans ce salon.')]));
+
+    if (i.options.getSubcommand() === 'programmes') {
+      const id = i.options.getString('annuler');
+      if (id) {
+        const d = G.state().drops[id];
+        if (!d || !d.scheduledAt || d.messageId || d.cancelled) return i.reply(v2eph([text('Ce drop programmé n\'existe pas ou est déjà parti.')]));
+        d.cancelled = true;
+        require('../utils/db').save();
+        return i.reply(v2eph([text(`Drop « ${d.title || G.DEFAULT_DROP_TITLE} » du <t:${Math.floor(d.scheduledAt / 1000)}:f> annulé.`)]));
+      }
+      const list = G.scheduledDrops();
+      if (!list.length) return i.reply(v2eph([text('Aucun drop programmé. Ajoute l\'option `quand` à `/drop lancer` pour en programmer un.')]));
+      return i.reply(v2eph([text(`## Drops programmés (${list.length})`), sep(), text(list.slice(0, 15).map(d => `<t:${Math.floor(d.scheduledAt / 1000)}:f> · <#${d.channelId}> · **${d.title || G.DEFAULT_DROP_TITLE}** · ${G.dropPrize(d)}`).join('\n')), text('-# `/drop programmes annuler:` pour en retirer un.')]));
+    }
 
     if (i.options.getSubcommand() === 'role') {
       let role;
@@ -62,14 +85,21 @@ module.exports = {
     const roleId = wantPing === false ? null : G.dropRoleId(i.guild.id);
     if (wantPing && !roleId) return i.reply(v2eph([text('Aucun rôle des drops sur ce serveur : crée-le avec `/drop role`.')]));
 
+    const whenRaw = i.options.getString('quand');
+    let scheduledAt = null;
+    if (whenRaw) {
+      const w = G.parseWhen(whenRaw);
+      if (w.error) return i.reply(v2eph([text(w.error === 'passé' ? 'Cette heure est déjà passée (ou dans moins d\'une minute).' : w.error === 'loin' ? 'Un drop peut être programmé jusqu\'à 30 jours à l\'avance.' : `Heure \`${whenRaw}\` illisible. Exemples : \`18:00\`, \`18h30\`, \`25/12 10:00\`, \`dans 2h\`, \`45min\` (heure de Paris).`)]));
+      scheduledAt = w.at;
+    }
     const key = `${i.user.id}-${Date.now().toString(36)}`;
-    pending.set(key, { channelId: channel.id, product, dur, prize, pingRoleId: roleId, at: Date.now() });
+    pending.set(key, { channelId: channel.id, product, dur, prize, pingRoleId: roleId, scheduledAt, at: Date.now() });
     for (const [k, v] of pending) if (Date.now() - v.at > 15 * 60 * 1000) pending.delete(k);
 
     const title = product ? `Un bot ${product} à gagner` : G.DEFAULT_DROP_TITLE;
     return i.showModal(new ModalBuilder()
       .setCustomId(`gift_dropmodal:${key}`)
-      .setTitle('Lancer le drop')
+      .setTitle(scheduledAt ? 'Programmer le drop' : 'Lancer le drop')
       .addLabelComponents(
         new LabelBuilder().setLabel('Titre').setTextInputComponent(
           new TextInputBuilder().setCustomId('title').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(80).setValue(title.slice(0, 80))),

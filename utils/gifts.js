@@ -151,8 +151,8 @@ function dropView(d) {
 
 const dropPrize = d => d.product ? `un bot **${d.product}** pendant **${durationText(d)}**${d.prize ? ` + ${d.prize}` : ''}` : `**${d.prize}**`;
 
-function createDrop({ channelId, product, dur, prize, title, message, pingRoleId, by }) {
-  const d = { id: newId(), channelId, messageId: null, product: product || null, dur: product ? dur : null, prize: prize || '', pingRoleId: pingRoleId || null, title: title || '', message: message || '', winnerId: null, wonAt: null, subId: null, createdBy: by, createdAt: Date.now() };
+function createDrop({ channelId, product, dur, prize, title, message, pingRoleId, scheduledAt, by }) {
+  const d = { id: newId(), scheduledAt: scheduledAt || null, channelId, messageId: null, product: product || null, dur: product ? dur : null, prize: prize || '', pingRoleId: pingRoleId || null, title: title || '', message: message || '', winnerId: null, wonAt: null, subId: null, createdBy: by, createdAt: Date.now() };
   state().drops[d.id] = d;
   save();
   return d;
@@ -194,6 +194,96 @@ function dropRoleView(roleId) {
   ]);
 }
 
+// ---------- drops programmés ----------
+function parisOffsetMs(t) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)).map(x => [x.type, x.value]));
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(t / 1000) * 1000;
+}
+// Heure de Paris → instant UTC.
+function parisToUtc(y, mo, d, h, mi) {
+  const guess = Date.UTC(y, mo - 1, d, h, mi);
+  let t = guess - parisOffsetMs(guess);
+  t = guess - parisOffsetMs(t);
+  return t;
+}
+function parisNowParts(t = Date.now()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(t)).map(x => [x.type, x.value]));
+  return { y: +p.year, mo: +p.month, d: +p.day };
+}
+const MAX_SCHEDULE_MS = 30 * DAY;
+
+// « 18:00 », « 18h30 », « 25/12 10:00 », « dans 2h », « 45min » → instant (ms) ou { error }.
+function parseWhen(raw, now = Date.now()) {
+  const low = String(raw || '').trim().toLowerCase();
+  const isIn = /^dans\s+/.test(low);
+  const s = low.replace(/^dans\s+/, '').replace(/^à\s+/, '');
+  if (!s) return { error: 'vide' };
+  // « dans 2h » = dans 2 heures ; « 12h » seul = midi ; « 45min » / « 1j » = à partir de maintenant.
+  const rel = s.match(isIn ? /^(\d+)\s*(min|mn|minutes?|h|heures?|j|jours?)$/ : /^(\d+)\s*(min|mn|minutes?|j|jours?)$/);
+  let t = null;
+  if (rel) {
+    const n = Number(rel[1]);
+    t = now + n * (/^m/.test(rel[2]) ? 60e3 : /^h/.test(rel[2]) ? 3600e3 : DAY);
+  } else {
+    const m = s.match(/^(?:(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\s+)?(\d{1,2})\s*[h:]\s*(\d{2})?$/);
+    if (!m) return { error: 'format' };
+    const h = Number(m[4]), mi = Number(m[5] || 0);
+    if (h > 23 || mi > 59) return { error: 'format' };
+    const today = parisNowParts(now);
+    if (m[1]) {
+      const d = Number(m[1]), mo = Number(m[2]);
+      let y = m[3] ? Number(m[3]) : today.y;
+      t = parisToUtc(y, mo, d, h, mi);
+      if (new Date(Date.UTC(y, mo - 1, d)).getUTCDate() !== d) return { error: 'format' };
+      if (!m[3] && t <= now) t = parisToUtc(y + 1, mo, d, h, mi);
+    } else {
+      t = parisToUtc(today.y, today.mo, today.d, h, mi);
+      if (t <= now) t = parisToUtc(today.y, today.mo, today.d + 1, h, mi);
+    }
+  }
+  if (t - now < 60e3) return { error: 'passé' };
+  if (t - now > MAX_SCHEDULE_MS) return { error: 'loin' };
+  return { at: t };
+}
+
+const scheduledDrops = () => Object.values(state().drops).filter(d => d.scheduledAt && !d.messageId && !d.cancelled).sort((a, b) => a.scheduledAt - b.scheduledAt);
+
+async function postDrop(client, d) {
+  const channel = client.channels.cache.get(d.channelId) || await client.channels.fetch(d.channelId).catch(() => null);
+  if (!channel?.send) throw new Error('salon introuvable');
+  const msg = await channel.send({ ...dropView(d), allowedMentions: { roles: d.pingRoleId ? [d.pingRoleId] : [] } });
+  d.messageId = msg.id;
+  save();
+  return msg;
+}
+
+let dropTimer = null;
+function startScheduler(client) {
+  if (dropTimer) return;
+  const tick = async () => {
+    for (const d of scheduledDrops()) {
+      if (d.scheduledAt > Date.now()) break;
+      if (d.posting) continue;
+      d.posting = true;
+      try { await postDrop(client, d); }
+      catch (e) {
+        d.failures = (d.failures || 0) + 1;
+        console.error('[drop programmé]', d.id, e.message);
+        // Après 5 échecs (salon supprimé, permissions...), on abandonne et on prévient l'owner.
+        if (d.failures >= 5) {
+          d.cancelled = true;
+          client.users.fetch(d.createdBy).then(u => u.send(v2([text('## Drop programmé annulé'), sep(), text(`Je n'ai pas pu envoyer le drop « ${d.title || DEFAULT_DROP_TITLE} » dans <#${d.channelId}> : vérifie que le salon existe et mes permissions.`)]))).catch(() => {});
+        }
+        save();
+      } finally { delete d.posting; }
+    }
+  };
+  dropTimer = setInterval(() => tick().catch(() => {}), 15 * 1000);
+  dropTimer.unref?.();
+  setTimeout(() => tick().catch(() => {}), 3000).unref?.();
+}
+
 module.exports = {
+  parseWhen, scheduledDrops, postDrop, startScheduler,
   parseDuration, durationChoices, durOf, expiryFrom, DEFAULT_DROP_TITLE, DEFAULT_DROP_TEXT, ensureDropRole, dropRoleId, dropRoleView, NOT_GIFTABLE, giftProducts, state, grantBot, durationText, endOfParisDay, parisDayLabel, calendarView, createCalendar, claimCalendar, dropView, dropPrize, createDrop, claimDrop
 };
