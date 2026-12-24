@@ -125,7 +125,7 @@ const line = (s) => `**${s.total}** Invites (\`${s.valid}\` Valides, \`${s.inval
 // Container sans couleur, avec miniature facultative
 function box(title, body, { thumb, rows = [] } = {}) {
   const c = new ContainerBuilder();
-  const text = [td(`### ${title}`), td(body)];
+  const text = [td(`### ${require('./icons')(title)}`), td(body)];
   if (thumb) c.addSectionComponents(new SectionBuilder().addTextDisplayComponents(...text).setThumbnailAccessory(new ThumbnailBuilder().setURL(thumb)));
   else c.addTextDisplayComponents(...text);
   const out = [c];

@@ -74,7 +74,7 @@ async function openTicket(interaction, optionId, motif) {
   T.save();
 
   const ts = Math.floor(Date.now() / 1000);
-  const body = `## Ticket ouvert par ${member.user.username}\n${o.openMessage}\n\n**Date de création**\n<t:${ts}:F> (<t:${ts}:R>)${motif ? `\n\n**Motif**\n${motif}` : ''}`;
+  const body = `## 📨 Ticket ouvert par ${member.user.username}\n${o.openMessage}\n\n**Date de création**\n<t:${ts}:F> (<t:${ts}:R>)${motif ? `\n\n**Motif**\n${motif}` : ''}`;
   const rows = [];
   const btns = [];
   if (d.settings.closeButton) btns.push(button('tk_close', 'Fermer', ButtonStyle.Danger, '🔒'));
@@ -89,7 +89,7 @@ async function openTicket(interaction, optionId, motif) {
   if (msg) { d.tickets[channel.id].msgId = msg.id; T.save(); }
   await msg?.pin().catch(() => {});
 
-  await sendLog(guild, o, box(`## Ticket ouvert\n**Salon :** <#${channel.id}>\n**Auteur :** <@${member.id}>${motif ? `\n**Motif :** ${motif}` : ''}`));
+  await sendLog(guild, o, box(`## 📨 Ticket ouvert\n**Salon :** <#${channel.id}>\n**Auteur :** <@${member.id}>${motif ? `\n**Motif :** ${motif}` : ''}`));
   return interaction.editReply(plain(`Ticket créé : <#${channel.id}>`));
 }
 
@@ -170,7 +170,7 @@ async function tryClaim(channel, member) {
 async function rateDm(author, guild, t, channelName) {
   const menu = new StringSelectMenuBuilder().setCustomId(`tk_rate:${guild.id}:${t.claimedBy || 0}:${t.optionId}`).setPlaceholder('Choisissez une note')
     .addOptions([5, 4, 3, 2, 1].map((n) => new StringSelectMenuOptionBuilder().setLabel(`${n} étoile${n > 1 ? 's' : ''}`).setValue(String(n)).setEmoji('⭐')));
-  await author.send(box(`## Notation\nVotre ticket \`${channelName}\` est fermé. Comment évaluez-vous le support ?`, [new ActionRowBuilder().addComponents(menu)])).catch(() => {});
+  await author.send(box(`## 📨 Notation\nVotre ticket \`${channelName}\` est fermé. Comment évaluez-vous le support ?`, [new ActionRowBuilder().addComponents(menu)])).catch(() => {});
 }
 
 async function closeTicket(guild, channel, closer, reason, { leave = false } = {}) {
@@ -187,7 +187,7 @@ async function closeTicket(guild, channel, closer, reason, { leave = false } = {
   if (d.settings.transcriptDm && author && file) {
     await author.send({ content: `Votre ticket a été fermé, voici le transcript du ticket : \`${channel.name}\``, files: file, allowedMentions: NO_MENTIONS }).catch(() => {});
   }
-  await sendLog(guild, o, box(`## Ticket fermé\n**Ticket :** \`${channel.name}\`\n**Auteur :** <@${t.userId}>\n**Fermé par :** ${closer ? `<@${closer.id}>` : 'Automatique'}${t.claimedBy ? `\n**Claim par :** <@${t.claimedBy}>` : ''}\n**Raison :** ${reason || 'Aucune raison'}`), file);
+  await sendLog(guild, o, box(`## 📨 Ticket fermé\n**Ticket :** \`${channel.name}\`\n**Auteur :** <@${t.userId}>\n**Fermé par :** ${closer ? `<@${closer.id}>` : 'Automatique'}${t.claimedBy ? `\n**Claim par :** <@${t.claimedBy}>` : ''}\n**Raison :** ${reason || 'Aucune raison'}`), file);
   if (d.settings.rating && author) await rateDm(author, guild, t, channel.name);
 
   if (leave || d.settings.autoDelete) {
@@ -201,7 +201,7 @@ async function closeTicket(guild, channel, closer, reason, { leave = false } = {
   t.closed = true;
   T.save();
   if (author) await channel.permissionOverwrites.edit(t.userId, { ViewChannel: false }).catch(() => {});
-  await channel.send(box(`## Ticket fermé\nFermé par ${closer ? `<@${closer.id}>` : 'le système'}${reason ? `\n\n**Raison**\n${reason}` : ''}`, [
+  await channel.send(box(`## 📨 Ticket fermé\nFermé par ${closer ? `<@${closer.id}>` : 'le système'}${reason ? `\n\n**Raison**\n${reason}` : ''}`, [
     new ActionRowBuilder().addComponents(button('tk_reopen', 'Rouvrir', ButtonStyle.Success), button('tk_delete', null, ButtonStyle.Danger, '🗑️')),
   ])).catch(() => {});
   return true;
@@ -249,7 +249,7 @@ async function onInteraction(interaction) {
     const stars = Number.isInteger(n) && n >= 1 && n <= 5;
     // Repondre au menu tout de suite : l'envoi du log Discord peut etre lent (limite de debit)
     // et l'interaction expirerait (10062 Unknown interaction).
-    await interaction.update(box(`## Notation\nMerci pour votre avis : ${'⭐'.repeat(stars ? n : 0)} (${n}/5)`)).catch((e) => {
+    await interaction.update(box(`## 🏆 Notation\nMerci pour votre avis : ${'⭐'.repeat(stars ? n : 0)} (${n}/5)`)).catch((e) => {
       if (e?.code !== 10062) console.error('[ticket]', e.message || e);
     });
     const guild = interaction.client.guilds.cache.get(guildId);
@@ -258,7 +258,7 @@ async function onInteraction(interaction) {
     if (claimer !== '0') (d.stars[claimer] ??= []).push(n);
     T.save();
     const o = d.options.find((x) => x.id === optionId);
-    return sendLog(guild, o, box(`## Notation\n**Auteur :** <@${interaction.user.id}>\n**Note :** ${'⭐'.repeat(n)} (${n}/5)${claimer !== '0' ? `\n**Staff :** <@${claimer}>` : ''}`)).catch((e) => console.error('[ticket]', e));
+    return sendLog(guild, o, box(`## 🏆 Notation\n**Auteur :** <@${interaction.user.id}>\n**Note :** ${'⭐'.repeat(n)} (${n}/5)${claimer !== '0' ? `\n**Staff :** <@${claimer}>` : ''}`)).catch((e) => console.error('[ticket]', e));
   }
 
   if (!interaction.guild) return;
@@ -375,7 +375,7 @@ async function onCommand(message, cmd, args) {
     if (!id) { await reply('Utilisation : `+stars <@user>`'); return true; }
     const list = d.stars[id] || [];
     const avg = list.length ? (list.reduce((a, b) => a + b, 0) / list.length).toFixed(2) : '0';
-    await message.channel.send({ ...box(`## Notes de <@${id}>\n**Moyenne :** ${avg}/5\n**Nombre de notes :** ${list.length}`) });
+    await message.channel.send({ ...box(`## 🏆 Notes de <@${id}>\n**Moyenne :** ${avg}/5\n**Nombre de notes :** ${list.length}`) });
     return true;
   }
 

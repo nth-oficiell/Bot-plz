@@ -52,7 +52,7 @@ function openRows(d) {
 function panelPayload(d) {
   const c = d.panel.mode === 'container' && d.panel.container.length
     ? containerFrom(d.panel.container)
-    : new ContainerBuilder().addTextDisplayComponents(td('## Tickets\nUtiliser ce menu pour créer un ticket & contacter le personnel'));
+    : new ContainerBuilder().addTextDisplayComponents(td('## 📨 Tickets\nUtiliser ce menu pour créer un ticket & contacter le personnel'));
   // Le selecteur / les boutons sont dans le container : ils s'affichent toujours avec le panel
   for (const row of openRows(d)) c.addActionRowComponents(row);
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
@@ -133,7 +133,7 @@ function renderMain(guild, uid) {
   } else optMenu.addOptions(new StringSelectMenuOptionBuilder().setLabel('Aucune option').setValue('none'));
 
   const c = new ContainerBuilder()
-    .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('## Paramètres des tickets'))
+    .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('## 📨 Paramètres des tickets'))
       .setButtonAccessory(btn(id('settings'), null, ButtonStyle.Secondary, '🛠️')))
     .addTextDisplayComponents(td(`**Message (${modeLabel})**`))
     .addActionRowComponents(channelSelect(id('channel'), 'Salon où envoyer le panel', [ChannelType.GuildText, ChannelType.GuildAnnouncement], guild, p.channelId))
@@ -179,7 +179,7 @@ function renderSettings(guild, uid) {
   const d = T.get(guild.id);
   const id = (a) => `tkb_${a}:${uid}`;
   const c = new ContainerBuilder()
-    .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('## Paramètres des tickets'))
+    .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('## 📨 Paramètres des tickets'))
       .setButtonAccessory(btn(id('home'), null, ButtonStyle.Secondary, '🏠')));
   for (const [key, label, desc] of TOGGLES) {
     const on = d.settings[key];
@@ -203,7 +203,7 @@ function renderOption(guild, uid, sess) {
   o.motifs.slice(0, 24).forEach((m, i) => motifMenu.addOptions(new StringSelectMenuOptionBuilder().setLabel(`Retirer : ${m}`.slice(0, 100)).setValue(`rm:${i}`)));
 
   const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## Paramètres d\'option'))
+    .addTextDisplayComponents(td('## ⚙️ Paramètres d\'option'))
     .addActionRowComponents(channelSelect(id('ocat'), `Catégorie : ${o.category && guild.channels.cache.get(o.category)?.name || 'aucune (catégorie par défaut)'}`, [ChannelType.GuildCategory], guild, o.category))
     .addSectionComponents(editSection(`**Emoji**\n${o.emoji || 'Aucun'}`, id('oemoji')))
     .addSectionComponents(editSection(`**Texte**\n${o.text}`, id('otext')))

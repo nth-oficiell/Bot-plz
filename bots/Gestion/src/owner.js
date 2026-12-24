@@ -28,7 +28,7 @@ function reply(message, lines, rows = []) {
 }
 
 function panel(title, lines) {
-  const c = new ContainerBuilder().addTextDisplayComponents(td(`## ${title}`)).addSeparatorComponents(sep());
+  const c = new ContainerBuilder().addTextDisplayComponents(td(`## ${require('./icons')(title)}`)).addSeparatorComponents(sep());
   c.addTextDisplayComponents(td(lines.join('\n')));
   return c;
 }
@@ -417,18 +417,18 @@ async function cmdSettings(message) {
   const cd = cooldownState(g);
   const code = (v) => `\`${v}\``;
   const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## Paramètres généraux'))
+    .addTextDisplayComponents(td('## ⚙️ Paramètres généraux'))
     .addTextDisplayComponents(td([
       `**Prefix :** ${code(guildPrefix(g))}`,
       `**Couleur :** ${code(colorLabel(accentFor(g)))}`,
       `**Commandes publiques :** ${code('Activé')}`,
     ].join('\n')))
-    .addTextDisplayComponents(td('## Paramètres Help & Navigation'))
+    .addTextDisplayComponents(td('## ⚙️ Paramètres Help & Navigation'))
     .addTextDisplayComponents(td([
       `**Help type :** ${code(gc.helpType)}`,
       `**Page Accueil :** ${code(gc.homePage ? 'activée' : 'désactivée')}`,
     ].join('\n')))
-    .addTextDisplayComponents(td('## Paramètres Modération'))
+    .addTextDisplayComponents(td('## ⚙️ Paramètres Modération'))
     .addTextDisplayComponents(td([
       `**Default Clear :** ${code(d.clear)}`,
       `**Default Mute :** ${code(fmtDuration(d.mute))}`,
@@ -706,7 +706,7 @@ function renderServerList(client, query = '') {
   const guilds = query ? all.filter((g) => g.name.toLowerCase().includes(query.toLowerCase())) : all;
   const shown = guilds.slice(0, 25);
   const head = new SectionBuilder()
-    .addTextDisplayComponents(td(`## Liste des serveurs (${all.length})`))
+    .addTextDisplayComponents(td(`## 📋 Liste des serveurs (${all.length})`))
     .setButtonAccessory(new ButtonBuilder().setCustomId(`ow_sl:search:${query}`.slice(0, 100)).setEmoji('🔍').setStyle(ButtonStyle.Secondary));
   const lines = shown.map((g) => `**${g.name}** (${g.memberCount}) · (\`${g.id}\`)`).join('\n') || 'Aucun serveur.';
   const c = new ContainerBuilder()
@@ -786,7 +786,7 @@ async function notifyNewGuild(guild) {
   const icon = guild.iconURL({ extension: 'png', size: 128 });
 
   const head = new SectionBuilder()
-    .addTextDisplayComponents(td('## Nouveau serveur'))
+    .addTextDisplayComponents(td('## ✨ Nouveau serveur'))
     .addTextDisplayComponents(td(`> \`${inviter?.username || 'Quelqu\'un'}\` vient de m'inviter sur un nouveau serveur`));
   if (icon) head.setThumbnailAccessory(new ThumbnailBuilder().setURL(icon));
   else head.setButtonAccessory(new ButtonBuilder().setCustomId('ow_noicon').setLabel("Pas d'icône").setStyle(ButtonStyle.Secondary).setDisabled(true));

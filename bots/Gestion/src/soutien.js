@@ -33,7 +33,7 @@ function render(guild, userId) {
   }
 
   const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## Paramètres du rôle soutien'))
+    .addTextDisplayComponents(td('## ⚙️ Paramètres du rôle soutien'))
     .addSeparatorComponents(sep())
     .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('**Statut du soutien**')).setButtonAccessory(toggle('tstatus', s.statusEnabled)))
     .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('**Statut du tagrole**')).setButtonAccessory(toggle('ttag', s.tagEnabled)))

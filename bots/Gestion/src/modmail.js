@@ -71,7 +71,7 @@ function panel(guild, uid, view = 'main', member = null) {
   if (view === 'source') {
     const guilds = [...guild.client.guilds.cache.values()]
       .filter((g) => adminIn(g, uid, member)).slice(0, 25);
-    c.addSectionComponents(head('### Sélection du serveur source', back));
+    c.addSectionComponents(head('### ✨ Sélection du serveur source', back));
     c.addTextDisplayComponents(td('Choisissez le serveur où les salons modmail seront créés'));
     c.addActionRowComponents(row(new StringSelectMenuBuilder().setCustomId(id('source'))
       .addOptions(guilds.map((g) => ({ label: g.name.slice(0, 100), value: g.id, default: g.id === d.guildId })))));
@@ -80,7 +80,7 @@ function panel(guild, uid, view = 'main', member = null) {
 
   const here = d.guildId === guild.id;
   if (view === 'roles' && here) {
-    c.addSectionComponents(head('### Configuration des rôles', back));
+    c.addSectionComponents(head('### ⚙️ Configuration des rôles', back));
     for (const [key, label] of [['access', 'Rôles ayant accès'], ['mention', 'Rôles mentionnés'], ['required', 'Rôles requis'], ['banned', 'Rôles interdits']]) {
       const ids = d.roles[key].filter((r) => guild.roles.cache.has(r));
       const menu = new RoleSelectMenuBuilder().setCustomId(id(`role:${key}`)).setMinValues(0).setMaxValues(10);
@@ -92,7 +92,7 @@ function panel(guild, uid, view = 'main', member = null) {
     return done();
   }
 
-  const title = '### Paramètres du Modmail';
+  const title = '### 📨 Paramètres du Modmail';
   if (here) c.addSectionComponents(head(title, btn(id('view:roles'), ButtonStyle.Secondary, { emoji: '🛠️' })));
   else c.addTextDisplayComponents(td(title));
   const { intents, partials = [] } = guild.client.options;
@@ -167,7 +167,7 @@ async function createTicket(user) {
     save();
     const prefix = require('./owner').guildPrefix(guild.id);
     const roles = d.roles.mention.filter((r) => guild.roles.cache.has(r));
-    const payload = box(`### Nouveau modmail ouvert\nPostez un message dans ce salon pour répondre au ticket${d.noCmd ? '' : ` avec \`${prefix}reply <message>\``}\nUtilisez \`${prefix}<message>\` pour ignorer un message\nUtilisez la commande \`${prefix}closemail <raison>\` pour le fermer\n**Utilisateur**\n<@${user.id}> (${user.id})\n**Créé le**\n<t:${Math.floor(Date.now() / 1000)}:F>`, BLUE, [closeRow(user.id)]);
+    const payload = box(`### 📨 Nouveau modmail ouvert\nPostez un message dans ce salon pour répondre au ticket${d.noCmd ? '' : ` avec \`${prefix}reply <message>\``}\nUtilisez \`${prefix}<message>\` pour ignorer un message\nUtilisez la commande \`${prefix}closemail <raison>\` pour le fermer\n**Utilisateur**\n<@${user.id}> (${user.id})\n**Créé le**\n<t:${Math.floor(Date.now() / 1000)}:F>`, BLUE, [closeRow(user.id)]);
     if (roles.length) payload.components.unshift(td(roles.map((r) => `<@&${r}>`).join(' ')));
     payload.allowedMentions = { roles };
     await channel.send(payload);

@@ -128,7 +128,7 @@ function renderMain(guild, uid) {
     })
     : [new StringSelectMenuOptionBuilder().setValue('none').setLabel('Aucune option')]);
   const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## Paramètres du rolemenu'))
+    .addTextDisplayComponents(td('## ⚙️ Paramètres du rolemenu'))
     .addSectionComponents(section('**Multiples rôles**', btn(id('multi'), null, m.multiple ? ButtonStyle.Success : ButtonStyle.Danger, m.multiple ? '✅' : '❌')))
     .addTextDisplayComponents(td('**Message**'))
     .addActionRowComponents(row(channel))
@@ -155,7 +155,7 @@ function renderOption(uid, sess) {
   const id = (a) => `rmb_${a}:${uid}`;
   const line = (label, value, action) => section(`**${label}**\n${value}`, btn(id(action), null, ButtonStyle.Secondary, '✏️'));
   const c = new ContainerBuilder()
-    .addSectionComponents(section('## Paramètres d\'option', btn(id('oreset'), null, ButtonStyle.Secondary, '♻️')))
+    .addSectionComponents(section('## ⚙️ Paramètres d\'option', btn(id('oreset'), null, ButtonStyle.Secondary, '♻️')))
     .addSectionComponents(line('Rôle cible', o.roleId ? `<@&${o.roleId}>` : 'Aucun', 'orole'))
     .addSectionComponents(line('Texte *(bouton & sélecteur)*', o.text || 'Aucun', 'otext'))
     .addSectionComponents(line('Description *(sélecteur seulement)*', o.description || 'Aucune description', 'odesc'))

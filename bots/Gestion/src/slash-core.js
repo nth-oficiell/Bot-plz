@@ -12,7 +12,7 @@ const COLORS = { blue: 0x5865F2, green: 0x57F287, red: 0xED4245, yellow: 0xFEE75
 
 function payload({ title, body, color = COLORS.blue, footer, image, rows = [], ephemeral = false } = {}) {
   const c = new ContainerBuilder();
-  if (title) c.addTextDisplayComponents(td(`## ${title}`));
+  if (title) c.addTextDisplayComponents(td(`## ${require('./icons')(title)}`));
   if (title && (body || image || rows.length)) c.addSeparatorComponents(sep());
   if (body) c.addTextDisplayComponents(td(String(body)));
   if (image) c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(image)));

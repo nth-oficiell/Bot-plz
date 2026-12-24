@@ -274,7 +274,7 @@ function renderPanel(channel, owner) {
   const id = (a) => `tv_p_${a}:${channel.id}`;
   const c = new ContainerBuilder()
     .addSectionComponents(new SectionBuilder()
-      .addTextDisplayComponents(td('## Panel de Contrôle Vocal Temporaire'))
+      .addTextDisplayComponents(td('## 🎙️ Panel de Contrôle Vocal Temporaire'))
       .setButtonAccessory(new ButtonBuilder().setCustomId(id('close')).setEmoji('🗑️').setStyle(ButtonStyle.Secondary)))
     .addTextDisplayComponents(td('*Cliquez sur les boutons pour contrôler votre salon vocal temporaire.*'))
     .addSeparatorComponents(sep())
@@ -370,14 +370,14 @@ function renderSettings(guild, userId, page = 'main') {
 
   if (page === 'backup') {
     c.addSectionComponents(new SectionBuilder()
-      .addTextDisplayComponents(td('## Paramètres des vocaux temporaires'), td('**Catégorie de secours**\nCréation auto si la catégorie principale est pleine'))
+      .addTextDisplayComponents(td('## 🎙️ Paramètres des vocaux temporaires'), td('**Catégorie de secours**\nCréation auto si la catégorie principale est pleine'))
       .setButtonAccessory(new ButtonBuilder().setCustomId(id('main')).setEmoji('🏠').setStyle(ButtonStyle.Secondary)));
     c.addActionRowComponents(row(btn(id('newcat'), 'Créer une catégorie')));
     const m = new ChannelSelectMenuBuilder().setCustomId(id('bcat')).setPlaceholder('Fais un choix').setChannelTypes(ChannelType.GuildCategory).setMinValues(0).setMaxValues(1);
     if (st.backupCategoryId && guild.channels.cache.has(st.backupCategoryId)) m.setDefaultChannels(st.backupCategoryId);
     c.addActionRowComponents(row(m));
   } else if (page === 'roles') {
-    c.addTextDisplayComponents(td('## Gestion des rôles vocaux temporaires'), td('Définissez les rôles requis et interdits pour rejoindre un vocal temporaire'));
+    c.addTextDisplayComponents(td('## 🎙️ Gestion des rôles vocaux temporaires'), td('Définissez les rôles requis et interdits pour rejoindre un vocal temporaire'));
     const mk = (cid, ph, ids) => {
       const m = new RoleSelectMenuBuilder().setCustomId(cid).setPlaceholder(ph).setMinValues(0).setMaxValues(25);
       const valid = ids.filter((r) => guild.roles.cache.has(r));
@@ -388,7 +388,7 @@ function renderSettings(guild, userId, page = 'main') {
     c.addTextDisplayComponents(td('**Rôles interdits**')).addActionRowComponents(mk(id('forb'), 'Fais un choix', st.forbidden));
     c.addActionRowComponents(row(btn(id('main'), 'Retour').setEmoji('↩️'), btn(id('clearroles'), 'Tout supprimer').setEmoji('🗑️')));
   } else if (page === 'cmds') {
-    c.addTextDisplayComponents(td('## Commandes des vocaux temporaires'), td('Choisis une commande pour l\'activer ou la désactiver.'));
+    c.addTextDisplayComponents(td('## 🎙️ Commandes des vocaux temporaires'), td('Choisis une commande pour l\'activer ou la désactiver.'));
     c.addSeparatorComponents(sep());
     c.addTextDisplayComponents(td(PV_COMMANDS.map(([k, usage]) => `\`${usage}\` ${mark(!st.disabled.includes(k))}`).join('\n')));
     const select = new StringSelectMenuBuilder().setCustomId(id('cmdsel')).setPlaceholder('Fais un choix').addOptions(
@@ -398,7 +398,7 @@ function renderSettings(guild, userId, page = 'main') {
     c.addActionRowComponents(back());
   } else {
     c.addSectionComponents(new SectionBuilder()
-      .addTextDisplayComponents(td('## Paramètres des vocaux temporaires'))
+      .addTextDisplayComponents(td('## 🎙️ Paramètres des vocaux temporaires'))
       .setButtonAccessory(new ButtonBuilder().setCustomId(id('backup')).setEmoji('🛠️').setStyle(ButtonStyle.Secondary)));
     c.addTextDisplayComponents(td('**Catégorie**'));
     c.addActionRowComponents(row(btn(id('auto'), 'Auto-Configuration')));

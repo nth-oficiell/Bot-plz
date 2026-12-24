@@ -19,7 +19,7 @@ function resolveChannel(message, arg) {
 function renderList(guild) {
   const list = channels(guild.id).filter((id) => guild.channels.cache.has(id));
   const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## Salons Ghostping'))
+    .addTextDisplayComponents(td('## ⛔ Salons Ghostping'))
     .addTextDisplayComponents(td(list.length ? list.map((id) => `• <#${id}>`).join('\n') : 'Aucun salon répertorié'))
     .addTextDisplayComponents(td(`**Total : ${list.length}**`));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };

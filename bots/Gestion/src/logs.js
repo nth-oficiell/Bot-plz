@@ -16,7 +16,7 @@ const COLORS = {};
 
 function card(title, body) {
   const c = new ContainerBuilder();
-  c.addTextDisplayComponents(td(`## ${title}`)).addSeparatorComponents(sep()).addTextDisplayComponents(td(String(body || '')));
+  c.addTextDisplayComponents(td(`## ${require('./icons')(title)}`)).addSeparatorComponents(sep()).addTextDisplayComponents(td(String(body || '')));
   return { components: [c], flags: V2 };
 }
 

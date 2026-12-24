@@ -117,7 +117,7 @@ function render(sess, guild) {
   ].join('\n');
 
   const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## Paramètres d\'arrivée'))
+    .addTextDisplayComponents(td('## 👤 Paramètres d\'arrivée'))
     .addTextDisplayComponents(td(`Pour le message de bienvenue **normal** ou **embed**, vous pouvez utiliser les variables présentes dans la commande \`${require('./owner').guildPrefix(guild?.id)}variables\`.`))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(fields))

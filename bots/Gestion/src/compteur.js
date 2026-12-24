@@ -109,7 +109,7 @@ function render(guild) {
   const items = list(guild.id);
   const c = new ContainerBuilder()
     .addSectionComponents(new SectionBuilder()
-      .addTextDisplayComponents(td('## Paramètres des compteurs'))
+      .addTextDisplayComponents(td('## ⚙️ Paramètres des compteurs'))
       .setButtonAccessory(new ButtonBuilder().setCustomId('cpt_vars').setEmoji('📝').setStyle(ButtonStyle.Secondary)))
     .addTextDisplayComponents(td(require('./owner').withPrefix('> Pour voir la liste des variables executez la commande `+variables`', guild.id)))
     .addSeparatorComponents(sep());

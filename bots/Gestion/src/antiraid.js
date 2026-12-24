@@ -308,7 +308,7 @@ function renderSecur(guild, userId, prefix = '+') {
     new ButtonBuilder().setCustomId(`ar_secoff:${userId}`).setLabel('Désactivé').setStyle(ButtonStyle.Secondary),
   );
   const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## Panel des sécurités'))
+    .addTextDisplayComponents(td('## ⛔ Panel des sécurités'))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(lines.join('\n')))
     .addSeparatorComponents(sep())
@@ -326,7 +326,7 @@ function renderPunition(guild, userId) {
   const s = settings(guild.id);
   const btn = (key, label) => new ButtonBuilder().setCustomId(`ar_pun${key}:${userId}`).setLabel(label).setStyle(ButtonStyle.Secondary).setDisabled(s.punition === key);
   return plainPanel(
-    ['## Punition raid', `Punition actuelle : \`${s.punition}\``],
+    ['## ⛔ Punition raid', `Punition actuelle : \`${s.punition}\``],
     [new ActionRowBuilder().addComponents(btn('derank', 'Derank'), btn('kick', 'Kick'), btn('ban', 'Ban'))],
   );
 }

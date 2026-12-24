@@ -159,7 +159,7 @@ const container = (parts, rows = []) => {
 
 function renderPerm(guild, prefix = '+') {
   const st = state(guild.id);
-  const blocks = ['## Liste des rôles par permissions'];
+  const blocks = ['## 📋 Liste des rôles par permissions'];
   const lines = [];
   for (let n = 0; n <= 9; n++) {
     const ids = n === 0 ? [] : (st.grants[n] || []);
@@ -200,7 +200,7 @@ function renderHelpAll(guild, userId, level = '0', page = 0, prefix = '+') {
     new ButtonBuilder().setCustomId(`pm_next:${userId}:${level}:${p}`).setLabel('▶').setStyle(ButtonStyle.Secondary).setDisabled(p >= pages - 1),
   );
   return container([
-    '## Liste des commandes par permissions',
+    '## 📋 Liste des commandes par permissions',
     '*Les paramètres peuvent être des mentions, ou des IDs*\n*Si ce ne sont pas des mentions ils doivent être séparés par `,`*',
     '---',
     `__**${label}**__\n${body}`,

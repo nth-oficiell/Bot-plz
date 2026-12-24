@@ -45,7 +45,7 @@ function render(guild, userId) {
   );
 
   const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## Paramètres du système de honeypot'))
+    .addTextDisplayComponents(td('## ⛔ Paramètres du système de honeypot'))
     .addSeparatorComponents(sep())
     .addSectionComponents(new SectionBuilder()
       .addTextDisplayComponents(td('**Statut du honeypot**\n-# Si activé, tout message envoyé dans le salon piège déclenche une sanction automatique'))
@@ -74,7 +74,7 @@ const open = (message) => message.channel.send(render(message.guild, message.aut
 
 function logPayload(userId, sanction, text, extra) {
   const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## Honeypot'))
+    .addTextDisplayComponents(td('## ⛔ Honeypot'))
     .addTextDisplayComponents(td(`<@${userId}> ${extra || `a été **${SANCTIONS[sanction].word}** pour avoir \`écrit dans le salon piège\``}`))
     .addTextDisplayComponents(td(`**Message détecté**\n${text}`));
   const components = [c];

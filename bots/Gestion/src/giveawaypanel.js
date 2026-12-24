@@ -74,7 +74,7 @@ function buildPanel(guild, customId, disabled = false) {
       .setOptions(MENU_OPTIONS)
   );
   const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## Settings Giveaway'))
+    .addTextDisplayComponents(td('## 🎁 Settings Giveaway'))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(lines.join('\n')))
     .addSeparatorComponents(sep())

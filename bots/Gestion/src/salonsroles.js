@@ -293,7 +293,7 @@ add('deleterole', P.ManageRoles, async (message, args) => {
 function editPanel(role, userId) {
   const btn = (action, label) => new ButtonBuilder().setCustomId(`er_${action}:${userId}:${role.id}`).setLabel(label).setStyle(ButtonStyle.Secondary);
   return view(
-    `## Modifier un rôle\nRôle : ${role}\nNom : **${role.name}**\nCouleur : \`${role.hexColor}\`\nAffiché séparément : **${role.hoist ? 'oui' : 'non'}**\nMentionnable : **${role.mentionable ? 'oui' : 'non'}**`,
+    `## ⚙️ Modifier un rôle\nRôle : ${role}\nNom : **${role.name}**\nCouleur : \`${role.hexColor}\`\nAffiché séparément : **${role.hoist ? 'oui' : 'non'}**\nMentionnable : **${role.mentionable ? 'oui' : 'non'}**`,
     [new ActionRowBuilder().addComponents(btn('name', 'Nom'), btn('color', 'Couleur'), btn('hoist', 'Séparé'), btn('mention', 'Mentionnable'))],
   );
 }

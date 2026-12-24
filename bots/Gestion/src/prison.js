@@ -41,7 +41,7 @@ function render(guild, userId) {
   const ready = !!(s.jailChannelId && s.roleId);
 
   const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## Paramètres du système de prison'))
+    .addTextDisplayComponents(td('## ⛔ Paramètres du système de prison'))
     .addSeparatorComponents(sep())
     .addSectionComponents(new SectionBuilder()
       .addTextDisplayComponents(td('**Statut de la prison**'))
