@@ -63,9 +63,13 @@ function setSource(rootClient) {
 function transform(value, maps, key) {
   if (typeof value === 'string') {
     if (key !== 'content' && key !== 'description') return value;
-    let out = value.replace(CUSTOM, (m, a, n, id) => maps.byRootId.get(id)?.text ?? m);
-    for (const [char, e] of maps.byChar) out = out.replace(new RegExp(`${char}\uFE0F?`, 'gu'), e.text);
-    return out;
+    // Entre accents graves, Discord affiche le code d'un emoji au lieu de l'image : on n'y touche pas.
+    return value.split(/(```[\s\S]*?```|`[^`\n]*`)/).map((part, i) => {
+      if (i % 2) return part;
+      let out = part.replace(CUSTOM, (m, a, n, id) => maps.byRootId.get(id)?.text ?? m);
+      for (const [char, e] of maps.byChar) out = out.replace(new RegExp(`${char}\uFE0F?`, 'gu'), e.text);
+      return out;
+    }).join('');
   }
   if (Array.isArray(value)) return value.map(v => transform(v, maps, key));
   if (!value || Object.getPrototypeOf(value) !== Object.prototype) return value;
