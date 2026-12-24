@@ -322,33 +322,31 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-3); 
   margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2);
   border: 1px solid var(--border); font-size: 12.5px; color: var(--text-2); line-height: 1.5;
 }
-.secret-code { position: relative; display: inline-block; border-radius: 8px; cursor: help; overflow: hidden; vertical-align: middle; -webkit-tap-highlight-color: transparent; }
-.secret-code code { display: block; white-space: nowrap; user-select: none; padding: 3px 9px; }
-/* Chaque lettre devient nette l'une après l'autre, avec un petit rebond ; elles se refloutent toutes ensemble. */
-.secret-code i { display: inline-block; font-style: normal; filter: blur(9px); opacity: .55; transform: scale(1.25); transition: filter .38s ease, opacity .38s ease, transform .38s ease; }
-.secret-code:hover i, .secret-code:focus i {
-  filter: none; opacity: 1; transform: none;
-  transition: filter .5s cubic-bezier(.22, 1, .36, 1), opacity .4s ease, transform .65s cubic-bezier(.34, 1.56, .64, 1);
-  transition-delay: calc(var(--i) * 32ms);
+.code-card { display: flex; align-items: center; justify-content: space-between; gap: 18px 28px; flex-wrap: wrap; }
+.code-info { flex: 1 1 260px; }
+.code-info h3 { margin: 0 0 4px; font-size: 16px; }
+.code-info p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-2); max-width: 46ch; }
+.code-side { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+ink-code {
+  position: relative; display: inline-grid; place-items: center; min-width: 230px; height: 64px; padding: 0 26px; border-radius: 18px; cursor: pointer; overflow: hidden;
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface-2)); -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  transition: transform .5s cubic-bezier(.34, 1.56, .64, 1), box-shadow .5s ease;
 }
-.secret-code:hover code, .secret-code:focus code { user-select: text; }
-/* Poussière brillante posée sur le code, comme l'encre invisible de Messages. */
-.secret-code b {
-  position: absolute; inset: 0; pointer-events: none; opacity: .9;
-  background:
-    radial-gradient(circle, color-mix(in srgb, var(--text) 85%, transparent) .6px, transparent 1.1px) 0 0 / 7px 7px,
-    radial-gradient(circle, color-mix(in srgb, var(--accent) 95%, transparent) .7px, transparent 1.2px) 3px 4px / 11px 9px,
-    radial-gradient(circle, color-mix(in srgb, var(--text) 60%, transparent) .5px, transparent 1px) 5px 2px / 5px 13px;
-  animation: ink 5s linear infinite; transition: opacity .45s ease, transform .6s cubic-bezier(.22, 1, .36, 1), filter .45s ease;
+ink-code.open { transform: scale(1.04); box-shadow: 0 10px 34px color-mix(in srgb, var(--accent) 38%, transparent); }
+ink-code:active { transform: scale(.97); }
+ink-code:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+ink-code canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ink-text { font: 700 24px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 1.5px; white-space: nowrap; user-select: none; }
+.ink-text i { display: inline-block; font-style: normal; filter: blur(12px); opacity: .25; transform: scale(1.5); transition: filter .35s ease, opacity .35s ease, transform .35s ease; }
+ink-code.open .ink-text { user-select: text; }
+ink-code.open .ink-text i { filter: none; opacity: 1; transform: none; transition: filter .55s cubic-bezier(.22, 1, .36, 1) var(--d, 0ms), opacity .4s ease var(--d, 0ms), transform .7s cubic-bezier(.34, 1.7, .5, 1) var(--d, 0ms); }
+:root[data-motion="off"] {
+  ink-code, ink-code.open { transform: none; }
+  ink-code canvas { transition: opacity .25s ease; }
+  ink-code.open canvas { opacity: 0; }
+  .ink-text i, ink-code.open .ink-text i { transform: none; transition: filter .25s ease, opacity .25s ease; }
 }
-.secret-code:hover b, .secret-code:focus b { opacity: 0; transform: scale(1.5); filter: blur(3px); }
-@keyframes ink { to { background-position: 21px -14px, -19px 22px, 20px 41px; } }
-.secret-code:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) {
-  .secret-code i, .secret-code:hover i, .secret-code:focus i { transform: none; transition: opacity .2s ease, filter .2s ease; transition-delay: 0s; }
-  .secret-code b { animation: none; transition: opacity .2s ease; }
-  .secret-code:hover b, .secret-code:focus b { transform: none; }
-}
+@media (max-width: 480px) { .code-side, ink-code { width: 100%; } }
 .sec-items { margin-top: 14px; }
 .sec-items .list-main { overflow-wrap: anywhere; }
 .sec-items .list-sub, .sec-items .list-name { white-space: normal; }
@@ -517,8 +515,8 @@ code { background: var(--surface-3); border-color: transparent; }
 .st-table th:first-child, .st-table td:first-child { text-align: left; }
 .st-table th { font-weight: 600; color: var(--muted); font-size: 12px; }
 
-/* Accessibilité : moins d'animations et pas de transparence si le système le demande. */
-@media (prefers-reduced-motion: reduce) {
+/* Accessibilité : moins d'animations et pas de transparence si le système ou le visiteur le demande. */
+:root[data-motion="off"] {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   .btn:active { transform: none; }
 }
@@ -603,7 +601,7 @@ code { background: var(--surface-3); border-color: transparent; }
   }
 }
 body { isolation: isolate; }
-/* L'aurore : un seul effet, très lent, coupé si le système demande moins d'animations. */
+/* L'aurore : un seul effet, très lent, coupé avec <html data-motion="off"> (réglage du système, ou choix fait sur le site). */
 body::before {
   content: ""; position: fixed; inset: -20%; z-index: -1; pointer-events: none;
   background:
@@ -620,13 +618,13 @@ body::before {
 .login-card, .home-hero { position: relative; }
 .login-card { box-shadow: 0 30px 80px -20px rgba(107, 79, 216, 0.45); }
 ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
-@media (prefers-reduced-motion: reduce) { body::before { animation: none; } }
+:root[data-motion="off"] { body::before { animation: none; } }
 @media (prefers-reduced-transparency: reduce) { body::before { display: none; } }
 @media (forced-colors: active) { body::before { display: none; } .brand-name { color: CanvasText; background: none; } }
 
 /* ================= Effets (cartes qui bougent, titres animés, boutons en dégradé) =================
  * Repris du style à effets à la demande de Mélanie. Tout ce qui bouge est coupé
- * si le système demande moins d'animations. Boutons principaux : texte #14122b
+ * avec <html data-motion="off"> (réglage du système, ou choix fait sur le site). Boutons principaux : texte #14122b
  * sur dégradé #a99cff → #67e8f9, contraste 7,9:1 au plus clair. */
 .card, .stat-card, .bot-card, .hero-card, .login-card {
   background-image: radial-gradient(260px circle at var(--x, -300px) var(--y, -300px), color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%);
@@ -634,7 +632,7 @@ body::before {
 .btn.primary { background: linear-gradient(100deg, #a99cff, #67e8f9); border-color: transparent; color: #14122b; font-weight: 600; }
 .btn.primary:hover { background: linear-gradient(100deg, #b6abff, #7aeefb); }
 .topbar h1 { --title-mid: #0b7fa0; background: linear-gradient(90deg, var(--text), var(--accent), var(--title-mid), var(--text)); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
-@media (prefers-reduced-motion: no-preference) {
+:root[data-motion="on"] {
   .card, .stat-card, .bot-card, .hero-card { transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease; }
   .stat-card:hover, .bot-card:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: 0 14px 36px -12px color-mix(in srgb, var(--accent) 55%, transparent); }
   .btn { transition: transform 0.15s ease, box-shadow 0.2s ease, background-color 0.2s ease; }
@@ -796,7 +794,7 @@ body::before {
   .sec-select { display: flex; flex-direction: column; gap: 5px; padding: 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); }
 }
 @media (max-width: 560px) { .sec-card { padding: 16px; } .li-items.compact .li { flex-direction: column; align-items: stretch; } }
-@media (prefers-reduced-motion: reduce) { .save-bar, .field input.switch, .field input.switch::after { transition: none; } }
+:root[data-motion="off"] { .save-bar, .field input.switch, .field input.switch::after { transition: none; } }
 @media (forced-colors: active) { :root.has-banner body::before { display: none; } .field input.switch { -webkit-appearance: auto; appearance: auto; } .field input.switch::after { display: none; } .lc-line { stroke: CanvasText; } }
 @media (prefers-reduced-transparency: reduce) { :root.has-banner body::before { display: none; } }
 
@@ -830,14 +828,8 @@ h1, h2, h3, .btn, .btn-discord, .tab, .nav-item, .stat-value, .brand-name, .list
 
 /* photo ou petit robot */
 .product-badge { width: 46px; height: 46px; border-radius: 15px; border-width: 2px; border-color: color-mix(in srgb, var(--pc, var(--accent)) 60%, transparent); }
-.product-badge .mascot { width: 88%; height: 88%; display: block; }
-.mascot .m-head { fill: var(--pc, var(--accent)); }
-.mascot .m-ear, .mascot .m-ball { fill: color-mix(in srgb, var(--pc, var(--accent)) 65%, #fff); }
-.mascot .m-stem { stroke: color-mix(in srgb, var(--pc, var(--accent)) 65%, #fff); stroke-width: 3; }
-.mascot .m-face { fill: #17142e; }
-.mascot .m-eyes, .mascot .m-mouth { fill: #fff; }
-.mascot .m-line { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; }
-.product-badge.asleep .mascot { filter: grayscale(0.85); opacity: 0.6; }
+.product-badge .bot-emoji { font-size: 1.7em; line-height: 1; }
+.product-badge.asleep .bot-emoji { filter: grayscale(0.85); opacity: 0.6; }
 .product-badge.asleep { border-color: var(--border-2); }
 .brand-row .product-badge { width: 42px; height: 42px; }
 .brand-name { font-size: 18px; font-weight: 600; }
@@ -876,18 +868,16 @@ h1, h2, h3, .btn, .btn-discord, .tab, .nav-item, .stat-value, .brand-name, .list
 
 .party { position: fixed; left: 50%; top: 45%; z-index: 95; pointer-events: none; }
 .party i { position: absolute; width: 10px; height: 14px; border-radius: 3px; opacity: 0; }
-@media (prefers-reduced-motion: no-preference) {
+:root[data-motion="on"] {
   .party i { animation: confetti 1.8s cubic-bezier(0.15, 0.7, 0.4, 1) var(--d) both; }
   .crew-bot:not(.zzz):not(.crew-more) .product-badge { animation: hop 2.6s cubic-bezier(0.3, 0, 0.4, 1) infinite; animation-delay: calc(var(--i) * -0.37s); }
   .crew-bot:hover .product-badge { animation: wiggle 0.5s ease-in-out infinite; }
   .crew-bot.zzz::after { animation: snore 3s ease-in-out infinite; animation-delay: calc(var(--i) * -0.5s); }
   .bot-card:hover .product-badge, .list-row:hover > .product-badge, .product:hover .product-badge { animation: wiggle 0.5s ease-in-out; }
-  .product-badge:not(.asleep) .m-eyes { transform-origin: 24px 26px; animation: blink 4.5s infinite; }
 }
 @keyframes hop { 0%, 55%, 100% { transform: none; } 62% { transform: scale(1.08, 0.9); } 76% { transform: translateY(-13px) scale(0.96, 1.05); } 90% { transform: scale(1.06, 0.93); } }
 @keyframes wiggle { 0%, 100% { transform: none; } 25% { transform: rotate(-8deg); } 75% { transform: rotate(8deg); } }
 @keyframes snore { 0% { opacity: 0; transform: translate(-6px, 8px) scale(0.7); } 50% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, -8px) scale(1.1); } }
-@keyframes blink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(0.1); } }
 @keyframes confetti { 0% { opacity: 1; transform: none; } 30% { opacity: 1; transform: translate(calc(var(--x) * 0.8), -28vh) rotate(calc(var(--r) * 0.4)); } 100% { opacity: 0; transform: translate(var(--x), var(--y)) rotate(var(--r)); } }
 @media (max-width: 560px) {
   .crew-bot { width: 76px; }
@@ -912,3 +902,27 @@ h1, h2, h3, .btn, .btn-discord, .tab, .nav-item, .stat-value, .brand-name, .list
 
 /* Téléphone : les boutons du compte passent à la ligne au lieu de dépasser. */
 @media (max-width: 760px) { .side-foot { flex-wrap: wrap; } }
+
+/* ================= Animations coupées par le système ================= */
+.motion-bar { margin: 16px clamp(14px, 2.5vw, 24px) 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px 12px 18px; border-radius: 16px; border: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); background: var(--surface); font-size: 13.5px; }
+.motion-bar > div { display: flex; gap: 8px; }
+
+/* ================= Fichiers GitHub ================= */
+.crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-weight: 600; min-width: 0; padding: 7px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); overflow-wrap: anywhere; }
+.crumbs span { color: var(--muted); }
+.file-row { display: flex; align-items: center; gap: 12px; padding: 9px 14px; border-radius: 14px; border: 2px solid var(--border); background: var(--surface); color: var(--text); }
+.file-row:hover { text-decoration: none; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.file-row:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.file-row b { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.file-row .muted { margin-left: auto; flex: none; font-size: 12.5px; }
+.files-drop { display: flex; flex-direction: column; gap: 6px; border-radius: 18px; }
+.files-drop.over { outline: 3px dashed var(--accent); outline-offset: 6px; }
+.code-edit { display: grid; grid-template-columns: auto minmax(0, 1fr); border: 2px solid var(--border-2); border-radius: 16px; overflow: hidden; background: var(--surface); height: min(68vh, 760px); }
+.code-edit:focus-within { border-color: var(--accent); }
+.code-edit pre, .code-edit textarea { margin: 0; padding: 14px 12px; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 2; }
+.code-edit pre { overflow: hidden; text-align: right; color: var(--muted); background: var(--surface-2); user-select: none; }
+.code-edit textarea { width: 100%; height: 100%; border: 0; outline: 0; resize: none; background: transparent; color: var(--text); white-space: pre; overflow: auto; }
+.commit-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.commit-bar input { flex: 1 1 240px; min-height: 40px; padding: 0 14px; border-radius: 12px; border: 2px solid var(--border-2); background: var(--surface); color: var(--text); }
+.commit-bar input:focus-visible { outline: 0; border-color: var(--accent); }
+.file-image { max-width: 100%; max-height: 60vh; border-radius: 14px; display: block; }

@@ -482,6 +482,10 @@ function clientView(req) {
   return parseCookies(req).gp_view === 'client';
 }
 
+function filesEnabled() {
+  return loadConfig().webPanel?.files !== false;
+}
+
 function effectiveOwner(req, uid) {
   return isOwnerId(uid) && !clientView(req);
 }
@@ -1143,7 +1147,7 @@ async function statePayload(req) {
     const pub = await publicUser(uid);
     const realOwner = isOwnerId(uid);
     const owner = realOwner && !clientView(req);
-    user = { ...pub, isOwner: owner, realOwner, clientMode: realOwner && !owner, role: owner ? 'owner' : 'client' };
+    user = { ...pub, isOwner: owner, realOwner, clientMode: realOwner && !owner, role: owner ? 'owner' : 'client', files: owner && filesEnabled() };
   }
   return {
     brand: s.brand,
@@ -1271,6 +1275,26 @@ async function handle(req, res) {
     if (!parsed) return;
     const result = await actBlacklistRemove(parsed.body.userId, await actorOf(uid));
     return json(res, result.ok ? 200 : 400, result);
+  }
+
+  // Fichiers du dépôt GitHub (owners). « webPanel.files: false » dans config.js coupe la page.
+  if (pathname === '/api/files') {
+    if (!isOwner) return json(res, 403, { error: 'Réservé aux owners.' });
+    if (!filesEnabled()) return json(res, 403, { error: 'La page Fichiers est coupée dans config.js.' });
+    const repofiles = require('./repofiles');
+    try {
+      if (method === 'GET') return json(res, 200, url.searchParams.has('path') ? await repofiles.read(url.searchParams.get('path')) : await repofiles.list());
+      if (method !== 'POST') return json(res, 405, { error: 'Méthode non autorisée.' });
+      if (!/^application\/json/i.test(req.headers['content-type'] || '')) return json(res, 415, { error: 'Format refusé.' });
+      const parsed = await readBody(Math.ceil(repofiles.MAX_SEND * 1.4));
+      if (!parsed) return;
+      const result = await repofiles.commit(parsed.body.changes, parsed.body.message);
+      if (!result.unchanged) logAudit(await actorOf(uid), 'files', `GitHub : ${result.title}`);
+      return json(res, 200, result);
+    } catch (e) {
+      if (!e.status) throw e;
+      return json(res, e.status, { error: e.message });
+    }
   }
 
   // Bouton d'une section de réglages (ex. envoyer le panneau de tickets).

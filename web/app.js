@@ -83,6 +83,7 @@
     bl_remove: ['Retrait blacklist', 'ok'],
     maintenance: ['Maintenance', 'warn'],
     errors_clear: ['Journal vidé', 'muted'],
+    files: ['Fichier GitHub', 'ok'],
     gestion_config: ['Réglages serveur', 'muted'],
     bot_settings: ['Réglages du bot', 'muted'],
   };
@@ -193,21 +194,130 @@
     return `<span class="pill ${meta[1]}"><i class="dot"></i>${esc(meta[0])}</span>`;
   }
 
-  // Petit robot dessiné, affiché tant que le bot n'a pas de photo. Couleur et tête selon le produit.
-  function mascot(product, asleep) {
-    const n = [...String(product || '')].reduce((a, c) => a + c.charCodeAt(0), 0);
-    const eyes = asleep
-      ? '<path class="m-line" d="M15 27q3 3 6 0M27 27q3 3 6 0"/>'
-      : ['<circle cx="18" cy="26" r="3.2"/><circle cx="30" cy="26" r="3.2"/>', '<rect x="15.5" y="22" width="5" height="8" rx="2.5"/><rect x="27.5" y="22" width="5" height="8" rx="2.5"/>', '<path class="m-line" d="M15 28q3-5 6 0M27 28q3-5 6 0"/>'][n % 3];
-    const mouth = asleep ? '<circle cx="24" cy="34" r="1.6"/>' : ['<path class="m-line" d="M20 33q4 4 8 0"/>', '<path d="M20 32h8a4 4 0 0 1-8 0z"/>', '<path class="m-line" d="M21 34h6"/>'][(n >> 2) % 3];
-    return `<svg class="mascot" viewBox="0 0 48 48" aria-hidden="true"><path class="m-stem" d="M24 13V7"/><circle class="m-ball" cx="24" cy="6" r="3.4"/><rect class="m-ear" x="3" y="23" width="6" height="11" rx="3"/><rect class="m-ear" x="39" y="23" width="6" height="11" rx="3"/><rect class="m-head" x="7" y="12" width="34" height="31" rx="11"/><rect class="m-face" x="11" y="18" width="26" height="20" rx="8"/><g class="m-eyes">${eyes}</g><g class="m-mouth">${mouth}</g></svg>`;
-  }
+  // Code caché sous une poussière de particules. La souris (ou le doigt) la souffle depuis l'endroit touché,
+  // les lettres deviennent nettes autour, puis la poussière se reforme quand on part.
+  const calm = () => document.documentElement.dataset.motion === 'off';
+  class InkCode extends HTMLElement {
+    connectedCallback() {
+      if (!this.canvas) {
+        this.innerHTML = `<span class="ink-text">${[...this.dataset.code].map(ch => `<i>${esc(ch)}</i>`).join('')}</span><canvas aria-hidden="true"></canvas>`;
+        this.canvas = this.querySelector('canvas');
+        this.letters = [...this.querySelectorAll('i')];
+        this.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') this.open(e); });
+        this.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !this.pinned) this.close(); });
+        // Clic, doigt ou clavier : le code reste affiché jusqu'au prochain appui.
+        this.addEventListener('click', e => { this.pinned = !this.pinned; if (this.pinned) this.open(e); else this.close(); });
+        this.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.click(); } });
+        this.addEventListener('blur', () => { this.pinned = false; if (!this.matches(':hover')) this.close(); });
+      }
+      this.size = new ResizeObserver(() => this.seed());
+      this.size.observe(this);
+    }
 
-  // Photo de profil du bot, ou son petit robot. Une photo qui ne charge plus est remplacée (voir « error » plus bas).
+    disconnectedCallback() {
+      this.size.disconnect();
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+    }
+
+    seed() {
+      const w = this.clientWidth, h = this.clientHeight;
+      if (!w || (w === this.w && h === this.h)) return;
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      Object.assign(this, { w, h });
+      this.canvas.width = w * dpr;
+      this.canvas.height = h * dpr;
+      this.ctx = this.canvas.getContext('2d');
+      this.ctx.scale(dpr, dpr);
+      const css = getComputedStyle(this);
+      const colors = [css.getPropertyValue('--text'), css.getPropertyValue('--text'), css.getPropertyValue('--accent'), '#22d3ee', '#ff7ad9'].map(c => c.trim() || '#fff');
+      this.dust = Array.from({ length: Math.min(2200, Math.round(w * h / 9)) }, () => {
+        const x = Math.random() * w, y = Math.random() * h;
+        return { x, y, hx: x, hy: y, vx: 0, vy: 0, a: 1, t: Math.random() * 6.28, s: 0.7 + Math.random() * 1.1, c: colors[Math.floor(Math.random() * colors.length)] };
+      }).sort((p, q) => (p.c < q.c ? -1 : 1));
+      this.run();
+    }
+
+    open(e) {
+      if (this.shown) return;
+      this.shown = true;
+      const r = this.getBoundingClientRect();
+      const inside = e && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      const px = inside ? e.clientX - r.left : r.width / 2, py = inside ? e.clientY - r.top : r.height / 2;
+      for (const i of this.letters) i.style.setProperty('--d', `${Math.round(Math.abs(i.offsetLeft + i.offsetWidth / 2 - px) * 1.6)}ms`);
+      this.classList.add('open');
+      if (!calm()) for (const p of this.dust || []) {
+        const dx = p.x - px, dy = p.y - py, far = Math.hypot(dx, dy) || 1;
+        // L'onde part du pointeur : les grains lointains partent plus tard.
+        p.wait = far / 9;
+        const push = 3 + Math.random() * 6;
+        p.kx = dx / far * push + (Math.random() - 0.5) * 2;
+        p.ky = dy / far * push * 0.7 + (Math.random() - 0.5) * 3;
+      }
+      this.run();
+    }
+
+    close() {
+      if (!this.shown) return;
+      this.shown = false;
+      this.classList.remove('open');
+      this.run();
+    }
+
+    run() {
+      if (this.raf || !this.isConnected) return;
+      let last = performance.now();
+      const step = now => {
+        const k = Math.min(3, (now - last) / 16.7);
+        last = now;
+        this.raf = this.draw(k) ? requestAnimationFrame(step) : 0;
+      };
+      this.raf = requestAnimationFrame(step);
+    }
+
+    // Renvoie false quand il n'y a plus rien à animer.
+    draw(k) {
+      const { ctx, w, h, dust, shown } = this;
+      if (!dust) return false;
+      ctx.clearRect(0, 0, w, h);
+      let alive = false;
+      for (const p of dust) {
+        if (shown) {
+          if (p.wait > 0) p.wait -= k;
+          else {
+            if (p.kx != null) { p.vx = p.kx; p.vy = p.ky; p.kx = null; }
+            p.vx *= 0.95 ** k; p.vy = p.vy * 0.95 ** k + 0.05 * k;
+            p.x += p.vx * k; p.y += p.vy * k;
+            p.a = Math.max(0, p.a - 0.03 * k);
+          }
+        } else {
+          p.kx = null;
+          p.t += 0.05 * k;
+          const still = calm() ? 0 : 1;
+          const tx = p.hx + Math.sin(p.t * 0.7 + p.hy) * 3.5 * still, ty = p.hy + Math.cos(p.t * 0.9 + p.hx) * 3.5 * still;
+          p.x += (tx - p.x) * 0.13 * k; p.y += (ty - p.y) * 0.13 * k;
+          p.a = Math.min(1, p.a + 0.05 * k);
+        }
+        if (p.a <= 0) continue;
+        alive = true;
+        ctx.globalAlpha = p.a * (0.55 + 0.45 * Math.sin(p.t * 2.3));
+        ctx.fillStyle = p.c;
+        ctx.fillRect(p.x, p.y, p.s, p.s);
+      }
+      if (calm() && !shown) return dust[0].a < 1;
+      return shown ? alive : true;
+    }
+  }
+  customElements.define('ink-code', InkCode);
+
+  // Affiché quand le bot n'a pas de photo.
+  const BOT_EMOJI = '<span class="bot-emoji" aria-hidden="true">🤖</span>';
+
+  // Photo de profil du bot, ou 🤖. Une photo qui ne charge plus est remplacée (voir « error » plus bas).
   function productBadge(product, avatar, state) {
     const asleep = Boolean(state) && state !== 'online' && state !== 'starting';
     const ok = avatar && /^https:\/\/cdn\.discordapp\.com\//.test(avatar);
-    return `<div class="product-badge${ok ? ' has-avatar' : ''}${asleep ? ' asleep' : ''}" style="--pc:${esc(colorOf(product))}" data-product="${esc(product || '')}" data-tried="${esc(avatar || '')}">${ok ? `<img src="${esc(avatar)}" alt="" loading="lazy">` : mascot(product, asleep)}</div>`;
+    return `<div class="product-badge${ok ? ' has-avatar' : ''}${asleep ? ' asleep' : ''}" style="--pc:${esc(colorOf(product))}" data-product="${esc(product || '')}" data-tried="${esc(avatar || '')}">${ok ? `<img src="${esc(avatar)}" alt="" loading="lazy">` : BOT_EMOJI}</div>`;
   }
 
   // Badge d'un bot connu seulement par son numéro (erreurs, historique, performances…).
@@ -221,16 +331,16 @@
     if (srv) { srv.textContent = srv.dataset.letter || '?'; return; }
     const box = e.target.tagName === 'IMG' && e.target.closest('.product-badge');
     if (!box) return;
-    // La photo du bot ne charge plus : on essaie celle du produit avant le petit robot.
+    // La photo du bot ne charge plus : on essaie celle du produit avant 🤖.
     const spare = S.overview && S.overview.pictures && S.overview.pictures[box.dataset.product];
     if (spare && spare !== box.dataset.tried) { box.dataset.tried = spare; e.target.src = spare; return; }
     box.classList.remove('has-avatar');
-    box.innerHTML = mascot(box.dataset.product, box.classList.contains('asleep'));
+    box.innerHTML = BOT_EMOJI;
   }, true);
 
   // Confettis quand un bot se réveille.
   function party() {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (calm()) return;
     const box = document.createElement('div');
     box.className = 'party';
     box.setAttribute('aria-hidden', 'true');
@@ -288,6 +398,7 @@
     if (S.view === 'bot') return S.detail ? (S.detail.name || S.detail.product) : 'Bot';
     if (S.view === 'blacklist') return 'Blacklist';
     if (S.view === 'audit') return 'Historique';
+    if (S.view === 'files') return 'Fichiers';
     return 'Mon compte';
   }
 
@@ -658,6 +769,7 @@
     if (S.view === 'audit') return auditHtml();
     if (S.view === 'monitor') return monitorHtml();
     if (S.view === 'bot') return botPageHtml();
+    if (S.view === 'files') return filesHtml();
     return accountHtml();
   }
 
@@ -671,11 +783,12 @@
       ['servers', 'Serveurs'],
       ['errors', 'Erreurs'],
       ...(me.isOwner ? [['blacklist', 'Blacklist']] : []),
+      ...(me.files ? [['files', 'Fichiers']] : []),
       ['monitor', 'Performances'],
       ['audit', 'Historique'],
       ['account', 'Mon compte'],
     ];
-    const navIcons = {overview: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',bots: 'M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01',servers: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',errors: 'M12 3l10 18H2zM12 10v5M12 18h.01',blacklist: 'M12 3a9 9 0 100 18 9 9 0 000-18zM6 6l12 12',monitor: 'M3 12h4l3-8 4 16 3-8h4', audit: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2',account: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0'};
+    const navIcons = {overview: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',bots: 'M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01',servers: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',errors: 'M12 3l10 18H2zM12 10v5M12 18h.01',blacklist: 'M12 3a9 9 0 100 18 9 9 0 000-18zM6 6l12 12',files: 'M3 6h7l2 3h9v10H3z',monitor: 'M3 12h4l3-8 4 16 3-8h4', audit: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2',account: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0'};
     const navHtml = views.map(([id, label]) => `<button type="button" class="nav-item" data-view="${id}" ${S.view === id || (S.view === 'bot' && id === 'bots') ? 'aria-current="page"' : ''}><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${navIcons[id]}"/></svg>${label}</button>`).join('');
     return `
       <div class="layout">
@@ -691,6 +804,7 @@
               <div class="user-meta"><div class="user-name">${esc(me.globalName || me.username)}</div><div class="user-role ${me.isOwner ? 'owner' : ''}">${me.isOwner ? 'Owner' : (me.clientMode ? 'Mode client' : 'Client')}</div></div>
             </div>
             ${themeSwitchHtml()}
+            ${motionSwitchHtml()}
             ${viewSwitchBtn(true)}
             <button class="btn ghost small" data-action="logout">Se déconnecter</button>
           </div>
@@ -699,11 +813,12 @@
           <header class="topbar">
             <div class="topbar-title">${S.view === 'bot' && S.detail ? productBadge(S.detail.product, S.detail.avatar, S.detail.state) : ''}<h1>${esc(viewTitle())}</h1></div>
             <div class="topbar-tools">
-              <div class="search" ${['bots', 'servers', 'errors', 'blacklist', 'audit'].includes(S.view) ? '' : 'hidden'}><span>${ICONS.search}</span><input id="search" type="search" placeholder="Rechercher…" aria-label="Rechercher" value="${esc(S.search)}" autocomplete="off"></div>
+              <div class="search" ${['bots', 'servers', 'errors', 'blacklist', 'audit', 'files'].includes(S.view) ? '' : 'hidden'}><span>${ICONS.search}</span><input id="search" type="search" placeholder="Rechercher…" aria-label="Rechercher" value="${esc(S.search)}" autocomplete="off"></div>
               <button class="btn ghost" data-action="refresh">${ICONS.refresh}Actualiser</button>
             </div>
           </header>
           ${me.clientMode ? `<div class="view-banner"><span><b>Mode client</b> : tu vois seulement tes bots, avec les droits d’un client.</span><button class="btn small" data-action="view-owner">Revenir en mode owner</button></div>` : ''}
+          ${motionBarHtml()}
           <section id="content" class="content">${contentHtml()}</section>
         </main>
       </div>`;
@@ -832,7 +947,8 @@
             ${d.suspended ? `<button class="btn small primary" type="button" data-act="unsuspend" data-id="${esc(d.id)}">Réactiver le bot</button>` : `<form data-form="suspend" data-id="${esc(d.id)}" class="inline-form"><input name="reason" maxlength="300" placeholder="Raison (facultatif)" aria-label="Raison"><button class="btn small danger" type="submit">Suspendre</button></form>`}</div>
           <div class="tool-block danger-zone"><div class="tool-title">Supprimer le bot</div><div class="muted small">Définitif : le bot est arrêté et son abonnement est supprimé.</div><button class="btn small danger" type="button" data-action="ask-delete">Supprimer le bot</button></div>
         </div></div>` : '<p class="hint">Pour renouveler ce bot, utilise <code>/renewbot</code> sur Discord.</p>'}
-      ${d.code ? `<div class="code-box">Code de récupération : <span class="secret-code" tabindex="0" role="button" aria-label="Code de récupération, passe la souris ou appuie pour le voir"><code>${[...String(d.code)].map((ch, i) => `<i style="--i:${i}">${esc(ch)}</i>`).join('')}</code><b aria-hidden="true"></b></span>. Il sert si ton compte Discord est banni (commande <code>/recupbot</code>).</div>` : ''}`;
+      ${d.code ? `<div class="card code-card"><div class="code-info"><h3>Code de récupération</h3><p>Garde-le pour toi. Il te rend ton bot si ton compte Discord est banni, avec <code>/recupbot</code>.</p></div>
+        <div class="code-side"><ink-code tabindex="0" role="button" aria-label="Voir le code de récupération" data-code="${esc(d.code)}"></ink-code><button class="btn small" type="button" data-action="copy-code">Copier</button></div></div>` : ''}`;
   }
 
   // ---------------------------------- réglages (schéma envoyé par le serveur) ----------------------------------
@@ -1051,15 +1167,136 @@
     } catch (e) { toast(e.message, 'error'); }
   }
 
+  // ---------------------------------- fichiers GitHub (owners) ----------------------------------
+
+  const fileHash = path => `#/files${path ? `/${path.split('/').map(encodeURIComponent).join('/')}` : ''}`;
+  const parentOf = path => path.split('/').slice(0, -1).join('/');
+  const nameOf = path => path.split('/').pop();
+  const fileSize = n => (n < 1024 ? `${n} o` : n < 1048576 ? `${Math.round(n / 1024)} Ko` : `${(n / 1048576).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`);
+  const isLocked = path => (S.repo.locked || []).some(p => `${path}/`.toLowerCase().startsWith(p));
+  const fileRow = f => `<a class="file-row" href="${esc(fileHash(f.path))}"><span aria-hidden="true">${/\.(png|jpe?g|gif|webp)$/i.test(f.path) ? '🖼️' : '📄'}</span><b>${esc(f.label || nameOf(f.path))}</b><span class="muted">${fileSize(f.size)}</span></a>`;
+  const lineNumbers = text => Array.from({ length: text.split('\n').length }, (_, i) => i + 1).join('\n');
+
+  function filesHtml() {
+    if (S.repoError) return `<div class="card"><h3 class="card-title">GitHub n’est pas accessible</h3><p class="hint" style="margin:0">${esc(S.repoError)}</p></div>`;
+    if (!S.repo) return '<div class="card muted">Chargement…</div>';
+    const q = S.search.trim().toLowerCase();
+    if (q) {
+      const hits = S.repo.files.filter(f => f.path.toLowerCase().includes(q));
+      return hits.length ? `<div class="files-drop">${hits.slice(0, 100).map(f => fileRow({ ...f, label: f.path })).join('')}</div>${hits.length > 100 ? `<p class="hint">Les 100 premiers sur ${hits.length}. Précise ta recherche.</p>` : ''}` : '<div class="card muted">Aucun fichier avec ce nom.</div>';
+    }
+    const path = S.path, parts = path ? path.split('/') : [];
+    const crumbs = `<nav class="crumbs" aria-label="Dossier"><a href="#/files">Bot-plz</a>${parts.map((p, i) => `<span aria-hidden="true">/</span>${i === parts.length - 1 ? `<b aria-current="page">${esc(p)}</b>` : `<a href="${esc(fileHash(parts.slice(0, i + 1).join('/')))}">${esc(p)}</a>`}`).join('')}</nav>`;
+    const locked = path && isLocked(path);
+    const tools = path ? `${locked ? '' : '<button class="btn small" type="button" data-action="file-rename">Renommer</button>'}<button class="btn small danger" type="button" data-action="file-delete">Supprimer</button>` : '';
+    if (S.repo.files.some(f => f.path === path)) {
+      const f = S.file;
+      const body = !f ? '<div class="card muted">Chargement…</div>'
+        : f.kind === 'image' ? `<div class="card"><img class="file-image" src="${esc(f.image)}" alt="${esc(nameOf(path))}"></div>`
+        : f.kind !== 'text' ? '<div class="card muted">Ce fichier ne s’affiche pas ici.</div>'
+        : `<div class="code-edit"><pre aria-hidden="true">${lineNumbers(f.draft ?? f.text)}</pre><textarea id="file-text" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Contenu de ${esc(nameOf(path))}" ${f.locked ? 'readonly' : ''}>\n${esc(f.draft ?? f.text)}</textarea></div>
+          ${f.locked ? '<p class="hint">Les fichiers de ce bot se lisent, mais ne se modifient pas depuis le site.</p>' : `<div class="commit-bar"><input id="file-message" maxlength="150" placeholder="Ce que tu as changé (facultatif)" aria-label="Ce que tu as changé"><button class="btn primary" type="button" data-action="file-save" ${fileDirty() ? '' : 'disabled'}>Enregistrer sur GitHub</button></div>`}`;
+      return `<div class="toolbar">${crumbs}<div class="toolbar-right"><a class="btn small" href="${esc(`${S.repo.url}/commits/${S.repo.branch}/${path.split('/').map(encodeURIComponent).join('/')}`)}" target="_blank" rel="noopener">Anciennes versions</a>${tools}</div></div>${body}`;
+    }
+    const base = path ? `${path}/` : '';
+    const inside = S.repo.files.filter(f => f.path.startsWith(base));
+    if (path && !inside.length) return `<div class="toolbar">${crumbs}</div><div class="card muted">Ce dossier n’existe pas sur GitHub.</div>`;
+    const dirs = new Map(), files = [];
+    for (const f of inside) {
+      const rest = f.path.slice(base.length), cut = rest.indexOf('/');
+      if (cut < 0) files.push(f); else dirs.set(rest.slice(0, cut), (dirs.get(rest.slice(0, cut)) || 0) + 1);
+    }
+    const byName = (a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base', numeric: true });
+    return `<div class="toolbar">${crumbs}<div class="toolbar-right">${locked ? '' : '<button class="btn small primary" type="button" data-action="file-new">Nouveau fichier</button><button class="btn small" type="button" data-action="file-upload">Envoyer des fichiers</button><input id="file-input" type="file" multiple hidden>'}${tools}</div></div>
+      <p class="hint" style="margin:0">Ce que tu changes ici part directement sur GitHub. Les bots le reçoivent quand tu fais <code>/sync</code>.</p>
+      <div class="files-drop" ${locked ? '' : 'data-drop'}>${[...dirs].sort((a, b) => byName(a[0], b[0])).map(([d, n]) => `<a class="file-row" href="${esc(fileHash(base + d))}"><span aria-hidden="true">📁</span><b>${esc(d)}</b><span class="muted">${n} fichier${n > 1 ? 's' : ''}</span></a>`).join('')}${files.sort((a, b) => byName(a.path, b.path)).map(fileRow).join('')}</div>`;
+  }
+
+  async function loadFiles(force) {
+    const path = S.path;
+    try {
+      if (!S.repo || force) S.repo = await api('/api/files');
+      S.repoError = '';
+      if (S.view !== 'files' || S.path !== path) return;
+      renderContent();
+      if (S.repo.files.some(f => f.path === path)) {
+        const file = await api(`/api/files?path=${encodeURIComponent(path)}`);
+        if (S.view !== 'files' || S.path !== path) return;
+        S.file = file;
+        renderContent();
+      }
+    } catch (e) {
+      if (S.view !== 'files') return;
+      S.repoError = e.message;
+      renderContent();
+    }
+  }
+
+  // Un seul commit pour tous les changements, puis la liste est relue. « next » : page à ouvrir ensuite.
+  async function saveFiles(changes, message, next) {
+    if (S.fileBusy) return;
+    S.fileBusy = true;
+    toast('Envoi sur GitHub…', 'info');
+    try {
+      const res = await api('/api/files', { method: 'POST', body: { changes, message } });
+      toast(res.message, 'success');
+      S.file = null;
+      S.repo = null;
+      if (next != null && fileHash(next) !== location.hash) go(fileHash(next));
+      else await loadFiles();
+    } finally {
+      S.fileBusy = false;
+    }
+  }
+
+  async function saveOpenFile() {
+    if (!fileDirty() || S.fileBusy) return;
+    await saveFiles([{ op: 'write', path: S.file.path, sha: S.file.sha, text: S.file.draft }], document.getElementById('file-message')?.value || '');
+  }
+
+  async function sendFiles(list) {
+    const files = [...list];
+    if (!files.length) return;
+    if (files.reduce((n, f) => n + f.size, 0) > 6 * 1024 * 1024) throw new Error('6 Mo maximum à la fois.');
+    const base = S.path ? `${S.path}/` : '';
+    const changes = await Promise.all(files.map(f => new Promise((ok, no) => {
+      const r = new FileReader();
+      r.onload = () => ok({ op: 'write', path: base + f.name, base64: r.result.slice(r.result.indexOf(',') + 1), replace: true });
+      r.onerror = () => no(new Error(`${f.name} est illisible.`));
+      r.readAsDataURL(f);
+    })));
+    const old = changes.filter(c => S.repo.files.some(f => f.path === c.path)).map(c => nameOf(c.path));
+    if (!old.length) return saveFiles(changes, '');
+    S.confirm = { kind: 'file-replace', changes, title: 'Remplacer les fichiers ?', text: `Déjà sur GitHub : ${old.slice(0, 6).join(', ')}${old.length > 6 ? ` et ${old.length - 6} autres` : ''}.`, label: 'Remplacer' };
+    renderModal();
+  }
+
+  function fileNameModalHtml() {
+    const rename = S.modal === 'file-rename';
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal narrow" role="dialog" aria-modal="true" aria-label="${rename ? 'Renommer' : 'Nouveau fichier'}">
+          <div class="modal-head"><div><h3 style="margin:0;font-size:18px">${rename ? 'Renommer' : 'Nouveau fichier'}</h3></div><button class="icon-btn" type="button" data-action="close-modal" aria-label="Fermer">${ICONS.close}</button></div>
+          <form data-form="${S.modal}">
+            <label class="field"><span>${rename ? 'Nouveau nom, avec le dossier' : 'Nom, avec le dossier'}</span><input name="path" maxlength="300" required autocomplete="off" spellcheck="false" value="${esc(rename ? S.path : S.path ? `${S.path}/` : '')}"></label>
+            <p class="hint">Un « / » dans le nom crée un dossier.</p>
+            <div class="form-actions"><button class="btn ghost small" type="button" data-action="close-modal">Annuler</button><button class="btn small primary" type="submit">${rename ? 'Renommer' : 'Créer'}</button></div>
+          </form>
+        </div>
+      </div>`;
+  }
+
   // ---------------------------------- routes (#/bots, #/bot/12/reglages/…) ----------------------------------
 
   const scopeOf = p => (p ? `${p.id}/${p.tab}/${p.gid || ''}` : '');
-  const isDirty = () => Object.keys(S.draft).length > 0;
+  const fileDirty = () => Boolean(S.file && S.file.draft != null && S.file.draft !== S.file.text);
+  const isDirty = () => Object.keys(S.draft).length > 0 || fileDirty();
   let lastHash = '';
 
   function parseHash() {
     const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(x => { try { return decodeURIComponent(x); } catch { return ''; } });
     if (parts[0] === 'bot' && /^\d+$/.test(parts[1] || '')) return { page: { id: Number(parts[1]), tab: parts[2] || 'apercu', gid: /^\d+$/.test(parts[3] || '') ? parts[3] : null, section: parts[4] || null } };
+    if (parts[0] === 'files') return { view: 'files', path: parts.slice(1).join('/') };
     return { view: parts[0] || 'overview' };
   }
 
@@ -1071,7 +1308,7 @@
   async function applyRoute() {
     if (!S.me) return;
     const r = parseHash();
-    if (isDirty() && scopeOf(r.page) !== scopeOf(S.page)) {
+    if (isDirty() && (scopeOf(r.page) !== scopeOf(S.page) || (fileDirty() && location.hash !== lastHash))) {
       const target = location.hash;
       history.replaceState(null, '', lastHash || '#/overview');
       S.confirm = { kind: 'leave', target, title: 'Quitter sans enregistrer ?', text: 'Tes derniers changements ne sont pas enregistrés.', label: 'Quitter sans enregistrer', danger: true };
@@ -1079,7 +1316,7 @@
       return;
     }
     lastHash = location.hash;
-    if (!r.page) { S.page = null; S.detail = null; S.cfg = null; goView(r.view); return; }
+    if (!r.page) { S.page = null; S.detail = null; S.cfg = null; S.path = r.path || ''; S.file = null; goView(r.view); if (S.view === 'files') loadFiles(); return; }
     const old = S.page;
     const p = S.page = r.page;
     S.view = 'bot';
@@ -1350,6 +1587,19 @@
     </div>`;
   }
 
+  function motionSwitchHtml() {
+    return `<div class="theme-switch" role="group" aria-label="Animations du site">
+      <button type="button" data-action="motion" data-motion="on" aria-pressed="${!calm()}">Animations</button>
+      <button type="button" data-action="motion" data-motion="off" aria-pressed="${calm()}">Sans</button>
+    </div>`;
+  }
+
+  // Beaucoup de PC coupent les animations sans que la personne le sache : on propose de les remettre, une fois.
+  function motionBarHtml() {
+    if (!calm() || localStorage.getItem('gp_motion')) return '';
+    return `<div class="motion-bar"><span>Ton appareil coupe les animations, donc le site ne bouge pas.</span><div><button class="btn small primary" type="button" data-action="motion" data-motion="on">Activer les animations</button><button class="btn small ghost" type="button" data-action="motion" data-motion="off">Laisser comme ça</button></div></div>`;
+  }
+
   function tokenModalHtml() {
     const d = S.detail;
     return `
@@ -1397,6 +1647,13 @@
       modalRoot.innerHTML = confirmModalHtml();
       return;
     }
+    if (S.modal === 'file-new' || S.modal === 'file-rename') {
+      modalRoot.innerHTML = fileNameModalHtml();
+      const input = modalRoot.querySelector('[name=path]');
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+      return;
+    }
     modalRoot.innerHTML = S.modal === 'token' && S.detail ? tokenModalHtml() : '';
   }
 
@@ -1426,6 +1683,7 @@
     if (!S.me || !id) return;
     const views = ['overview', 'bots', 'servers', 'errors', 'audit', 'account', 'monitor'];
     if (S.me.isOwner) views.push('blacklist');
+    if (S.me.files) views.push('files');
     if (!views.includes(id)) id = 'overview';
     S.view = id;
     S.search = '';
@@ -1452,7 +1710,7 @@
       S.errors = errorsData;
       S.audit = auditData;
       if (S.me.isOwner) S.blacklist = blData || { items: [] };
-      if (S.view !== 'bot') renderContent();
+      if (S.view !== 'bot' && S.view !== 'files') renderContent();
     } catch (e) {
       if (S.me) toast(e.message, 'error');
     }
@@ -1521,7 +1779,12 @@
         await guildAction(c.id);
       } else if (c.kind === 'leave') {
         S.draft = {};
+        S.file = null;
         go(c.target);
+      } else if (c.kind === 'file-delete') {
+        await saveFiles([{ op: 'delete', path: c.path }], '', parentOf(c.path));
+      } else if (c.kind === 'file-replace') {
+        await saveFiles(c.changes, '');
       } else if (c.kind === 'clear-errors') {
         const res = await api('/api/errors/clear', { method: 'POST', body: {} });
         toast(res.message || 'Journal vidé.', 'success');
@@ -1546,6 +1809,14 @@
     const kind = form.dataset.form;
     const id = Number(form.dataset.id);
     try {
+      if (kind === 'file-new' || kind === 'file-rename') {
+        const path = form.querySelector('[name=path]').value.trim().replace(/^\/+|\/+$/g, '');
+        const from = S.path;
+        // Un .json vide n'est pas valide : on part de « {} ».
+        await saveFiles([kind === 'file-new' ? { op: 'write', path, text: path.endsWith('.json') ? '{}\n' : '' } : { op: 'move', path: from, to: path }], '', path);
+        closeModal();
+        return;
+      }
       if (kind === 'maintenance') {
         const message = String(form.querySelector('[name=message]')?.value || '').trim();
         const res = await api('/api/maintenance', { method: 'POST', body: { enabled: true, message } });
@@ -1639,6 +1910,19 @@
         renderModal();
       } else if (action === 'stats-period') {
         await openStats(actionBtn.dataset.gid, Number(actionBtn.dataset.days) || 7);
+      } else if (action === 'copy-code') {
+        const code = actionBtn.parentElement.querySelector('ink-code').dataset.code;
+        // Sans https, le navigateur refuse le presse-papiers : on passe par un champ caché.
+        const byField = () => {
+          const t = Object.assign(document.createElement('textarea'), { value: code });
+          document.body.append(t);
+          t.select();
+          const ok = document.execCommand('copy');
+          t.remove();
+          return ok;
+        };
+        const ok = navigator.clipboard ? await navigator.clipboard.writeText(code).then(() => true, byField) : byField();
+        toast(ok ? 'Code copié.' : 'Copie impossible, affiche le code et recopie-le.', ok ? 'success' : 'error');
       } else if (action === 'token-open') {
         S.modal = 'token';
         renderModal();
@@ -1677,6 +1961,26 @@
           await boot();
           toast(r.message, 'success');
         }
+      } else if (action === 'file-save') {
+        await saveOpenFile().catch(e2 => toast(e2.message, 'error'));
+      } else if (action === 'file-new' || action === 'file-rename') {
+        if (fileDirty()) return toast('Enregistre d’abord tes changements.', 'error');
+        S.modal = action;
+        renderModal();
+      } else if (action === 'file-upload') {
+        document.getElementById('file-input').click();
+      } else if (action === 'file-delete') {
+        const n = S.repo.files.filter(f => f.path.startsWith(`${S.path}/`)).length;
+        S.confirm = { kind: 'file-delete', path: S.path, title: `Supprimer ${nameOf(S.path)} ?`, text: `${n ? `Ce dossier contient ${n} fichier${n > 1 ? 's' : ''}. ` : ''}Tu pourras le retrouver dans l’historique de GitHub.`, label: 'Supprimer', danger: true };
+        renderModal();
+      } else if (action === 'motion') {
+        const m = actionBtn.dataset.motion === 'on' ? 'on' : 'off';
+        try { localStorage.setItem('gp_motion', m); } catch {}
+        document.documentElement.dataset.motion = m;
+        document.querySelectorAll('.motion-bar').forEach(el => el.remove());
+        document.querySelectorAll('button[data-motion]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.motion === m)));
+        document.querySelectorAll('ink-code').forEach(el => el.run());
+        if (m === 'on') party();
       } else if (action === 'theme') {
         const t = actionBtn.dataset.theme === 'clair' ? 'clair' : 'aurore';
         try { localStorage.setItem('gp_theme', t); } catch {}
@@ -1685,6 +1989,10 @@
       } else if (action === 'logout') {
         window.location.href = '/auth/logout';
       } else if (action === 'refresh') {
+        if (S.view === 'files') {
+          if (fileDirty()) return toast('Enregistre d’abord tes changements.', 'error');
+          await loadFiles(true);
+        }
         await loadAll();
         if (S.page) await openDetail(S.page.id);
         toast('Données actualisées.', 'info');
@@ -1724,6 +2032,13 @@
 
   document.addEventListener('input', (e) => {
     const target = e.target;
+    if (target && target.id === 'file-text' && S.file) {
+      // Le navigateur convertit les fins de ligne : on garde celles du fichier.
+      S.file.draft = S.file.text.includes('\r\n') ? target.value.replace(/\n/g, '\r\n') : target.value;
+      const nums = target.previousElementSibling, count = target.value.split('\n').length;
+      if (Number(nums.dataset.count) !== count) { nums.dataset.count = count; nums.textContent = lineNumbers(target.value); nums.scrollTop = target.scrollTop; }
+      document.querySelector('[data-action="file-save"]').disabled = !fileDirty();
+    }
     if (target && target.id === 'search') {
       S.search = target.value;
       renderContent();
@@ -1739,6 +2054,11 @@
     const target = e.target;
     if (!target || !target.dataset) return;
     const ds = target.dataset;
+    if (target.id === 'file-input') {
+      await sendFiles(target.files).catch(e2 => toast(e2.message, 'error'));
+      target.value = '';
+      return;
+    }
     if (ds.image !== undefined) {
       if (!target.files[0]) return;
       try {
@@ -1781,6 +2101,38 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeModal();
+    if (e.key.toLowerCase() === 's' && (e.ctrlKey || e.metaKey) && S.view === 'files' && S.file) {
+      e.preventDefault();
+      saveOpenFile().catch(e2 => toast(e2.message, 'error'));
+    }
+    // Tab indente ; Échap puis Tab sort de l'éditeur au clavier.
+    const area = e.target.id === 'file-text' && !e.target.readOnly ? e.target : null;
+    if (area && e.key === 'Tab' && !e.shiftKey && !area.dataset.leave) {
+      e.preventDefault();
+      area.setRangeText('  ', area.selectionStart, area.selectionEnd, 'end');
+      area.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    if (area) { if (e.key === 'Escape') area.dataset.leave = '1'; else if (e.key !== 'Tab') delete area.dataset.leave; }
+  });
+
+  document.addEventListener('scroll', (e) => {
+    if (e.target.id === 'file-text') e.target.previousElementSibling.scrollTop = e.target.scrollTop;
+  }, true);
+
+  // Glisser des fichiers sur la liste les envoie dans le dossier ouvert.
+  document.addEventListener('dragover', (e) => {
+    const zone = S.view === 'files' && document.querySelector('[data-drop]');
+    if (!zone || !e.dataTransfer.types.includes('Files')) return;
+    e.preventDefault();
+    zone.classList.add('over');
+  });
+  document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.querySelectorAll('.over').forEach(z => z.classList.remove('over')); });
+  document.addEventListener('drop', (e) => {
+    const zone = S.view === 'files' && document.querySelector('[data-drop]');
+    if (!zone || !e.dataTransfer.files.length) return;
+    e.preventDefault();
+    zone.classList.remove('over');
+    sendFiles(e.dataTransfer.files).catch(e2 => toast(e2.message, 'error'));
   });
 
   // ---------------------------------- démarrage ----------------------------------
@@ -1824,7 +2176,7 @@
   }
 
   setInterval(() => {
-    if (S.me && !document.hidden && S.view !== 'bot' && S.view !== 'monitor' && !S.confirm && !panelBusy()) loadAll();
+    if (S.me && !document.hidden && S.view !== 'bot' && S.view !== 'monitor' && S.view !== 'files' && !S.confirm && !panelBusy()) loadAll();
   }, 20000);
 
   boot();
