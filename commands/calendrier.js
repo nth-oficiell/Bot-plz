@@ -12,7 +12,7 @@ module.exports = {
       .setDescription('Envoyer le cadeau du jour dans un salon')
       .addChannelOption(o => o.setName('salon').setDescription('Salon où envoyer le cadeau (par défaut : ici)').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
       .addStringOption(o => o.setName('bot').setDescription('Bot offert (par défaut : Gestion)').setAutocomplete(true))
-      .addIntegerOption(o => o.setName('jours').setDescription('Durée de l\'essai en jours (par défaut : 2)').setMinValue(1).setMaxValue(31))
+      .addStringOption(o => o.setName('temps').setDescription('Durée du bot offert : 1h, 12h, 1j, 2j, 7j, 1 mois… (par défaut : 2j)').setAutocomplete(true).setMaxLength(20))
       .addIntegerOption(o => o.setName('heures').setDescription('Ouvert pendant combien d\'heures (par défaut : jusqu\'à minuit)').setMinValue(1).setMaxValue(168))
       .addStringOption(o => o.setName('message').setDescription('Petit mot affiché au-dessus du cadeau').setMaxLength(500)))
     .addSubcommand(sc => sc
@@ -20,7 +20,9 @@ module.exports = {
       .setDescription('Voir combien de cadeaux ont été ouverts')),
 
   autocomplete: i => {
-    const q = i.options.getFocused().toLowerCase();
+    const f = i.options.getFocused(true);
+    if (f.name === 'temps') return i.respond(G.durationChoices(f.value));
+    const q = String(f.value).toLowerCase();
     return i.respond(G.giftProducts().filter(p => p.toLowerCase().includes(q)).slice(0, 25).map(p => ({ name: p, value: p })));
   },
 
@@ -41,12 +43,14 @@ module.exports = {
     const channel = i.options.getChannel('salon') || i.channel;
     const product = i.options.getString('bot') || 'Gestion';
     if (!G.giftProducts().includes(product)) return i.reply(v2eph([text(`Le bot **${product}** n'existe pas ou ne peut pas être offert.`)]));
-    const days = i.options.getInteger('jours') || 2;
+    const rawDur = i.options.getString('temps') || '2j';
+    const dur = G.parseDuration(rawDur);
+    if (!dur) return i.reply(v2eph([text(`Durée \`${rawDur}\` illisible. Exemples : \`1h\`, \`2j\`, \`1 semaine\`, \`1 mois\` (de 10 minutes à 5 ans).`)]));
     const hours = i.options.getInteger('heures');
     const endsAt = hours ? Date.now() + hours * 3600 * 1000 : G.endOfParisDay();
     if (!channel?.isTextBased?.() || !channel.send) return i.reply(v2eph([text('Je ne peux pas écrire dans ce salon.')]));
 
-    const cal = G.createCalendar({ channelId: channel.id, product, days, endsAt, message: i.options.getString('message'), by: i.user.id });
+    const cal = G.createCalendar({ channelId: channel.id, product, dur, endsAt, message: i.options.getString('message'), by: i.user.id });
     let msg;
     try { msg = await channel.send(G.calendarView(cal)); }
     catch {

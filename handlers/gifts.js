@@ -29,6 +29,35 @@ module.exports = {
     i.user.send(v2([text('## 🎁 Cadeau du calendrier'), sep(), text(botSteps(r.sub))])).catch(() => {});
   },
 
+  gift_dropmodal: async (i, key) => {
+    const { pending } = require('../commands/drop');
+    const p = pending.get(key);
+    if (!p) return i.reply(v2eph([text('Ce formulaire a expiré, relance `/drop lancer`.')]));
+    pending.delete(key);
+    const channel = i.client.channels.cache.get(p.channelId);
+    const d = G.createDrop({ ...p, title: i.fields.getTextInputValue('title').trim(), message: i.fields.getTextInputValue('message').trim(), by: i.user.id });
+    let msg;
+    try { msg = await channel.send({ ...G.dropView(d), allowedMentions: { roles: d.pingRoleId ? [d.pingRoleId] : [] } }); }
+    catch {
+      delete G.state().drops[d.id];
+      return i.reply(v2eph([text(`Impossible d'envoyer le drop dans <#${p.channelId}> : vérifie mes permissions.`)]));
+    }
+    d.messageId = msg.id;
+    require('../utils/db').save();
+    return i.reply(v2eph([text('## Drop lancé'), sep(), text(`À gagner : ${G.dropPrize(d)}\nDans <#${p.channelId}>${d.pingRoleId ? ` avec un ping <@&${d.pingRoleId}>` : ''}, le premier qui clique gagne.\n[Voir le message](${msg.url})`)]));
+  },
+
+  gift_droprole: async i => {
+    if (!i.guild || i.user.bot) return;
+    const roleId = G.dropRoleId(i.guild.id);
+    const member = i.member?.roles?.cache ? i.member : await i.guild.members.fetch(i.user.id).catch(() => null);
+    if (!roleId || !member) return i.reply(v2eph([text('Le rôle des drops n\'existe plus. Un owner peut le recréer avec `/drop role`.')]));
+    const has = member.roles.cache.has(roleId);
+    try { has ? await member.roles.remove(roleId, 'Rôle des drops') : await member.roles.add(roleId, 'Rôle des drops'); }
+    catch { return i.reply(v2eph([text('Je n\'arrive pas à changer ton rôle : mon rôle doit être au-dessus du rôle des drops.')])); }
+    return i.reply(v2eph([text(has ? `🔕 Tu ne seras plus pingé aux drops (<@&${roleId}> retiré).` : `🔔 Tu seras pingé à chaque drop (<@&${roleId}> ajouté).`)]));
+  },
+
   gift_drop: async (i, id) => {
     if (i.user.bot) return;
     if (isBlacklisted(i.user.id)) return i.reply(v2eph([text('Tu ne peux pas participer à ce drop.')]));
