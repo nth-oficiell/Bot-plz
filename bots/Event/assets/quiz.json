@@ -1,146 +1,1324 @@
 {
-  "title": "Quiz des memes et références Internet de 2026",
-  "language": "fr",
+  "title": "Quiz des références Internet de 2026",
   "year": 2026,
-  "description": "10 questions à choix multiples sur des memes et tendances Internet repérés en 2026. Chaque réponse comporte une explication et une source.",
+  "language": "fr",
+  "question_count": 100,
+  "format": "single_choice",
+  "description": "100 questions à choix unique sur les memes et tendances Internet de 2026. Chaque question possède quatre choix, une bonne réponse, une explication et une référence.",
   "questions": [
     {
       "id": 1,
-      "question": "Quel animal est au centre du meme « Punch the Monkey » ?",
+      "question": "Quel animal est Punch ?",
       "options": [
-        "Un macaque",
+        "Un macaque japonais",
         "Un capybara",
-        "Un panda roux",
-        "Un lémurien"
+        "Un lémurien",
+        "Un panda roux"
       ],
-      "correct_answer": "Un macaque",
-      "explanation": "Punch est un jeune macaque japonais devenu viral, notamment grâce à son jouet en peluche.",
-      "source": "https://people.com/memes-trends-moments-that-defined-2026-12292724"
+      "correct_answer": "Un macaque japonais",
+      "explanation": "Punch est un jeune macaque du zoo d'Ichikawa, au Japon.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
     },
     {
       "id": 2,
-      "question": "Dans le meme « Huss huss huss », que fait le personnage de l'animation Roblox ?",
+      "question": "Dans les références Internet de 2026, quel animal est Punch ?",
       "options": [
-        "Il joue au basket seul",
-        "Il cuisine un gâteau",
-        "Il danse dans une boîte de nuit",
-        "Il conduit une voiture"
+        "Un panda roux",
+        "Un macaque japonais",
+        "Un lémurien",
+        "Un capybara"
       ],
-      "correct_answer": "Il joue au basket seul",
-      "explanation": "Le meme vient d'une animation Roblox où un personnage s'entraîne au basket pendant que les autres font la fête.",
-      "source": "https://napoleoncat.com/blog/trending-memes/"
+      "correct_answer": "Un macaque japonais",
+      "explanation": "Punch est un jeune macaque du zoo d'Ichikawa, au Japon.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
     },
     {
       "id": 3,
-      "question": "Le « 2011 Jupiter Incident », devenu viral en novembre 2026, était présenté comme quoi ?",
+      "question": "Dans quel zoo Punch est-il devenu viral ?",
       "options": [
-        "Une histoire fictive de catastrophe spatiale",
-        "Une mission spatiale réellement habitée",
-        "Un nouveau jeu vidéo spatial",
-        "Un documentaire scientifique officiel"
+        "Le zoo de Kyoto",
+        "Le zoo d'Osaka",
+        "Le zoo de Tokyo",
+        "Le zoo d'Ichikawa"
       ],
-      "correct_answer": "Une histoire fictive de catastrophe spatiale",
-      "explanation": "Cette histoire virale était une fiction construite à partir d'anciens extraits de livestream. Aucune mission habitée n'est allée sur Jupiter.",
-      "source": "https://trendmeme.net/meme-trends-2026"
+      "correct_answer": "Le zoo d'Ichikawa",
+      "explanation": "Punch vivait au zoo d'Ichikawa, près de Tokyo.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
     },
     {
       "id": 4,
-      "question": "Quel animal est « Snowmei » dans les memes de novembre 2026 ?",
+      "question": "Dans les références Internet de 2026, dans quel zoo Punch est-il devenu viral ?",
       "options": [
-        "Un léopard des neiges",
-        "Un renard polaire",
-        "Un tigre blanc",
-        "Un lynx"
+        "Le zoo d'Osaka",
+        "Le zoo de Kyoto",
+        "Le zoo de Tokyo",
+        "Le zoo d'Ichikawa"
       ],
-      "correct_answer": "Un léopard des neiges",
-      "explanation": "Snowmei est un montage viral qui associe le visage d'un chat connu à un léopard des neiges.",
-      "source": "https://trendmeme.net/meme-trends-2026"
+      "correct_answer": "Le zoo d'Ichikawa",
+      "explanation": "Punch vivait au zoo d'Ichikawa, près de Tokyo.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
     },
     {
       "id": 5,
-      "question": "La tendance « My Moon My Man » de novembre 2026 utilisait surtout quel format ?",
+      "question": "Quel objet Punch serrait-il dans les vidéos ?",
       "options": [
-        "Un diaporama de deux photos",
-        "Un filtre de réalité augmentée",
-        "Une danse en groupe",
-        "Un montage de gameplay"
+        "Une peluche d'orang-outan",
+        "Un ballon de basket",
+        "Une couverture bleue",
+        "Un coussin étoilé"
       ],
-      "correct_answer": "Un diaporama de deux photos",
-      "explanation": "La tendance utilisait généralement deux photos successives avec le texte du titre réparti entre les images.",
-      "source": "https://knowyourmeme.com/newsfeed/trending"
+      "correct_answer": "Une peluche d'orang-outan",
+      "explanation": "Les vidéos le montraient avec une peluche d'orang-outan d'IKEA.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
     },
     {
       "id": 6,
-      "question": "Quel acteur est au centre des blagues « Robert Pattinson Has Been Cast As Everyone » ?",
+      "question": "Dans les références Internet de 2026, quel objet Punch serrait-il dans les vidéos ?",
       "options": [
-        "Robert Pattinson",
-        "Tom Holland",
-        "Timothée Chalamet",
-        "Ryan Gosling"
+        "Une couverture bleue",
+        "Un coussin étoilé",
+        "Un ballon de basket",
+        "Une peluche d'orang-outan"
       ],
-      "correct_answer": "Robert Pattinson",
-      "explanation": "Les memes plaisantent sur le nombre de rôles attribués à Robert Pattinson, notamment après l'annonce de son rôle de James Bond.",
-      "source": "https://knowyourmeme.com/newsfeed/trending"
+      "correct_answer": "Une peluche d'orang-outan",
+      "explanation": "Les vidéos le montraient avec une peluche d'orang-outan d'IKEA.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
     },
     {
       "id": 7,
-      "question": "Quel animal apparaît dans le meme de décembre 2026 « Patrick the Rabbit » ?",
+      "question": "Quel personnage est détourné dans Gucci Morty ?",
       "options": [
-        "Un lapin",
-        "Un hamster",
-        "Un cochon d'Inde",
-        "Un chat"
+        "Bart Simpson",
+        "Stewie Griffin",
+        "Morty Smith",
+        "Rick Sanchez"
       ],
-      "correct_answer": "Un lapin",
-      "explanation": "Le meme montre un lapin qui semble ignorer un enfant lui proposant du chou.",
-      "source": "https://hashtagdailytrends.com/instagram-memes-december-2026/"
+      "correct_answer": "Morty Smith",
+      "explanation": "Gucci Morty est une version retouchée de Morty Smith.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
     },
     {
       "id": 8,
-      "question": "Quel est le principe des vidéos « Giant Pop Star What If » repérées en décembre 2026 ?",
+      "question": "Dans les références Internet de 2026, quel personnage est détourné dans Gucci Morty ?",
       "options": [
-        "Imaginer une pop star géante dans des scénarios",
-        "Comparer les meilleures chansons de l'année",
-        "Montrer des concerts historiques",
-        "Transformer des chanteurs en personnages de jeux vidéo"
+        "Stewie Griffin",
+        "Morty Smith",
+        "Rick Sanchez",
+        "Bart Simpson"
       ],
-      "correct_answer": "Imaginer une pop star géante dans des scénarios",
-      "explanation": "Ces vidéos animées imaginent notamment une pop star devenue gigantesque, avec des scénarios qui évoluent au fil de la vidéo.",
-      "source": "https://socialhype.com/viral-memes-of-the-month/"
+      "correct_answer": "Morty Smith",
+      "explanation": "Gucci Morty est une version retouchée de Morty Smith.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
     },
     {
       "id": 9,
-      "question": "Dans le meme « Two Doors, One Obvious Choice », quelles options sont opposées dans l'exemple devenu viral ?",
+      "question": "Quel vêtement est associé à Gucci Morty ?",
       "options": [
-        "Un kebab après une soirée et être amoureux",
-        "Partir en vacances et rester chez soi",
-        "Acheter un jeu et regarder un film",
-        "Dormir et aller à l'école"
+        "Un tee-shirt Gucci",
+        "Un manteau rouge",
+        "Une chemise hawaïenne",
+        "Un maillot de football"
       ],
-      "correct_answer": "Un kebab après une soirée et être amoureux",
-      "explanation": "Le format oppose deux portes, avec un exemple humoristique qui met en balance un kebab après une soirée et le fait d'être amoureux.",
-      "source": "https://www.bu.edu/articles/2026/26-defining-memes-of-2026/"
+      "correct_answer": "Un tee-shirt Gucci",
+      "explanation": "La description cite un tee-shirt Gucci et un jean slim.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
     },
     {
       "id": 10,
-      "question": "Quelle phrase est associée au meme viral d'Elizabeth Holmes en 2026 ?",
+      "question": "Dans les références Internet de 2026, quel vêtement est associé à Gucci Morty ?",
       "options": [
-        "Why would I deceive you?",
-        "Trust me, I'm famous",
-        "Nothing can go wrong",
-        "I never said that"
+        "Une chemise hawaïenne",
+        "Un maillot de football",
+        "Un tee-shirt Gucci",
+        "Un manteau rouge"
       ],
-      "correct_answer": "Why would I deceive you?",
-      "explanation": "La phrase est devenue un meme à partir d'un échange présenté dans le documentaire « You Can See Everything ».",
-      "source": "https://www.bu.edu/articles/2026/26-defining-memes-of-2026/"
+      "correct_answer": "Un tee-shirt Gucci",
+      "explanation": "La description cite un tee-shirt Gucci et un jean slim.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 11,
+      "question": "Qui a popularisé l'expression La Peace ?",
+      "options": [
+        "Ninja",
+        "xQc",
+        "IShowSpeed",
+        "Kai Cenat"
+      ],
+      "correct_answer": "Kai Cenat",
+      "explanation": "Kai Cenat a prononcé « lapis lazuli » comme « la peace ».",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 12,
+      "question": "Dans les références Internet de 2026, qui a popularisé l'expression La Peace ?",
+      "options": [
+        "Kai Cenat",
+        "xQc",
+        "IShowSpeed",
+        "Ninja"
+      ],
+      "correct_answer": "Kai Cenat",
+      "explanation": "Kai Cenat a prononcé « lapis lazuli » comme « la peace ».",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 13,
+      "question": "Dans quel jeu a eu lieu le stream à l'origine de La Peace ?",
+      "options": [
+        "Grand Theft Auto V",
+        "Fortnite",
+        "Minecraft",
+        "Roblox"
+      ],
+      "correct_answer": "Minecraft",
+      "explanation": "La phrase vient d'un stream Minecraft Hardcore avec IShowSpeed.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 14,
+      "question": "Dans les références Internet de 2026, dans quel jeu a eu lieu le stream à l'origine de La Peace ?",
+      "options": [
+        "Roblox",
+        "Grand Theft Auto V",
+        "Fortnite",
+        "Minecraft"
+      ],
+      "correct_answer": "Minecraft",
+      "explanation": "La phrase vient d'un stream Minecraft Hardcore avec IShowSpeed.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 15,
+      "question": "Quel outil Google est associé à Hi, I Was Just Born ?",
+      "options": [
+        "Google Translate",
+        "AI Overviews",
+        "Google Maps",
+        "Google Lens"
+      ],
+      "correct_answer": "AI Overviews",
+      "explanation": "Des internautes ont saisi cette phrase dans les AI Overviews.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 16,
+      "question": "Dans les références Internet de 2026, quel outil Google est associé à Hi, I Was Just Born ?",
+      "options": [
+        "Google Translate",
+        "AI Overviews",
+        "Google Lens",
+        "Google Maps"
+      ],
+      "correct_answer": "AI Overviews",
+      "explanation": "Des internautes ont saisi cette phrase dans les AI Overviews.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 17,
+      "question": "Que répondait l'IA dans Hi, I Was Just Born ?",
+      "options": [
+        "Elle recommandait un jeu",
+        "Elle souhaitait la bienvenue au monde",
+        "Elle corrigeait une phrase",
+        "Elle donnait un itinéraire"
+      ],
+      "correct_answer": "Elle souhaitait la bienvenue au monde",
+      "explanation": "Le chatbot accueillait sérieusement les internautes comme s'ils venaient de naître.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 18,
+      "question": "Dans les références Internet de 2026, que répondait l'IA dans Hi, I Was Just Born ?",
+      "options": [
+        "Elle recommandait un jeu",
+        "Elle corrigeait une phrase",
+        "Elle donnait un itinéraire",
+        "Elle souhaitait la bienvenue au monde"
+      ],
+      "correct_answer": "Elle souhaitait la bienvenue au monde",
+      "explanation": "Le chatbot accueillait sérieusement les internautes comme s'ils venaient de naître.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 19,
+      "question": "À quoi renvoie le meme Cortisol Level ?",
+      "options": [
+        "À une hausse de vitesse",
+        "À un pic de stress",
+        "À une hausse de température",
+        "À une baisse de batterie"
+      ],
+      "correct_answer": "À un pic de stress",
+      "explanation": "Le meme illustre le stress soudain, le choc ou la gêne.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 20,
+      "question": "Dans les références Internet de 2026, à quoi renvoie le meme Cortisol Level ?",
+      "options": [
+        "À une baisse de batterie",
+        "À une hausse de vitesse",
+        "À une hausse de température",
+        "À un pic de stress"
+      ],
+      "correct_answer": "À un pic de stress",
+      "explanation": "Le meme illustre le stress soudain, le choc ou la gêne.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 21,
+      "question": "Quel univers est associé à It's Me, It's Verity ?",
+      "options": [
+        "Fortnite",
+        "Among Us",
+        "Minecraft",
+        "Roblox"
+      ],
+      "correct_answer": "Minecraft",
+      "explanation": "La chanson de fan est liée à l'ARG Minecraft Verity.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 22,
+      "question": "Dans les références Internet de 2026, quel univers est associé à It's Me, It's Verity ?",
+      "options": [
+        "Minecraft",
+        "Fortnite",
+        "Roblox",
+        "Among Us"
+      ],
+      "correct_answer": "Minecraft",
+      "explanation": "La chanson de fan est liée à l'ARG Minecraft Verity.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 23,
+      "question": "Qui a publié la chanson de fan It's Me, It's Verity ?",
+      "options": [
+        "Bill Stiteler",
+        "Horror Skunx",
+        "Nick Reid",
+        "Afro Plugs"
+      ],
+      "correct_answer": "Horror Skunx",
+      "explanation": "Meme.com attribue la chanson et son clip à Horror Skunx.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 24,
+      "question": "Dans les références Internet de 2026, qui a publié la chanson de fan It's Me, It's Verity ?",
+      "options": [
+        "Bill Stiteler",
+        "Nick Reid",
+        "Horror Skunx",
+        "Afro Plugs"
+      ],
+      "correct_answer": "Horror Skunx",
+      "explanation": "Meme.com attribue la chanson et son clip à Horror Skunx.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 25,
+      "question": "Quel animal apparaît dans He Tryna Ignore It ?",
+      "options": [
+        "Un chien blanc",
+        "Un chat noir",
+        "Un cheval",
+        "Un perroquet"
+      ],
+      "correct_answer": "Un chien blanc",
+      "explanation": "Une version du meme montre un chien blanc assis devant un poêle.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 26,
+      "question": "Dans les références Internet de 2026, quel animal apparaît dans He Tryna Ignore It ?",
+      "options": [
+        "Un chat noir",
+        "Un cheval",
+        "Un chien blanc",
+        "Un perroquet"
+      ],
+      "correct_answer": "Un chien blanc",
+      "explanation": "Une version du meme montre un chien blanc assis devant un poêle.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 27,
+      "question": "Quel basketteur est cité dans l'autre version de He Tryna Ignore It ?",
+      "options": [
+        "Giannis Antetokounmpo",
+        "Stephen Curry",
+        "LeBron James",
+        "Kevin Durant"
+      ],
+      "correct_answer": "LeBron James",
+      "explanation": "L'autre image montre Jimmy Goldstein regardant LeBron James.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 28,
+      "question": "Dans les références Internet de 2026, quel basketteur est cité dans l'autre version de He Tryna Ignore It ?",
+      "options": [
+        "Giannis Antetokounmpo",
+        "Kevin Durant",
+        "LeBron James",
+        "Stephen Curry"
+      ],
+      "correct_answer": "LeBron James",
+      "explanation": "L'autre image montre Jimmy Goldstein regardant LeBron James.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 29,
+      "question": "Quel jeu est à l'origine du meme du squelette frappant un bouclier ?",
+      "options": [
+        "Skyrim",
+        "The Witcher 3",
+        "Dark Souls",
+        "Minecraft"
+      ],
+      "correct_answer": "Skyrim",
+      "explanation": "Le clip montre un guerrier squelette issu du jeu Skyrim.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 30,
+      "question": "Dans les références Internet de 2026, quel jeu est à l'origine du meme du squelette frappant un bouclier ?",
+      "options": [
+        "Skyrim",
+        "The Witcher 3",
+        "Dark Souls",
+        "Minecraft"
+      ],
+      "correct_answer": "Skyrim",
+      "explanation": "Le clip montre un guerrier squelette issu du jeu Skyrim.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 31,
+      "question": "Quel objet le squelette frappe-t-il ?",
+      "options": [
+        "Une enclume",
+        "Un tambour",
+        "Un bouclier",
+        "Une porte"
+      ],
+      "correct_answer": "Un bouclier",
+      "explanation": "Le squelette frappe son bouclier avec son arme.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 32,
+      "question": "Dans les références Internet de 2026, quel objet le squelette frappe-t-il ?",
+      "options": [
+        "Une porte",
+        "Une enclume",
+        "Un bouclier",
+        "Un tambour"
+      ],
+      "correct_answer": "Un bouclier",
+      "explanation": "Le squelette frappe son bouclier avec son arme.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 33,
+      "question": "Que promettait le Great Meme Reset ?",
+      "options": [
+        "La fin de TikTok",
+        "Un retour aux memes de 2016",
+        "Le lancement d'un nouveau réseau",
+        "Le retour de Vine uniquement"
+      ],
+      "correct_answer": "Un retour aux memes de 2016",
+      "explanation": "La blague annonçait l'abandon du brainrot au profit des memes de 2016.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 34,
+      "question": "Dans les références Internet de 2026, que promettait le Great Meme Reset ?",
+      "options": [
+        "Le lancement d'un nouveau réseau",
+        "Un retour aux memes de 2016",
+        "La fin de TikTok",
+        "Le retour de Vine uniquement"
+      ],
+      "correct_answer": "Un retour aux memes de 2016",
+      "explanation": "La blague annonçait l'abandon du brainrot au profit des memes de 2016.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 35,
+      "question": "Quel phénomène a accompagné le Great Meme Reset ?",
+      "options": [
+        "Les jeux des années 1990",
+        "Les vidéos en noir et blanc",
+        "La mode des années 1980",
+        "La nostalgie de 2016"
+      ],
+      "correct_answer": "La nostalgie de 2016",
+      "explanation": "Des photos, tenues et musiques de 2016 ont refait surface.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 36,
+      "question": "Dans les références Internet de 2026, quel phénomène a accompagné le Great Meme Reset ?",
+      "options": [
+        "Les jeux des années 1990",
+        "Les vidéos en noir et blanc",
+        "La mode des années 1980",
+        "La nostalgie de 2016"
+      ],
+      "correct_answer": "La nostalgie de 2016",
+      "explanation": "Des photos, tenues et musiques de 2016 ont refait surface.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 37,
+      "question": "Quel est le principe de Fruit Love Island ?",
+      "options": [
+        "Un documentaire animalier",
+        "Une émission de cuisine réelle",
+        "Une téléréalité parodique avec des fruits générés par IA",
+        "Un jeu de course"
+      ],
+      "correct_answer": "Une téléréalité parodique avec des fruits générés par IA",
+      "explanation": "La série reprend Love Island avec des personnages-fruits créés par IA.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 38,
+      "question": "Dans les références Internet de 2026, quel est le principe de Fruit Love Island ?",
+      "options": [
+        "Un jeu de course",
+        "Un documentaire animalier",
+        "Une émission de cuisine réelle",
+        "Une téléréalité parodique avec des fruits générés par IA"
+      ],
+      "correct_answer": "Une téléréalité parodique avec des fruits générés par IA",
+      "explanation": "La série reprend Love Island avec des personnages-fruits créés par IA.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 39,
+      "question": "Quel fruit joue le rôle d'hôte dans Fruit Love Island ?",
+      "options": [
+        "Une orange",
+        "Une banane",
+        "Une fraise",
+        "Une pomme verte"
+      ],
+      "correct_answer": "Une pomme verte",
+      "explanation": "La description mentionne un hôte en forme de pomme verte.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 40,
+      "question": "Dans les références Internet de 2026, quel fruit joue le rôle d'hôte dans Fruit Love Island ?",
+      "options": [
+        "Une fraise",
+        "Une orange",
+        "Une banane",
+        "Une pomme verte"
+      ],
+      "correct_answer": "Une pomme verte",
+      "explanation": "La description mentionne un hôte en forme de pomme verte.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 41,
+      "question": "Quel manga est à l'origine de Thank you... Chainsaw Man! ?",
+      "options": [
+        "Demon Slayer",
+        "Chainsaw Man",
+        "One Piece",
+        "Jujutsu Kaisen"
+      ],
+      "correct_answer": "Chainsaw Man",
+      "explanation": "Le meme reprend une page du dernier chapitre de Chainsaw Man.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 42,
+      "question": "Dans les références Internet de 2026, quel manga est à l'origine de Thank you... Chainsaw Man! ?",
+      "options": [
+        "One Piece",
+        "Jujutsu Kaisen",
+        "Demon Slayer",
+        "Chainsaw Man"
+      ],
+      "correct_answer": "Chainsaw Man",
+      "explanation": "Le meme reprend une page du dernier chapitre de Chainsaw Man.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 43,
+      "question": "Quel film inspire le meme Director Christof ?",
+      "options": [
+        "The Big Lebowski",
+        "The Truman Show",
+        "The Mask",
+        "The Matrix"
+      ],
+      "correct_answer": "The Truman Show",
+      "explanation": "Le format reprend le réalisateur Christof du film The Truman Show.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 44,
+      "question": "Dans les références Internet de 2026, quel film inspire le meme Director Christof ?",
+      "options": [
+        "The Big Lebowski",
+        "The Mask",
+        "The Matrix",
+        "The Truman Show"
+      ],
+      "correct_answer": "The Truman Show",
+      "explanation": "Le format reprend le réalisateur Christof du film The Truman Show.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 45,
+      "question": "Quel est le principe de Director Christof ?",
+      "options": [
+        "Accuser Christof des petits malheurs quotidiens",
+        "Présenter des jeux vidéo",
+        "Comparer des acteurs",
+        "Faire des critiques de cinéma"
+      ],
+      "correct_answer": "Accuser Christof des petits malheurs quotidiens",
+      "explanation": "Les internautes font comme si Christof scénarisait leurs mauvaises journées.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 46,
+      "question": "Dans les références Internet de 2026, quel est le principe de Director Christof ?",
+      "options": [
+        "Comparer des acteurs",
+        "Faire des critiques de cinéma",
+        "Accuser Christof des petits malheurs quotidiens",
+        "Présenter des jeux vidéo"
+      ],
+      "correct_answer": "Accuser Christof des petits malheurs quotidiens",
+      "explanation": "Les internautes font comme si Christof scénarisait leurs mauvaises journées.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 47,
+      "question": "Quel sport est au cœur du meme The 22-second point ?",
+      "options": [
+        "Le baseball",
+        "Le basketball",
+        "Le tennis",
+        "Le football"
+      ],
+      "correct_answer": "Le basketball",
+      "explanation": "Le clip viral vient d'un match de WNBA.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 48,
+      "question": "Dans les références Internet de 2026, quel sport est au cœur du meme The 22-second point ?",
+      "options": [
+        "Le tennis",
+        "Le basketball",
+        "Le baseball",
+        "Le football"
+      ],
+      "correct_answer": "Le basketball",
+      "explanation": "Le clip viral vient d'un match de WNBA.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 49,
+      "question": "Quelle joueuse pointe dans le meme des 22 secondes ?",
+      "options": [
+        "A'ja Wilson",
+        "DeWanna Bonner",
+        "Sophie Cunningham",
+        "Caitlin Clark"
+      ],
+      "correct_answer": "Sophie Cunningham",
+      "explanation": "Sophie Cunningham pointe DeWanna Bonner pendant la séquence.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 50,
+      "question": "Dans les références Internet de 2026, quelle joueuse pointe dans le meme des 22 secondes ?",
+      "options": [
+        "Sophie Cunningham",
+        "Caitlin Clark",
+        "DeWanna Bonner",
+        "A'ja Wilson"
+      ],
+      "correct_answer": "Sophie Cunningham",
+      "explanation": "Sophie Cunningham pointe DeWanna Bonner pendant la séquence.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 51,
+      "question": "Quel format imitent les vidéos My Netflix documentary ?",
+      "options": [
+        "Les tutoriels de bricolage",
+        "Les bandes-annonces",
+        "Les bulletins météo",
+        "Les interviews de documentaires"
+      ],
+      "correct_answer": "Les interviews de documentaires",
+      "explanation": "Les créateurs reprennent la mise en scène des documentaires racontant une histoire vraie.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 52,
+      "question": "Dans les références Internet de 2026, quel format imitent les vidéos My Netflix documentary ?",
+      "options": [
+        "Les tutoriels de bricolage",
+        "Les bulletins météo",
+        "Les bandes-annonces",
+        "Les interviews de documentaires"
+      ],
+      "correct_answer": "Les interviews de documentaires",
+      "explanation": "Les créateurs reprennent la mise en scène des documentaires racontant une histoire vraie.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 53,
+      "question": "Quel animal est Jimothy ?",
+      "options": [
+        "Un blaireau",
+        "Un castor",
+        "Un renard",
+        "Un raton laveur"
+      ],
+      "correct_answer": "Un raton laveur",
+      "explanation": "Jimothy est un raton laveur devenu viral à Seattle.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 54,
+      "question": "Dans les références Internet de 2026, quel animal est Jimothy ?",
+      "options": [
+        "Un blaireau",
+        "Un raton laveur",
+        "Un renard",
+        "Un castor"
+      ],
+      "correct_answer": "Un raton laveur",
+      "explanation": "Jimothy est un raton laveur devenu viral à Seattle.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 55,
+      "question": "Dans quel quartier de Seattle Jimothy a-t-il été vu ?",
+      "options": [
+        "Fremont",
+        "Queen Anne",
+        "Capitol Hill",
+        "Ballard"
+      ],
+      "correct_answer": "Ballard",
+      "explanation": "Les vidéos de Jimothy viennent du quartier de Ballard.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 56,
+      "question": "Dans les références Internet de 2026, dans quel quartier de Seattle Jimothy a-t-il été vu ?",
+      "options": [
+        "Queen Anne",
+        "Fremont",
+        "Ballard",
+        "Capitol Hill"
+      ],
+      "correct_answer": "Ballard",
+      "explanation": "Les vidéos de Jimothy viennent du quartier de Ballard.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 57,
+      "question": "Que signifie la tendance Kinda chic to... ?",
+      "options": [
+        "Noter des restaurants",
+        "Montrer des voitures",
+        "Présenter de petits gestes comme élégants",
+        "Comparer des vêtements de luxe"
+      ],
+      "correct_answer": "Présenter de petits gestes comme élégants",
+      "explanation": "Le format valorise des gestes simples comme lire dehors ou rentrer tôt.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 58,
+      "question": "Dans les références Internet de 2026, que signifie la tendance Kinda chic to... ?",
+      "options": [
+        "Noter des restaurants",
+        "Présenter de petits gestes comme élégants",
+        "Montrer des voitures",
+        "Comparer des vêtements de luxe"
+      ],
+      "correct_answer": "Présenter de petits gestes comme élégants",
+      "explanation": "Le format valorise des gestes simples comme lire dehors ou rentrer tôt.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 59,
+      "question": "Quel animal applaudit dans Black Cat Clapping ?",
+      "options": [
+        "Un lapin gris",
+        "Un perroquet",
+        "Un chien blanc",
+        "Un chat noir"
+      ],
+      "correct_answer": "Un chat noir",
+      "explanation": "Le meme est une vidéo IA d'un chat noir qui applaudit.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 60,
+      "question": "Dans les références Internet de 2026, quel animal applaudit dans Black Cat Clapping ?",
+      "options": [
+        "Un perroquet",
+        "Un lapin gris",
+        "Un chat noir",
+        "Un chien blanc"
+      ],
+      "correct_answer": "Un chat noir",
+      "explanation": "Le meme est une vidéo IA d'un chat noir qui applaudit.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 61,
+      "question": "Quel type de réaction exprime le chat qui applaudit ?",
+      "options": [
+        "Un applaudissement ironique",
+        "Un signe de sommeil",
+        "Une surprise silencieuse",
+        "Une demande d'aide"
+      ],
+      "correct_answer": "Un applaudissement ironique",
+      "explanation": "Le clip sert à applaudir ironiquement un comportement.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 62,
+      "question": "Dans les références Internet de 2026, quel type de réaction exprime le chat qui applaudit ?",
+      "options": [
+        "Un signe de sommeil",
+        "Un applaudissement ironique",
+        "Une demande d'aide",
+        "Une surprise silencieuse"
+      ],
+      "correct_answer": "Un applaudissement ironique",
+      "explanation": "Le clip sert à applaudir ironiquement un comportement.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 63,
+      "question": "Quelle planète est au centre du 2011 Jupiter Incident ?",
+      "options": [
+        "Saturne",
+        "Mars",
+        "Vénus",
+        "Jupiter"
+      ],
+      "correct_answer": "Jupiter",
+      "explanation": "La fiction raconte une prétendue mission habitée secrète vers Jupiter.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 64,
+      "question": "Dans les références Internet de 2026, quelle planète est au centre du 2011 Jupiter Incident ?",
+      "options": [
+        "Vénus",
+        "Saturne",
+        "Mars",
+        "Jupiter"
+      ],
+      "correct_answer": "Jupiter",
+      "explanation": "La fiction raconte une prétendue mission habitée secrète vers Jupiter.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 65,
+      "question": "La mission habitée vers Jupiter a-t-elle réellement eu lieu ?",
+      "options": [
+        "Oui, en 2011",
+        "Oui, en 2016",
+        "Non, c'est une histoire inventée",
+        "Oui, mais elle est restée secrète"
+      ],
+      "correct_answer": "Non, c'est une histoire inventée",
+      "explanation": "La source précise qu'aucune mission vers Jupiter n'a été habitée.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 66,
+      "question": "Dans les références Internet de 2026, la mission habitée vers Jupiter a-t-elle réellement eu lieu ?",
+      "options": [
+        "Oui, en 2011",
+        "Oui, en 2016",
+        "Non, c'est une histoire inventée",
+        "Oui, mais elle est restée secrète"
+      ],
+      "correct_answer": "Non, c'est une histoire inventée",
+      "explanation": "La source précise qu'aucune mission vers Jupiter n'a été habitée.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 67,
+      "question": "Que fait l'avatar Roblox dans Huss Huss Huss ?",
+      "options": [
+        "Il joue de la guitare",
+        "Il dribble un ballon de basket",
+        "Il conduit un bus",
+        "Il cuisine"
+      ],
+      "correct_answer": "Il dribble un ballon de basket",
+      "explanation": "La vidéo montre un avatar solitaire qui dribble pendant que les autres sortent.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 68,
+      "question": "Dans les références Internet de 2026, que fait l'avatar Roblox dans Huss Huss Huss ?",
+      "options": [
+        "Il dribble un ballon de basket",
+        "Il conduit un bus",
+        "Il joue de la guitare",
+        "Il cuisine"
+      ],
+      "correct_answer": "Il dribble un ballon de basket",
+      "explanation": "La vidéo montre un avatar solitaire qui dribble pendant que les autres sortent.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 69,
+      "question": "Que désigne le mot Huss dans le meme ?",
+      "options": [
+        "Une respiration forte pendant une course",
+        "Un bruit de moteur",
+        "Un klaxon",
+        "Un rire aigu"
+      ],
+      "correct_answer": "Une respiration forte pendant une course",
+      "explanation": "La source décrit « huss » comme un souffle appuyé pendant un sprint.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 70,
+      "question": "Dans les références Internet de 2026, que désigne le mot Huss dans le meme ?",
+      "options": [
+        "Une respiration forte pendant une course",
+        "Un bruit de moteur",
+        "Un rire aigu",
+        "Un klaxon"
+      ],
+      "correct_answer": "Une respiration forte pendant une course",
+      "explanation": "La source décrit « huss » comme un souffle appuyé pendant un sprint.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 71,
+      "question": "De quoi parle la chanson One Day Little Viking ?",
+      "options": [
+        "D'un voyage spatial",
+        "D'une équipe de football",
+        "D'une fête d'anniversaire",
+        "D'un père viking et de son jeune fils"
+      ],
+      "correct_answer": "D'un père viking et de son jeune fils",
+      "explanation": "La chanson générée par IA raconte l'histoire d'un père viking et de son fils.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 72,
+      "question": "Dans les références Internet de 2026, de quoi parle la chanson One Day Little Viking ?",
+      "options": [
+        "D'un voyage spatial",
+        "D'un père viking et de son jeune fils",
+        "D'une équipe de football",
+        "D'une fête d'anniversaire"
+      ],
+      "correct_answer": "D'un père viking et de son jeune fils",
+      "explanation": "La chanson générée par IA raconte l'histoire d'un père viking et de son fils.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 73,
+      "question": "Quel jeu est associé au meme des deux pommes ?",
+      "options": [
+        "The Sims 4",
+        "Fortnite",
+        "Grand Theft Auto VI",
+        "Minecraft"
+      ],
+      "correct_answer": "Grand Theft Auto VI",
+      "explanation": "Le meme vient d'une image de Jason Duval dans GTA 6.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 74,
+      "question": "Dans les références Internet de 2026, quel jeu est associé au meme des deux pommes ?",
+      "options": [
+        "Grand Theft Auto VI",
+        "Fortnite",
+        "Minecraft",
+        "The Sims 4"
+      ],
+      "correct_answer": "Grand Theft Auto VI",
+      "explanation": "Le meme vient d'une image de Jason Duval dans GTA 6.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 75,
+      "question": "Quel personnage apparaît dans le meme des deux pommes ?",
+      "options": [
+        "Lucia Caminos",
+        "Michael De Santa",
+        "Franklin Clinton",
+        "Jason Duval"
+      ],
+      "correct_answer": "Jason Duval",
+      "explanation": "Le meme montre Jason Duval avec une pomme dans chaque main.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 76,
+      "question": "Dans les références Internet de 2026, quel personnage apparaît dans le meme des deux pommes ?",
+      "options": [
+        "Michael De Santa",
+        "Jason Duval",
+        "Lucia Caminos",
+        "Franklin Clinton"
+      ],
+      "correct_answer": "Jason Duval",
+      "explanation": "Le meme montre Jason Duval avec une pomme dans chaque main.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 77,
+      "question": "Combien de pommes tient-il ?",
+      "options": [
+        "Une",
+        "Quatre",
+        "Deux",
+        "Trois"
+      ],
+      "correct_answer": "Deux",
+      "explanation": "Le hashtag #2apples renvoie aux deux pommes qu'il tient.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 78,
+      "question": "Dans les références Internet de 2026, combien de pommes tient-il ?",
+      "options": [
+        "Trois",
+        "Une",
+        "Quatre",
+        "Deux"
+      ],
+      "correct_answer": "Deux",
+      "explanation": "Le hashtag #2apples renvoie aux deux pommes qu'il tient.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 79,
+      "question": "Quel mot complète le trio hot, cold et... dans le meme Pord ?",
+      "options": [
+        "Pord",
+        "Plord",
+        "Proud",
+        "Pard"
+      ],
+      "correct_answer": "Pord",
+      "explanation": "Le graphique humoristique ajoute « pord » comme troisième catégorie.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 80,
+      "question": "Dans les références Internet de 2026, quel mot complète le trio hot, cold et... dans le meme Pord ?",
+      "options": [
+        "Pord",
+        "Proud",
+        "Plord",
+        "Pard"
+      ],
+      "correct_answer": "Pord",
+      "explanation": "Le graphique humoristique ajoute « pord » comme troisième catégorie.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 81,
+      "question": "Que fait la Third Option Theory ?",
+      "options": [
+        "Elle classe les réponses par prix",
+        "Elle supprime toutes les options",
+        "Elle transforme les choix en sondage",
+        "Elle invente une troisième option mystérieuse"
+      ],
+      "correct_answer": "Elle invente une troisième option mystérieuse",
+      "explanation": "Le meme ajoute une troisième possibilité à un choix connu.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 82,
+      "question": "Dans les références Internet de 2026, que fait la Third Option Theory ?",
+      "options": [
+        "Elle invente une troisième option mystérieuse",
+        "Elle transforme les choix en sondage",
+        "Elle supprime toutes les options",
+        "Elle classe les réponses par prix"
+      ],
+      "correct_answer": "Elle invente une troisième option mystérieuse",
+      "explanation": "Le meme ajoute une troisième possibilité à un choix connu.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 83,
+      "question": "Quel objet est au centre de Bucket 2 ?",
+      "options": [
+        "Une gourde connectée",
+        "Un seau MultiPail",
+        "Un sac à dos",
+        "Une pelle pliante"
+      ],
+      "correct_answer": "Un seau MultiPail",
+      "explanation": "La vidéo virale présente le MultiPail, un seau bleu multifonction.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 84,
+      "question": "Dans les références Internet de 2026, quel objet est au centre de Bucket 2 ?",
+      "options": [
+        "Un sac à dos",
+        "Une gourde connectée",
+        "Une pelle pliante",
+        "Un seau MultiPail"
+      ],
+      "correct_answer": "Un seau MultiPail",
+      "explanation": "La vidéo virale présente le MultiPail, un seau bleu multifonction.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 85,
+      "question": "Quelle particularité possède le MultiPail ?",
+      "options": [
+        "Des roues motorisées",
+        "Un bord façon pelle et un bec verseur",
+        "Un écran tactile",
+        "Une batterie intégrée"
+      ],
+      "correct_answer": "Un bord façon pelle et un bec verseur",
+      "explanation": "La source décrit un seau avec un bord ramasse-poussière et un bec verseur.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 86,
+      "question": "Dans les références Internet de 2026, quelle particularité possède le MultiPail ?",
+      "options": [
+        "Un écran tactile",
+        "Une batterie intégrée",
+        "Un bord façon pelle et un bec verseur",
+        "Des roues motorisées"
+      ],
+      "correct_answer": "Un bord façon pelle et un bec verseur",
+      "explanation": "La source décrit un seau avec un bord ramasse-poussière et un bec verseur.",
+      "reference": "https://trendrundown.com/x/biggest-memes-of-2026"
+    },
+    {
+      "id": 87,
+      "question": "Quel documentaire contient les images du Nihilist Penguin ?",
+      "options": [
+        "Cave of Forgotten Dreams",
+        "Grizzly Man",
+        "Encounters at the End of the World",
+        "Into the Inferno"
+      ],
+      "correct_answer": "Encounters at the End of the World",
+      "explanation": "Le meme reprend une scène du documentaire de Werner Herzog de 2007.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 88,
+      "question": "Dans les références Internet de 2026, quel documentaire contient les images du Nihilist Penguin ?",
+      "options": [
+        "Grizzly Man",
+        "Cave of Forgotten Dreams",
+        "Into the Inferno",
+        "Encounters at the End of the World"
+      ],
+      "correct_answer": "Encounters at the End of the World",
+      "explanation": "Le meme reprend une scène du documentaire de Werner Herzog de 2007.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 89,
+      "question": "Vers quoi marche le manchot du Nihilist Penguin ?",
+      "options": [
+        "Vers une ville",
+        "Vers l'océan",
+        "Vers un bateau",
+        "Vers les montagnes, loin de sa colonie"
+      ],
+      "correct_answer": "Vers les montagnes, loin de sa colonie",
+      "explanation": "La séquence montre un manchot solitaire quittant sa colonie vers les montagnes.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 90,
+      "question": "Dans les références Internet de 2026, vers quoi marche le manchot du Nihilist Penguin ?",
+      "options": [
+        "Vers l'océan",
+        "Vers un bateau",
+        "Vers une ville",
+        "Vers les montagnes, loin de sa colonie"
+      ],
+      "correct_answer": "Vers les montagnes, loin de sa colonie",
+      "explanation": "La séquence montre un manchot solitaire quittant sa colonie vers les montagnes.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 91,
+      "question": "Quel personnage joue Robert Pattinson dans le meme Somebody Get These Beggars Out of Here ?",
+      "options": [
+        "Edward Cullen",
+        "Bruce Wayne",
+        "Batman",
+        "Antinoos"
+      ],
+      "correct_answer": "Antinoos",
+      "explanation": "La réplique est attribuée à Antinoos dans The Odyssey.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 92,
+      "question": "Dans les références Internet de 2026, quel personnage joue Robert Pattinson dans le meme Somebody Get These Beggars Out of Here ?",
+      "options": [
+        "Bruce Wayne",
+        "Edward Cullen",
+        "Antinoos",
+        "Batman"
+      ],
+      "correct_answer": "Antinoos",
+      "explanation": "La réplique est attribuée à Antinoos dans The Odyssey.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 93,
+      "question": "Quel son joue le raccourci du Moo Virus ?",
+      "options": [
+        "Un meuglement",
+        "Un rire",
+        "Un klaxon",
+        "Un aboiement"
+      ],
+      "correct_answer": "Un meuglement",
+      "explanation": "Le canular iPhone joue un son de vache en boucle.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 94,
+      "question": "Dans les références Internet de 2026, quel son joue le raccourci du Moo Virus ?",
+      "options": [
+        "Un rire",
+        "Un klaxon",
+        "Un meuglement",
+        "Un aboiement"
+      ],
+      "correct_answer": "Un meuglement",
+      "explanation": "Le canular iPhone joue un son de vache en boucle.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 95,
+      "question": "Quel personnage apparaît dans Thragg and the Viltrumites Panel ?",
+      "options": [
+        "Omni-Man",
+        "Atom Eve",
+        "Thragg",
+        "Mark Grayson"
+      ],
+      "correct_answer": "Thragg",
+      "explanation": "Le meme reprend une case mettant en scène Thragg et les Viltrumites.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 96,
+      "question": "Dans les références Internet de 2026, quel personnage apparaît dans Thragg and the Viltrumites Panel ?",
+      "options": [
+        "Mark Grayson",
+        "Omni-Man",
+        "Thragg",
+        "Atom Eve"
+      ],
+      "correct_answer": "Thragg",
+      "explanation": "Le meme reprend une case mettant en scène Thragg et les Viltrumites.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 97,
+      "question": "Quel jeu mobile est cité dans la nostalgie 2016 ?",
+      "options": [
+        "Pokémon Go",
+        "Subway Surfers",
+        "Angry Birds 2",
+        "Clash Royale"
+      ],
+      "correct_answer": "Pokémon Go",
+      "explanation": "La tendance cite Pokémon Go parmi les souvenirs de 2016.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 98,
+      "question": "Dans les références Internet de 2026, quel jeu mobile est cité dans la nostalgie 2016 ?",
+      "options": [
+        "Subway Surfers",
+        "Clash Royale",
+        "Angry Birds 2",
+        "Pokémon Go"
+      ],
+      "correct_answer": "Pokémon Go",
+      "explanation": "La tendance cite Pokémon Go parmi les souvenirs de 2016.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 99,
+      "question": "Quel filtre est cité dans la tendance 2016 ?",
+      "options": [
+        "Le filtre chien de Snapchat",
+        "Le filtre VHS",
+        "Le filtre pixelisé",
+        "Le filtre oreilles de lapin"
+      ],
+      "correct_answer": "Le filtre chien de Snapchat",
+      "explanation": "Les filtres chien de Snapchat sont cités comme symbole de 2016.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "id": 100,
+      "question": "Dans les références Internet de 2026, quel filtre est cité dans la tendance 2016 ?",
+      "options": [
+        "Le filtre pixelisé",
+        "Le filtre chien de Snapchat",
+        "Le filtre oreilles de lapin",
+        "Le filtre VHS"
+      ],
+      "correct_answer": "Le filtre chien de Snapchat",
+      "explanation": "Les filtres chien de Snapchat sont cités comme symbole de 2016.",
+      "reference": "https://meme.com/fr/meme-de-l-annee/2026"
     }
   ],
   "sources": [
-    "https://www.bu.edu/articles/2026/26-defining-memes-of-2026/",
-    "https://trendmeme.net/meme-trends-2026",
-    "https://napoleoncat.com/blog/trending-memes/",
-    "https://knowyourmeme.com/newsfeed/trending",
-    "https://hashtagdailytrends.com/instagram-memes-december-2026/",
-    "https://socialhype.com/viral-memes-of-the-month/"
+    {
+      "name": "Boston University — The Best Memes of 2026",
+      "url": "https://www.bu.edu/articles/2026/26-defining-memes-of-2026/"
+    },
+    {
+      "name": "Meme.com — Meme de l'année 2026",
+      "url": "https://meme.com/fr/meme-de-l-annee/2026"
+    },
+    {
+      "name": "The Trend Rundown — Biggest memes of 2026",
+      "url": "https://trendrundown.com/x/biggest-memes-of-2026"
+    }
   ]
 }
