@@ -5,7 +5,8 @@ const botconfig = require('./botconfig');
 
 // Tokens des bots emetteurs, propres a chaque membre (cle = id Discord du membre).
 // Chaque membre ajoute ses propres tokens depuis son panel ; seuls ses bots envoient les MP.
-// Le bot Multibot lui-meme n'envoie aucun MP : il affiche seulement le panel.
+// Le token du bot Multibot lui-meme (config.js) est accepte : son client deja connecte est adopte
+// comme bot emetteur, sans ouvrir une deuxieme connexion.
 // offByUser : tokens que le membre a decoches dans le menu (bots desactives pour l'envoi).
 const FILE = path.join(botconfig.dataDir(), 'senders.json');
 // Delai max pour qu'un bot emetteur se connecte (REST + WebSocket + ClientReady).
@@ -21,6 +22,10 @@ const TOKEN_RE = /^[A-Za-z0-9_.-]{30,}$/;
 const BASE_INTENTS = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers];
 // Intent Presence optionnel : sert au filtre « membres en ligne » (repli sans si refuse par Discord).
 const PRESENCE_INTENTS = [...BASE_INTENTS, GatewayIntentBits.GuildPresences];
+// Dernier repli sans aucun intent privilegie : le bot se connecte quand meme et envoie par REST
+// (les membres sont alors recuperes par REST dans le panneau).
+const LIGHT_INTENTS = [GatewayIntentBits.Guilds];
+const INTENT_TIERS = [PRESENCE_INTENTS, BASE_INTENTS, LIGHT_INTENTS];
 
 function isDisallowedIntents(e) {
   const msg = String(e?.message || e || '');
@@ -75,8 +80,7 @@ function onChange(fn) {
 }
 
 function cleanList(list) {
-  const own = botconfig.get().token || '';
-  return [...new Set((Array.isArray(list) ? list : []).map(String).map(s => s.trim()).filter(s => TOKEN_RE.test(s) && s !== own))];
+  return [...new Set((Array.isArray(list) ? list : []).map(String).map(s => s.trim()).filter(s => TOKEN_RE.test(s)))];
 }
 
 function readFlagged(rawFlagged) {
@@ -167,6 +171,7 @@ function isNetworkError(e) {
 function loginError(e) {
   const msg = String(e?.message || '');
   if (/token/i.test(msg)) return 'token invalide';
+  if (isDisallowedIntents(e)) return 'intents refusés par Discord';
   if (/delai/i.test(msg)) return 'delai de connexion depasse';
   if (isNetworkError(e)) return 'connexion impossible (réseau Discord)';
   return msg.slice(0, 120) || 'connexion impossible';
@@ -216,10 +221,50 @@ function usedByOther(userId, token) {
   return false;
 }
 
+// Le bot principal (token de config.js) peut servir de bot emetteur sans ouvrir une 2e connexion :
+// on adopte son client deja connecte. Il n'est utilise que s'il est enregistre dans senders.json.
+let mainClient = null;
+
+function ownToken() {
+  return String(botconfig.get().token || '');
+}
+
+function adoptEntry(token) {
+  if (!mainClient || !token || flagged.has(token)) return false;
+  const prev = extra.get(token);
+  if (prev && prev.state === 'online' && prev.client === mainClient) return false;
+  extra.set(token, {
+    client: mainClient,
+    state: 'online',
+    name: mainClient.user?.username || 'bot',
+    error: '',
+    token,
+    cancelled: false,
+    cancel: null,
+    onlineOnce: true,
+    presences: hasPresences(mainClient),
+    reconnectTimer: null,
+    adopted: true,
+  });
+  notifyChange(token);
+  return true;
+}
+
+// Appele au demarrage (events/ready.js) avec le client principal deja connecte.
+function adopt(client) {
+  if (!client) return false;
+  mainClient = client;
+  const token = ownToken();
+  if (!token) return false;
+  return tokenUsed(token) ? adoptEntry(token) : false;
+}
+
 // Ajoute un bot a la file de connexion (sans attendre). Retourne true s'il vient d'etre mis en attente.
 function scheduleConnect(token) {
   const t = String(token || '');
   if (!t || flagged.has(t)) return false;
+  // Bot principal : client deja connecte, jamais de 2e connexion pour le meme token.
+  if (t === ownToken()) return adoptEntry(t);
   const prev = extra.get(t);
   if (prev && prev.state === 'online') return false;
   const active = connecting.get(t);
@@ -258,9 +303,11 @@ function pumpQueue() {
 
 async function connectNow(token, entry) {
   let lastError = null;
-  // 1er essai avec l'intent Presence (membres en ligne), 2e essai sans si Discord le refuse.
-  for (const intents of [PRESENCE_INTENTS, BASE_INTENTS]) {
-    const withPresence = intents === PRESENCE_INTENTS;
+  // 1er essai avec Presence (membres en ligne), 2e sans, 3e sans aucun intent privilegie.
+  for (let tier = 0; tier < INTENT_TIERS.length; tier++) {
+    const intents = INTENT_TIERS[tier];
+    const withPrivileged = tier < INTENT_TIERS.length - 1;
+    const withPresence = tier === 0;
     let client;
     try {
       client = new Client({
@@ -319,9 +366,9 @@ async function connectNow(token, entry) {
       }, RECONNECT_TIMEOUT_MS);
       if (entry.reconnectTimer.unref) entry.reconnectTimer.unref();
     });
-    // Discord refuse l'intent Presence (4014) : on reessaie tout de suite sans.
+    // Discord refuse un intent privilegie (4014) : on reessaie tout de suite avec le palier suivant.
     client.on?.(Events.ShardDisconnect, (ev) => {
-      if (withPresence && !entry.onlineOnce && !entry.cancelled && ev?.code === 4014) {
+      if (withPrivileged && !entry.onlineOnce && !entry.cancelled && ev?.code === 4014) {
         entry.cancel?.(new Error('disallowed intents'));
       }
     });
@@ -366,8 +413,8 @@ async function connectNow(token, entry) {
       entry.client = null;
       destroyClient(client);
       lastError = e;
-      // Intent Presence refuse : deuxieme essai avec les seuls intents de base.
-      if (withPresence && !entry.cancelled && isDisallowedIntents(e)) {
+      // Intent refuse (Presence ou Server Members non actives sur le portail) : palier suivant.
+      if (withPrivileged && !entry.cancelled && isDisallowedIntents(e)) {
         entry.error = '';
         continue;
       }
@@ -408,7 +455,7 @@ function drop(token) {
   clearEntryTimers(e);
   if (extra.get(token) === e) extra.delete(token);
   try { e.cancel?.(new Error('connexion annulée')); } catch {}
-  destroyClient(e.client);
+  if (!e.adopted) destroyClient(e.client);
 }
 
 // Charge les tokens enregistres (tous les membres) une seule fois par processus.
@@ -517,6 +564,8 @@ function stopEntry(token) {
   entry.cancelled = true;
   clearEntryTimers(entry);
   try { entry.cancel?.(new Error('bot signalé spam')); } catch {}
+  // Le client du bot principal n'est jamais detruit par senders : il fait tourner le bot.
+  if (entry.adopted) return;
   destroyClient(entry.client);
 }
 
@@ -628,6 +677,8 @@ module.exports = {
   RECONNECT_TIMEOUT_MS,
   NETWORK_FAILURE_LIMIT,
   ensureLoaded,
+  adopt,
+  ownToken,
   setTokens,
   ownerOfToken,
   onChange,
