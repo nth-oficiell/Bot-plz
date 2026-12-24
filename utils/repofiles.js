@@ -134,13 +134,19 @@ async function commit(changes, message) {
       if (c.op !== 'copy' && files.some(p => VITAL.has(p))) throw fail(400, 'Impossible : le manager a besoin de ce fichier pour démarrer.');
       const to = c.op === 'delete' ? null : cleanPath(c.to);
       if (to) {
-        unlocked(path);
-        unlocked(to);
+        // Chaque fichier compte : déplacer « bots » entier emporterait les fichiers verrouillés.
+        for (const p of files) { unlocked(p); unlocked(to + p.slice(path.length)); }
         if (to === path || to.startsWith(`${path}/`)) throw fail(400, 'Choisis un autre nom.');
         if (taken(to)) throw fail(409, `${to} existe déjà.`);
         for (const p of files) {
           const dest = to + p.slice(path.length);
           if (tree.get(dest)?.sha) throw fail(409, `Deux fichiers iraient au même endroit : ${dest}.`);
+          const ext = dest.split('.').pop();
+          if ((ext === 'js' || ext === 'json') && !p.endsWith(`.${ext}`)) {
+            // Devient du code : même contrôle que pour un fichier écrit.
+            const blob = await gh('GET', `/git/blobs/${h.files.get(p).sha}`);
+            checkText(dest, Buffer.from(blob.content, 'base64').toString('utf8'));
+          }
           put(dest, { sha: h.files.get(p).sha, mode: h.files.get(p).mode });
         }
       }
