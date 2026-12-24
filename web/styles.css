@@ -541,3 +541,64 @@ code { background: var(--surface-3); border-color: transparent; }
 .home-durations { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
 .product h3 { margin: 0 0 10px; }
 .home summary { cursor: pointer; font-weight: 600; }
+
+/* ================= Mélange : base Apple + identité Glow (violet, aurore) =================
+ * Structure, tailles et contrastes Apple ; l'identité tient en deux choses :
+ * la couleur violette et une aurore douce derrière l'interface, visible à travers
+ * la barre latérale et la barre du haut translucides. Le reste reste calme.
+ * Contrastes : violet #6b4fd8 sur blanc 5,6:1 ; #b3a6ff sur #1a1830 7,7:1 ;
+ * texte blanc sur bouton #6b4fd8 5,6:1 (clair) et #6a56e0 5,2:1 (sombre). */
+:root {
+  --bg: #f4f3fb;
+  --surface-2: #f6f5fc;
+  --surface-3: #ebe9f6;
+  --accent: #6b4fd8;
+  --accent-fill: #6b4fd8;
+  --accent-hover: #5e43cc;
+  --glass: rgba(248, 247, 253, 0.72);
+  --aurora-1: rgba(139, 124, 255, 0.40);
+  --aurora-2: rgba(34, 211, 238, 0.18);
+  --aurora-3: rgba(236, 72, 153, 0.14);
+  --series-1: #6b4fd8;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e0d1a;
+    --surface: #1a1830;
+    --surface-2: #242140;
+    --surface-3: #2f2b52;
+    --border: rgba(160, 150, 230, 0.16);
+    --border-2: rgba(160, 150, 230, 0.30);
+    --modal: #1a1830;
+    --accent: #b3a6ff;
+    --accent-fill: #6a56e0;
+    --accent-hover: #7563ea;
+    --glass: rgba(20, 18, 38, 0.66);
+    --seg-on: #4a4580;
+    --aurora-1: rgba(139, 124, 255, 0.45);
+    --aurora-2: rgba(34, 211, 238, 0.20);
+    --aurora-3: rgba(236, 72, 153, 0.24);
+    --series-1: #9d8cff;
+  }
+}
+body { isolation: isolate; }
+/* L'aurore : un seul effet, très lent, coupé si le système demande moins d'animations. */
+body::before {
+  content: ""; position: fixed; inset: -20%; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(38% 34% at 12% 18%, var(--aurora-1), transparent 70%),
+    radial-gradient(32% 30% at 88% 12%, var(--aurora-2), transparent 70%),
+    radial-gradient(42% 38% at 70% 92%, var(--aurora-3), transparent 70%);
+  animation: glowDrift 40s ease-in-out infinite alternate;
+}
+@keyframes glowDrift { to { transform: translate(4%, -3%) rotate(6deg); } }
+.brand-logo { background: linear-gradient(145deg, #8b7cff, #6b4fd8 55%, #22b8d8); box-shadow: 0 4px 14px -4px rgba(107, 79, 216, 0.6); }
+.brand-name { background: linear-gradient(90deg, var(--text) 30%, var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.nav-item .ico { color: var(--accent); }
+.pill.ok .dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
+.login-card, .home-hero { position: relative; }
+.login-card { box-shadow: 0 30px 80px -20px rgba(107, 79, 216, 0.45); }
+::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+@media (prefers-reduced-motion: reduce) { body::before { animation: none; } }
+@media (prefers-reduced-transparency: reduce) { body::before { display: none; } }
+@media (forced-colors: active) { body::before { display: none; } .brand-name { color: CanvasText; background: none; } }
