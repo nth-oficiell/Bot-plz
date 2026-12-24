@@ -74,7 +74,7 @@ function dropView(dropId, winnerId) {
 
 function wheelView() {
   const S = fromRoot('utils/shop');
-  const bots = S.products().filter(p => p !== 'event').slice(0, 25);
+  const bots = S.products().filter(p => p !== 'Event').slice(0, 25);
   const menu = new StringSelectMenuBuilder().setCustomId('ev_wheel')
     .setPlaceholder('Faire tourner la roue : choisis ton bot')
     .addOptions(bots.map(p => ({ label: p, value: p, emoji: EMO.bot })));
@@ -123,7 +123,7 @@ async function spin(i, sub) {
   const S = fromRoot('utils/shop');
   const G = fromRoot('utils/gifts');
   const product = i.values[0];
-  if (product === 'event' || !S.products().includes(product)) return answer([`## ${EMO.erreur} Indisponible`, 'Ce bot n’est plus proposé.']);
+  if (product === 'Event' || !S.products().includes(product)) return answer([`## ${EMO.erreur} Indisponible`, 'Ce bot n’est plus proposé.']);
   const g = guild(i.guildId);
   const points = g.points[i.user.id] || 0;
   if (points < COST) return answer([`## ${EMO.erreur} Pas assez de points`, `Tu as **${points}/${COST}** points.`]);
