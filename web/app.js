@@ -181,7 +181,9 @@
     return `<span class="pill ${meta[1]}"><i class="dot"></i>${esc(meta[0])}</span>`;
   }
 
-  function productBadge(product) {
+  // Photo de profil du bot si on la connaît, sinon la première lettre du produit.
+  function productBadge(product, avatar) {
+    if (avatar && /^https:\/\/cdn\.discordapp\.com\//.test(avatar)) return `<div class="product-badge has-avatar" style="--pc:${esc(colorOf(product))}"><img src="${esc(avatar)}" alt="" loading="lazy" onerror="this.parentNode.classList.remove('has-avatar');this.parentNode.textContent='${esc(initialOf(product)).replace(/'/g, '')}'"></div>`;
     return `<div class="product-badge" style="--pc:${esc(colorOf(product))}">${esc(initialOf(product))}</div>`;
   }
 
@@ -319,7 +321,7 @@
           <div class="list">${expiring.map(e => {
             const left = fmtRemaining(e.remainingMs);
             return `<div class="list-row">
-              <div class="product-badge" style="--pc:${esc(colorOf(e.product))}">${esc(initialOf(e.product))}</div>
+              ${productBadge(e.product, e.avatar)}
               <div class="list-main"><div class="list-name">${esc(e.name || e.product)} <span class="muted small">· n°${esc(e.id)}</span></div><div class="list-sub">${esc(e.product)} · expire le ${esc(fmtDate(e.expiresAt))}</div></div>
               <div class="list-side"><b>${esc(left)}</b>restant</div>
               <button class="btn ghost small" data-act="detail" data-id="${esc(e.id)}">Gérer</button>
@@ -363,7 +365,7 @@
     return `
       <article class="bot-card" style="--pc:${esc(colorOf(b.product))}">
         <div class="bot-head">
-          ${productBadge(b.product)}
+          ${productBadge(b.product, b.avatar)}
           <div class="bot-title">
             <h3>${esc(b.name || b.product)}</h3>
             <div class="sub">${esc(b.product)} · n°${esc(b.id)}${b.tag ? ` · ${esc(b.tag)}` : ''}</div>
@@ -408,7 +410,6 @@
         <option value="start">Tout démarrer</option>
         <option value="restart">Tout redémarrer</option>
         <option value="stop">Tout arrêter</option>
-        <option value="update">Mettre à jour le code</option>
       </select>`;
     return `
       <div class="toolbar"><div class="filters">${filterSel}</div><div class="toolbar-right">${bulk}</div></div>
@@ -717,7 +718,7 @@
         <div class="modal" role="dialog" aria-modal="true">
           <div class="modal-head">
             <div class="bot-head">
-              ${productBadge(d.product)}
+              ${productBadge(d.product, d.avatar)}
               <div class="bot-title">
                 <h3>${esc(d.name || d.product)} ${statePill(d.state)}</h3>
                 <div class="sub">${esc(d.product)} · bot n°${esc(d.id)}${d.tag ? ` · ${esc(d.tag)}` : ''}</div>
@@ -732,7 +733,6 @@
                 ? `<option value="stop">Arrêter</option>`
                 : `<option value="start" ${blocked ? 'disabled' : ''}>Démarrer</option>`}
               <option value="restart" ${blocked ? 'disabled' : ''}>Redémarrer</option>
-              <option value="update" ${d.suspended ? 'disabled' : ''}>Mettre à jour</option>
               <option value="token">Changer le token</option>
               ${isOwner ? '' : '<option value="renew">Comment renouveler ?</option>'}
             </select>

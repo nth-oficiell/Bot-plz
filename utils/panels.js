@@ -79,8 +79,7 @@ function buildManage(sub, note, foreign = false) {
       ...(foreign ? [] : [
         new ButtonBuilder().setCustomId(`bot_cart:${id}`).setEmoji(E.cart).setStyle(ButtonStyle.Secondary),
         new ButtonBuilder().setCustomId(`bot_renew:${id}`).setEmoji(E.renew).setStyle(ButtonStyle.Secondary)
-      ]),
-      new ButtonBuilder().setCustomId(`bot_update:${id}`).setEmoji(E.update).setStyle(ButtonStyle.Success)
+      ])
     ),
     row(
       new ButtonBuilder().setCustomId(`bot_status:${id}`).setLabel('Changer le statut').setEmoji(E.status).setStyle(ButtonStyle.Secondary),
