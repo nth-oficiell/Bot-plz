@@ -9,12 +9,30 @@ const { COLOR, separator: sep, text, card, linkRow, msg, edit, done, fail } = re
 const creating = new Set();
 const P = PermissionFlagsBits;
 
+const ICONS = {
+    tv_name: "📝",
+    tv_limit: "👥",
+    tv_privacy: "🔒",
+    tv_members: "👤",
+    tv_info: "📋",
+    tv_allow: "🔓",
+    tv_revoke: "🚫",
+    tv_invite: "💌",
+    tv_kick: "👢",
+    tv_region: "🌍",
+    tv_block: "⛔",
+    tv_unblock: "🤝",
+    tv_claim: "🙋",
+    tv_transfer: "👑",
+    tv_delete: "💥",
+};
+
 const btn = (id, label, style = ButtonStyle.Secondary) =>
-    new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
+    new ButtonBuilder().setCustomId(id).setLabel(label).setEmoji(ICONS[id]).setStyle(style);
 
 function panelPayload() {
     const container = new ContainerBuilder().setAccentColor(COLOR)
-        .addTextDisplayComponents(text("## Gestion de votre salon vocal\n-# Salons temporaires · Créez votre propre salon vocal puis gérez-le entièrement avec les boutons ci-dessous."))
+        .addTextDisplayComponents(text("## 🎙️ Gestion de votre salon vocal\n-# Salons temporaires · Créez votre propre salon vocal puis gérez-le entièrement avec les boutons ci-dessous."))
         .addSeparatorComponents(sep())
         .addTextDisplayComponents(text([
             "> **1.** Rejoignez le générateur",
@@ -23,7 +41,7 @@ function panelPayload() {
         ].join("\n")))
         .addSeparatorComponents(sep())
         .addTextDisplayComponents(text([
-            "### Salon\n-# Personnaliser et consulter votre salon",
+            "### 🔊 Salon\n-# Personnaliser et consulter votre salon",
             "> **Nom** : Renommer votre salon.",
             "> **Limite** : Nombre maximum de membres.",
             "> **Confidentialité** : Public, privé, verrouillé, masqué.",
@@ -32,7 +50,7 @@ function panelPayload() {
         ].join("\n")))
         .addSeparatorComponents(sep())
         .addTextDisplayComponents(text([
-            "### Accès\n-# Choisir qui peut entrer et rester",
+            "### 🚪 Accès\n-# Choisir qui peut entrer et rester",
             "> **Autoriser** : Laisser entrer un membre.",
             "> **Retirer l'accès** : Annuler une autorisation.",
             "> **Inviter** : Autoriser et prévenir en MP.",
@@ -41,7 +59,7 @@ function panelPayload() {
         ].join("\n")))
         .addSeparatorComponents(sep())
         .addTextDisplayComponents(text([
-            "### Propriété\n-# Bloquer, reprendre ou fermer le salon",
+            "### 👑 Propriété\n-# Bloquer, reprendre ou fermer le salon",
             "> **Bloquer** : Interdire le salon à un membre.",
             "> **Débloquer** : Lever un blocage.",
             "> **Récupérer** : Reprendre un salon abandonné.",
@@ -50,7 +68,7 @@ function panelPayload() {
         ].join("\n")))
         .addSeparatorComponents(sep())
         .addTextDisplayComponents(text([
-            "### Votre salon, vos règles",
+            "### ✨ Votre salon, vos règles",
             "-# Rejoignez un générateur pour créer votre salon, puis utilisez les boutons ci-dessous. Seul le propriétaire (ou un salon abandonné, via **Récupérer**) peut le gérer."
         ].join("\n")))
         .addActionRowComponents(new ActionRowBuilder().addComponents(
@@ -71,29 +89,10 @@ function panelPayload() {
     return { components: [container], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
 }
 
-// Réglages du serveur faits depuis le site.
-const confOf = (client, guildId) => client.panelConf?.(guildId)?.tv || {};
-
-function nameFor(conf, member) {
-    const name = String(conf.name || "Salon de {pseudo}")
-        .replace(/\{pseudo\}/gi, member.displayName)
-        .replace(/\{utilisateur\}/gi, member.user.username)
-        .replace(/\{serveur\}/gi, member.guild.name);
-    return name.trim().slice(0, 100) || `Salon de ${member.displayName}`.slice(0, 100);
-}
-
 async function createFor(client, state) {
     const { guild, member } = state;
     if (!member || member.user.bot) return;
     const data = db.get();
-    const conf = confOf(client, guild.id);
-    const roles = (conf.roles || []).filter(id => guild.roles.cache.has(id));
-    if (roles.length && !roles.some(id => member.roles.cache.has(id))) {
-        return notify(state.channel, `${member}, tu n'as pas le rôle demandé pour créer un salon.`);
-    }
-    if (conf.max && Object.values(data.temp).filter(t => t.guildId === guild.id).length >= conf.max) {
-        return notify(state.channel, `${member}, il y a déjà ${conf.max} salons ouverts, réessaie plus tard.`);
-    }
 
     const existing = Object.entries(data.temp).find(([id, t]) => t.ownerId === member.id && t.guildId === guild.id && guild.channels.cache.has(id));
     if (existing) return member.voice.setChannel(existing[0]).catch(() => {});
@@ -115,31 +114,17 @@ async function createFor(client, state) {
             return notify(generator, `Je ne peux pas créer votre salon : il me manque la permission **${missing.map(f => names[f]).join(", ")}** (sur le générateur ou sa catégorie).`);
         }
 
-        const category = guild.channels.cache.get(conf.category) || generator.parent;
-        const overwrites = category?.permissionOverwrites.cache ?? new Map();
+        const overwrites = generator.parent?.permissionOverwrites.cache ?? new Map();
         const permissionOverwrites = [...overwrites.values()]
             .filter(o => o.id !== member.id)
             .map(o => ({ id: o.id, type: o.type, allow: o.allow, deny: o.deny }));
-        const over = PRIVACY[conf.privacy]?.over;
-        if (over && conf.privacy !== "public") {
-            const flags = { Connect: P.Connect, ViewChannel: P.ViewChannel };
-            const closed = Object.keys(over).filter(k => over[k] === false).reduce((bits, k) => bits | flags[k], 0n);
-            const every = permissionOverwrites.find(o => o.id === guild.id);
-            const allow = BigInt(every?.allow?.bitfield ?? 0n) & ~closed;
-            const deny = BigInt(every?.deny?.bitfield ?? 0n) | closed;
-            if (every) Object.assign(every, { allow, deny });
-            else permissionOverwrites.push({ id: guild.id, type: OverwriteType.Role, allow, deny });
-            // Le bot doit toujours pouvoir gérer un salon fermé.
-            permissionOverwrites.push({ id: client.user.id, type: OverwriteType.Member, allow: [P.ViewChannel, P.Connect, P.MoveMembers, P.ManageChannels] });
-        }
         permissionOverwrites.push({ id: member.id, type: OverwriteType.Member, allow: [P.ViewChannel, P.Connect, P.Speak] });
 
         const channel = await guild.channels.create({
-            name: nameFor(conf, member),
+            name: `Salon de ${member.displayName}`.slice(0, 100),
             type: ChannelType.GuildVoice,
-            parent: category?.id ?? null,
-            userLimit: conf.limit || 0,
-            bitrate: conf.bitrate ? Math.min(conf.bitrate * 1000, guild.maximumBitrate || 96000) : generator.bitrate,
+            parent: generator.parentId,
+            bitrate: generator.bitrate,
             permissionOverwrites
         });
 
@@ -157,8 +142,7 @@ async function createFor(client, state) {
             return notify(generator, `Je n'ai pas pu vous déplacer dans votre salon (${moveError.code === 50013 ? "permission manquante : Déplacer des membres / Se connecter" : moveError.message}).`);
         }
 
-        if (conf.welcome) await channel.send({ content: conf.welcome.replace(/\{pseudo\}/gi, `<@${member.id}>`).replace(/\{serveur\}/gi, guild.name), allowedMentions: { users: [member.id] } }).catch(() => {});
-        if (conf.panel !== false) await channel.send(panelPayload()).catch(e => console.log("[TEMPVOC] envoi du panneau impossible :", e.message));
+        await channel.send(panelPayload()).catch(e => console.log("[TEMPVOC] envoi du panneau impossible :", e.message));
     } catch (e) {
         console.log("[TEMPVOC] creation impossible :", e.message);
     } finally {
@@ -188,9 +172,7 @@ async function onVoiceState(client, oldState, newState) {
 
     if (oldState.channelId && oldState.channelId !== newState.channelId && data.temp[oldState.channelId]) {
         const channel = oldState.channel;
-        const delay = (confOf(client, newState.guild.id).delay || 0) * 1000;
-        if (delay) await new Promise(r => setTimeout(r, delay));
-        if (channel && channel.members.size === 0 && db.get().temp[channel.id]) await deleteTemp(channel);
+        if (channel && channel.members.size === 0) await deleteTemp(channel);
     }
 }
 
@@ -412,4 +394,4 @@ async function handle(client, interaction) {
     }
 }
 
-module.exports = { PRIVACY, onVoiceState, sweep, handle, panelPayload };
+module.exports = { onVoiceState, sweep, handle, panelPayload };
