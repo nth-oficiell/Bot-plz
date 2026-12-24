@@ -27,7 +27,7 @@
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme]) {
     --bg: #000000;
     --surface: #1c1c1e;
     --surface-2: #2c2c2e;
@@ -562,7 +562,7 @@ code { background: var(--surface-3); border-color: transparent; }
   --series-1: #6b4fd8;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme]) {
     --bg: #0e0d1a;
     --surface: #1a1830;
     --surface-2: #242140;
@@ -627,7 +627,58 @@ body::before {
   .login-card, .home-hero { animation: rise 0.6s ease both; }
 }
 @keyframes shine { to { background-position: -300% 0; } }
-@media (prefers-color-scheme: dark) { .topbar h1 { --title-mid: #22d3ee; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) .topbar h1 { --title-mid: #22d3ee; } }
+:root[data-theme="aurore"] .topbar h1 { --title-mid: #22d3ee; }
 @keyframes okPulse { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 70%, transparent); } to { box-shadow: 0 0 0 8px transparent; } }
 @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
 @media (forced-colors: active) { .topbar h1 { color: CanvasText; background: none; } }
+
+/* ================= Thème : « Aurore » (sombre violet) par défaut, « Clair » au choix =================
+ * Le thème est posé sur <html data-theme> par index.html (Aurore si rien n'est choisi).
+ * Sans JavaScript, le site suit encore le mode clair/sombre du système. */
+:root[data-theme="aurore"] {
+  color-scheme: dark;
+    --bg: #000000;
+    --surface: #1c1c1e;
+    --surface-2: #2c2c2e;
+    --surface-3: #3a3a3c;
+    --border: rgba(84, 84, 88, 0.45);
+    --border-2: rgba(84, 84, 88, 0.75);
+    --text: #f5f5f7;
+    --text-2: #d1d1d6;
+    --muted: #98989d;        /* 6,0:1 sur #1c1c1e */
+    --accent: #3f9eff;       /* 6,4:1 sur #1c1c1e */
+    --accent-fill: #0a6fe0;  /* texte blanc 4,9:1 */
+    --accent-hover: #1a7cf0;
+    --ok: #30d158;
+    --warn: #ff9f0a;
+    --danger: #ff6961;
+    --glass: rgba(28, 28, 30, 0.72);
+    --modal: #1c1c1e;
+    --shadow: none;
+    --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.6);
+    --seg-on: #636366;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --bg: #0e0d1a;
+    --surface: #1a1830;
+    --surface-2: #242140;
+    --surface-3: #2f2b52;
+    --border: rgba(160, 150, 230, 0.16);
+    --border-2: rgba(160, 150, 230, 0.30);
+    --modal: #1a1830;
+    --accent: #b3a6ff;
+    --accent-fill: #6a56e0;
+    --accent-hover: #7563ea;
+    --glass: rgba(20, 18, 38, 0.66);
+    --seg-on: #4a4580;
+    --aurora-1: rgba(139, 124, 255, 0.45);
+    --aurora-2: rgba(34, 211, 238, 0.20);
+    --aurora-3: rgba(236, 72, 153, 0.24);
+    --series-1: #9d8cff;
+}
+:root[data-theme="clair"] { color-scheme: light; }
+.theme-switch { display: flex; padding: 2px; gap: 2px; border-radius: 9px; background: var(--surface-3); }
+.theme-switch button { flex: 1; border: 0; background: transparent; color: var(--text-2); font-size: 12px; font-weight: 500; min-height: 26px; border-radius: 7px; cursor: pointer; }
+.theme-switch button[aria-pressed="true"] { background: var(--seg-on, var(--modal)); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14); }
+.theme-switch button:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); }
