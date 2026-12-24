@@ -84,7 +84,6 @@
     start: ['Tout démarrer', 'Tous les bots éligibles (token valide, non suspendus, non expirés) seront démarrés.', 'Tout démarrer', false],
     restart: ['Tout redémarrer', 'Tous les bots éligibles seront redémarrés.', 'Tout redémarrer', false],
     stop: ['Tout arrêter', 'Tous les bots visibles seront arrêtés et désactivés.', 'Tout arrêter', true],
-    update: ['Mettre à jour le code', 'Le code source des bots visibles sera recopié depuis le modèle, puis les bots seront redémarrés.', 'Mettre à jour', false],
   };
 
   // Icônes monochromes (style trait), sans emoji.
@@ -112,7 +111,14 @@
     filter: 'all',
     search: '',
     detail: null,
-    openFolds: {},
+    page: null,      // page d'un bot : { id, tab, gid, section }
+    cfg: null,       // réglages affichés (schéma + valeurs)
+    cfgError: '',
+    base: {},        // valeurs d'origine des champs
+    draft: {},       // changements pas encore enregistrés
+    perf: null,
+    stats: null,
+    monitor: null,
     modal: null,
     confirm: null,
     bulkBusy: false,
@@ -192,12 +198,6 @@
     return `<details class="fold" data-fold="${esc(key)}"${open ? ' open' : ''}><summary><span class="fold-title">${title}</span><span class="fold-sign" aria-hidden="true"></span></summary><div class="fold-body">${body}</div></details>`;
   }
 
-  function openFoldsInModal() {
-    const map = {};
-    document.querySelectorAll('.modal details.fold[data-fold]').forEach(d => { map[d.dataset.fold] = d.open; });
-    return map;
-  }
-
   function toast(message, kind) {
     if (!toastRoot) return;
     const el = document.createElement('div');
@@ -237,7 +237,8 @@
     if (S.view === 'bots') return S.me && S.me.isOwner ? 'Tous les bots' : 'Mes bots';
     if (S.view === 'servers') return 'Serveurs';
     if (S.view === 'errors') return 'Erreurs';
-    if (S.view === 'monitor') return 'Supervision';
+    if (S.view === 'monitor') return 'Performances';
+    if (S.view === 'bot') return S.detail ? (S.detail.name || S.detail.product) : 'Bot';
     if (S.view === 'blacklist') return 'Blacklist';
     if (S.view === 'audit') return 'Historique';
     return 'Mon compte';
@@ -567,31 +568,11 @@
       </div>`;
   }
 
-  const duration = (ms) => `${Math.floor(ms / 86400000)} j ${Math.floor(ms / 3600000) % 24} h ${Math.floor(ms / 60000) % 60} min`;
-
-  function monitorHtml() {
-    const m = S.monitor;
-    if (!m) return '<div class="card muted">Chargement…</div>';
-    const p = m.process;
-    const stats = p ? `<div class="stats-grid">${[['RAM (tous les bots)', `${p.ram} Mo`], ['CPU moyen', `${p.cpu} %`], ['En marche depuis', duration(p.uptime)]].map(([k, v]) => `<div class="stat-card"><div class="stat-label">${k}</div><div class="stat-value">${v}</div></div>`).join('')}</div>` : '';
-    const rows = m.bots.map((b) => `<div class="list-row"><div class="list-main"><div class="list-name">${esc(b.name)} (n°${b.id})</div><div class="list-sub">${b.up ? `En ligne depuis ${duration(b.uptime)}, ping ${b.ping} ms` : 'Hors ligne'}</div></div><span class="pill ${b.up ? 'ok' : 'muted'}"><span class="dot"></span>${b.up ? 'En ligne' : 'Arrêté'}</span></div>`).join('');
-    const term = m.lines ? `<div class="card"><h3 class="card-title">Console</h3><pre class="console">${m.lines.map((l) => `<span class="${l.level}">${new Date(l.at).toLocaleTimeString('fr-FR')} ${esc(l.text)}</span>`).join('\n') || 'Aucun message.'}</pre></div>` : '';
-    return `${stats}<div class="list">${rows || '<div class="card muted">Aucun bot.</div>'}</div>${term}`;
-  }
-
-  async function loadMonitor() {
-    if (S.view !== 'monitor' || !S.me || document.hidden) return;
-    try {
-      S.monitor = await api('/api/monitor');
-      const el = document.getElementById('content');
-      if (el && S.view === 'monitor') {
-        el.innerHTML = monitorHtml();
-        const pre = el.querySelector('.console');
-        if (pre) pre.scrollTop = pre.scrollHeight;
-      }
-    } catch {}
-  }
-  setInterval(loadMonitor, 5000);
+  // Durée courte : « 3 j 4 h », « 2 h 10 min », « 5 min ».
+  const duration = (ms) => {
+    const d = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24, min = Math.floor(ms / 60000) % 60;
+    return d ? `${d} j ${h} h` : h ? `${h} h ${min} min` : `${min} min`;
+  };
 
   function contentHtml() {
     if (S.view === 'overview') return overviewHtml();
@@ -601,6 +582,7 @@
     if (S.view === 'blacklist') return blacklistHtml();
     if (S.view === 'audit') return auditHtml();
     if (S.view === 'monitor') return monitorHtml();
+    if (S.view === 'bot') return botPageHtml();
     return accountHtml();
   }
 
@@ -614,12 +596,12 @@
       ['servers', 'Serveurs'],
       ['errors', 'Erreurs'],
       ...(me.isOwner ? [['blacklist', 'Blacklist']] : []),
-      ['monitor', 'Supervision'],
+      ['monitor', 'Performances'],
       ['audit', 'Historique'],
       ['account', 'Mon compte'],
     ];
     const navIcons = {overview: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',bots: 'M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01',servers: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',errors: 'M12 3l10 18H2zM12 10v5M12 18h.01',blacklist: 'M12 3a9 9 0 100 18 9 9 0 000-18zM6 6l12 12',monitor: 'M3 12h4l3-8 4 16 3-8h4', audit: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2',account: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0'};
-    const navHtml = views.map(([id, label]) => `<button type="button" class="nav-item" data-view="${id}" ${S.view === id ? 'aria-current="page"' : ''}><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${navIcons[id]}"/></svg>${label}</button>`).join('');
+    const navHtml = views.map(([id, label]) => `<button type="button" class="nav-item" data-view="${id}" ${S.view === id || (S.view === 'bot' && id === 'bots') ? 'aria-current="page"' : ''}><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${navIcons[id]}"/></svg>${label}</button>`).join('');
     return `
       <div class="layout">
         <aside class="sidebar">
@@ -642,7 +624,7 @@
           <header class="topbar">
             <h1>${esc(viewTitle())}</h1>
             <div class="topbar-tools">
-              <div class="search"><span>${ICONS.search}</span><input id="search" type="search" placeholder="Rechercher…" aria-label="Rechercher" value="${esc(S.search)}" autocomplete="off"></div>
+              <div class="search" ${['bots', 'servers', 'errors', 'blacklist', 'audit'].includes(S.view) ? '' : 'hidden'}><span>${ICONS.search}</span><input id="search" type="search" placeholder="Rechercher…" aria-label="Rechercher" value="${esc(S.search)}" autocomplete="off"></div>
               <button class="btn ghost" data-action="refresh">${ICONS.refresh}Actualiser</button>
             </div>
           </header>
@@ -658,6 +640,7 @@
       return;
     }
     app.innerHTML = shellHtml();
+    if (S.view === 'bot') { collect(true); collect(); showTab(); }
   }
 
   function renderContent() {
@@ -667,258 +650,491 @@
 
   // ---------------------------------- modales ----------------------------------
 
-  function detailModalHtml() {
+  // ---------------------------------- page d'un bot ----------------------------------
+
+  function tabsOf(d) {
+    return [
+      ['apercu', 'Aperçu'],
+      ...(d.guildSettings ? [['reglages', 'Réglages']] : []),
+      ...(d.botSettings ? [['config', 'Configuration']] : []),
+      ...(d.stats ? [['stats', 'Statistiques']] : []),
+      ['perf', 'Performances'],
+      ['erreurs', 'Erreurs'],
+    ];
+  }
+
+  const hashOf = p => `#/bot/${p.id}/${p.tab}${p.gid ? `/${p.gid}${p.section ? `/${p.section}` : ''}` : (p.section ? `/-/${p.section}` : '')}`;
+
+  function serverPicker(d, gid) {
+    const list = d.servers || [];
+    if (!list.length) return '';
+    return `<label class="srv-pick"><span>Serveur</span><select class="filter-select" data-server-pick aria-label="Choisir un serveur">${list.map(s => `<option value="${esc(s.id)}" ${s.id === gid ? 'selected' : ''}>${esc(s.name)} (${fmtCount(s.members)} membres)</option>`).join('')}</select></label>`;
+  }
+
+  function noServer(d) {
+    return `<div class="empty"><b>Aucun serveur à régler</b>${d.online ? 'Invite d’abord le bot sur un serveur.' : 'Démarre le bot pour voir ses serveurs et leurs réglages.'}</div>`;
+  }
+
+  function botPageHtml() {
     const d = S.detail;
+    const p = S.page;
+    if (!d || Number(d.id) !== Number(p.id)) return `<div class="empty">Chargement du bot…</div>`;
     const blocked = ['suspended', 'expired', 'no_token'].includes(d.state);
     const online = d.state === 'online' || d.state === 'starting';
+    const busy = Boolean(S.busy[d.id]);
+    const tabs = tabsOf(d).map(([id, label]) => `<a class="tab" href="${esc(hashOf({ id: d.id, tab: id, gid: ['reglages', 'stats'].includes(id) ? p.gid : null }))}" ${p.tab === id ? 'aria-current="page"' : ''}>${label}</a>`).join('');
+    const body = p.tab === 'reglages' || p.tab === 'config' ? settingsHtml() : p.tab === 'stats' ? statsPageHtml() : p.tab === 'perf' ? botPerfHtml() : p.tab === 'erreurs' ? botErrorsHtml(d) : botOverviewHtml(d);
+    return `
+      <a class="back-link" href="#/bots">Retour aux bots</a>
+      <div class="hero-card bot-hero">
+        <div class="bot-head">
+          ${productBadge(d.product, d.avatar)}
+          <div class="bot-title"><h2>${esc(d.name || d.product)}</h2><div class="sub">${esc(d.product)}, bot n°${esc(d.id)}${d.tag ? `, ${esc(d.tag)}` : ''}</div></div>
+          ${statePill(d.state)}
+        </div>
+        <div class="hero-actions">
+          ${online
+            ? `<button class="btn" type="button" data-act="restart" data-id="${esc(d.id)}" ${blocked || busy ? 'disabled' : ''}>Redémarrer</button><button class="btn danger" type="button" data-act="stop" data-id="${esc(d.id)}" ${busy ? 'disabled' : ''}>Arrêter</button>`
+            : `<button class="btn primary" type="button" data-act="start" data-id="${esc(d.id)}" ${blocked || busy ? 'disabled' : ''}>Démarrer</button>`}
+          ${d.invite ? `<a class="btn" href="${esc(d.invite)}" target="_blank" rel="noopener">Inviter le bot</a>` : ''}
+        </div>
+      </div>
+      ${d.suspended ? `<div class="setup-box"><b>Bot suspendu.</b> ${esc(d.suspendedReason || 'Contacte le support.')}</div>` : ''}
+      <nav class="tabs" aria-label="Pages du bot">${tabs}</nav>
+      <div id="bot-body">${body}</div>`;
+  }
+
+  function botErrorsHtml(d) {
+    const list = d.errors || [];
+    return list.length
+      ? `<div class="list">${list.map(e => `<div class="err-row"><div class="err-head"><span class="pill danger">${esc(e.source || 'erreur')}</span><span>${esc(fmtAgo(e.at))}</span></div><div class="err-msg">${esc(e.message)}</div></div>`).join('')}</div>`
+      : `<div class="empty"><b>Aucune erreur récente</b>Ce bot tourne sans problème connu.</div>`;
+  }
+
+  function botOverviewHtml(d) {
     const st = d.status || { text: '', type: 'Playing', presence: 'online' };
     const typeOpts = STATUS_TYPES.map(t => `<option value="${esc(t)}" ${t === st.type ? 'selected' : ''}>${esc(t)}</option>`).join('');
     const presOpts = PRESENCES.map(([v, l]) => `<option value="${esc(v)}" ${v === st.presence ? 'selected' : ''}>${esc(l)}</option>`).join('');
-    const servers = (d.servers || []).length
-      ? d.servers.map(s => `<div class="list-row"><div class="srv-ico">${s.icon ? `<img src="${esc(s.icon)}" alt="">` : esc(initialOf(s.name))}</div><div class="list-main"><div class="list-name">${esc(s.name)}</div><div class="list-sub">#${esc(s.id)}</div></div><div class="list-side"><b>${fmtCount(s.members)}</b>membres</div>${d.stats ? `<button class="btn small ghost" type="button" data-action="stats-open" data-gid="${esc(s.id)}">Stats</button>` : ''}${d.configurable ? `<button class="btn small" type="button" data-action="gv4-open" data-gid="${esc(s.id)}">Réglages</button>` : ''}${d.guildSettings ? `<button class="btn small${d.configurable ? ' ghost' : ''}" type="button" data-action="bs-open" data-gid="${esc(s.id)}">${d.configurable ? 'Sanctions auto' : 'Réglages'}</button>` : ''}</div>`).join('')
-      : `<div class="empty"><b>Aucun serveur</b>${d.online ? "Ce bot n'est dans aucun serveur." : 'Le bot doit être en ligne pour afficher ses serveurs.'}</div>`;
-    const errors = (d.errors || []).length
-      ? d.errors.slice(0, 8).map(e => `<div class="err-row"><div class="err-head"><span class="pill danger">${esc(e.source || 'erreur')}</span><span>${esc(fmtAgo(e.at))}</span></div><div class="err-msg">${esc(e.message)}</div></div>`).join('')
-      : `<div class="empty">Aucune erreur récente pour ce bot.</div>`;
     const isOwner = Boolean(S.me && S.me.isOwner);
-    const isOpen = key => Boolean(S.openFolds && S.openFolds[key]);
-    const ownerTools = isOwner ? foldHtml('owner', 'Options owner', `
-            <div class="owner-tools">
-              <div class="tool-block">
-                <div class="tool-title">Prolonger l'abonnement</div>
-                <form data-form="extend" data-id="${esc(d.id)}" class="inline-form">
-                  <select name="days" aria-label="Nombre de jours" required>
-                    <option value="1">1 jour</option>
-                    <option value="7">7 jours</option>
-                    <option value="30" selected>30 jours</option>
-                    <option value="90">90 jours</option>
-                    <option value="180">180 jours</option>
-                    <option value="365">365 jours</option>
-                  </select>
-                  <button class="btn small" type="submit">Ajouter</button>
-                </form>
-              </div>
-              <div class="tool-block">
-                <div class="tool-title">${d.suspended ? 'Bot suspendu' : 'Suspendre le bot'}</div>
-                ${d.suspended
-                  ? `<button class="btn small primary" type="button" data-act="unsuspend" data-id="${esc(d.id)}">Réactiver le bot</button>`
-                  : `<form data-form="suspend" data-id="${esc(d.id)}" class="inline-form">
-                       <input name="reason" maxlength="300" placeholder="Raison (facultatif)">
-                       <button class="btn small danger" type="submit">Suspendre</button>
-                     </form>`}
-              </div>
-              <div class="tool-block danger-zone">
-                <div class="tool-title">Supprimer le bot</div>
-                <div class="muted small">Définitif : le bot est arrêté et son abonnement est supprimé.</div>
-                <button class="btn small danger" type="button" data-action="ask-delete">Supprimer le bot</button>
-              </div>
-            </div>`, isOpen('owner')) : '';
+    const servers = (d.servers || []).length
+      ? `<div class="list">${d.servers.map(s => `<div class="list-row"><div class="srv-ico">${s.icon ? `<img src="${esc(s.icon)}" alt="">` : esc(initialOf(s.name))}</div><div class="list-main"><div class="list-name">${esc(s.name)}</div><div class="list-sub">${fmtCount(s.members)} membres</div></div>
+          ${d.stats ? `<a class="btn small ghost" href="${esc(hashOf({ id: d.id, tab: 'stats', gid: s.id }))}">Statistiques</a>` : ''}${d.guildSettings ? `<a class="btn small" href="${esc(hashOf({ id: d.id, tab: 'reglages', gid: s.id }))}">Régler</a>` : ''}</div>`).join('')}</div>`
+      : `<p class="hint">${d.online ? "Ce bot n'est dans aucun serveur." : 'Le bot doit être en ligne pour afficher ses serveurs.'}</p>`;
     return `
-      <div class="modal-backdrop" data-action="close-modal">
-        <div class="modal" role="dialog" aria-modal="true">
-          <div class="modal-head">
-            <div class="bot-head">
-              ${productBadge(d.product, d.avatar)}
-              <div class="bot-title">
-                <h3>${esc(d.name || d.product)} ${statePill(d.state)}</h3>
-                <div class="sub">${esc(d.product)} · bot n°${esc(d.id)}${d.tag ? ` · ${esc(d.tag)}` : ''}</div>
-              </div>
+      <div class="kv">
+        <div class="mini"><span>Propriétaire</span><b>${esc(d.owner ? (d.owner.globalName || d.owner.username || d.owner.id) : '—')}</b></div>
+        <div class="mini"><span>Expire le</span><b>${d.expired ? 'Expiré' : esc(fmtDate(d.expiresAt))}${!d.expired && d.remainingMs != null ? ` (${esc(fmtRemaining(d.remainingMs))})` : ''}</b></div>
+        <div class="mini"><span>Serveurs</span><b>${d.online && d.guilds != null ? fmtNum(d.guilds) : '—'}</b></div>
+        <div class="mini"><span>Token</span><b>${d.hasToken ? 'Enregistré' : 'Manquant'}</b></div>
+      </div>
+      <div class="cols">
+        <div class="card"><h3 class="card-title">Serveurs</h3>${servers}</div>
+        <div class="card"><h3 class="card-title">Identité</h3>
+          <form data-form="rename" data-id="${esc(d.id)}">
+            <div class="field"><label for="bn">Nom du bot sur le panneau</label><div class="inline-form"><input id="bn" name="name" maxlength="40" value="${esc(d.name || '')}" placeholder="${esc(d.product)}" required><button class="btn small" type="submit">Renommer</button></div></div>
+          </form>
+          <form data-form="status" data-id="${esc(d.id)}">
+            <div class="field"><label for="bst">Statut affiché dans Discord</label><input id="bst" name="text" maxlength="128" value="${esc(st.text || '')}" placeholder="+help"></div>
+            <div class="form-row">
+              <div class="field"><label for="bty">Type</label><select id="bty" name="type">${typeOpts}</select></div>
+              <div class="field"><label for="bpr">Disponibilité</label><select id="bpr" name="presence">${presOpts}</select></div>
             </div>
-            <button class="icon-btn" type="button" data-action="close-modal" aria-label="Fermer">${ICONS.close}</button>
-          </div>
-          <div class="modal-actions">
-            <select class="filter-select detail-action-select" data-detail-action data-id="${esc(d.id)}" aria-label="Choisir une action">
-              <option value="">Choisir une action…</option>
-              ${online
-                ? `<option value="stop">Arrêter</option>`
-                : `<option value="start" ${blocked ? 'disabled' : ''}>Démarrer</option>`}
-              <option value="restart" ${blocked ? 'disabled' : ''}>Redémarrer</option>
-              <option value="token">Changer le token</option>
-              ${isOwner ? '' : '<option value="renew">Comment renouveler ?</option>'}
-            </select>
-            ${d.invite ? `<a class="btn primary small" href="${esc(d.invite)}" target="_blank" rel="noopener">Inviter le bot</a>` : ''}
-          </div>
-          <div class="mini-grid">
-            <div class="mini"><span>Propriétaire</span><b>${esc(d.owner ? (d.owner.globalName || d.owner.username || d.owner.id) : '—')}</b></div>
-            <div class="mini"><span>Expire le</span><b>${d.expired ? 'Expiré' : esc(fmtDate(d.expiresAt))}${!d.expired && d.remainingMs != null ? ` (${esc(fmtRemaining(d.remainingMs))})` : ''}</b></div>
-            <div class="mini"><span>Serveurs</span><b>${d.online && d.guilds != null ? fmtNum(d.guilds) : '—'}</b></div>
-            <div class="mini"><span>Token</span><b>${d.hasToken ? 'Enregistré' : 'Manquant'}</b></div>
-          </div>
-          ${d.suspended ? `<div class="setup-box"><b>Bot suspendu.</b> ${esc(d.suspendedReason || 'Contacte le support.')}</div>` : ''}
-          ${d.botSettings || d.configurable || d.guildSettings ? `<div class="settings-bar">
-            <div><b>Réglages</b><div class="muted small">${d.configurable || d.guildSettings ? 'Ouvre « Serveurs » puis « Réglages » à côté d’un serveur pour ses réglages à lui.' : 'Ce bot se règle pour tous ses serveurs à la fois.'}</div></div>
-            ${d.botSettings ? `<button class="btn small primary" type="button" data-action="bs-open">Configuration du bot</button>` : ''}
-          </div>` : ''}
-          <div class="fold-stack">
-            ${ownerTools}
-            ${foldHtml('rename', 'Renommer le bot', `<form data-form="rename" data-id="${esc(d.id)}" class="inline-form">
-              <input name="name" maxlength="40" value="${esc(d.name || '')}" placeholder="${esc(d.product)}" aria-label="Nouveau nom du bot" required>
-              <button class="btn small" type="submit">Renommer</button>
-            </form>`, isOpen('rename'))}
-            ${foldHtml('status', 'Statut affiché dans Discord', `<form data-form="status" data-id="${esc(d.id)}">
-              <div class="form-row">
-                <div class="field"><label>Texte du statut</label><input name="text" maxlength="128" value="${esc(st.text || '')}" placeholder="Ex. /help · Glow Bots"></div>
-                <div class="field"><label>Type de statut</label><select name="type">${typeOpts}</select></div>
-              </div>
-              <div class="field"><label>Disponibilité</label><select name="presence">${presOpts}</select></div>
-              <div class="form-actions"><button class="btn primary small" type="submit">Enregistrer le statut</button></div>
-            </form>`, isOpen('status'))}
-            ${foldHtml('servers', `Serveurs <span class="muted small">(${(d.servers || []).length})</span>`, `<div class="list">${servers}</div>`, isOpen('servers'))}
-            ${foldHtml('errors', `Dernières erreurs <span class="muted small">(${(d.errors || []).length})</span>`, `<div class="list">${errors}</div>`, isOpen('errors'))}
-          </div>
-          ${d.code ? `<div class="code-box">Code de récupération : <code>${esc(d.code)}</code> — utile si ton compte Discord est banni (commande <code>/recupbot</code>).</div>` : ''}
-        </div>
-      </div>`;
-  }
-
-  // ------------------------- réglages Gestion V4 d'un serveur -------------------------
-
-  function gv4Options(list, selected, extra) {
-    return (extra || []).concat(list.map(c => [c.id, c.name])).map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(selected ?? '') ? 'selected' : ''}>${esc(l)}</option>`).join('');
-  }
-
-  function gv4Check(name, label, on) {
-    return `<label class="gv4-check"><input type="checkbox" name="${esc(name)}" ${on ? 'checked' : ''}> <span>${esc(label)}</span></label>`;
-  }
-
-  function gv4Multi(name, list, selected, prefix) {
-    const set = new Set((selected || []).map(String));
-    return `<select name="${esc(name)}" multiple size="6" class="gv4-multi">${list.map(c => `<option value="${esc(c.id)}" ${set.has(String(c.id)) ? 'selected' : ''}>${esc(prefix(c) + c.name)}</option>`).join('')}</select>`;
-  }
-
-  function gv4RewardRow(r, roles) {
-    const opts = roles.filter(x => x.usable || x.id === r.roleId).map(x => `<option value="${esc(x.id)}" ${x.id === r.roleId ? 'selected' : ''}>@${esc(x.name)}</option>`).join('');
-    return `<div class="gv4-reward"><input type="number" min="1" max="500" data-rw="level" value="${esc(r.level || '')}" placeholder="Niveau"><select data-rw="role"><option value="">Choisir un rôle…</option>${opts}</select><button class="btn small ghost" type="button" data-action="gv4-rw-del">Retirer</button></div>`;
-  }
-
-  function gv4ModalHtml() {
-    const c = S.gv4;
-    const d = S.detail;
-    if (!c) return '';
-    const l = c.levels;
-    const chName = ch => (ch.type === 4 ? 'Catégorie · ' : ch.type === 2 || ch.type === 13 ? 'Vocal · ' : '#');
-    const textCh = c.channels;
-    return `
-      <div class="modal-backdrop" data-action="close-modal">
-        <div class="modal" role="dialog" aria-modal="true">
-          <div class="modal-head">
-            <div>
-              <h3 style="margin:0;font-size:18px">Réglages de ${esc(c.guild.name)}</h3>
-              <div class="muted small">${esc(d.name || d.product)} · ces réglages ne valent que pour ce serveur</div>
-            </div>
-            <button class="icon-btn" type="button" data-action="back-detail" aria-label="Retour">${ICONS.close}</button>
-          </div>
-          <form data-form="gv4" data-id="${esc(d.id)}" data-gid="${esc(c.guild.id)}">
-            <div class="fold-stack">
-              ${foldHtml('gv4-general', 'Général', `
-                <div class="form-row">
-                  <div class="field"><label>Préfixe</label><input name="prefix" maxlength="5" value="${esc(c.prefix)}" placeholder="${esc(c.defaultPrefix)}"></div>
-                  <div class="field"><label>Salon des logs</label><select name="logsChannel">${gv4Options(textCh, c.logsChannel, [['', 'Aucun']])}</select></div>
-                </div>`, isGv4Open('gv4-general', true))}
-              ${foldHtml('gv4-levels', 'Niveaux', `
-                ${gv4Check('lv_enabled', 'Activer le système de niveaux', l.enabled)}
-                <div class="form-row">
-                  <div class="field"><label>XP minimum par message</label><input type="number" name="lv_xpMin" min="1" max="500" value="${esc(l.xpMin)}"></div>
-                  <div class="field"><label>XP maximum par message</label><input type="number" name="lv_xpMax" min="1" max="1000" value="${esc(l.xpMax)}"></div>
-                  <div class="field"><label>Délai entre deux gains (s)</label><input type="number" name="lv_cooldown" min="0" max="3600" value="${esc(l.cooldown)}"></div>
-                </div>
-                <div class="field"><label>Annonce des passages de niveau</label><select name="lv_channelId">${gv4Options(textCh, l.channelId ?? '', [['', 'Dans le salon du message'], ['off', 'Ne pas annoncer']])}</select></div>
-                <div class="field"><label>Message d'annonce</label><input name="lv_message" maxlength="500" value="${esc(l.message)}"><div class="muted small">Variables : {user}, {username}, {level}, {server}</div></div>
-                ${gv4Check('lv_stack', 'Garder tous les rôles de niveau (sinon seulement le plus haut)', l.stack)}
-                <div class="field"><label>Rôles gagnés par niveau</label>
-                  <div class="gv4-rewards">${l.rewards.map(r => gv4RewardRow(r, c.roles)).join('')}</div>
-                  <button class="btn small" type="button" data-action="gv4-rw-add">Ajouter une récompense</button>
-                </div>
-                <div class="form-row">
-                  <div class="field"><label>Salons sans XP</label>${gv4Multi('lv_noXpChannels', c.noXpChannelChoices, l.noXpChannels, chName)}</div>
-                  <div class="field"><label>Rôles sans XP</label>${gv4Multi('lv_noXpRoles', c.roles, l.noXpRoles, () => '@')}</div>
-                </div>
-                <div class="muted small">Ctrl + clic pour en choisir plusieurs.</div>`, isGv4Open('gv4-levels', true))}
-              ${foldHtml('gv4-automod', 'Automod', c.automod.map(a => gv4Check(`am_${a.key}`, a.label, a.on)).join(''), isGv4Open('gv4-automod'))}
-              ${foldHtml('gv4-protect', 'Protections antiraid', `
-                <div class="gv4-grid">${c.protections.map(a => gv4Check(`pr_${a.key}`, a.label, a.on)).join('')}</div>
-                <div class="field"><label>Punition</label><select name="punition">${c.punitions.map(p => `<option value="${esc(p)}" ${p === c.punition ? 'selected' : ''}>${esc({ derank: 'Retirer les rôles', kick: 'Expulser', ban: 'Bannir' }[p] || p)}</option>`).join('')}</select></div>`, isGv4Open('gv4-protect'))}
-            </div>
-            <div class="form-actions">
-              <button class="btn ghost small" type="button" data-action="back-detail">Retour</button>
-              <button class="btn primary small" type="submit">Enregistrer</button>
-            </div>
+            <div class="form-actions"><button class="btn small" type="button" data-action="token-open">Changer le token</button><button class="btn primary small" type="submit">Enregistrer le statut</button></div>
           </form>
         </div>
-      </div>`;
+      </div>
+      ${isOwner ? `<div class="card"><h3 class="card-title">Options owner</h3>
+        <div class="owner-tools">
+          <div class="tool-block"><div class="tool-title">Prolonger l'abonnement</div>
+            <form data-form="extend" data-id="${esc(d.id)}" class="inline-form"><select name="days" aria-label="Nombre de jours" required>${[1, 7, 30, 90, 180, 365].map(n => `<option value="${n}" ${n === 30 ? 'selected' : ''}>${n} jour${n > 1 ? 's' : ''}</option>`).join('')}</select><button class="btn small" type="submit">Ajouter</button></form></div>
+          <div class="tool-block"><div class="tool-title">${d.suspended ? 'Bot suspendu' : 'Suspendre le bot'}</div>
+            ${d.suspended ? `<button class="btn small primary" type="button" data-act="unsuspend" data-id="${esc(d.id)}">Réactiver le bot</button>` : `<form data-form="suspend" data-id="${esc(d.id)}" class="inline-form"><input name="reason" maxlength="300" placeholder="Raison (facultatif)" aria-label="Raison"><button class="btn small danger" type="submit">Suspendre</button></form>`}</div>
+          <div class="tool-block danger-zone"><div class="tool-title">Supprimer le bot</div><div class="muted small">Définitif : le bot est arrêté et son abonnement est supprimé.</div><button class="btn small danger" type="button" data-action="ask-delete">Supprimer le bot</button></div>
+        </div></div>` : '<p class="hint">Pour renouveler ce bot, utilise <code>/renewbot</code> sur Discord.</p>'}
+      ${d.code ? `<div class="code-box">Code de récupération : <code>${esc(d.code)}</code>. Il sert si ton compte Discord est banni (commande <code>/recupbot</code>).</div>` : ''}`;
   }
 
-  // ---- réglages génériques (tous les bots) : le serveur envoie un schéma de champs ----
-  function bsFieldHtml(f, c) {
-    const name = `f_${f.key}`;
-    const ro = f.readOnly ? 'disabled' : '';
+  // ---------------------------------- réglages (schéma envoyé par le serveur) ----------------------------------
+
+  const CH_ICON = { 2: '🔊 ', 13: '🔊 ', 4: '📁 ' };
+  const chLabel = c => `${CH_ICON[c.type] || '#'}${c.name}`;
+
+  function optionsHtml(list, value, empty) {
+    return (empty ? [['', empty]] : []).concat(list).map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(value ?? '') ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  }
+
+  // Choix de plusieurs rôles ou salons : des étiquettes, et un menu pour en ajouter.
+  function picksHtml(list, value, label) {
+    const set = new Set((value || []).map(String));
+    const names = new Map(list);
+    const chips = [...set].filter(id => names.has(id)).map(id => chipHtml(id, names.get(id))).join('');
+    return `<div class="picks"><div class="chips">${chips}</div><select data-pick aria-label="Ajouter : ${esc(label)}"><option value="">Ajouter…</option>${list.map(([v, l]) => `<option value="${esc(v)}" ${set.has(v) ? 'hidden' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
+  }
+  const chipHtml = (id, name) => `<span class="chip" data-id="${esc(id)}">${esc(name)}<button type="button" data-action="chip-del" aria-label="Retirer ${esc(name)}">${ICONS.close}</button></span>`;
+
+  function fieldHtml(f, value, c, sub) {
+    const dis = f.readOnly ? 'disabled' : '';
+    const attr = `${sub ? 'data-sub' : 'data-field'}="${esc(f.key)}" data-type="${esc(f.type)}"`;
     const hint = f.readOnly ? 'Réservé aux owners.' : (f.hint || '');
-    const wrap = (inner, full) => `<div class="field${full ? ' full' : ''}"><label>${esc(f.label)}</label>${inner}${hint ? `<div class="muted small">${esc(hint)}</div>` : ''}</div>`;
-    if (f.type === 'bool') return `<div class="bs-check">${gv4Check(name, f.label, f.value).replace('<input', `<input ${ro}`)}</div>`;
-    if (f.type === 'select') return wrap(`<select name="${esc(name)}" ${ro}>${f.options.map(o => `<option value="${esc(o.value)}" ${o.value === f.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`);
-    if (f.type === 'channel') {
-      const list = (c.channels && c.channels[f.source === 'voice' ? 'voice' : 'text']) || [];
-      const pre = f.source === 'voice' ? '🔊 ' : '#';
-      return wrap(`<select name="${esc(name)}" ${ro}>${gv4Options(list.map(x => ({ id: x.id, name: pre + x.name })), f.value || '', [['', 'Aucun']])}</select>`);
+    const wrap = (inner, full, tag) => `<${tag || 'label'} class="field${full ? ' full' : ''}" ${attr}><span class="f-label">${esc(f.label)}</span>${inner}${hint ? `<span class="muted small">${esc(hint)}</span>` : ''}</${tag || 'label'}>`;
+    const channels = () => ((c.channels && c.channels[f.source || 'text']) || []).map(x => [x.id, chLabel(x)]);
+    const roles = keep => (c.roles || []).filter(r => !keep || r.usable || String(value) === r.id).map(x => [x.id, `@${x.name}`]);
+    if (f.type === 'bool') return `<label class="field switch-row" ${attr}><span class="f-label">${esc(f.label)}</span><input type="checkbox" class="switch" ${value ? 'checked' : ''} ${dis}></label>`;
+    if (f.type === 'select') return wrap(`<select ${dis}>${optionsHtml(f.options.map(o => [o.value, o.label]), value)}</select>`);
+    if (f.type === 'channel') return wrap(`<select ${dis}>${optionsHtml(channels(), value, f.required ? 'Choisir…' : 'Aucun')}</select>`);
+    if (f.type === 'role') return wrap(`<select ${dis}>${optionsHtml(roles(f.give), value, f.required ? 'Choisir…' : 'Aucun')}</select>`);
+    if (f.type === 'roles') return wrap(picksHtml(roles(false), value, f.label), true, 'div');
+    if (f.type === 'channels') return wrap(picksHtml(channels(), value, f.label), true, 'div');
+    if (f.type === 'lines') return wrap(`<textarea rows="4" placeholder="${esc(f.placeholder || 'Un par ligne')}" ${dis}>${esc((value || []).join('\n'))}</textarea>${hint ? '' : '<span class="muted small">Un par ligne.</span>'}`, true);
+    if (f.type === 'textarea') return wrap(`<textarea rows="4" maxlength="${esc(f.maxLength || 2000)}" placeholder="${esc(f.placeholder || '')}" ${dis}>${esc(value || '')}</textarea>`, true);
+    if (f.type === 'number') return wrap(`<input type="number" ${f.min != null ? `min="${esc(f.min)}"` : ''} ${f.max != null ? `max="${esc(f.max)}"` : ''} value="${esc(value ?? '')}" ${dis}>`);
+    if (f.type === 'color') return wrap(`<span class="color-row"><input type="color" data-color-pick aria-label="Choisir la couleur" value="${esc(/^#[0-9a-f]{6}$/i.test(value || '') ? value : '#8b7cff')}"><input data-color-text maxlength="7" value="${esc(value || '')}" placeholder="${esc(f.placeholder || 'Aucune')}"></span>`);
+    if (f.type === 'secret') return wrap(`<input type="password" autocomplete="new-password" value="${esc(value || '')}" placeholder="${f.isSet ? '•••••••• (déjà rempli)' : 'Non rempli'}" ${dis}>`);
+    if (f.type === 'list') {
+      const items = (value || []).map(it => listItemHtml(f, it, c)).join('');
+      return `<div class="field full" ${attr}><div class="li-items${f.compact ? ' compact' : ''}">${items}</div><button class="btn small" type="button" data-action="li-add">${esc(f.addLabel || 'Ajouter')}</button></div>`;
     }
-    if (f.type === 'role') {
-      const list = c.roles || [];
-      return wrap(`<select name="${esc(name)}" ${ro}>${gv4Options(list.map(x => ({ id: x.id, name: '@' + x.name })), f.value || '', [['', 'Aucun']])}</select>`);
-    }
-    if (f.type === 'roles') return wrap(`${gv4Multi(name, (c.roles || []).filter(r => r.usable || (f.value || []).includes(r.id)), f.value, () => '@')}<div class="muted small">Ctrl + clic pour en choisir plusieurs.</div>`, true);
-    if (f.type === 'textarea') return wrap(`<textarea name="${esc(name)}" rows="3" maxlength="${esc(f.maxLength || 2000)}" placeholder="${esc(f.placeholder || '')}" ${ro}>${esc(f.value || '')}</textarea>`, true);
-    if (f.type === 'number') return wrap(`<input type="number" name="${esc(name)}" ${f.min != null ? `min="${esc(f.min)}"` : ''} ${f.max != null ? `max="${esc(f.max)}"` : ''} value="${esc(f.value ?? '')}" ${ro}>`);
-    if (f.type === 'secret') return wrap(`<input type="password" name="${esc(name)}" autocomplete="new-password" placeholder="${f.isSet ? '•••••••• (déjà rempli)' : 'Non rempli'}" ${ro}>`);
-    return wrap(`<input name="${esc(name)}" maxlength="${esc(f.maxLength || 300)}" value="${esc(f.value ?? '')}" placeholder="${esc(f.placeholder || '')}" ${ro}>`);
+    return wrap(`<input maxlength="${esc(f.maxLength || 300)}" value="${esc(value ?? '')}" placeholder="${esc(f.placeholder || '')}" ${dis}>`);
   }
 
-  function bsModalHtml() {
-    const c = S.bs;
+  function listItemHtml(f, item, c) {
+    const fields = f.fields.map(x => fieldHtml(x, item && x.key in item ? item[x.key] : x.value, c, true)).join('');
+    return `<div class="li" ${item && item._id ? `data-iid="${esc(item._id)}"` : ''}><div class="bs-grid">${fields}</div><button class="btn small ghost li-del" type="button" data-action="li-del">Retirer</button></div>`;
+  }
+
+  // Lit la valeur d'un champ affiché.
+  function readField(el, f) {
+    if (f.type === 'bool') return el.querySelector('input').checked;
+    if (f.type === 'roles' || f.type === 'channels') return [...el.querySelectorAll('.chip')].map(x => x.dataset.id);
+    if (f.type === 'lines') return el.querySelector('textarea').value.split('\n').map(x => x.trim()).filter(Boolean);
+    if (f.type === 'color') return el.querySelector('[data-color-text]').value.trim().toLowerCase();
+    if (f.type === 'list') {
+      return [...el.querySelectorAll('.li')].map(li => {
+        const out = li.dataset.iid ? { _id: li.dataset.iid } : {};
+        for (const x of f.fields) out[x.key] = readField(li.querySelector(`[data-sub="${CSS.escape(x.key)}"]`), x);
+        return out;
+      });
+    }
+    const v = el.querySelector('input, select, textarea').value;
+    if (f.type === 'number') return v === '' ? null : Number(v);
+    if (f.type === 'channel' || f.type === 'role') return v || null;
+    return v;
+  }
+
+  const currentSection = () => S.cfg && (S.cfg.sections.find(s => s.id === S.page.section) || S.cfg.sections[0]);
+
+  // Compare la section affichée à ce que le serveur avait envoyé et garde seulement ce qui change.
+  function collect(first) {
+    const sec = currentSection();
+    const box = document.getElementById('sec-fields');
+    if (!sec || !box) return;
+    for (const f of sec.fields) {
+      const el = box.querySelector(`[data-field="${CSS.escape(f.key)}"]`);
+      if (!el || f.readOnly) continue;
+      const v = readField(el, f);
+      if (first) { if (!(f.key in S.base) && !(f.key in S.draft)) S.base[f.key] = JSON.stringify(v); continue; }
+      if (JSON.stringify(v) === S.base[f.key]) delete S.draft[f.key];
+      else S.draft[f.key] = v;
+    }
+    const n = Object.keys(S.draft).length;
+    const bar = document.getElementById('save-bar');
+    if (bar) {
+      bar.classList.toggle('on', n > 0);
+      bar.inert = n === 0;
+      bar.querySelector('[data-count]').textContent = n > 1 ? `${n} réglages modifiés, pas encore enregistrés` : 'Un réglage modifié, pas encore enregistré';
+    }
+    document.querySelectorAll('.sec-link').forEach(a => {
+      const s = S.cfg.sections.find(x => x.id === a.dataset.sec);
+      a.classList.toggle('changed', Boolean(s && s.fields.some(f => f.key in S.draft)));
+    });
+  }
+
+  function sectionHtml(sec, c) {
+    const val = f => (f.key in S.draft ? S.draft[f.key] : f.value);
+    const parts = [];
+    for (const f of sec.fields) {
+      const prev = parts[parts.length - 1];
+      if (f.row && prev && prev.row === f.row) prev.fields.push(f);
+      else parts.push({ row: f.row || null, fields: [f] });
+    }
+    const grid = parts.map(p => (p.row
+      ? `<div class="bs-row"><div class="bs-row-label">${esc(p.row)}</div><div class="bs-row-fields">${p.fields.map(f => fieldHtml(f, val(f), c)).join('')}</div></div>`
+      : p.fields.map(f => fieldHtml(f, val(f), c)).join(''))).join('');
+    const actions = (sec.actions || []).map(a => `<div class="sec-action"><button class="btn" type="button" data-action="guild-action" data-gaction="${esc(a.id)}">${esc(a.label)}</button><span class="muted small">${esc(a.hint || '')}</span></div>`).join('');
+    return `<div class="card sec-card"><h2>${esc(sec.title)}</h2>${sec.desc ? `<p class="hint">${esc(sec.desc)}</p>` : ''}<div class="bs-grid" id="sec-fields">${grid}</div>${actions}</div>`;
+  }
+
+  function settingsHtml() {
     const d = S.detail;
-    if (!c) return '';
-    const many = c.sections.length > 1;
-    const body = c.sections.map((sec, i) => {
-      // Les champs qui partagent un « row » (ex. un palier) s'affichent sur une même ligne.
-      const parts = [];
-      for (const f of sec.fields) {
-        const prev = parts[parts.length - 1];
-        if (f.row && prev && prev.row === f.row) prev.fields.push(f);
-        else parts.push({ row: f.row || null, fields: [f] });
-      }
-      const grid = parts.map(p => (p.row
-        ? `<div class="bs-row"><div class="bs-row-label">${esc(p.row)}</div><div class="bs-row-fields">${p.fields.map(f => bsFieldHtml(f, c)).join('')}</div></div>`
-        : p.fields.map(f => bsFieldHtml(f, c)).join(''))).join('');
-      const inner = `${sec.desc ? `<p class="muted small" style="margin:0 0 10px">${esc(sec.desc)}</p>` : ''}<div class="bs-grid">${grid}</div>`;
-      return many ? foldHtml(`bs-${sec.id}`, esc(sec.title), inner, isGv4Open(`bs-${sec.id}`, i === 0)) : inner;
-    }).join('');
+    const p = S.page;
+    const guildScope = p.tab === 'reglages';
+    if (guildScope && !(d.servers || []).length) return noServer(d);
+    const picker = guildScope ? `<div class="toolbar">${serverPicker(d, p.gid)}<span class="muted small">Ces réglages ne valent que pour ce serveur.</span></div>` : '';
+    const c = S.cfg;
+    if (S.cfgError) return `${picker}<div class="empty"><b>Réglages indisponibles</b>${esc(S.cfgError)}</div>`;
+    if (!c) return `${picker}<div class="empty">Chargement des réglages…</div>`;
+    const sec = currentSection();
+    const isOn = s => s.fields[0] && s.fields[0].type === 'bool' && (s.fields[0].key in S.draft ? S.draft[s.fields[0].key] : s.fields[0].value);
+    const groups = [];
+    for (const s of c.sections) {
+      const name = s.group || '';
+      let g = groups.find(x => x.name === name);
+      if (!g) groups.push(g = { name, items: [] });
+      g.items.push(s);
+    }
+    const nav = c.sections.length > 1 ? `<nav class="sec-nav" aria-label="Réglages">${groups.map(g => `<div class="sec-group">${g.name ? `<div class="sec-group-name">${esc(g.name)}</div>` : ''}${g.items.map(s => `<a class="sec-link" data-sec="${esc(s.id)}" href="${esc(hashOf({ ...p, section: s.id }))}" ${s === sec ? 'aria-current="page"' : ''}>${esc(s.title)}${isOn(s) ? '<i class="sec-on" title="Activé"></i>' : ''}</a>`).join('')}</div>`).join('')}</nav>
+      <label class="sec-select"><span class="muted small">Page de réglages</span><select data-sec-pick>${groups.map(g => `<optgroup label="${esc(g.name || 'Réglages')}">${g.items.map(s => `<option value="${esc(s.id)}" ${s === sec ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}</optgroup>`).join('')}</select></label>` : '';
+    return `${picker}
+      <form data-form="settings" class="setup${nav ? '' : ' single'}" novalidate>
+        ${nav}
+        <div class="sec-main">${sectionHtml(sec, c)}</div>
+        <div class="save-bar" id="save-bar" inert><span data-count></span><div><button class="btn small ghost" type="button" data-action="draft-reset">Annuler</button><button class="btn small primary" type="submit">Enregistrer</button></div></div>
+      </form>`;
+  }
+
+  async function saveSettings() {
+    collect();
+    const p = S.page;
+    if (!Object.keys(S.draft).length || S.saving) return true;
+    S.saving = true;
+    try {
+      const base = p.tab === 'reglages' ? `/api/bots/${p.id}/guilds/${p.gid}/settings` : `/api/bots/${p.id}/settings`;
+      const res = await api(base, { method: 'POST', body: { values: S.draft } });
+      if (S.page !== p && scopeOf(S.page) !== scopeOf(p)) return true;
+      S.cfg = res.settings || S.cfg;
+      S.draft = {};
+      S.base = {};
+      renderBotBody();
+      toast(res.message || 'Réglages enregistrés.', 'success');
+      return true;
+    } catch (e) {
+      toast(e.message, 'error');
+      return false;
+    } finally { S.saving = false; }
+  }
+
+  async function guildAction(id) {
+    if (!(await saveSettings())) return;
+    const p = S.page;
+    try {
+      const res = await api(`/api/bots/${p.id}/guilds/${p.gid}/action`, { method: 'POST', body: { action: id } });
+      toast(res.message, 'success');
+    } catch (e) { toast(e.message, 'error'); }
+  }
+
+  // ---------------------------------- routes (#/bots, #/bot/12/reglages/…) ----------------------------------
+
+  const scopeOf = p => (p ? `${p.id}/${p.tab}/${p.gid || ''}` : '');
+  const isDirty = () => Object.keys(S.draft).length > 0;
+  let lastHash = '';
+
+  function parseHash() {
+    const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(x => { try { return decodeURIComponent(x); } catch { return ''; } });
+    if (parts[0] === 'bot' && /^\d+$/.test(parts[1] || '')) return { page: { id: Number(parts[1]), tab: parts[2] || 'apercu', gid: /^\d+$/.test(parts[3] || '') ? parts[3] : null, section: parts[4] || null } };
+    return { view: parts[0] || 'overview' };
+  }
+
+  function go(hash) {
+    if (location.hash === hash) applyRoute();
+    else location.hash = hash;
+  }
+
+  async function applyRoute() {
+    if (!S.me) return;
+    const r = parseHash();
+    if (isDirty() && scopeOf(r.page) !== scopeOf(S.page)) {
+      const target = location.hash;
+      history.replaceState(null, '', lastHash || '#/overview');
+      S.confirm = { kind: 'leave', target, title: 'Quitter sans enregistrer ?', text: 'Tes derniers changements ne sont pas enregistrés.', label: 'Quitter sans enregistrer', danger: true };
+      renderModal();
+      return;
+    }
+    lastHash = location.hash;
+    if (!r.page) { S.page = null; S.detail = null; S.cfg = null; goView(r.view); return; }
+    const old = S.page;
+    const p = S.page = r.page;
+    S.view = 'bot';
+    if (old && scopeOf(old) === scopeOf(p) && S.cfg) { renderBotBody(); window.scrollTo(0, 0); return; }
+    S.cfg = null; S.cfgError = ''; S.base = {}; S.draft = {}; S.stats = null; S.perf = null;
+    const fresh = !S.detail || Number(S.detail.id) !== p.id;
+    if (fresh) S.detail = null;
+    render();
+    if (fresh) {
+      try { const d = await api(`/api/bots/${p.id}`); if (S.page !== p) return; S.detail = d; } catch (e) { if (S.page === p) { toast(e.message, 'error'); go('#/bots'); } return; }
+    }
+    const d = S.detail;
+    if (!tabsOf(d).some(([id]) => id === p.tab)) p.tab = 'apercu';
+    if (['reglages', 'stats'].includes(p.tab) && !(d.servers || []).some(s => s.id === p.gid)) p.gid = d.servers && d.servers[0] ? d.servers[0].id : null;
+    render();
+    await loadTab(p);
+  }
+
+  async function loadTab(p) {
+    try {
+      if (p.tab === 'config' || (p.tab === 'reglages' && p.gid)) {
+        const cfg = await api(p.tab === 'config' ? `/api/bots/${p.id}/settings` : `/api/bots/${p.id}/guilds/${p.gid}/settings`);
+        if (S.page !== p && scopeOf(S.page) !== scopeOf(p)) return;
+        S.cfg = cfg;
+        renderBotBody();
+      } else if (p.tab === 'stats' && p.gid) await openStats(p.gid, 7);
+      else if (p.tab === 'perf') await loadBotPerf();
+    } catch (e) {
+      if (scopeOf(S.page) !== scopeOf(p)) return;
+      S.cfgError = e.message;
+      renderBotBody();
+    }
+  }
+
+  function renderBotBody() {
+    const el = document.getElementById('content');
+    if (!el || S.view !== 'bot') return;
+    el.innerHTML = botPageHtml();
+    collect(true);
+    collect();
+    showTab();
+  }
+
+  // Sur téléphone les onglets défilent : garde l'onglet actif visible.
+  function showTab() {
+    const tab = document.querySelector('.tab[aria-current]');
+    if (tab) tab.parentNode.scrollLeft = tab.offsetLeft - tab.parentNode.offsetLeft - 40;
+  }
+
+  window.addEventListener('hashchange', applyRoute);
+  window.addEventListener('beforeunload', (e) => { if (isDirty()) e.preventDefault(); });
+
+  // ---------------------------------- mesures en direct ----------------------------------
+
+  const charts = new Map(); // id -> { points: [[t, v]], unit }
+  const hhmm = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+  // Courbe d'une seule mesure sur 15 minutes. Un trou dans les mesures coupe la ligne.
+  function lineChart(id, title, points, unit, minTop) {
+    const pts = points.filter(p => p[1] != null);
+    if (pts.length < 2) return `<div class="card"><h3 class="card-title">${esc(title)}</h3><div class="muted small">Les premières mesures arrivent dans quelques secondes.</div></div>`;
+    charts.set(id, { points: pts, unit });
+    const W = 560, H = 170, L = 44, R = 10, T = 10, B = 22;
+    const t0 = pts[0][0], t1 = pts[pts.length - 1][0];
+    const max = Math.max(minTop || 1, ...pts.map(p => p[1]));
+    const mag = 10 ** Math.floor(Math.log10(max / 4 || 1));
+    const step = [1, 2, 2.5, 5, 10].map(k => k * mag).find(k => k * 4 >= max);
+    const top = step * 4;
+    const x = t => L + (t - t0) / Math.max(1, t1 - t0) * (W - L - R);
+    const y = v => T + (1 - v / top) * (H - T - B);
+    let line = '';
+    pts.forEach((p, i) => { line += `${i && p[0] - pts[i - 1][0] < 20000 ? 'L' : 'M'}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`; });
+    const grid = [0, 1, 2, 3, 4].map(i => `<line class="st-grid" x1="${L}" x2="${W - R}" y1="${y(step * i)}" y2="${y(step * i)}"/><text class="st-axis" x="${L - 6}" y="${y(step * i) + 4}" text-anchor="end">${esc((step * i).toLocaleString('fr-FR', { maximumFractionDigits: 2 }))}</text>`).join('');
+    const last = pts[pts.length - 1];
+    return `<div class="card"><h3 class="card-title">${esc(title)}</h3><div class="lc-wrap" data-chart="${esc(id)}" data-geo="${[t0, t1, top].join(',')}">
+      <svg class="st-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`${title}, dernière mesure ${last[1].toLocaleString('fr-FR')} ${unit}`)}">${grid}
+        <text class="st-axis" x="${L}" y="${H - 5}">${hhmm(t0)}</text><text class="st-axis" x="${W - R}" y="${H - 5}" text-anchor="end">${hhmm(t1)}</text>
+        <path class="lc-line" d="${line}"/><g class="lc-cur" hidden><line class="st-base" y1="${T}" y2="${H - B}"/><circle class="lc-dot" r="4"/></g></svg>
+      <div class="st-tip" hidden></div></div></div>`;
+  }
+
+  document.addEventListener('pointermove', (e) => {
+    const wrap = e.target.closest && e.target.closest('.lc-wrap');
+    document.querySelectorAll('.lc-wrap').forEach(w => { if (w !== wrap) { w.querySelector('.st-tip').hidden = true; w.querySelector('.lc-cur').setAttribute('hidden', ''); } });
+    const c = wrap && charts.get(wrap.dataset.chart);
+    if (!c) return;
+    const [t0, t1, top] = wrap.dataset.geo.split(',').map(Number);
+    const box = wrap.getBoundingClientRect();
+    const k = 560 / box.width;
+    const t = t0 + ((e.clientX - box.left) * k - 44) / 506 * (t1 - t0);
+    const p = c.points.reduce((a, b) => (Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a));
+    const px = 44 + (p[0] - t0) / Math.max(1, t1 - t0) * 506;
+    const py = 10 + (1 - p[1] / top) * 138;
+    const cur = wrap.querySelector('.lc-cur');
+    cur.removeAttribute('hidden');
+    cur.firstElementChild.setAttribute('x1', px); cur.firstElementChild.setAttribute('x2', px);
+    cur.lastElementChild.setAttribute('cx', px); cur.lastElementChild.setAttribute('cy', py);
+    const tip = wrap.querySelector('.st-tip');
+    tip.textContent = `${new Date(p[0]).toLocaleTimeString('fr-FR')} : ${p[1].toLocaleString('fr-FR')} ${c.unit}`;
+    tip.hidden = false;
+    tip.style.left = `${Math.min(box.width - 70, Math.max(70, px / k))}px`;
+    tip.style.top = `${py / k}px`;
+  }, { passive: true });
+
+  function meterCard(label, value, sub, ratio) {
+    const cls = ratio == null ? '' : ratio > 0.9 ? 'danger' : ratio > 0.75 ? 'warn' : '';
+    return `<div class="stat-card ${cls}"><div class="stat-label">${esc(label)}</div><div class="stat-value">${esc(value)}</div>${ratio == null ? '' : `<div class="meter" aria-hidden="true"><i style="width:${Math.min(100, Math.max(1, ratio * 100)).toFixed(1)}%"></i></div>`}<div class="stat-sub">${esc(sub)}</div></div>`;
+  }
+
+  const mo = n => (n >= 1024 ? `${(n / 1024).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Go` : `${fmtNum(n)} Mo`);
+
+  function monitorHtml() {
+    const m = S.monitor;
+    if (!m) return '<div class="card muted">Chargement…</div>';
+    const p = m.process;
+    const stats = p ? `
+      <div class="stats-grid">
+        ${meterCard('RAM', mo(p.ram), `sur ${mo(p.ramLimit)} disponibles`, p.ram / p.ramLimit)}
+        ${meterCard('CPU', `${p.cpu.toLocaleString('fr-FR')} %`, `100 % = un cœur, la machine en a ${p.cores}`, p.cpu / (p.cores * 100))}
+        ${meterCard('Retard interne', `${p.lag.toLocaleString('fr-FR')} ms`, p.lag > 100 ? 'Les bots répondent lentement' : 'Les bots répondent vite')}
+        ${meterCard('En marche depuis', duration(p.uptime), `Node ${p.node}`)}
+      </div>
+      <div class="cols">
+        ${lineChart('ram', 'RAM (Mo)', p.history.map(h => [h.at, h.ram]), 'Mo')}
+        ${lineChart('cpu', 'CPU (%)', p.history.map(h => [h.at, h.cpu]), '%', 4)}
+      </div>
+      <p class="hint">Mesuré toutes les 5 secondes. Le manager et tous les bots tournent dans le même programme : la RAM et le CPU sont communs, on ne peut pas les séparer par bot.</p>` : '';
+    const rows = m.bots.map(b => `<tr><td><a href="#/bot/${esc(b.id)}/perf">${esc(b.name)}</a> <span class="muted small">n°${esc(b.id)}</span></td><td><span class="pill ${b.up ? 'ok' : 'muted'}"><span class="dot"></span>${b.up ? 'En ligne' : 'Arrêté'}</span></td><td>${b.ping != null ? `${b.ping} ms` : '—'}</td><td>${b.up ? fmtNum(b.events) : '—'}</td><td>${b.up ? fmtNum(b.guilds) : '—'}</td><td>${b.up ? fmtNum(b.members) : '—'}</td><td>${b.up ? duration(b.uptime) : '—'}</td></tr>`).join('');
+    const table = m.bots.length ? `<div class="card"><h3 class="card-title">Bots</h3><div class="table-scroll st-table"><table><thead><tr><th>Bot</th><th>État</th><th>Latence</th><th>Événements/min</th><th>Serveurs</th><th>Membres</th><th>En ligne depuis</th></tr></thead><tbody>${rows}</tbody></table></div></div>` : '<div class="empty"><b>Aucun bot</b>Tes bots apparaîtront ici.</div>';
+    const term = m.lines ? `<div class="card"><h3 class="card-title">Console</h3><pre class="console">${m.lines.map((l) => `<span class="${l.level}">${new Date(l.at).toLocaleTimeString('fr-FR')} ${esc(l.text)}</span>`).join('\n') || 'Aucun message.'}</pre></div>` : '';
+    return `${stats}${table}${term}`;
+  }
+
+  function botPerfHtml() {
+    const p = S.perf;
+    if (!p) return '<div class="card muted">Chargement…</div>';
     return `
-      <div class="modal-backdrop" data-action="close-modal">
-        <div class="modal" role="dialog" aria-modal="true">
-          <div class="modal-head">
-            <div>
-              <h3 style="margin:0;font-size:18px">${esc(c.scope === 'guild' ? `Réglages de ${c.guild.name}` : 'Configuration du bot')}</h3>
-              <div class="muted small">${esc(d.name || d.product)} · ${c.scope === 'guild' ? 'ces réglages ne valent que pour ce serveur' : 'valable sur tous ses serveurs'}</div>
-            </div>
-            <button class="icon-btn" type="button" data-action="back-detail" aria-label="Retour">${ICONS.close}</button>
-          </div>
-          <form data-form="bs" data-id="${esc(d.id)}" data-gid="${esc(c.scope === 'guild' ? c.guild.id : '')}">
-            ${many ? `<div class="fold-stack">${body}</div>` : body}
-            <div class="form-actions">
-              <button class="btn ghost small" type="button" data-action="back-detail">Retour</button>
-              <button class="btn primary small" type="submit">Enregistrer</button>
-            </div>
-          </form>
-        </div>
+      <div class="stats-grid">
+        ${meterCard('Latence', p.ping != null ? `${p.ping} ms` : '—', p.up ? 'entre le bot et Discord' : 'Le bot est arrêté')}
+        ${meterCard('Événements', p.up ? fmtNum(p.events) : '—', 'reçus de Discord en une minute')}
+        ${meterCard('Membres', p.up ? fmtNum(p.members) : '—', `dans ${fmtNum(p.guilds)} serveur${p.guilds > 1 ? 's' : ''}`)}
+        ${meterCard('En ligne depuis', p.up ? duration(p.uptime) : '—', 'depuis la dernière connexion')}
+      </div>
+      <div class="cols">
+        ${lineChart('ping', 'Latence (ms)', p.points.map(x => [x.at, x.ping]), 'ms', 50)}
+        ${lineChart('events', 'Événements reçus (toutes les 5 s)', p.points.map(x => [x.at, x.events]), 'événements', 4)}
       </div>`;
   }
+
+  async function loadBotPerf() {
+    const p = S.page;
+    const perf = await api(`/api/bots/${p.id}/perf`);
+    if (S.page !== p) return;
+    S.perf = perf;
+    const el = document.getElementById('bot-body');
+    if (el && p.tab === 'perf') el.innerHTML = botPerfHtml();
+  }
+
+  async function loadMonitor() {
+    if (!S.me || document.hidden || document.querySelector('.lc-wrap:hover')) return;
+    try {
+      if (S.view === 'bot' && S.page && S.page.tab === 'perf' && S.detail) return await loadBotPerf();
+      if (S.view !== 'monitor') return;
+      S.monitor = await api('/api/monitor');
+      const el = document.getElementById('content');
+      if (!el || S.view !== 'monitor') return;
+      const old = el.querySelector('.console');
+      const pos = old && old.scrollTop + old.clientHeight < old.scrollHeight - 20 ? old.scrollTop : null;
+      el.innerHTML = monitorHtml();
+      const pre = el.querySelector('.console');
+      if (pre) pre.scrollTop = pos ?? pre.scrollHeight;
+    } catch {}
+  }
+  setInterval(loadMonitor, 5000);
 
   // ---------- Statistiques d'un serveur ----------
   async function openStats(gid, days) {
     if (!S.detail) return;
     try {
-      S.stats = await api(`/api/bots/${S.detail.id}/guilds/${gid}/stats?days=${days === 30 ? 30 : 7}`);
-      S.modal = 'stats';
-      renderModal();
+      const p = S.page;
+      const stats = await api(`/api/bots/${S.detail.id}/guilds/${gid}/stats?days=${days === 30 ? 30 : 7}`);
+      if (S.page !== p) return;
+      S.stats = stats;
+      renderBotBody();
     } catch (e) {
       toast(e.message, 'error');
     }
@@ -958,10 +1174,11 @@
     return `<svg class="st-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Arrivées et départs par jour">${grid}<line class="st-base" x1="${padL}" x2="${W - padR}" y1="${padT + plotH}" y2="${padT + plotH}"/>${groups}</svg>`;
   }
 
-  function statsModalHtml() {
+  function statsPageHtml() {
     const c = S.stats;
     const d = S.detail;
-    if (!c) return '';
+    if (!(d.servers || []).length) return noServer(d);
+    if (!c) return '<div class="empty">Chargement des statistiques…</div>';
     const t = c.totals;
     const sanctions = t.bans + t.kicks + t.timeouts;
     const net = t.joins - t.leaves;
@@ -971,20 +1188,11 @@
     const tile = (label, value, sub) => `<div class="st-tile"><div class="st-label">${esc(label)}</div><div class="st-value">${esc(value)}</div>${sub ? `<div class="st-sub">${esc(sub)}</div>` : ''}</div>`;
     const empty = !c.since;
     const rows = c.days.slice().reverse().map(r => `<tr><td>${esc(r.date.split('-').reverse().join('/'))}</td><td>${off.has('joins') ? '—' : r.joins}</td><td>${off.has('leaves') ? '—' : r.leaves}</td><td>${off.has('messages') ? '—' : fmtCount(r.messages)}</td><td>${off.has('bans') ? '—' : r.bans}</td><td>${off.has('kicks') ? '—' : r.kicks}</td><td>${off.has('timeouts') ? '—' : r.timeouts}</td></tr>`).join('');
-    return `
-      <div class="modal-backdrop" data-action="close-modal">
-        <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="st-title">
-          <div class="modal-head">
-            <div>
-              <h3 id="st-title" style="margin:0;font-size:18px">${esc(c.guild.name || 'Serveur')}</h3>
-              <div class="muted small">${esc(d.name || d.product)} · ${c.guild.members != null ? `${fmtCount(c.guild.members)} membres · ` : ''}statistiques des ${c.period} derniers jours</div>
-            </div>
-            <button class="icon-btn" type="button" data-action="back-detail" aria-label="Retour">${ICONS.close}</button>
-          </div>
+    return `<div class="card"><div class="toolbar">${serverPicker(d, S.page.gid)}
           <div class="seg" role="tablist" aria-label="Période">
             <button type="button" role="tab" aria-selected="${c.period === 7}" class="${c.period === 7 ? 'on' : ''}" data-action="stats-period" data-days="7" data-gid="${esc(c.guild.id)}">7 jours</button>
             <button type="button" role="tab" aria-selected="${c.period === 30}" class="${c.period === 30 ? 'on' : ''}" data-action="stats-period" data-days="30" data-gid="${esc(c.guild.id)}">30 jours</button>
-          </div>
+          </div></div>
           ${empty ? `<div class="empty small" style="margin-top:14px">Pas encore de chiffres pour ce serveur. Le bot compte à partir de maintenant : reviens demain.</div>` : `
           <div class="st-tiles">
             ${na('joins') ? tile('Arrivées', '—', NA) : tile('Arrivées', fmtCount(t.joins))}
@@ -1001,7 +1209,6 @@
             <div class="table-scroll"><table><thead><tr><th>Jour</th><th>Arrivées</th><th>Départs</th><th>Messages</th><th>Bans</th><th>Kicks</th><th>Mutes</th></tr></thead><tbody>${rows}</tbody></table></div>
           </details>
           <p class="muted small" style="margin:10px 0 0">Comptés depuis le ${esc(c.since.split('-').reverse().join('/'))}. Gardés 30 jours. Les bans et kicks ne sont comptés que si le bot voit le journal de modération.</p>`}
-        </div>
       </div>`;
   }
 
@@ -1012,85 +1219,6 @@
       <button type="button" data-action="theme" data-theme="aurore" aria-pressed="${t === 'aurore'}">Aurore</button>
       <button type="button" data-action="theme" data-theme="clair" aria-pressed="${t === 'clair'}">Clair</button>
     </div>`;
-  }
-
-  async function openBs(gid) {
-    if (!S.detail) return;
-    try {
-      S.bs = await api(gid ? `/api/bots/${S.detail.id}/guilds/${gid}/settings` : `/api/bots/${S.detail.id}/settings`);
-      S.openFolds = {};
-      S.modal = 'bs';
-      renderModal();
-    } catch (e) {
-      toast(e.message, 'error');
-    }
-  }
-
-  function bsBody(form) {
-    const values = {};
-    for (const sec of S.bs.sections) {
-      for (const f of sec.fields) {
-        if (f.readOnly) continue;
-        const el = form.querySelector(`[name="${CSS.escape(`f_${f.key}`)}"]`);
-        if (!el) continue;
-        if (f.type === 'bool') values[f.key] = el.checked;
-        else if (f.type === 'roles') values[f.key] = [...el.selectedOptions].map(o => o.value);
-        else if (f.type === 'number') values[f.key] = el.value === '' ? f.value : Number(el.value);
-        else if (f.type === 'channel' || f.type === 'role') values[f.key] = el.value || null;
-        else values[f.key] = el.value;
-      }
-    }
-    return { values };
-  }
-
-  function isGv4Open(key, dflt) {
-    if (S.openFolds && key in S.openFolds) return Boolean(S.openFolds[key]);
-    return Boolean(dflt);
-  }
-
-  async function openGv4(gid) {
-    if (!S.detail) return;
-    try {
-      S.gv4 = await api(`/api/bots/${S.detail.id}/guilds/${gid}/config`);
-      S.openFolds = {};
-      S.modal = 'gv4';
-      renderModal();
-    } catch (e) {
-      toast(e.message, 'error');
-    }
-  }
-
-  function gv4Body(form) {
-    const val = n => form.querySelector(`[name="${n}"]`);
-    const checked = n => Boolean(val(n) && val(n).checked);
-    const multi = n => [...(val(n) ? val(n).selectedOptions : [])].map(o => o.value);
-    const c = S.gv4;
-    const rewards = [...form.querySelectorAll('.gv4-reward')].map(row => ({
-      level: Number(row.querySelector('[data-rw=level]').value),
-      roleId: row.querySelector('[data-rw=role]').value,
-    })).filter(r => r.level && r.roleId);
-    const body = {
-      prefix: val('prefix').value.trim(),
-      logsChannel: val('logsChannel').value || null,
-      levels: {
-        enabled: checked('lv_enabled'),
-        xpMin: Number(val('lv_xpMin').value),
-        xpMax: Number(val('lv_xpMax').value),
-        cooldown: Number(val('lv_cooldown').value),
-        channelId: val('lv_channelId').value || null,
-        message: val('lv_message').value,
-        stack: checked('lv_stack'),
-        rewards,
-        noXpChannels: multi('lv_noXpChannels'),
-        noXpRoles: multi('lv_noXpRoles'),
-      },
-      automod: {},
-      protections: {},
-      punition: val('punition').value,
-    };
-    for (const a of c.automod) body.automod[a.key] = checked(`am_${a.key}`);
-    for (const a of c.protections) body.protections[a.key] = checked(`pr_${a.key}`);
-    return body;
   }
 
   function tokenModalHtml() {
@@ -1140,32 +1268,24 @@
       modalRoot.innerHTML = confirmModalHtml();
       return;
     }
-    if (!S.detail) {
-      modalRoot.innerHTML = '';
-      return;
-    }
-    modalRoot.innerHTML = S.modal === 'token' ? tokenModalHtml() : S.modal === 'gv4' && S.gv4 ? gv4ModalHtml() : S.modal === 'bs' && S.bs ? bsModalHtml() : S.modal === 'stats' && S.stats ? statsModalHtml() : detailModalHtml();
+    modalRoot.innerHTML = S.modal === 'token' && S.detail ? tokenModalHtml() : '';
   }
 
   function closeModal() {
-    S.gv4 = null;
-    S.bs = null;
-    S.stats = null;
-    S.detail = null;
-    S.openFolds = {};
     S.modal = null;
     S.confirm = null;
     renderModal();
   }
 
+  // Ouvre la page du bot, ou relit ses données si elle est déjà ouverte.
   async function openDetail(id) {
-    const same = Boolean(S.detail && Number(S.detail.id) === Number(id));
-    const folds = same ? openFoldsInModal() : {};
+    const p = S.page;
+    if (!p || Number(p.id) !== Number(id)) { go(`#/bot/${id}/apercu`); return; }
     try {
-      S.detail = await api(`/api/bots/${id}`);
-      S.openFolds = folds;
-      S.modal = null;
-      renderModal();
+      const d = await api(`/api/bots/${id}`);
+      if (S.page !== p) return;
+      S.detail = d;
+      if (['reglages', 'config'].includes(p.tab) && !S.cfg) { S.cfgError = ''; if (!p.gid && d.servers && d.servers[0]) p.gid = d.servers[0].id; renderBotBody(); await loadTab(p); } else renderBotBody();
     } catch (e) {
       toast(e.message, 'error');
     }
@@ -1177,9 +1297,10 @@
     if (!S.me || !id) return;
     const views = ['overview', 'bots', 'servers', 'errors', 'audit', 'account', 'monitor'];
     if (S.me.isOwner) views.push('blacklist');
-    if (!views.includes(id)) return;
+    if (!views.includes(id)) id = 'overview';
     S.view = id;
     S.search = '';
+    S.modal = null;
     S.filter = 'all';
     S.errorBot = '';
     render();
@@ -1202,7 +1323,7 @@
       S.errors = errorsData;
       S.audit = auditData;
       if (S.me.isOwner) S.blacklist = blData || { items: [] };
-      renderContent();
+      if (S.view !== 'bot') renderContent();
     } catch (e) {
       if (S.me) toast(e.message, 'error');
     }
@@ -1263,7 +1384,12 @@
         const res = await api(`/api/bots/${c.id}/delete`, { method: 'POST', body: { confirm: 'SUPPRIMER' } });
         toast(res.message || 'Bot supprimé.', 'success');
         closeModal();
+        S.draft = {};
+        go('#/bots');
         await loadAll();
+      } else if (c.kind === 'leave') {
+        S.draft = {};
+        go(c.target);
       } else if (c.kind === 'clear-errors') {
         const res = await api('/api/errors/clear', { method: 'POST', body: {} });
         toast(res.message || 'Journal vidé.', 'success');
@@ -1305,31 +1431,15 @@
         await loadAll();
         return;
       }
+      if (kind === 'settings') { await saveSettings(); return; }
       if (!Number.isFinite(id)) return;
-      if (kind === 'gv4') {
-        const gid = form.dataset.gid;
-        const res = await api(`/api/bots/${id}/guilds/${gid}/config`, { method: 'POST', body: gv4Body(form) });
-        S.openFolds = openFoldsInModal();
-        S.gv4 = res.config || S.gv4;
-        renderModal();
-        toast(res.message || 'Réglages enregistrés.', 'success');
-        return;
-      }
-      if (kind === 'bs') {
-        const gid = form.dataset.gid;
-        const res = await api(gid ? `/api/bots/${id}/guilds/${gid}/settings` : `/api/bots/${id}/settings`, { method: 'POST', body: bsBody(form) });
-        S.openFolds = openFoldsInModal();
-        S.bs = res.settings || S.bs;
-        renderModal();
-        toast(res.message || 'Réglages enregistrés.', 'success');
-        return;
-      }
       if (kind === 'token') {
         const token = String(form.querySelector('[name=token]')?.value || '').trim();
         if (!token) return toast('Colle le token du bot.', 'error');
         const res = await api(`/api/bots/${id}/token`, { method: 'POST', body: { token } });
         toast(res.message || 'Token enregistré.', 'success');
         S.modal = null;
+        renderModal();
         await loadAll();
         await openDetail(id);
       } else if (kind === 'status') {
@@ -1376,7 +1486,7 @@
 
     const viewBtn = target.closest('[data-view]');
     if (viewBtn) {
-      goView(viewBtn.dataset.view);
+      go(`#/${viewBtn.dataset.view}`);
       return;
     }
 
@@ -1394,22 +1504,37 @@
         closeModal();
       } else if (action === 'back-detail') {
         S.modal = null;
-        S.gv4 = null;
-        S.bs = null;
-        S.stats = null;
         renderModal();
-      } else if (action === 'stats-open' || action === 'stats-period') {
+      } else if (action === 'stats-period') {
         await openStats(actionBtn.dataset.gid, Number(actionBtn.dataset.days) || 7);
-      } else if (action === 'bs-open') {
-        await openBs(actionBtn.dataset.gid || '');
-      } else if (action === 'gv4-open') {
-        await openGv4(actionBtn.dataset.gid);
-      } else if (action === 'gv4-rw-add') {
-        const box = modalRoot.querySelector('.gv4-rewards');
-        if (box && S.gv4) box.insertAdjacentHTML('beforeend', gv4RewardRow({ level: '', roleId: '' }, S.gv4.roles));
-      } else if (action === 'gv4-rw-del') {
-        const row = actionBtn.closest('.gv4-reward');
-        if (row) row.remove();
+      } else if (action === 'token-open') {
+        S.modal = 'token';
+        renderModal();
+      } else if (action === 'draft-reset') {
+        S.draft = {};
+        renderBotBody();
+      } else if (action === 'guild-action') {
+        actionBtn.disabled = true;
+        await guildAction(actionBtn.dataset.gaction);
+        if (actionBtn.isConnected) actionBtn.disabled = false;
+      } else if (action === 'chip-del') {
+        const chip = actionBtn.closest('.chip');
+        const opt = chip.closest('.picks').querySelector(`option[value="${CSS.escape(chip.dataset.id)}"]`);
+        if (opt) opt.hidden = false;
+        chip.remove();
+        collect();
+      } else if (action === 'li-add') {
+        const wrap = actionBtn.closest('[data-field]');
+        const f = currentSection().fields.find(x => x.key === wrap.dataset.field);
+        const items = wrap.querySelector('.li-items');
+        if (f.maxItems && items.children.length >= f.maxItems) return toast(`${f.maxItems} maximum.`, 'error');
+        items.insertAdjacentHTML('beforeend', listItemHtml(f, null, S.cfg));
+        const first = items.lastElementChild.querySelector('input, select');
+        if (first) first.focus();
+        collect();
+      } else if (action === 'li-del') {
+        actionBtn.closest('.li').remove();
+        collect();
       } else if (action === 'view-client' || action === 'view-owner') {
         const mode = action === 'view-client' ? 'client' : 'owner';
         const r = await api('/api/view', { method: 'POST', body: { mode } });
@@ -1426,6 +1551,7 @@
         window.location.href = '/auth/logout';
       } else if (action === 'refresh') {
         await loadAll();
+        if (S.page) await openDetail(S.page.id);
         toast('Données actualisées.', 'info');
       } else if (action === 'ask-delete') {
         if (!S.detail) return;
@@ -1467,17 +1593,35 @@
       S.search = target.value;
       renderContent();
     }
+    if (target && target.closest && target.closest('#sec-fields')) {
+      if (target.dataset.colorText !== undefined && /^#[0-9a-f]{6}$/i.test(target.value)) target.parentNode.querySelector('[data-color-pick]').value = target.value;
+      if (target.dataset.colorPick !== undefined) target.parentNode.querySelector('[data-color-text]').value = target.value;
+      if (target.dataset.pick === undefined) collect();
+    }
   });
 
   document.addEventListener('change', async (e) => {
     const target = e.target;
     if (!target || !target.dataset) return;
     const ds = target.dataset;
-    if (ds.errorbot !== undefined) {
+    if (ds.pick !== undefined) {
+      const opt = target.selectedOptions[0];
+      if (!opt || !opt.value) return;
+      target.parentNode.querySelector('.chips').insertAdjacentHTML('beforeend', chipHtml(opt.value, opt.textContent));
+      opt.hidden = true;
+      target.value = '';
+      collect();
+    } else if (ds.serverPick !== undefined) {
+      const gid = target.value;
+      target.value = S.page.gid;
+      go(hashOf({ ...S.page, gid }));
+    } else if (ds.secPick !== undefined) {
+      go(hashOf({ ...S.page, section: target.value }));
+    } else if (ds.errorbot !== undefined) {
       S.errorBot = target.value;
       loadAll();
     } else if (ds.viewSelect !== undefined) {
-      goView(target.value);
+      go(`#/${target.value}`);
     } else if (ds.botFilter !== undefined) {
       S.filter = target.value;
       renderContent();
@@ -1489,18 +1633,6 @@
       const action = target.value;
       target.value = '';
       if (action) await handleBotAction(action, Number(ds.id));
-    } else if (ds.detailAction !== undefined) {
-      const action = target.value;
-      target.value = '';
-      if (!action) return;
-      if (action === 'token') {
-        S.modal = 'token';
-        renderModal();
-      } else if (action === 'renew') {
-        toast('Pour renouveler un bot : utilise /renewbot sur Discord, ou demande à un owner.', 'info');
-      } else {
-        await handleBotAction(action, Number(ds.id));
-      }
     }
   });
 
@@ -1517,6 +1649,10 @@
       S.configured = Boolean(st.configured);
       S.shop = st.shop;
       S.me = st.user || null;
+      if (st.banner && /^https:\/\/cdn\.discordapp\.com\/[\w\-./?=&]+$/.test(st.banner)) {
+        document.documentElement.style.setProperty('--banner', `url("${st.banner}")`);
+        document.documentElement.classList.add('has-banner');
+      }
       if (!S.me) {
         render();
         return;
@@ -1525,10 +1661,11 @@
       S.errorBot = '';
       S.confirm = null;
       S.detail = null;
-      S.openFolds = {};
+      S.page = null;
+      S.cfg = null;
+      S.draft = {};
       S.modal = null;
-      render();
-      await loadAll();
+      await Promise.all([applyRoute(), loadAll()]);
     } catch (e) {
       app.innerHTML = `<div class="boot"><p>Impossible de charger le panneau : ${esc(e.message)}</p><button class="btn" onclick="location.reload()">Réessayer</button></div>`;
     }
@@ -1543,7 +1680,7 @@
   }
 
   setInterval(() => {
-    if (S.me && !document.hidden && !S.detail && !S.confirm && !panelBusy()) loadAll();
+    if (S.me && !document.hidden && S.view !== 'bot' && S.view !== 'monitor' && !S.confirm && !panelBusy()) loadAll();
   }, 20000);
 
   boot();
