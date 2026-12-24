@@ -1,0 +1,146 @@
+{
+  "title": "Quiz des memes et références Internet de 2026",
+  "language": "fr",
+  "year": 2026,
+  "description": "10 questions à choix multiples sur des memes et tendances Internet repérés en 2026. Chaque réponse comporte une explication et une source.",
+  "questions": [
+    {
+      "id": 1,
+      "question": "Quel animal est au centre du meme « Punch the Monkey » ?",
+      "options": [
+        "Un macaque",
+        "Un capybara",
+        "Un panda roux",
+        "Un lémurien"
+      ],
+      "correct_answer": "Un macaque",
+      "explanation": "Punch est un jeune macaque japonais devenu viral, notamment grâce à son jouet en peluche.",
+      "source": "https://people.com/memes-trends-moments-that-defined-2026-12292724"
+    },
+    {
+      "id": 2,
+      "question": "Dans le meme « Huss huss huss », que fait le personnage de l'animation Roblox ?",
+      "options": [
+        "Il joue au basket seul",
+        "Il cuisine un gâteau",
+        "Il danse dans une boîte de nuit",
+        "Il conduit une voiture"
+      ],
+      "correct_answer": "Il joue au basket seul",
+      "explanation": "Le meme vient d'une animation Roblox où un personnage s'entraîne au basket pendant que les autres font la fête.",
+      "source": "https://napoleoncat.com/blog/trending-memes/"
+    },
+    {
+      "id": 3,
+      "question": "Le « 2011 Jupiter Incident », devenu viral en novembre 2026, était présenté comme quoi ?",
+      "options": [
+        "Une histoire fictive de catastrophe spatiale",
+        "Une mission spatiale réellement habitée",
+        "Un nouveau jeu vidéo spatial",
+        "Un documentaire scientifique officiel"
+      ],
+      "correct_answer": "Une histoire fictive de catastrophe spatiale",
+      "explanation": "Cette histoire virale était une fiction construite à partir d'anciens extraits de livestream. Aucune mission habitée n'est allée sur Jupiter.",
+      "source": "https://trendmeme.net/meme-trends-2026"
+    },
+    {
+      "id": 4,
+      "question": "Quel animal est « Snowmei » dans les memes de novembre 2026 ?",
+      "options": [
+        "Un léopard des neiges",
+        "Un renard polaire",
+        "Un tigre blanc",
+        "Un lynx"
+      ],
+      "correct_answer": "Un léopard des neiges",
+      "explanation": "Snowmei est un montage viral qui associe le visage d'un chat connu à un léopard des neiges.",
+      "source": "https://trendmeme.net/meme-trends-2026"
+    },
+    {
+      "id": 5,
+      "question": "La tendance « My Moon My Man » de novembre 2026 utilisait surtout quel format ?",
+      "options": [
+        "Un diaporama de deux photos",
+        "Un filtre de réalité augmentée",
+        "Une danse en groupe",
+        "Un montage de gameplay"
+      ],
+      "correct_answer": "Un diaporama de deux photos",
+      "explanation": "La tendance utilisait généralement deux photos successives avec le texte du titre réparti entre les images.",
+      "source": "https://knowyourmeme.com/newsfeed/trending"
+    },
+    {
+      "id": 6,
+      "question": "Quel acteur est au centre des blagues « Robert Pattinson Has Been Cast As Everyone » ?",
+      "options": [
+        "Robert Pattinson",
+        "Tom Holland",
+        "Timothée Chalamet",
+        "Ryan Gosling"
+      ],
+      "correct_answer": "Robert Pattinson",
+      "explanation": "Les memes plaisantent sur le nombre de rôles attribués à Robert Pattinson, notamment après l'annonce de son rôle de James Bond.",
+      "source": "https://knowyourmeme.com/newsfeed/trending"
+    },
+    {
+      "id": 7,
+      "question": "Quel animal apparaît dans le meme de décembre 2026 « Patrick the Rabbit » ?",
+      "options": [
+        "Un lapin",
+        "Un hamster",
+        "Un cochon d'Inde",
+        "Un chat"
+      ],
+      "correct_answer": "Un lapin",
+      "explanation": "Le meme montre un lapin qui semble ignorer un enfant lui proposant du chou.",
+      "source": "https://hashtagdailytrends.com/instagram-memes-december-2026/"
+    },
+    {
+      "id": 8,
+      "question": "Quel est le principe des vidéos « Giant Pop Star What If » repérées en décembre 2026 ?",
+      "options": [
+        "Imaginer une pop star géante dans des scénarios",
+        "Comparer les meilleures chansons de l'année",
+        "Montrer des concerts historiques",
+        "Transformer des chanteurs en personnages de jeux vidéo"
+      ],
+      "correct_answer": "Imaginer une pop star géante dans des scénarios",
+      "explanation": "Ces vidéos animées imaginent notamment une pop star devenue gigantesque, avec des scénarios qui évoluent au fil de la vidéo.",
+      "source": "https://socialhype.com/viral-memes-of-the-month/"
+    },
+    {
+      "id": 9,
+      "question": "Dans le meme « Two Doors, One Obvious Choice », quelles options sont opposées dans l'exemple devenu viral ?",
+      "options": [
+        "Un kebab après une soirée et être amoureux",
+        "Partir en vacances et rester chez soi",
+        "Acheter un jeu et regarder un film",
+        "Dormir et aller à l'école"
+      ],
+      "correct_answer": "Un kebab après une soirée et être amoureux",
+      "explanation": "Le format oppose deux portes, avec un exemple humoristique qui met en balance un kebab après une soirée et le fait d'être amoureux.",
+      "source": "https://www.bu.edu/articles/2026/26-defining-memes-of-2026/"
+    },
+    {
+      "id": 10,
+      "question": "Quelle phrase est associée au meme viral d'Elizabeth Holmes en 2026 ?",
+      "options": [
+        "Why would I deceive you?",
+        "Trust me, I'm famous",
+        "Nothing can go wrong",
+        "I never said that"
+      ],
+      "correct_answer": "Why would I deceive you?",
+      "explanation": "La phrase est devenue un meme à partir d'un échange présenté dans le documentaire « You Can See Everything ».",
+      "source": "https://www.bu.edu/articles/2026/26-defining-memes-of-2026/"
+    }
+  ],
+  "sources": [
+    "https://www.bu.edu/articles/2026/26-defining-memes-of-2026/",
+    "https://trendmeme.net/meme-trends-2026",
+    "https://napoleoncat.com/blog/trending-memes/",
+    "https://knowyourmeme.com/newsfeed/trending",
+    "https://hashtagdailytrends.com/instagram-memes-december-2026/",
+    "https://socialhype.com/viral-memes-of-the-month/"
+  ]
+}
