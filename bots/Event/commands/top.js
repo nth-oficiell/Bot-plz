@@ -15,7 +15,7 @@ module.exports = {
       message = await channel.send(E.topView(i.guildId));
     } catch (e) {
       console.error('[event] top', e.message);
-      return i.editReply(E.box([`## ${E.EMO.erreur} Envoi impossible`, 'Vérifie mes permissions dans ce salon.']));
+      return i.editReply(E.box([`## ${E.EMO.erreur} Envoi impossible`, 'Vérifie que je peux voir ce salon et y écrire.', `-# Erreur Discord ${e.code ?? '?'} : ${String(e.message).slice(0, 500)}`]));
     }
     E.guild(i.guildId).top = { channelId: id, messageId: message.id, nextAt: Date.now() + 55000 };
     E.save();
