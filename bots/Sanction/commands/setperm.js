@@ -1,9 +1,6 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const { getDb, saveDb, isOwner } = require('../utils/db.js');
-const {
-  ContainerBuilder, TextDisplayBuilder, SeparatorBuilder,
-  SeparatorSpacingSize
-} = require('discord.js');
+const { GREEN, card, error } = require('../utils/ui.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -34,7 +31,7 @@ module.exports = {
 
   async execute(interaction) {
     if (!isOwner(interaction.member)) {
-      return interaction.reply({ content: 'Seuls le propriétaire du bot et le propriétaire du serveur peuvent utiliser cette commande.', ephemeral: true });
+      return interaction.reply(error('Seuls le propriétaire du bot et le propriétaire du serveur peuvent utiliser cette commande.', { ephemeral: true }));
     }
 
     const niveau = interaction.options.getInteger('niveau');
@@ -54,33 +51,13 @@ module.exports = {
 
     saveDb(db);
 
-    const container = new ContainerBuilder().setAccentColor(0x6366F1)
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(`## Configuration Perm ${niveau}`)
-      )
-      .addSeparatorComponents(
-        new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
-      )
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          action === 'add'
-            ? `Le rôle <@&${role.id}> a été **ajouté** à la **Perm ${niveau}**.`
-            : `Le rôle <@&${role.id}> a été **retiré** de la **Perm ${niveau}**.`
-        )
-      )
-      .addSeparatorComponents(
-        new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
-      )
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          `Rôles actuels sur Perm ${niveau} : ${db.perms[niveau].length > 0 ? db.perms[niveau].map(r => `<@&${r}>`).join(', ') : 'Aucun'}`
-        )
-      );
-
-    await interaction.reply({
-      components: [container],
-      flags: 1 << 15,
-      ephemeral: true,
-    });
+    await interaction.reply(card({
+      title: `Configuration Perm ${niveau}`,
+      color: GREEN,
+      body: [
+        `Le rôle <@&${role.id}> a été **${action === 'add' ? 'ajouté à' : 'retiré de'}** la **Perm ${niveau}**.`,
+        `**Rôles actuels**\n${db.perms[niveau].map(r => `· <@&${r}>`).join('\n') || 'Aucun rôle configuré.'}`,
+      ],
+    }, { ephemeral: true }));
   }
 };

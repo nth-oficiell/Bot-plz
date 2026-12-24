@@ -8,6 +8,7 @@ const {
   buildBanListEmbed,
   buildMuteListEmbed,
 } = require('../utils/components.js');
+const { error, success } = require('../utils/ui.js');
 
 // Permission minimale requise pour utiliser les boutons et menus, comme pour les commandes.
 const REQUIRED_PERM = {
@@ -47,7 +48,7 @@ module.exports = {
       await handleComponent(interaction, client);
     } catch (e) {
       console.error('[sanction] interaction :', e);
-      const payload = { content: 'Une erreur est survenue.', ephemeral: true };
+      const payload = error('Une erreur est survenue.', { ephemeral: true });
       try {
         if (interaction.replied || interaction.deferred) await interaction.followUp(payload);
         else await interaction.reply(payload);
@@ -61,11 +62,11 @@ async function handleComponent(interaction, client) {
   const need = action === 'help' ? 0 : REQUIRED_PERM[action];
   if (need === undefined) return;
   if (!interaction.guild || !interaction.member) {
-    return interaction.reply({ content: 'Utilise ce panneau sur un serveur.', ephemeral: true });
+    return interaction.reply(error('Utilise ce panneau sur un serveur.', { ephemeral: true }));
   }
   const userPerm = getUserPerm(interaction.member);
   if (need > 0 && userPerm < need) {
-    return interaction.reply({ content: `Permission insuffisante (Perm ${need}).`, ephemeral: true });
+    return interaction.reply(error(`Permission insuffisante (Perm ${need}).`, { ephemeral: true }));
   }
 
   if (interaction.isButton()) {
@@ -87,7 +88,7 @@ async function handleComponent(interaction, client) {
       try {
         bans = await interaction.guild.bans.fetch();
       } catch {
-        await interaction.reply({ content: 'Impossible de lire la liste des bannis : il manque au bot la permission "Bannir des membres".', ephemeral: true });
+        await interaction.reply(error('Impossible de lire la liste des bannis : il manque au bot la permission "Bannir des membres".', { ephemeral: true }));
         return;
       }
       const banArray = [...bans.values()];
@@ -130,7 +131,7 @@ async function handleComponent(interaction, client) {
       const totalPages = Math.max(1, Math.ceil(sanctions.length / 10));
       page = clampPage(page, totalPages);
       const target = await client.users.fetch(userId).catch(() => null);
-      if (!target) { await interaction.reply({ content: 'Utilisateur introuvable.', ephemeral: true }); return; }
+      if (!target) { await interaction.reply(error('Utilisateur introuvable.', { ephemeral: true })); return; }
       const result = buildSanctionEmbed(target, sanctions, page, totalPages);
       await interaction.update({ components: result.components, flags: result.flags });
       return;
@@ -148,7 +149,7 @@ async function handleComponent(interaction, client) {
       const totalPages = Math.max(1, Math.ceil(averts.length / 10));
       page = clampPage(page, totalPages);
       const target = await client.users.fetch(userId).catch(() => null);
-      if (!target) { await interaction.reply({ content: 'Utilisateur introuvable.', ephemeral: true }); return; }
+      if (!target) { await interaction.reply(error('Utilisateur introuvable.', { ephemeral: true })); return; }
       const result = buildAvertEmbed(target, averts, page, totalPages);
       await interaction.update({ components: result.components, flags: result.flags });
       return;
@@ -158,7 +159,7 @@ async function handleComponent(interaction, client) {
       const userId = parts[1];
       const db = getDb();
       const member = await interaction.guild.members.fetch(userId).catch(() => null);
-      if (!member) { await interaction.reply({ content: 'Membre introuvable.', ephemeral: true }); return; }
+      if (!member) { await interaction.reply(error('Membre introuvable.', { ephemeral: true })); return; }
 
       const allGestionRoles = [
         ...(db.gestions?.staff || []),
@@ -173,12 +174,9 @@ async function handleComponent(interaction, client) {
         }
       }
 
-      await interaction.reply({
-        content: failed
-          ? `${failed} rôle(s) de gestion n'ont pas pu être retirés à <@${userId}> (permission ou hiérarchie du bot).`
-          : `Tous les rôles de gestion ont été retirés à <@${userId}>.`,
-        ephemeral: true
-      });
+      await interaction.reply(failed
+        ? error(`${failed} rôle(s) de gestion n'ont pas pu être retirés à <@${userId}> (permission ou hiérarchie du bot).`, { ephemeral: true })
+        : success('Gestion retirée', `Tous les rôles de gestion ont été retirés à <@${userId}>.`, { ephemeral: true }));
       return;
     }
 
@@ -186,13 +184,13 @@ async function handleComponent(interaction, client) {
       const userId = parts[1];
       const selectedPerm = parseInt(parts[2], 10);
       if (!Number.isInteger(selectedPerm) || selectedPerm < 1 || selectedPerm > 12) {
-        await interaction.reply({ content: 'Perm invalide (1 à 12).', ephemeral: true });
+        await interaction.reply(error('Perm invalide (1 à 12).', { ephemeral: true }));
         return;
       }
       const db = getDb();
 
       const member = await interaction.guild.members.fetch(userId).catch(() => null);
-      if (!member) { await interaction.reply({ content: 'Membre introuvable.', ephemeral: true }); return; }
+      if (!member) { await interaction.reply(error('Membre introuvable.', { ephemeral: true })); return; }
 
       let failed = 0;
       for (let p = 1; p <= 12; p++) {
@@ -211,7 +209,7 @@ async function handleComponent(interaction, client) {
       }
 
       const target = await client.users.fetch(userId).catch(() => null);
-      if (!target) { await interaction.reply({ content: 'Utilisateur introuvable.', ephemeral: true }); return; }
+      if (!target) { await interaction.reply(error('Utilisateur introuvable.', { ephemeral: true })); return; }
       let confirmationMsg = `<@${userId}> est maintenant **Perm ${selectedPerm}**. Rôle(s) appliqué(s) : ${rolesToAdd.map(r => `<@&${r}>`).join(', ') || 'Aucun'}`;
       if (failed) confirmationMsg += `\nAttention : ${failed} modification(s) de rôle ont échoué (permission ou hiérarchie du bot).`;
       const result = buildRankEmbed(target, selectedPerm, db, confirmationMsg);
@@ -226,12 +224,12 @@ async function handleComponent(interaction, client) {
       const userId = parts[2];
       const selectedPerm = parseInt(interaction.values[0], 10);
       if (!Number.isInteger(selectedPerm) || selectedPerm < 1 || selectedPerm > 12) {
-        await interaction.reply({ content: 'Perm invalide (1 à 12).', ephemeral: true });
+        await interaction.reply(error('Perm invalide (1 à 12).', { ephemeral: true }));
         return;
       }
       const db = getDb();
       const target = await client.users.fetch(userId).catch(() => null);
-      if (!target) { await interaction.reply({ content: 'Utilisateur introuvable.', ephemeral: true }); return; }
+      if (!target) { await interaction.reply(error('Utilisateur introuvable.', { ephemeral: true })); return; }
 
       const result = buildRankEmbed(target, selectedPerm, db);
       await interaction.update({ components: result.components, flags: result.flags });
@@ -248,12 +246,9 @@ async function handleComponent(interaction, client) {
         const removed = sanctions.splice(index, 1)[0];
         db.sanctions[userId] = sanctions;
         saveDb(db);
-        await interaction.reply({
-          content: `Sanction **${removed.type}** du ${removed.date} supprimée.`,
-          ephemeral: true
-        });
+        await interaction.reply(success('Sanction supprimée', `**${removed.type}** du ${removed.date}`, { ephemeral: true }));
       } else {
-        await interaction.reply({ content: 'Sanction introuvable (déjà supprimée ?).', ephemeral: true });
+        await interaction.reply(error('Sanction introuvable (déjà supprimée ?).', { ephemeral: true }));
       }
       return;
     }
@@ -278,9 +273,9 @@ async function handleComponent(interaction, client) {
           if (sIdx !== -1) list.splice(sIdx, 1);
         }
         saveDb(db);
-        await interaction.reply({ content: 'Avertissement retiré.', ephemeral: true });
+        await interaction.reply(success('Avertissement retiré', `**Raison :** ${removed.reason || 'Aucune raison'}`, { ephemeral: true }));
       } else {
-        await interaction.reply({ content: 'Avertissement introuvable (déjà retiré ?).', ephemeral: true });
+        await interaction.reply(error('Avertissement introuvable (déjà retiré ?).', { ephemeral: true }));
       }
       return;
     }
@@ -290,14 +285,14 @@ async function handleComponent(interaction, client) {
       const selectedType = interaction.values[0];
       const labelMap = { staff: 'Gestion Staff', abus: 'Gestion Abus', animateur: 'Animateur' };
       if (!labelMap[selectedType]) {
-        await interaction.reply({ content: 'Gestion invalide.', ephemeral: true });
+        await interaction.reply(error('Gestion invalide.', { ephemeral: true }));
         return;
       }
       const db = getDb();
 
       const member = await interaction.guild.members.fetch(userId).catch(() => null);
       if (!member) {
-        await interaction.reply({ content: 'Membre introuvable.', ephemeral: true });
+        await interaction.reply(error('Membre introuvable.', { ephemeral: true }));
         return;
       }
 
@@ -322,7 +317,7 @@ async function handleComponent(interaction, client) {
 
       const target = await client.users.fetch(userId).catch(() => null);
       if (!target) {
-        await interaction.reply({ content: 'Utilisateur introuvable.', ephemeral: true });
+        await interaction.reply(error('Utilisateur introuvable.', { ephemeral: true }));
         return;
       }
       let confirmationMsg = `<@${userId}> a été placé dans **${label}**. Rôles appliqués : ${rolesToAdd.map(r => `<@&${r}>`).join(', ') || 'Aucun'}`;

@@ -452,10 +452,11 @@ function fillHelp() {
     giveaway: { label: 'Gestion des Giveaway', description: 'Lancer, gérer et retirer au sort des giveaways', commands: [] },
     fun: { label: 'Fun', description: 'Jeux et commandes amusantes', commands: [] },
     invites: { label: 'Traqueur d’invitations', description: 'Suivi et classement des invitations', commands: [] },
+    niveaux: { label: 'Niveaux', description: 'XP, classement et rôles gagnés en parlant (réglés par serveur)', commands: require('./levelcmds').helpLines('levels') },
   };
   Object.assign(HELP_CATEGORIES, extra);
   // Ordre d'affichage des catégories dans le menu d'aide
-  const ORDER = ['home', 'informations', 'utilitaires', 'moderation', 'gestionsalons', 'gestionrole', 'gestionserveur', 'invites', 'vocal',
+  const ORDER = ['home', 'informations', 'utilitaires', 'moderation', 'gestionsalons', 'gestionrole', 'gestionserveur', 'invites', 'niveaux', 'vocal',
     'protection', 'logs', 'tickets', 'giveaway', 'embeds', 'fun', 'permission', 'configuration', 'owner'];
   const sorted = [...ORDER.filter((k) => HELP_CATEGORIES[k]), ...Object.keys(HELP_CATEGORIES).filter((k) => !ORDER.includes(k))];
   const entries = sorted.map((k) => [k, HELP_CATEGORIES[k]]);
@@ -471,6 +472,7 @@ function fillHelp() {
     const desc = String(c.description || '');
     cat.commands.push({ name: `+${prefixCmds.describe(c.name)}`, desc: desc.length > 70 ? `${desc.slice(0, 67)}...` : desc });
   }
+  if (HELP_CATEGORIES.moderation) HELP_CATEGORIES.moderation.commands.push(...require('./levelcmds').helpLines('moderation'));
 }
 
 const paint = (accent) => {
@@ -588,7 +590,10 @@ async function onMessage(message) {
   const prefix = ownerMod.guildPrefix(message.guild.id);
   require('./utility').passive(message, prefix).catch((e) => console.error('[utility]', e));
   if (await modmail.onMessage(message, prefix)) return;
-  if (!message.content.startsWith(prefix)) return;
+  if (!message.content.startsWith(prefix)) {
+    try { await require('./levels').onMessage(message); } catch (e) { console.error('[niveaux]', e); }
+    return;
+  }
   const parts = message.content.slice(prefix.length).trim().split(/\s+/);
   if (!parts[0]) return;
   // Un alias est remplacé par le nom d'origine de la commande avant tout contrôle (permissions, cooldown, logs)
@@ -623,6 +628,8 @@ async function runCommand(message, cmd, parts) {
   if (cmd === 'giveaway' && parts.length === 1) {
     return giveawayPanel.open(message).catch((e) => console.error('[+giveaway]', e));
   }
+  const levelCmds = require('./levelcmds');
+  if (levelCmds.handles(cmd)) return levelCmds.run(message, cmd, parts.slice(1), ownerMod.guildPrefix(message.guild.id)).catch((e) => console.error(`[+${cmd}]`, e));
   if (ownerMod.handles(cmd)) return ownerMod.run(message, cmd, parts.slice(1)).catch((e) => console.error(`[+${cmd}]`, e));
   if (prefixCmds.handles(cmd)) {
     return prefixCmds.run(message, cmd, parts.slice(1), ownerMod.guildPrefix(message.guild.id)).catch((e) => console.error(`[+${cmd}]`, e));

@@ -1,18 +1,18 @@
 const { SlashCommandBuilder, PermissionsBitField } = require("discord.js");
-const { panel } = require("../utils/v2");
+const { card, fit } = require("../utils/v2");
 const giveaway = require("../giveaway");
 
 function build(client, guildId, ephemeral) {
     const giveaways = giveaway.listForGuild(guildId, g => !g.ended);
     const body = giveaways.length
-        ? giveaways.map((x, i) => {
+        ? fit(giveaways.map((x, i) => {
             const end = x.paused
                 ? 'en pause'
                 : (Number.isFinite(x.endAt) ? `<t:${Math.floor(x.endAt / 1000)}:R>` : 'en pause');
-            return `${i + 1}・[\`${x.prize}\`](${giveaway.link(x)}) (${end})`;
-          }).join("\n")
-        : "Aucun giveaway";
-    return panel("Liste des giveaways du serveur", body, { ephemeral });
+            return `**${i + 1}.** [${x.prize}](${giveaway.link(x)})\n-# └ Fin : ${end} · ${(x.participants || []).length} participant(s) · ID : ${x.id}`;
+          }))
+        : "Aucun giveaway en cours.";
+    return card({ title: "Giveaways du serveur", desc: `**${giveaways.length}** en cours`, body }, { ephemeral });
 }
 
 module.exports = {

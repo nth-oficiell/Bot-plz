@@ -1,8 +1,5 @@
-const {
-    ContainerBuilder, SectionBuilder, TextDisplayBuilder, ThumbnailBuilder, MessageFlags
-} = require("discord.js");
 const db = require("./db");
-const { PINK } = require("./v2");
+const { card, imageOf } = require("./v2");
 
 const fmt = (n) => n.toLocaleString("fr-FR");
 
@@ -28,32 +25,15 @@ function compute(guild) {
 
 function statsPayload(guild, pre) {
     const s = pre || compute(guild);
-    const body = [
-        `**${guild.name} #Statistiques !**`,
-        "",
-        `*Membres :* **${fmt(s.members)}**`,
-        `*En ligne :* **${fmt(s.online)}**`,
-        `*En vocal :* **${fmt(s.inVoice)}**`,
-        `*En stream :* **${fmt(s.streaming)}**`,
-        `*Actifs :* **${fmt(s.active)}**`,
-        `*Mute :* **${fmt(s.muted)}**`
-    ].join("\n");
-
-    const container = new ContainerBuilder().setAccentColor(PINK);
-    const icon = guild.iconURL({ extension: "png", size: 256 });
-    const textDisplay = new TextDisplayBuilder().setContent(body);
-
-    if (icon) {
-        container.addSectionComponents(
-            new SectionBuilder()
-                .addTextDisplayComponents(textDisplay)
-                .setThumbnailAccessory(new ThumbnailBuilder().setURL(icon))
-        );
-    } else {
-        container.addTextDisplayComponents(textDisplay);
-    }
-
-    return { components: [container], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
+    return card({
+        title: guild.name,
+        desc: "Statistiques du serveur",
+        thumb: imageOf(guild),
+        body: [
+            `**Membres :** ${fmt(s.members)}\n**En ligne :** ${fmt(s.online)}\n**Actifs :** ${fmt(s.active)}`,
+            `**En vocal :** ${fmt(s.inVoice)}\n**En stream :** ${fmt(s.streaming)}\n**Mute :** ${fmt(s.muted)}`
+        ]
+    });
 }
 
 async function postPanel(channel) {

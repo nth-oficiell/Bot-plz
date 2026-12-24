@@ -7,6 +7,7 @@ const logs = require('../logs');
 const snipe = require('../snipe');
 const tempbans = require('../tempbans');
 const salonsroles = require('../salonsroles');
+const warnsanctions = require('../warnsanctions');
 
 const can = (ctx, perm = P.ModerateMembers) => ctx.can([perm], { mod: true });
 const deny = ctx => ctx.fail("Tu n'as pas la permission d'utiliser cette commande.");
@@ -188,7 +189,49 @@ module.exports = [
       store.set(ctx.guild.id, 'warnings', all);
       await member.send(payload({ title: 'Avertissement', body: `Tu as reçu un avertissement sur **${ctx.guild.name}**.\n**Raison :** ${reason}\n**Total :** ${list.length} avertissement(s)`, color: COLORS.yellow })).catch(() => {});
       await logAction(ctx, 'Warn', `<@${member.id}> (\`${member.user.tag}\`)`, member.id, reason);
-      return ctx.ok('Avertissement enregistré', `**Membre :** <@${member.id}>\n**Raison :** ${reason}\n**Total :** ${list.length}`);
+      const auto = await warnsanctions.apply(ctx.guild, member, list.length, reason);
+      if (auto) await logAction(ctx, `Sanction automatique (${auto})`, `<@${member.id}> (\`${member.user.tag}\`)`, member.id, `${list.length} avertissements`);
+      return ctx.ok('Avertissement enregistré', `**Membre :** <@${member.id}>\n**Raison :** ${reason}\n**Total :** ${list.length}${auto ? `\n**Sanction automatique :** ${auto}` : ''}`);
+    }
+  },
+  {
+    name: 'warnsanction', description: 'Sanctions automatiques après X avertissements', category: 'moderation', perms: [P.ManageGuild], usage: '[on|off|add <nombre> <mute durée|kick|ban>|remove <nombre>|clear]',
+    execute: async ctx => {
+      if (!ctx.can([P.ManageGuild])) return deny(ctx);
+      const gid = ctx.guild.id;
+      const sub = (ctx.args[0] || '').toLowerCase();
+      const show = (title = 'Sanctions automatiques') => {
+        const c = warnsanctions.config(gid);
+        const rules = c.rules.length ? c.rules.map(r => `**${r.count} avertissement${r.count > 1 ? 's' : ''}** → ${warnsanctions.ruleLabel(r)}`).join('\n') : '*Aucun palier.*';
+        return ctx.note(title, `**État :** ${c.enabled ? 'activé' : 'désactivé'}\n\n${rules}\n\n-# \`+warnsanction add 3 mute 1h\` · \`+warnsanction add 5 kick\` · \`+warnsanction remove 3\` · \`+warnsanction on/off\``);
+      };
+      if (!sub || sub === 'list') return show();
+      if (sub === 'on' || sub === 'off') { warnsanctions.setConfig(gid, { enabled: sub === 'on' }); return show(sub === 'on' ? 'Sanctions automatiques activées' : 'Sanctions automatiques désactivées'); }
+      if (sub === 'clear') { warnsanctions.setConfig(gid, { rules: [] }); return show('Paliers supprimés'); }
+      if (sub === 'remove' || sub === 'del') {
+        const n = Number(ctx.args[1]);
+        const c = warnsanctions.config(gid);
+        if (!c.rules.some(r => r.count === n)) return ctx.fail('Aucun palier pour ce nombre. Exemple : `+warnsanction remove 3`');
+        warnsanctions.setConfig(gid, { rules: c.rules.filter(r => r.count !== n) });
+        return show('Palier retiré');
+      }
+      if (sub === 'add') {
+        const n = Number(ctx.args[1]);
+        const action = (ctx.args[2] || '').toLowerCase();
+        if (!Number.isInteger(n) || n < 1 || n > 100 || !warnsanctions.ACTIONS.includes(action)) return ctx.fail('Utilisation : `+warnsanction add <nombre> <mute durée|kick|ban>`\nExemple : `+warnsanction add 3 mute 1h`');
+        const rule = { count: n, action };
+        if (action === 'mute') {
+          const ms = parseDuration(ctx.args[3] || '1h');
+          if (!ms || ms < 60000 || ms > warnsanctions.MAX_MUTE) return ctx.fail('Durée de mute invalide (entre `1m` et `28j`).');
+          rule.duration = ms;
+        }
+        const c = warnsanctions.config(gid);
+        const rules = c.rules.filter(r => r.count !== n);
+        if (rules.length >= warnsanctions.MAX_RULES) return ctx.fail(`${warnsanctions.MAX_RULES} paliers maximum.`);
+        warnsanctions.setConfig(gid, { enabled: true, rules: [...rules, rule] });
+        return show('Palier enregistré');
+      }
+      return show();
     }
   },
   {
@@ -442,42 +485,6 @@ module.exports = [
     }
   },
   {
-    name: 'roleaddall', description: 'Ajouter un rôle à tous les membres du serveur', category: 'moderation', perms: [P.ManageRoles], mod: true, usage: '<@role>',
-    execute: async ctx => {
-      if (!can(ctx, P.ManageRoles)) return deny(ctx);
-      const role = resolveRole(ctx.guild, ctx.args[0]);
-      if (!role || role.id === ctx.guild.id || role.managed || !role.editable) return ctx.fail('Rôle invalide ou au-dessus de mon rôle le plus haut.');
-      if (salonsroles.roleBlocked(ctx.guild.id, 'antiaddrole', role.id)) return ctx.fail(`**${role.name}** ne peut pas être ajouté via cette commande.`);
-      const members = await ctx.guild.members.fetch();
-      const targets = [...members.values()].filter(m => !m.user.bot && !m.roles.cache.has(role.id));
-      let done = 0;
-      for (let i = 0; i < targets.length; i += 8) {
-        const res = await Promise.all(targets.slice(i, i + 8).map(m => m.roles.add(role, `Roleaddall par ${ctx.author.tag}`).then(() => true).catch(() => false)));
-        done += res.filter(Boolean).length;
-      }
-      await logAction(ctx, 'Roleaddall', `<@&${role.id}> → ${done} membre(s)`, null, `Par ${ctx.author.tag}`);
-      return ctx.ok('Rôle ajouté à tous', `<@&${role.id}> ajouté à **${done}** membre(s) (${targets.length - done} échec(s)).`);
-    }
-  },
-  {
-    name: 'roleremoveall', description: 'Retirer un rôle à tous les membres du serveur', category: 'moderation', perms: [P.ManageRoles], mod: true, usage: '<@role>',
-    execute: async ctx => {
-      if (!can(ctx, P.ManageRoles)) return deny(ctx);
-      const role = resolveRole(ctx.guild, ctx.args[0]);
-      if (!role || role.id === ctx.guild.id || role.managed || !role.editable) return ctx.fail('Rôle invalide ou au-dessus de mon rôle le plus haut.');
-      if (salonsroles.roleBlocked(ctx.guild.id, 'antidelrole', role.id)) return ctx.fail(`**${role.name}** ne peut pas être retiré via cette commande.`);
-      const members = await ctx.guild.members.fetch();
-      const targets = [...members.values()].filter(m => m.roles.cache.has(role.id));
-      let done = 0;
-      for (let i = 0; i < targets.length; i += 8) {
-        const res = await Promise.all(targets.slice(i, i + 8).map(m => m.roles.remove(role, `Roleremoveall par ${ctx.author.tag}`).then(() => true).catch(() => false)));
-        done += res.filter(Boolean).length;
-      }
-      await logAction(ctx, 'Roleremoveall', `<@&${role.id}> → ${done} membre(s)`, null, `Par ${ctx.author.tag}`);
-      return ctx.ok('Rôle retiré à tous', `<@&${role.id}> retiré à **${done}** membre(s) (${targets.length - done} échec(s)).`);
-    }
-  },
-  {
     name: 'voicekick', description: 'Déconnecter un membre d\'un salon vocal', category: 'moderation', perms: [P.MoveMembers], mod: true, usage: '<@membre> [raison]',
     execute: async ctx => {
       if (!can(ctx, P.MoveMembers)) return deny(ctx);
@@ -594,22 +601,6 @@ module.exports = [
     }
   },
   {
-    name: 'renew', description: 'Recréer le salon actuel (supprime tous les messages)', category: 'moderation', perms: [P.ManageChannels], mod: true, usage: '[#salon]',
-    execute: async ctx => {
-      if (!ctx.can([P.ManageChannels], { mod: true })) return deny(ctx);
-      const old = ctx.args[0] ? resolveChannel(ctx.guild, ctx.args[0], [ChannelType.GuildText, ChannelType.GuildAnnouncement]) : ctx.channel;
-      if (!old || typeof old.clone !== 'function') return ctx.fail('Impossible de recréer ce salon.');
-      if (salonsroles.renewProtected(old)) return ctx.fail('Ce salon est protégé contre le renew.');
-      const fresh = await old.clone({ reason: `Renew par ${ctx.author.tag}` });
-      if (old.parentId) await fresh.setParent(old.parentId, { lockPermissions: false }).catch(() => {});
-      if (typeof old.position === 'number') await fresh.setPosition(old.position).catch(() => {});
-      await old.delete(`Renew par ${ctx.author.tag}`);
-      await logAction(ctx, 'Renew', `<#${fresh.id}> (\`${fresh.name}\`)`, null, `Salon recréé par ${ctx.author.tag}`);
-      if (old.id !== ctx.channel.id) return ctx.ok('Salon recréé', `Le salon a été recréé : <#${fresh.id}>.`);
-      await fresh.send(payload({ title: 'Salon recréé', body: `Le salon a été recréé par <@${ctx.author.id}>.`, color: COLORS.yellow })).catch(() => {});
-    }
-  },
-  {
     name: 'massiverole', description: 'Ajouter ou retirer un rôle à tous les membres du serveur', category: 'moderation', perms: [P.Administrator], usage: '<add|remove> <@role>',
     execute: async ctx => {
       if (!ctx.guild.ownerId || (ctx.guild.ownerId !== ctx.author.id && !ctx.can([P.Administrator]))) return deny(ctx);
@@ -631,27 +622,21 @@ module.exports = [
     }
   },
   {
-    name: 'emoji', description: 'Ajouter des émojis personnalisés copiés depuis un autre serveur', category: 'moderation', perms: [P.ManageGuildExpressions], mod: true, usage: '<émojis...>',
-    execute: async ctx => {
-      if (!ctx.can([P.ManageGuildExpressions], { mod: true })) return deny(ctx);
-      const found = [...ctx.args.join(' ').matchAll(/<(a?):(\w{2,32}):(\d{17,20})>/g)];
-      if (!found.length) return ctx.fail('Veuillez spécifier au moins un émoji personnalisé.');
-      let added = 0;
-      for (const [, animated, name, id] of found) {
-        const url = `https://cdn.discordapp.com/emojis/${id}.${animated ? 'gif' : 'png'}`;
-        await ctx.guild.emojis.create({ attachment: url, name, reason: `Emoji ajouté par ${ctx.author.tag}` }).then(() => added++).catch(() => {});
-      }
-      if (!added) return ctx.fail("Aucun émoji n'a pu être ajouté (limite de slots ou permissions insuffisantes).");
-      return ctx.ok('Émojis ajoutés', `${added} émoji(s) ajouté(s) au serveur (${found.length - added} échec(s)).`);
-    }
-  },
-  {
     name: 'snipe', description: 'Afficher les derniers messages supprimés du salon', category: 'moderation', perms: [P.ManageMessages], mod: true, usage: '[nombre]',
     execute: ctx => {
       if (!can(ctx, P.ManageMessages)) return deny(ctx);
       const list = snipe.getDeleted(ctx.channel.id).slice(0, Math.min(Math.max(parseInt(ctx.args[0], 10) || 5, 1), 10));
       if (!list.length) return ctx.note('Snipe', '*Aucun message supprimé récemment dans ce salon.*');
       return ctx.note(`Messages supprimés (${list.length})`, list.map(m => `**${m.authorTag}** · <t:${Math.floor(m.at / 1000)}:R>\n${m.content ? m.content.slice(0, 500) : '*Aucun texte*'}${m.attachments.length ? `\n**Pièces jointes :** ${m.attachments.length}` : ''}`).join('\n\n').slice(0, 3900));
+    }
+  },
+  {
+    name: 'editsnipe', description: 'Afficher les derniers messages modifiés du salon', category: 'moderation', perms: [P.ManageMessages], mod: true, usage: '[nombre]',
+    execute: ctx => {
+      if (!can(ctx, P.ManageMessages)) return deny(ctx);
+      const list = snipe.getEdited(ctx.channel.id).slice(0, Math.min(Math.max(parseInt(ctx.args[0], 10) || 5, 1), 10));
+      if (!list.length) return ctx.note('Editsnipe', '*Aucun message modifié récemment dans ce salon.*');
+      return ctx.note(`Messages modifiés (${list.length})`, list.map(m => `**${m.authorTag}** · <t:${Math.floor(m.at / 1000)}:R>\n**Avant :** ${m.before ? m.before.slice(0, 350) : '*Aucun texte*'}\n**Après :** ${m.after ? m.after.slice(0, 350) : '*Aucun texte*'}`).join('\n\n').slice(0, 3900));
     }
   },
 ];

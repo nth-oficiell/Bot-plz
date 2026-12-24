@@ -1,40 +1,39 @@
 const {
-    SlashCommandBuilder, ChannelType, ActionRowBuilder, ChannelSelectMenuBuilder, ContainerBuilder, MessageFlags
+    SlashCommandBuilder, ChannelType, ActionRowBuilder, ChannelSelectMenuBuilder
 } = require("discord.js");
 const db = require("../lib/db");
-const { PINK, text, sep } = require("../lib/v2");
+const { card, imageOf } = require("../lib/v2");
 
 function payload(guild, ephemeral) {
     const current = db.get().generators[guild.id];
-    const container = new ContainerBuilder().setAccentColor(PINK)
-        .addTextDisplayComponents(text("## Vocaux temporaires"))
-        .addSeparatorComponents(sep())
-        .addTextDisplayComponents(text([
-            "Choisissez le salon vocal **generateur** dans le menu ci-dessous.",
-            "Quand un membre le rejoint, un vocal a son nom est cree dans la meme categorie, et supprime quand il est vide.",
-            "",
-            `**Generateur actuel :** ${current ? `<#${current}>` : "aucun"}`
-        ].join("\n")))
-        .addActionRowComponents(
+    return card({
+        title: "Vocaux temporaires",
+        desc: "Chaque membre peut avoir son propre salon vocal.",
+        thumb: imageOf(guild),
+        body: [
+            [
+                "> **1.** Choisis le salon vocal **générateur** dans le menu",
+                "> **2.** Un membre le rejoint : un vocal à son nom est créé dans la même catégorie",
+                "> **3.** Le vocal est supprimé quand il est vide"
+            ].join("\n"),
+            `**Générateur actuel :** ${current ? `<#${current}>` : "aucun"}`
+        ],
+        rows: [
             new ActionRowBuilder().addComponents(
                 new ChannelSelectMenuBuilder()
                     .setCustomId("settempvoc_select")
-                    .setPlaceholder("Choisir le salon vocal generateur")
+                    .setPlaceholder("Choisir le salon vocal générateur")
                     .setChannelTypes(ChannelType.GuildVoice)
                     .setMinValues(1)
                     .setMaxValues(1)
             )
-        );
-    return {
-        components: [container],
-        flags: MessageFlags.IsComponentsV2 | (ephemeral ? MessageFlags.Ephemeral : 0),
-        allowedMentions: { parse: [] }
-    };
+        ]
+    }, { ephemeral });
 }
 
 module.exports = {
     name: "settempvoc",
-    description: "Definir le salon vocal generateur de vocaux temporaires.",
+    description: "Définir le salon vocal générateur de vocaux temporaires.",
     aliases: [],
     permissions: [],
     guildOwnerOnly: false,

@@ -12,6 +12,7 @@ const prison = require('../src/prison');
 const tempvoice = require('../src/tempvoice');
 const compteur = require('../src/compteur');
 const salonsroles = require('../src/salonsroles');
+const embedbuilder = require('../src/embedbuilder');
 
 module.exports = {
   name: 'interactionCreate',
@@ -32,6 +33,7 @@ module.exports = {
       if (cid.startsWith('tv_')) return await tempvoice.onInteraction(interaction);
       if (cid.startsWith('cpt_')) return await compteur.onInteraction(interaction);
       if (cid.startsWith('er_')) return await salonsroles.onInteraction(interaction);
+      if (cid.startsWith('emb_')) return await embedbuilder.onInteraction(interaction);
       await onInteraction(interaction);
     } catch (e) {
       console.error('[interaction]', e);

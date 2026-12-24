@@ -3,6 +3,7 @@ module.exports = [
   require('./panel'),
   require('./config'),
   require('./whitelist'),
+  require('./joinguard'),
   require('./scan'),
   ...require('./blacklist'),
   require('./permission'),

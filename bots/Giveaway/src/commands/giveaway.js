@@ -3,10 +3,9 @@ const {
     PermissionsBitField,
     ActionRowBuilder,
     StringSelectMenuBuilder,
-    ContainerBuilder,
     MessageFlags
 } = require("discord.js");
-const { COLOR, text, separator, payload, note } = require("../utils/v2");
+const { card, note, error, success, imageOf } = require("../utils/v2");
 const giveaway = require("../giveaway");
 const panelStore = require("../panelstore");
 
@@ -26,6 +25,7 @@ const MENU_OPTIONS = [
     { label: "Modifier le nombre de gagnants", value: "winners" },
     { label: "Modifier le rôle requis", value: "role" },
     { label: "Modifier l'âge minimum du compte", value: "age" },
+    { label: "Modifier les chances bonus par rôle", value: "bonus" },
     { label: "Activer/désactiver : boosters uniquement", value: "boosters" },
     { label: "Activer/désactiver le lanceur", value: "onoff" },
     { label: "Modifier le gagnant imposé", value: "impose" },
@@ -72,18 +72,19 @@ function buildPanel(guild, customId, disabled = false) {
         ? "Clique sur Participer pour tenter ta chance !"
         : `Réagis avec ${reaction} pour participer au giveaway`;
 
-    const lines = [
-        `**Salon** : ${channel ?? "`Aucun`"}`,
-        `**Prix** : ${s.prix ? `\`${s.prix}\`` : "`Aucun`"}`,
+    const message = [
         `**Titre du message** : \`${s.title ?? DEFAULT_TITLE}\``,
         `**Description du message** : \`${s.description ?? defaultDescription}\``,
         `**Réaction** : ${reaction.startsWith("<") ? reaction : `\`${reaction}\``}`,
-        `**Mode de participation** : \`${mode === "button" ? "Bouton Participer" : "Réaction"}\``,
+        `**Mode de participation** : \`${mode === "button" ? "Bouton Participer" : "Réaction"}\``
+    ];
+    const rules = [
         `**Se termine dans** : \`${s.end ? msToTime(s.end) : "12h"}\``,
         `**Nombre de gagnants** : \`${s.winners ?? 1}\``,
         `**Rôle requis** : ${s.roleId ? (role ? `<@&${role.id}>` : "`Rôle introuvable`") : "`Aucun`"}`,
         `**Âge minimum du compte** : ${minAge > 0 ? `\`${minAge} jour${minAge > 1 ? "s" : ""}\`` : "`Aucun`"}`,
         `**Boosters uniquement** : \`${s.boostersOnly ? "Oui" : "Non"}\``,
+        `**Chances bonus** : ${giveaway.bonusLabel(s.bonus) || "`Aucune`"}`,
         `**Lanceur du giveaway** : ${s.lanceur ? (lanceur ?? `<@${s.lanceur}>`) : "`Non`"}`,
         `**Gagnant imposé** : ${impose ?? "`Non`"}`
     ];
@@ -98,14 +99,17 @@ function buildPanel(guild, customId, disabled = false) {
             .setOptions(MENU_OPTIONS)
     );
 
-    const container = new ContainerBuilder().setAccentColor(COLOR)
-        .addTextDisplayComponents(text("## Settings Giveaway"))
-        .addSeparatorComponents(separator())
-        .addTextDisplayComponents(text(lines.join("\n")))
-        .addSeparatorComponents(separator())
-        .addActionRowComponents(row);
-
-    return payload(container);
+    return card({
+        title: "Configuration du giveaway",
+        desc: "Choisis une option dans le menu pour la modifier.",
+        thumb: imageOf(guild),
+        body: [
+            `**Salon** : ${channel ?? "`Aucun`"}\n**Prix** : ${s.prix ? `\`${s.prix}\`` : "`Aucun`"}`,
+            `### Message\n${message.join("\n")}`,
+            `### Règles\n${rules.join("\n")}`
+        ],
+        rows: [row]
+    });
 }
 
 const PROMPTS = {
@@ -190,6 +194,26 @@ const PROMPTS = {
             s.roleId = role.id;
         }
     },
+    bonus: {
+        question: "Quel rôle a plus de chances, et combien de participations compte-t-il ? Ex. `@Booster 3` (3 chances au lieu d'une). Même rôle avec `1` pour le retirer, `delete` pour tout retirer. 5 rôles maximum.",
+        apply: async (answer, s, { guild }) => {
+            const content = answer.content.trim();
+            if (content.toLowerCase() === "delete") { delete s.bonus; return; }
+            const parts = content.split(/\s+/);
+            const n = Number(parts[parts.length - 1]);
+            const ref = parts.slice(0, -1).join(" ").replace(/[<@&>]/g, "");
+            let role = answer.mentions.roles.first() || guild.roles.cache.get(ref);
+            if (!role && /^\d+$/.test(ref)) role = await guild.roles.fetch(ref).catch(() => null);
+            if (!role) return `Aucun rôle trouvé. Exemple : \`@Booster 3\`.`;
+            if (!Number.isInteger(n) || n < 1 || n > 10) return "Le nombre de chances doit être entre 1 et 10.";
+            const list = (Array.isArray(s.bonus) ? s.bonus : []).filter((b) => b.roleId !== role.id);
+            if (n > 1) {
+                if (list.length >= 5) return "5 rôles bonus maximum. Retire-en un d'abord (même rôle avec `1`).";
+                list.push({ roleId: role.id, entries: n });
+            }
+            if (list.length) s.bonus = list; else delete s.bonus;
+        }
+    },
     age: {
         question: "Quel âge minimum doit avoir le compte pour participer ? (en jours, `delete` ou `0` pour supprimer)",
         apply: (answer, s) => {
@@ -218,8 +242,8 @@ async function runPanel(client, ctx) {
     const msg = await ctx.open(buildPanel(ctx.guild, customId));
     const refresh = (disabled) => msg.edit(buildPanel(ctx.guild, customId, disabled)).catch(() => null);
 
-    const flash = async (body) => {
-        const m = await ctx.tell(note(body)).catch(() => null);
+    const flash = async (body, view = error) => {
+        const m = await ctx.tell(view(body)).catch(() => null);
         if (m) setTimeout(() => { Promise.resolve(ctx.dismiss(m)).catch(() => null); }, 5000);
     };
 
@@ -228,7 +252,7 @@ async function runPanel(client, ctx) {
     let launching = false;
 
     collector.on("collect", async i => {
-        if (i.user.id !== ctx.user.id) return i.reply(note("Vous ne pouvez pas utiliser ce menu.", { ephemeral: true })).catch(() => null);
+        if (i.user.id !== ctx.user.id) return i.reply(error("Vous ne pouvez pas utiliser ce menu.", { ephemeral: true })).catch(() => null);
         await i.deferUpdate().catch(() => null);
 
         const s = state(ctx.guild.id);
@@ -303,6 +327,7 @@ async function runPanel(client, ctx) {
                     roleId: s.roleId || null,
                     minAgeDays: s.minAgeDays || 0,
                     boostersOnly: !!s.boostersOnly,
+                    bonus: s.bonus,
                     title: s.title || null,
                     description: s.description || null,
                     emoji: reaction,
@@ -316,7 +341,7 @@ async function runPanel(client, ctx) {
                 return flash(err?.message || "Impossible de lancer le giveaway. Vérifiez les permissions du bot dans ce salon.");
             }
 
-            await flash(`Giveaway lancé dans le salon ${channel}.`);
+            await flash(`Rendez-vous dans le salon ${channel}.`, (body) => success("Giveaway lancé", body));
             collector.stop();
             return null;
         }

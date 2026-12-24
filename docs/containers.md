@@ -75,11 +75,10 @@ Variantes existantes :
 - **Ghost backup JS** : accent Gestion `0x6366F1`, pied `footer = '© Glow Bots'` par défaut, émojis custom `LOADING`, `CHECK`, `TITLE`, `TRASH`, `WARN`, `ERROR`, `GEAR` dans `src/ui.js`. `edit: true` pour les mises à jour de progression.
 - **OAuth2 Restore** : accent Gestion `0x6366F1`, `container({ title, body, rows, footer })`, réponses **publiques**, sans emoji, `footer = 'Glow Bots'`.
 - **Gestion V4** : `core.js` `payload({ title, body, color = GRAY, footer, image, rows, ephemeral })` ; toutes les couleurs (`blue`, `green`, `red`, etc.) sont aliasées sur `GRAY = 0x6366F1` (style Gestion, aucun émoji) ; `footer` par défaut `BRAND = '© Glow Bots'` (mettre `footer: null` pour retirer) ; `image` ajoute une `MediaGalleryBuilder`.
-- **Musique** : accent Gestion `0x6366F1`, `container(title, body)` + `payload(c, { ephemeral })` + raccourcis `note(body)` / `panel(title, body)`.
-- **Blacklist / Giveaway** : accent Gestion `0x6366F1`, même API `container/payload/note/panel`.
-- **Voice Master** : accent Gestion `0x6366F1`, `box(lines, color)` avec texte seul, `msg(lines, { ephemeral, color })`, `edit(lines, color)`.
+- **Musique / Blacklist / Giveaway / Voice Master / Sanction** : même helper « carte », accent `0x6366F1`, succès `0x57F287`, erreur `0xED4245`. `card({ title, desc, thumb, body, image, rows, footer, color }, { ephemeral })` ; `body` accepte une liste de blocs, séparés automatiquement. Raccourcis `panel(title, body)`, `success(title, body)`, `error(body)`, `note(body)`. `imageOf(membre|serveur)` donne la vignette, `fit(lines)` coupe une liste par lignes entières, `commandLines(commandes, préfixe)` présente une aide comme Gestion. Le texte total est limité à 3800 caractères.
+- **Voice Master** : ajoute `msg`, `edit`, `done` et `fail` au helper « carte » (`src/lib/v2.js`).
 - **Shield** : accent Gestion `0x6366F1`, helpers chaînables `text(c, s)`, `sep(c)`, `payload(c)`, `ephemeral(p)`, `errorPayload`, `okPayload`, `btn(...)`, `moduleSelect(...)` ; émojis via `settings/emojis`.
-- **Sanction** : style historique `flags: 1 << 15` avec `ContainerBuilder` + lignes d'action au niveau racine (`components: [container, row]`). Préférer `MessageFlags.IsComponentsV2` et les lignes dans le container pour le code neuf.
+- **Sanction** : helper « carte » dans `utils/ui.js`, avec l'option `notify: <userId>` pour mentionner réellement le membre visé par la sanction. Les boutons sont dans le container.
 
 ### Multibot (dossier `Dmall`) — panneaux repris du fichier d'origine (`src/panel.js`, `src/embed.js`, `src/dmall.js`, `src/message.js`)
 
@@ -115,11 +114,11 @@ Variantes existantes :
 | Ghost backup JS | `0x6366F1` | Oui (émojis custom) | `© Glow Bots` | `payload` avec `footer`, `edit: true` pour la progression, titres avec émojis. |
 | Boost | `0x6366F1` | Non | `-# © Glow Bots` | `payload({ title, body, ephemeral, edit })`. |
 | OAuth2 Restore | `0x6366F1` | Non | `Glow Bots` | Réponses publiques uniquement. |
-| Musique | `0x6366F1` | Oui via helpers du bot | selon commande | `container/payload/note/panel`. |
-| Blacklist / Giveaway | `0x6366F1` | Oui via helpers | selon commande | Même API que Musique. |
-| Voice Master | `0x6366F1` | Oui | selon commande | `box` texte seul, `msg`/`edit`. |
-| Shield | `0x6366F1` | Oui via `settings/emojis` | `-# © Glow Bots` (aide) | Helpers chaînables `text/sep/box/payload`. |
-| Sanction | `0x6366F1` | Oui (boutons) | `-# © Glow Bots` | Ancien flag `1 << 15`; containers + `ActionRow` racine. |
+| Musique | `0x6366F1` + vert/rouge | Oui via helpers du bot | `-# © Glow Bots` | Helper « carte », pochette du titre en vignette. |
+| Blacklist / Giveaway | `0x6366F1` + vert/rouge | Oui via helpers | `-# © Glow Bots` | Helper « carte », avatar du membre en vignette. |
+| Voice Master | `0x6366F1` + vert/rouge | Oui | `-# © Glow Bots` | Helper « carte » + `msg`/`edit`/`done`/`fail`. |
+| Shield | `0x6366F1` + vert/rouge | Oui via `settings/emojis` | `-# © Glow Bots` | Helpers chaînables `box(color)/header/text/sep/footer/payload`. |
+| Sanction | `0x6366F1` + vert/rouge | Oui (boutons) | `-# © Glow Bots` | Helper « carte » (`utils/ui.js`), `ActionRow` dans le container. |
 
 ## 5. Règles pour les prochains projets
 
@@ -129,7 +128,7 @@ Variantes existantes :
 4. Nommer les `customId` avec un préfixe clair et un identifiant de contexte (`prefix_action:<userId|pid>`), et vérifier dans le handler que l'auteur correspond (panneau personnel) et que les valeurs choisies sont autorisées.
 5. Désactiver les contrôles pendant un traitement long, puis réactiver en éditant le panneau. Pour les mises à jour fréquentes, limiter les éditions (throttle) pour ne pas ralentir le bot.
 6. Réponses : éphémère pour les erreurs/infos personnelles et les panneaux de gestion ; public pour les panneaux destinés au serveur (OAuth2 Restore, tickets, aide) selon le style du bot. `edit: true` ne met jamais `Ephemeral`.
-7. Ne pas mettre d'emoji dans Multibot (ses boutons, menus et formulaires reprennent ceux du fichier d'origine, sans émoji) ; ne pas mettre d'emoji dans Gestion V4 / OAuth2 Restore ; ne pas ajouter de couleur d'accent à Shield ; garder `/mybot` strictement identique (md5) dans les modèles.
+7. Ne pas mettre d'emoji dans Multibot (ses boutons, menus et formulaires reprennent ceux du fichier d'origine, sans émoji) ; ne pas mettre d'emoji dans Gestion V4 / OAuth2 Restore ; garder `/mybot` strictement identique (md5) dans les modèles.
 8. Les copies vendues par le produit `Manager` sont nettoyées automatiquement : marque `Glow Bots` remplacée par le nom du produit et lien support Glow Bots retiré. Ne pas mettre de pub externe dans les modèles de bots.
 9. Tester sans vrai Discord : construire les payloads et vérifier `toJSON()`, les flags (`IsComponentsV2`, `Ephemeral`), les `customId` et les refus (mauvais membre, valeur invalide). Nettoyer `.tmp` et les dossiers `data/` de test après.
 
@@ -142,7 +141,7 @@ Variantes existantes :
 - `bots/Gestion V4/src/ui.js`, `bots/Gestion V4/src/core.js`, `bots/Gestion V4/src/container.js` — style tout gris, aide/builder.
 - `bots/Ghost backup JS/src/ui.js`, `bots/Ghost backup JS/src/panel.js` — émojis custom et progression.
 - `bots/Boost/src/ui.js`, `bots/OAuth2 Restore/src/ui.js`, `bots/Manager/src/ui.js` — helper `payload/container` simple.
-- `bots/Shield/src/utils/ui.js`, `bots/Shield/src/commands/help.js` — style sans accent.
+- `bots/Shield/src/utils/ui.js`, `bots/Shield/src/commands/help.js` — helpers chaînables.
 - `bots/Musique/src/v2.js`, `bots/Blacklist/src/utils/v2.js`, `bots/Giveaway/src/utils/v2.js`, `bots/Voice Master/src/lib/v2.js` — styles colorés.
-- `bots/Sanction/utils/components.js` — style historique.
+- `bots/Sanction/utils/ui.js`, `bots/Sanction/utils/components.js` — helper « carte » et panneaux à boutons.
 - `bots/*/commands/mybot.js` — modèle `/mybot` identique (ne pas modifier).

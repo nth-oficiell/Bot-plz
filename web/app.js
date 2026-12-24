@@ -7,6 +7,28 @@
   // - /api/servers  : servers[].bots = un nombre (owner) ou une liste de bots (client).
   const app = document.getElementById('app');
   const modalRoot = document.getElementById('modal-root');
+  // Infobulle du graphique des statistiques (survol ou focus clavier d'un jour).
+  const showStatTip = e => {
+    const day = e.target.closest && e.target.closest('.st-day');
+    const wrap = day && day.closest('.st-wrap');
+    const tip = wrap && wrap.querySelector('.st-tip');
+    if (!tip) return;
+    const box = day.querySelector('.st-hit').getBoundingClientRect();
+    const host = wrap.getBoundingClientRect();
+    tip.textContent = day.dataset.tip;
+    tip.hidden = false;
+    tip.style.left = `${Math.min(host.width - 70, Math.max(70, box.left - host.left + box.width / 2))}px`;
+    tip.style.top = `${box.top - host.top + 8}px`;
+  };
+  const hideStatTip = e => {
+    const wrap = e.target.closest && e.target.closest('.st-wrap');
+    const tip = wrap && wrap.querySelector('.st-tip');
+    if (tip && !(e.relatedTarget && wrap.contains(e.relatedTarget) && e.relatedTarget.closest('.st-day'))) tip.hidden = true;
+  };
+  modalRoot.addEventListener('mouseover', showStatTip);
+  modalRoot.addEventListener('focusin', showStatTip);
+  modalRoot.addEventListener('mouseout', hideStatTip);
+  modalRoot.addEventListener('focusout', hideStatTip);
   const toastRoot = document.getElementById('toasts');
 
   const PRODUCT_COLORS = {
@@ -55,6 +77,8 @@
     bl_remove: ['Retrait blacklist', 'ok'],
     maintenance: ['Maintenance', 'warn'],
     errors_clear: ['Journal vidé', 'muted'],
+    gestion_config: ['Réglages serveur', 'muted'],
+    bot_settings: ['Réglages du bot', 'muted'],
   };
   const BULK_META = {
     start: ['Tout démarrer', 'Tous les bots éligibles (token valide, non suspendus, non expirés) seront démarrés.', 'Tout démarrer', false],
@@ -211,6 +235,7 @@
     if (S.view === 'bots') return S.me && S.me.isOwner ? 'Tous les bots' : 'Mes bots';
     if (S.view === 'servers') return 'Serveurs';
     if (S.view === 'errors') return 'Erreurs';
+    if (S.view === 'monitor') return 'Supervision';
     if (S.view === 'blacklist') return 'Blacklist';
     if (S.view === 'audit') return 'Historique';
     return 'Mon compte';
@@ -218,30 +243,40 @@
 
   // ---------------------------------- connexion ----------------------------------
 
+  const euros = (n) => `${Number(n).toLocaleString('fr-FR')} €`;
+
   function loginHtml() {
-    const configured = S.configured;
-    const setup = configured ? '' : `
-      <div class="setup-box">
-        <b>Connexion Discord indisponible.</b> Le bot manager n'est pas encore connecté à Discord.
-        Vérifie qu'il est démarré (token valide dans <code>config.js</code>), puis recharge cette page.
-      </div>`;
+    const shop = S.shop || { prices: {}, durations: [], faq: [] };
+    const okPrice = (v) => v !== null && v !== '' && Number.isFinite(Number(v)) && Number(v) > 0;
+    const months = shop.durations.some((d) => d.months === S.months) ? S.months : ((shop.durations[0] && shop.durations[0].months) || 1);
+    const login = S.configured
+      ? '<a class="btn-discord" href="/auth/login">Se connecter avec Discord</a>'
+      : '<button class="btn-discord" disabled>Connexion indisponible</button>';
+    const products = Object.entries(shop.prices).filter(([, p]) => p && okPrice(p[months]))
+      .map(([name, p]) => `<div class="card product"><h3>${esc(name)}</h3><div class="stat-value">${euros(p[months])}</div></div>`).join('');
+    const durations = shop.durations.map((d) => `<button type="button" class="btn ${d.months === months ? 'primary' : ''}" data-months="${Number(d.months)}" aria-pressed="${d.months === months}">${esc(d.label)}</button>`).join('');
+    const faq = shop.faq.map((f) => `<details class="card"><summary>${esc(f.q)}</summary><p>${esc(String(f.a).replace(/`/g, ''))}</p></details>`).join('');
     return `
-      <div class="login-wrap">
-        <div class="login-card">
-          <div class="brand-row">
-            <div class="brand-logo">${esc(initialOf(S.brand))}</div>
-            <div><div class="brand-name">${esc(S.brand)}</div><div class="brand-sub">Panneau de gestion</div></div>
-          </div>
-          <h1>Connexion</h1>
-          <p>Connecte-toi avec le compte Discord qui possède tes bots (ou un compte owner).</p>
-          ${configured
-            ? `<a class="btn-discord" href="/auth/login">Se connecter avec Discord</a>`
-            : `<button class="btn-discord" disabled>Connexion indisponible</button>`}
-          <div class="login-note">La connexion se fait avec Discord. Aucun mot de passe n'est demandé.</div>
-          ${setup}
-        </div>
+      <div class="home">
+        <header class="home-nav"><div class="brand-name">${esc(S.brand)}</div><a href="#tarifs">Tarifs</a><a href="#faq">Questions</a><a href="https://discord.gg/aHF89FbYR3" target="_blank" rel="noopener">Support</a></header>
+        <section class="home-hero">
+          <h1>Ton bot Discord, à toi, prêt à tourner</h1>
+          <p>Choisis un bot ${esc(S.brand)}, puis gère-le depuis ton panneau : démarrage, statut et réglages.</p>
+          <div class="home-login">${login}</div>
+        </section>
+        <section id="tarifs"><h2>Nos bots et leurs tarifs</h2>${products ? `<div class="home-durations">${durations}</div><div class="bot-grid">${products}</div>` : '<p class="hint">Les tarifs arrivent bientôt. Passe sur le Discord pour en savoir plus.</p>'}</section>
+        <section id="faq"><h2>Questions fréquentes</h2><div class="list">${faq}</div></section>
       </div>`;
   }
+
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-months]');
+    if (!b || S.me) return;
+    S.months = Number(b.dataset.months);
+    const y = window.scrollY;
+    render();
+    window.scrollTo(0, y);
+  });
 
   // ---------------------------------- contenu ----------------------------------
 
@@ -497,6 +532,19 @@
     }).join('')}</div>`;
   }
 
+  function viewSwitchBtn(small) {
+    const me = S.me;
+    if (!me || !me.realOwner) return '';
+    const cls = small ? 'btn ghost small view-switch' : 'btn ghost view-switch';
+    return me.clientMode
+      ? `<button class="${cls} on" data-action="view-owner" title="Tu vois le panneau comme un client">Revenir en mode owner</button>`
+      : `<button class="${cls}" data-action="view-client" title="Voir le panneau comme un client : seulement tes bots, sans les droits owner">Passer en mode client</button>`;
+  }
+
+  function roleLabel(me) {
+    return me.isOwner ? 'Owner' : (me.clientMode ? 'Client (mode owner en pause)' : 'Client');
+  }
+
   function accountHtml() {
     const me = S.me;
     return `
@@ -505,9 +553,9 @@
           <img class="avatar" src="${esc(me.avatar)}" alt="">
           <div>
             <div class="profile-name">${esc(me.globalName || me.username)}</div>
-            <div class="muted">@${esc(me.username)} · <span class="user-role ${me.isOwner ? 'owner' : ''}">${me.isOwner ? 'Owner' : 'Client'}</span></div>
+            <div class="muted">@${esc(me.username)} · <span class="user-role ${me.isOwner ? 'owner' : ''}">${esc(roleLabel(me))}</span></div>
           </div>
-          <div style="margin-left:auto"><button class="btn ghost" data-action="logout">Se déconnecter</button></div>
+          <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">${viewSwitchBtn(false)}<button class="btn ghost" data-action="logout">Se déconnecter</button></div>
         </div>
         <div class="kv" style="margin-top:16px">
           <div class="mini"><span>ID Discord</span><b>${esc(me.id)}</b></div>
@@ -518,6 +566,32 @@
       </div>`;
   }
 
+  const duration = (ms) => `${Math.floor(ms / 86400000)} j ${Math.floor(ms / 3600000) % 24} h ${Math.floor(ms / 60000) % 60} min`;
+
+  function monitorHtml() {
+    const m = S.monitor;
+    if (!m) return '<div class="card muted">Chargement…</div>';
+    const p = m.process;
+    const stats = p ? `<div class="stats-grid">${[['RAM (tous les bots)', `${p.ram} Mo`], ['CPU moyen', `${p.cpu} %`], ['En marche depuis', duration(p.uptime)]].map(([k, v]) => `<div class="stat-card"><div class="stat-label">${k}</div><div class="stat-value">${v}</div></div>`).join('')}</div>` : '';
+    const rows = m.bots.map((b) => `<div class="list-row"><div class="list-main"><div class="list-name">${esc(b.name)} (n°${b.id})</div><div class="list-sub">${b.up ? `En ligne depuis ${duration(b.uptime)}, ping ${b.ping} ms` : 'Hors ligne'}</div></div><span class="pill ${b.up ? 'ok' : 'muted'}"><span class="dot"></span>${b.up ? 'En ligne' : 'Arrêté'}</span></div>`).join('');
+    const term = m.lines ? `<div class="card"><h3 class="card-title">Console</h3><pre class="console">${m.lines.map((l) => `<span class="${l.level}">${new Date(l.at).toLocaleTimeString('fr-FR')} ${esc(l.text)}</span>`).join('\n') || 'Aucun message.'}</pre></div>` : '';
+    return `${stats}<div class="list">${rows || '<div class="card muted">Aucun bot.</div>'}</div>${term}`;
+  }
+
+  async function loadMonitor() {
+    if (S.view !== 'monitor' || !S.me || document.hidden) return;
+    try {
+      S.monitor = await api('/api/monitor');
+      const el = document.getElementById('content');
+      if (el && S.view === 'monitor') {
+        el.innerHTML = monitorHtml();
+        const pre = el.querySelector('.console');
+        if (pre) pre.scrollTop = pre.scrollHeight;
+      }
+    } catch {}
+  }
+  setInterval(loadMonitor, 5000);
+
   function contentHtml() {
     if (S.view === 'overview') return overviewHtml();
     if (S.view === 'bots') return botsHtml();
@@ -525,6 +599,7 @@
     if (S.view === 'errors') return errorsHtml();
     if (S.view === 'blacklist') return blacklistHtml();
     if (S.view === 'audit') return auditHtml();
+    if (S.view === 'monitor') return monitorHtml();
     return accountHtml();
   }
 
@@ -538,10 +613,12 @@
       ['servers', 'Serveurs'],
       ['errors', 'Erreurs'],
       ...(me.isOwner ? [['blacklist', 'Blacklist']] : []),
+      ['monitor', 'Supervision'],
       ['audit', 'Historique'],
       ['account', 'Mon compte'],
     ];
-    const navSelect = `<select class="filter-select nav-select" data-view-select aria-label="Choisir une page">${views.map(([id, label]) => `<option value="${id}" ${S.view === id ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
+    const navIcons = {overview: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',bots: 'M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01',servers: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',errors: 'M12 3l10 18H2zM12 10v5M12 18h.01',blacklist: 'M12 3a9 9 0 100 18 9 9 0 000-18zM6 6l12 12',monitor: 'M3 12h4l3-8 4 16 3-8h4', audit: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2',account: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0'};
+    const navHtml = views.map(([id, label]) => `<button type="button" class="nav-item" data-view="${id}" ${S.view === id ? 'aria-current="page"' : ''}><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${navIcons[id]}"/></svg>${label}</button>`).join('');
     return `
       <div class="layout">
         <aside class="sidebar">
@@ -549,12 +626,14 @@
             <div class="brand-logo">${esc(initialOf(S.brand))}</div>
             <div><div class="brand-name">${esc(S.brand)}</div><div class="brand-sub">Panneau de gestion</div></div>
           </div>
-          <nav class="nav" aria-label="Pages">${navSelect}</nav>
+          <nav class="nav" aria-label="Pages">${navHtml}</nav>
           <div class="side-foot">
             <div class="user-card">
               <img class="avatar" src="${esc(me.avatar)}" alt="">
-              <div class="user-meta"><div class="user-name">${esc(me.globalName || me.username)}</div><div class="user-role ${me.isOwner ? 'owner' : ''}">${me.isOwner ? 'Owner' : 'Client'}</div></div>
+              <div class="user-meta"><div class="user-name">${esc(me.globalName || me.username)}</div><div class="user-role ${me.isOwner ? 'owner' : ''}">${me.isOwner ? 'Owner' : (me.clientMode ? 'Mode client' : 'Client')}</div></div>
             </div>
+            ${themeSwitchHtml()}
+            ${viewSwitchBtn(true)}
             <button class="btn ghost small" data-action="logout">Se déconnecter</button>
           </div>
         </aside>
@@ -566,6 +645,7 @@
               <button class="btn ghost" data-action="refresh">${ICONS.refresh}Actualiser</button>
             </div>
           </header>
+          ${me.clientMode ? `<div class="view-banner"><span><b>Mode client</b> : tu vois seulement tes bots, avec les droits d’un client.</span><button class="btn small" data-action="view-owner">Revenir en mode owner</button></div>` : ''}
           <section id="content" class="content">${contentHtml()}</section>
         </main>
       </div>`;
@@ -594,7 +674,7 @@
     const typeOpts = STATUS_TYPES.map(t => `<option value="${esc(t)}" ${t === st.type ? 'selected' : ''}>${esc(t)}</option>`).join('');
     const presOpts = PRESENCES.map(([v, l]) => `<option value="${esc(v)}" ${v === st.presence ? 'selected' : ''}>${esc(l)}</option>`).join('');
     const servers = (d.servers || []).length
-      ? d.servers.map(s => `<div class="list-row"><div class="srv-ico">${s.icon ? `<img src="${esc(s.icon)}" alt="">` : esc(initialOf(s.name))}</div><div class="list-main"><div class="list-name">${esc(s.name)}</div><div class="list-sub">#${esc(s.id)}</div></div><div class="list-side"><b>${fmtCount(s.members)}</b>membres</div></div>`).join('')
+      ? d.servers.map(s => `<div class="list-row"><div class="srv-ico">${s.icon ? `<img src="${esc(s.icon)}" alt="">` : esc(initialOf(s.name))}</div><div class="list-main"><div class="list-name">${esc(s.name)}</div><div class="list-sub">#${esc(s.id)}</div></div><div class="list-side"><b>${fmtCount(s.members)}</b>membres</div>${d.stats ? `<button class="btn small ghost" type="button" data-action="stats-open" data-gid="${esc(s.id)}">Stats</button>` : ''}${d.configurable ? `<button class="btn small" type="button" data-action="gv4-open" data-gid="${esc(s.id)}">Réglages</button>` : ''}${d.guildSettings ? `<button class="btn small${d.configurable ? ' ghost' : ''}" type="button" data-action="bs-open" data-gid="${esc(s.id)}">${d.configurable ? 'Sanctions auto' : 'Réglages'}</button>` : ''}</div>`).join('')
       : `<div class="empty"><b>Aucun serveur</b>${d.online ? "Ce bot n'est dans aucun serveur." : 'Le bot doit être en ligne pour afficher ses serveurs.'}</div>`;
     const errors = (d.errors || []).length
       ? d.errors.slice(0, 8).map(e => `<div class="err-row"><div class="err-head"><span class="pill danger">${esc(e.source || 'erreur')}</span><span>${esc(fmtAgo(e.at))}</span></div><div class="err-msg">${esc(e.message)}</div></div>`).join('')
@@ -665,6 +745,10 @@
             <div class="mini"><span>Token</span><b>${d.hasToken ? 'Enregistré' : 'Manquant'}</b></div>
           </div>
           ${d.suspended ? `<div class="setup-box"><b>Bot suspendu.</b> ${esc(d.suspendedReason || 'Contacte le support.')}</div>` : ''}
+          ${d.botSettings || d.configurable || d.guildSettings ? `<div class="settings-bar">
+            <div><b>Réglages</b><div class="muted small">${d.configurable || d.guildSettings ? 'Ouvre « Serveurs » puis « Réglages » à côté d’un serveur pour ses réglages à lui.' : 'Ce bot se règle pour tous ses serveurs à la fois.'}</div></div>
+            ${d.botSettings ? `<button class="btn small primary" type="button" data-action="bs-open">Configuration du bot</button>` : ''}
+          </div>` : ''}
           <div class="fold-stack">
             ${ownerTools}
             ${foldHtml('rename', 'Renommer le bot', `<form data-form="rename" data-id="${esc(d.id)}" class="inline-form">
@@ -685,6 +769,328 @@
           ${d.code ? `<div class="code-box">Code de récupération : <code>${esc(d.code)}</code> — utile si ton compte Discord est banni (commande <code>/recupbot</code>).</div>` : ''}
         </div>
       </div>`;
+  }
+
+  // ------------------------- réglages Gestion V4 d'un serveur -------------------------
+
+  function gv4Options(list, selected, extra) {
+    return (extra || []).concat(list.map(c => [c.id, c.name])).map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(selected ?? '') ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  }
+
+  function gv4Check(name, label, on) {
+    return `<label class="gv4-check"><input type="checkbox" name="${esc(name)}" ${on ? 'checked' : ''}> <span>${esc(label)}</span></label>`;
+  }
+
+  function gv4Multi(name, list, selected, prefix) {
+    const set = new Set((selected || []).map(String));
+    return `<select name="${esc(name)}" multiple size="6" class="gv4-multi">${list.map(c => `<option value="${esc(c.id)}" ${set.has(String(c.id)) ? 'selected' : ''}>${esc(prefix(c) + c.name)}</option>`).join('')}</select>`;
+  }
+
+  function gv4RewardRow(r, roles) {
+    const opts = roles.filter(x => x.usable || x.id === r.roleId).map(x => `<option value="${esc(x.id)}" ${x.id === r.roleId ? 'selected' : ''}>@${esc(x.name)}</option>`).join('');
+    return `<div class="gv4-reward"><input type="number" min="1" max="500" data-rw="level" value="${esc(r.level || '')}" placeholder="Niveau"><select data-rw="role"><option value="">Choisir un rôle…</option>${opts}</select><button class="btn small ghost" type="button" data-action="gv4-rw-del">Retirer</button></div>`;
+  }
+
+  function gv4ModalHtml() {
+    const c = S.gv4;
+    const d = S.detail;
+    if (!c) return '';
+    const l = c.levels;
+    const chName = ch => (ch.type === 4 ? 'Catégorie · ' : ch.type === 2 || ch.type === 13 ? 'Vocal · ' : '#');
+    const textCh = c.channels;
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal" role="dialog" aria-modal="true">
+          <div class="modal-head">
+            <div>
+              <h3 style="margin:0;font-size:18px">Réglages de ${esc(c.guild.name)}</h3>
+              <div class="muted small">${esc(d.name || d.product)} · ces réglages ne valent que pour ce serveur</div>
+            </div>
+            <button class="icon-btn" type="button" data-action="back-detail" aria-label="Retour">${ICONS.close}</button>
+          </div>
+          <form data-form="gv4" data-id="${esc(d.id)}" data-gid="${esc(c.guild.id)}">
+            <div class="fold-stack">
+              ${foldHtml('gv4-general', 'Général', `
+                <div class="form-row">
+                  <div class="field"><label>Préfixe</label><input name="prefix" maxlength="5" value="${esc(c.prefix)}" placeholder="${esc(c.defaultPrefix)}"></div>
+                  <div class="field"><label>Salon des logs</label><select name="logsChannel">${gv4Options(textCh, c.logsChannel, [['', 'Aucun']])}</select></div>
+                </div>`, isGv4Open('gv4-general', true))}
+              ${foldHtml('gv4-levels', 'Niveaux', `
+                ${gv4Check('lv_enabled', 'Activer le système de niveaux', l.enabled)}
+                <div class="form-row">
+                  <div class="field"><label>XP minimum par message</label><input type="number" name="lv_xpMin" min="1" max="500" value="${esc(l.xpMin)}"></div>
+                  <div class="field"><label>XP maximum par message</label><input type="number" name="lv_xpMax" min="1" max="1000" value="${esc(l.xpMax)}"></div>
+                  <div class="field"><label>Délai entre deux gains (s)</label><input type="number" name="lv_cooldown" min="0" max="3600" value="${esc(l.cooldown)}"></div>
+                </div>
+                <div class="field"><label>Annonce des passages de niveau</label><select name="lv_channelId">${gv4Options(textCh, l.channelId ?? '', [['', 'Dans le salon du message'], ['off', 'Ne pas annoncer']])}</select></div>
+                <div class="field"><label>Message d'annonce</label><input name="lv_message" maxlength="500" value="${esc(l.message)}"><div class="muted small">Variables : {user}, {username}, {level}, {server}</div></div>
+                ${gv4Check('lv_stack', 'Garder tous les rôles de niveau (sinon seulement le plus haut)', l.stack)}
+                <div class="field"><label>Rôles gagnés par niveau</label>
+                  <div class="gv4-rewards">${l.rewards.map(r => gv4RewardRow(r, c.roles)).join('')}</div>
+                  <button class="btn small" type="button" data-action="gv4-rw-add">Ajouter une récompense</button>
+                </div>
+                <div class="form-row">
+                  <div class="field"><label>Salons sans XP</label>${gv4Multi('lv_noXpChannels', c.noXpChannelChoices, l.noXpChannels, chName)}</div>
+                  <div class="field"><label>Rôles sans XP</label>${gv4Multi('lv_noXpRoles', c.roles, l.noXpRoles, () => '@')}</div>
+                </div>
+                <div class="muted small">Ctrl + clic pour en choisir plusieurs.</div>`, isGv4Open('gv4-levels', true))}
+              ${foldHtml('gv4-automod', 'Automod', c.automod.map(a => gv4Check(`am_${a.key}`, a.label, a.on)).join(''), isGv4Open('gv4-automod'))}
+              ${foldHtml('gv4-protect', 'Protections antiraid', `
+                <div class="gv4-grid">${c.protections.map(a => gv4Check(`pr_${a.key}`, a.label, a.on)).join('')}</div>
+                <div class="field"><label>Punition</label><select name="punition">${c.punitions.map(p => `<option value="${esc(p)}" ${p === c.punition ? 'selected' : ''}>${esc({ derank: 'Retirer les rôles', kick: 'Expulser', ban: 'Bannir' }[p] || p)}</option>`).join('')}</select></div>`, isGv4Open('gv4-protect'))}
+            </div>
+            <div class="form-actions">
+              <button class="btn ghost small" type="button" data-action="back-detail">Retour</button>
+              <button class="btn primary small" type="submit">Enregistrer</button>
+            </div>
+          </form>
+        </div>
+      </div>`;
+  }
+
+  // ---- réglages génériques (tous les bots) : le serveur envoie un schéma de champs ----
+  function bsFieldHtml(f, c) {
+    const name = `f_${f.key}`;
+    const ro = f.readOnly ? 'disabled' : '';
+    const hint = f.readOnly ? 'Réservé aux owners.' : (f.hint || '');
+    const wrap = (inner, full) => `<div class="field${full ? ' full' : ''}"><label>${esc(f.label)}</label>${inner}${hint ? `<div class="muted small">${esc(hint)}</div>` : ''}</div>`;
+    if (f.type === 'bool') return `<div class="bs-check">${gv4Check(name, f.label, f.value).replace('<input', `<input ${ro}`)}</div>`;
+    if (f.type === 'select') return wrap(`<select name="${esc(name)}" ${ro}>${f.options.map(o => `<option value="${esc(o.value)}" ${o.value === f.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`);
+    if (f.type === 'channel') {
+      const list = (c.channels && c.channels[f.source === 'voice' ? 'voice' : 'text']) || [];
+      const pre = f.source === 'voice' ? '🔊 ' : '#';
+      return wrap(`<select name="${esc(name)}" ${ro}>${gv4Options(list.map(x => ({ id: x.id, name: pre + x.name })), f.value || '', [['', 'Aucun']])}</select>`);
+    }
+    if (f.type === 'role') {
+      const list = c.roles || [];
+      return wrap(`<select name="${esc(name)}" ${ro}>${gv4Options(list.map(x => ({ id: x.id, name: '@' + x.name })), f.value || '', [['', 'Aucun']])}</select>`);
+    }
+    if (f.type === 'roles') return wrap(`${gv4Multi(name, (c.roles || []).filter(r => r.usable || (f.value || []).includes(r.id)), f.value, () => '@')}<div class="muted small">Ctrl + clic pour en choisir plusieurs.</div>`, true);
+    if (f.type === 'textarea') return wrap(`<textarea name="${esc(name)}" rows="3" maxlength="${esc(f.maxLength || 2000)}" placeholder="${esc(f.placeholder || '')}" ${ro}>${esc(f.value || '')}</textarea>`, true);
+    if (f.type === 'number') return wrap(`<input type="number" name="${esc(name)}" ${f.min != null ? `min="${esc(f.min)}"` : ''} ${f.max != null ? `max="${esc(f.max)}"` : ''} value="${esc(f.value ?? '')}" ${ro}>`);
+    if (f.type === 'secret') return wrap(`<input type="password" name="${esc(name)}" autocomplete="new-password" placeholder="${f.isSet ? '•••••••• (déjà rempli)' : 'Non rempli'}" ${ro}>`);
+    return wrap(`<input name="${esc(name)}" maxlength="${esc(f.maxLength || 300)}" value="${esc(f.value ?? '')}" placeholder="${esc(f.placeholder || '')}" ${ro}>`);
+  }
+
+  function bsModalHtml() {
+    const c = S.bs;
+    const d = S.detail;
+    if (!c) return '';
+    const many = c.sections.length > 1;
+    const body = c.sections.map((sec, i) => {
+      // Les champs qui partagent un « row » (ex. un palier) s'affichent sur une même ligne.
+      const parts = [];
+      for (const f of sec.fields) {
+        const prev = parts[parts.length - 1];
+        if (f.row && prev && prev.row === f.row) prev.fields.push(f);
+        else parts.push({ row: f.row || null, fields: [f] });
+      }
+      const grid = parts.map(p => (p.row
+        ? `<div class="bs-row"><div class="bs-row-label">${esc(p.row)}</div><div class="bs-row-fields">${p.fields.map(f => bsFieldHtml(f, c)).join('')}</div></div>`
+        : p.fields.map(f => bsFieldHtml(f, c)).join(''))).join('');
+      const inner = `${sec.desc ? `<p class="muted small" style="margin:0 0 10px">${esc(sec.desc)}</p>` : ''}<div class="bs-grid">${grid}</div>`;
+      return many ? foldHtml(`bs-${sec.id}`, esc(sec.title), inner, isGv4Open(`bs-${sec.id}`, i === 0)) : inner;
+    }).join('');
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal" role="dialog" aria-modal="true">
+          <div class="modal-head">
+            <div>
+              <h3 style="margin:0;font-size:18px">${esc(c.scope === 'guild' ? `Réglages de ${c.guild.name}` : 'Configuration du bot')}</h3>
+              <div class="muted small">${esc(d.name || d.product)} · ${c.scope === 'guild' ? 'ces réglages ne valent que pour ce serveur' : 'valable sur tous ses serveurs'}</div>
+            </div>
+            <button class="icon-btn" type="button" data-action="back-detail" aria-label="Retour">${ICONS.close}</button>
+          </div>
+          <form data-form="bs" data-id="${esc(d.id)}" data-gid="${esc(c.scope === 'guild' ? c.guild.id : '')}">
+            ${many ? `<div class="fold-stack">${body}</div>` : body}
+            <div class="form-actions">
+              <button class="btn ghost small" type="button" data-action="back-detail">Retour</button>
+              <button class="btn primary small" type="submit">Enregistrer</button>
+            </div>
+          </form>
+        </div>
+      </div>`;
+  }
+
+  // ---------- Statistiques d'un serveur ----------
+  async function openStats(gid, days) {
+    if (!S.detail) return;
+    try {
+      S.stats = await api(`/api/bots/${S.detail.id}/guilds/${gid}/stats?days=${days === 30 ? 30 : 7}`);
+      S.modal = 'stats';
+      renderModal();
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  }
+
+  function statsChartSvg(days) {
+    // Barres groupées : arrivées (série 1) et départs (série 2), un groupe par jour.
+    const W = 640, H = 220, padL = 34, padB = 26, padT = 10, padR = 6;
+    const max = Math.max(1, ...days.map(d => Math.max(d.joins, d.leaves)));
+    const step = Math.max(1, Math.ceil(max / 4));
+    const top = step * 4;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const gw = plotW / days.length;
+    const bw = Math.max(3, Math.min(18, (gw - 6) / 2 - 1));
+    const y = v => padT + plotH - (v / top) * plotH;
+    const dayLabel = iso => { const [, m, dd] = iso.split('-'); return `${Number(dd)}/${Number(m)}`; };
+    const every = days.length > 10 ? Math.ceil(days.length / 8) : 1;
+    const bar = (x, v, cls) => {
+      if (!v) return '';
+      const h = Math.max(2, plotH - (y(v) - padT));
+      const yy = padT + plotH - h, r = Math.min(4, bw / 2, h);
+      // Bout arrondi en haut, ancré à la ligne de base.
+      return `<path class="${cls}" d="M${x},${padT + plotH} V${yy + r} Q${x},${yy} ${x + r},${yy} H${x + bw - r} Q${x + bw},${yy} ${x + bw},${yy + r} V${padT + plotH} Z"/>`;
+    };
+    let grid = '';
+    for (let i = 0; i <= 4; i++) {
+      const v = step * i, yy = y(v);
+      grid += `<line class="st-grid" x1="${padL}" x2="${W - padR}" y1="${yy}" y2="${yy}"/><text class="st-axis" x="${padL - 6}" y="${yy + 4}" text-anchor="end">${v}</text>`;
+    }
+    const groups = days.map((d, i) => {
+      const x0 = padL + i * gw + (gw - (bw * 2 + 2)) / 2;
+      const label = (i % every === 0 && days.length - 1 - i >= Math.ceil(every / 2)) || i === days.length - 1 ? `<text class="st-axis" x="${padL + i * gw + gw / 2}" y="${H - 8}" text-anchor="middle">${dayLabel(d.date)}</text>` : '';
+      return `<g class="st-day" tabindex="0" data-tip="${esc(`${dayLabel(d.date)} · ${d.joins} arrivée${d.joins > 1 ? 's' : ''} · ${d.leaves} départ${d.leaves > 1 ? 's' : ''}`)}">
+        <rect class="st-hit" x="${padL + i * gw}" y="${padT}" width="${gw}" height="${plotH}"/>
+        ${bar(x0, d.joins, 'st-b1')}${bar(x0 + bw + 2, d.leaves, 'st-b2')}${label}</g>`;
+    }).join('');
+    return `<svg class="st-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Arrivées et départs par jour">${grid}<line class="st-base" x1="${padL}" x2="${W - padR}" y1="${padT + plotH}" y2="${padT + plotH}"/>${groups}</svg>`;
+  }
+
+  function statsModalHtml() {
+    const c = S.stats;
+    const d = S.detail;
+    if (!c) return '';
+    const t = c.totals;
+    const sanctions = t.bans + t.kicks + t.timeouts;
+    const net = t.joins - t.leaves;
+    const off = new Set(c.unavailable || []);
+    const na = (...keys) => keys.every(k => off.has(k));
+    const NA = 'Non suivi par ce bot';
+    const tile = (label, value, sub) => `<div class="st-tile"><div class="st-label">${esc(label)}</div><div class="st-value">${esc(value)}</div>${sub ? `<div class="st-sub">${esc(sub)}</div>` : ''}</div>`;
+    const empty = !c.since;
+    const rows = c.days.slice().reverse().map(r => `<tr><td>${esc(r.date.split('-').reverse().join('/'))}</td><td>${off.has('joins') ? '—' : r.joins}</td><td>${off.has('leaves') ? '—' : r.leaves}</td><td>${off.has('messages') ? '—' : fmtCount(r.messages)}</td><td>${off.has('bans') ? '—' : r.bans}</td><td>${off.has('kicks') ? '—' : r.kicks}</td><td>${off.has('timeouts') ? '—' : r.timeouts}</td></tr>`).join('');
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="st-title">
+          <div class="modal-head">
+            <div>
+              <h3 id="st-title" style="margin:0;font-size:18px">${esc(c.guild.name || 'Serveur')}</h3>
+              <div class="muted small">${esc(d.name || d.product)} · ${c.guild.members != null ? `${fmtCount(c.guild.members)} membres · ` : ''}statistiques des ${c.period} derniers jours</div>
+            </div>
+            <button class="icon-btn" type="button" data-action="back-detail" aria-label="Retour">${ICONS.close}</button>
+          </div>
+          <div class="seg" role="tablist" aria-label="Période">
+            <button type="button" role="tab" aria-selected="${c.period === 7}" class="${c.period === 7 ? 'on' : ''}" data-action="stats-period" data-days="7" data-gid="${esc(c.guild.id)}">7 jours</button>
+            <button type="button" role="tab" aria-selected="${c.period === 30}" class="${c.period === 30 ? 'on' : ''}" data-action="stats-period" data-days="30" data-gid="${esc(c.guild.id)}">30 jours</button>
+          </div>
+          ${empty ? `<div class="empty small" style="margin-top:14px">Pas encore de chiffres pour ce serveur. Le bot compte à partir de maintenant : reviens demain.</div>` : `
+          <div class="st-tiles">
+            ${na('joins') ? tile('Arrivées', '—', NA) : tile('Arrivées', fmtCount(t.joins))}
+            ${na('leaves') ? tile('Départs', '—', NA) : tile('Départs', fmtCount(t.leaves))}
+            ${na('joins', 'leaves') ? '' : tile('Solde', (net > 0 ? '+' : '') + fmtCount(net), net >= 0 ? 'membres gagnés' : 'membres perdus')}
+            ${na('messages') ? tile('Messages', '—', NA) : tile('Messages', fmtCount(t.messages))}
+            ${na('bans', 'kicks', 'timeouts') ? tile('Sanctions', '—', NA) : tile('Sanctions', fmtCount(sanctions), [!off.has('bans') && `${t.bans} ban`, !off.has('kicks') && `${t.kicks} kick`, !off.has('timeouts') && `${t.timeouts} mute`].filter(Boolean).join(' · '))}
+          </div>
+          ${na('joins', 'leaves') ? `<div class="empty small">Ce bot ne reçoit pas les arrivées et départs de Discord (intent « Server Members » non demandé), donc pas de graphique.</div>` : `<div class="st-card">
+            <div class="st-legend"><span><i class="st-k1"></i>Arrivées</span><span><i class="st-k2"></i>Départs</span></div>
+            <div class="st-wrap">${statsChartSvg(c.days)}<div class="st-tip" hidden></div></div>
+          </div>`}
+          <details class="st-table"><summary>Voir le tableau jour par jour</summary>
+            <div class="table-scroll"><table><thead><tr><th>Jour</th><th>Arrivées</th><th>Départs</th><th>Messages</th><th>Bans</th><th>Kicks</th><th>Mutes</th></tr></thead><tbody>${rows}</tbody></table></div>
+          </details>
+          <p class="muted small" style="margin:10px 0 0">Comptés depuis le ${esc(c.since.split('-').reverse().join('/'))}. Gardés 30 jours. Les bans et kicks ne sont comptés que si le bot voit le journal de modération.</p>`}
+        </div>
+      </div>`;
+  }
+
+  // Thème du site : « Aurore » (sombre violet) par défaut, « Clair » au choix, retenu sur cet appareil.
+  function themeSwitchHtml() {
+    const t = document.documentElement.dataset.theme === 'clair' ? 'clair' : 'aurore';
+    return `<div class="theme-switch" role="group" aria-label="Thème du site">
+      <button type="button" data-action="theme" data-theme="aurore" aria-pressed="${t === 'aurore'}">Aurore</button>
+      <button type="button" data-action="theme" data-theme="clair" aria-pressed="${t === 'clair'}">Clair</button>
+    </div>`;
+  }
+
+  async function openBs(gid) {
+    if (!S.detail) return;
+    try {
+      S.bs = await api(gid ? `/api/bots/${S.detail.id}/guilds/${gid}/settings` : `/api/bots/${S.detail.id}/settings`);
+      S.openFolds = {};
+      S.modal = 'bs';
+      renderModal();
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  }
+
+  function bsBody(form) {
+    const values = {};
+    for (const sec of S.bs.sections) {
+      for (const f of sec.fields) {
+        if (f.readOnly) continue;
+        const el = form.querySelector(`[name="${CSS.escape(`f_${f.key}`)}"]`);
+        if (!el) continue;
+        if (f.type === 'bool') values[f.key] = el.checked;
+        else if (f.type === 'roles') values[f.key] = [...el.selectedOptions].map(o => o.value);
+        else if (f.type === 'number') values[f.key] = el.value === '' ? f.value : Number(el.value);
+        else if (f.type === 'channel' || f.type === 'role') values[f.key] = el.value || null;
+        else values[f.key] = el.value;
+      }
+    }
+    return { values };
+  }
+
+  function isGv4Open(key, dflt) {
+    if (S.openFolds && key in S.openFolds) return Boolean(S.openFolds[key]);
+    return Boolean(dflt);
+  }
+
+  async function openGv4(gid) {
+    if (!S.detail) return;
+    try {
+      S.gv4 = await api(`/api/bots/${S.detail.id}/guilds/${gid}/config`);
+      S.openFolds = {};
+      S.modal = 'gv4';
+      renderModal();
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  }
+
+  function gv4Body(form) {
+    const val = n => form.querySelector(`[name="${n}"]`);
+    const checked = n => Boolean(val(n) && val(n).checked);
+    const multi = n => [...(val(n) ? val(n).selectedOptions : [])].map(o => o.value);
+    const c = S.gv4;
+    const rewards = [...form.querySelectorAll('.gv4-reward')].map(row => ({
+      level: Number(row.querySelector('[data-rw=level]').value),
+      roleId: row.querySelector('[data-rw=role]').value,
+    })).filter(r => r.level && r.roleId);
+    const body = {
+      prefix: val('prefix').value.trim(),
+      logsChannel: val('logsChannel').value || null,
+      levels: {
+        enabled: checked('lv_enabled'),
+        xpMin: Number(val('lv_xpMin').value),
+        xpMax: Number(val('lv_xpMax').value),
+        cooldown: Number(val('lv_cooldown').value),
+        channelId: val('lv_channelId').value || null,
+        message: val('lv_message').value,
+        stack: checked('lv_stack'),
+        rewards,
+        noXpChannels: multi('lv_noXpChannels'),
+        noXpRoles: multi('lv_noXpRoles'),
+      },
+      automod: {},
+      protections: {},
+      punition: val('punition').value,
+    };
+    for (const a of c.automod) body.automod[a.key] = checked(`am_${a.key}`);
+    for (const a of c.protections) body.protections[a.key] = checked(`pr_${a.key}`);
+    return body;
   }
 
   function tokenModalHtml() {
@@ -738,10 +1144,13 @@
       modalRoot.innerHTML = '';
       return;
     }
-    modalRoot.innerHTML = S.modal === 'token' ? tokenModalHtml() : detailModalHtml();
+    modalRoot.innerHTML = S.modal === 'token' ? tokenModalHtml() : S.modal === 'gv4' && S.gv4 ? gv4ModalHtml() : S.modal === 'bs' && S.bs ? bsModalHtml() : S.modal === 'stats' && S.stats ? statsModalHtml() : detailModalHtml();
   }
 
   function closeModal() {
+    S.gv4 = null;
+    S.bs = null;
+    S.stats = null;
     S.detail = null;
     S.openFolds = {};
     S.modal = null;
@@ -766,7 +1175,7 @@
 
   function goView(id) {
     if (!S.me || !id) return;
-    const views = ['overview', 'bots', 'servers', 'errors', 'audit', 'account'];
+    const views = ['overview', 'bots', 'servers', 'errors', 'audit', 'account', 'monitor'];
     if (S.me.isOwner) views.push('blacklist');
     if (!views.includes(id)) return;
     S.view = id;
@@ -774,7 +1183,10 @@
     S.filter = 'all';
     S.errorBot = '';
     render();
+    const c = document.getElementById('content');
+    if (c) { c.classList.add('enter'); setTimeout(() => c.classList.remove('enter'), 900); }
     if (!S.overview) loadAll();
+    loadMonitor();
   }
 
   async function loadAll() {
@@ -894,6 +1306,24 @@
         return;
       }
       if (!Number.isFinite(id)) return;
+      if (kind === 'gv4') {
+        const gid = form.dataset.gid;
+        const res = await api(`/api/bots/${id}/guilds/${gid}/config`, { method: 'POST', body: gv4Body(form) });
+        S.openFolds = openFoldsInModal();
+        S.gv4 = res.config || S.gv4;
+        renderModal();
+        toast(res.message || 'Réglages enregistrés.', 'success');
+        return;
+      }
+      if (kind === 'bs') {
+        const gid = form.dataset.gid;
+        const res = await api(gid ? `/api/bots/${id}/guilds/${gid}/settings` : `/api/bots/${id}/settings`, { method: 'POST', body: bsBody(form) });
+        S.openFolds = openFoldsInModal();
+        S.bs = res.settings || S.bs;
+        renderModal();
+        toast(res.message || 'Réglages enregistrés.', 'success');
+        return;
+      }
       if (kind === 'token') {
         const token = String(form.querySelector('[name=token]')?.value || '').trim();
         if (!token) return toast('Colle le token du bot.', 'error');
@@ -964,7 +1394,34 @@
         closeModal();
       } else if (action === 'back-detail') {
         S.modal = null;
+        S.gv4 = null;
+        S.bs = null;
+        S.stats = null;
         renderModal();
+      } else if (action === 'stats-open' || action === 'stats-period') {
+        await openStats(actionBtn.dataset.gid, Number(actionBtn.dataset.days) || 7);
+      } else if (action === 'bs-open') {
+        await openBs(actionBtn.dataset.gid || '');
+      } else if (action === 'gv4-open') {
+        await openGv4(actionBtn.dataset.gid);
+      } else if (action === 'gv4-rw-add') {
+        const box = modalRoot.querySelector('.gv4-rewards');
+        if (box && S.gv4) box.insertAdjacentHTML('beforeend', gv4RewardRow({ level: '', roleId: '' }, S.gv4.roles));
+      } else if (action === 'gv4-rw-del') {
+        const row = actionBtn.closest('.gv4-reward');
+        if (row) row.remove();
+      } else if (action === 'view-client' || action === 'view-owner') {
+        const mode = action === 'view-client' ? 'client' : 'owner';
+        const r = await api('/api/view', { method: 'POST', body: { mode } });
+        if (r && r.ok) {
+          await boot();
+          toast(r.message, 'success');
+        }
+      } else if (action === 'theme') {
+        const t = actionBtn.dataset.theme === 'clair' ? 'clair' : 'aurore';
+        try { localStorage.setItem('gp_theme', t); } catch {}
+        document.documentElement.dataset.theme = t;
+        render();
       } else if (action === 'logout') {
         window.location.href = '/auth/logout';
       } else if (action === 'refresh') {
@@ -1058,6 +1515,7 @@
       const st = await api('/api/state');
       S.brand = st.brand || 'Glow Bots';
       S.configured = Boolean(st.configured);
+      S.shop = st.shop;
       S.me = st.user || null;
       if (!S.me) {
         render();
@@ -1089,4 +1547,12 @@
   }, 20000);
 
   boot();
+  // Halo qui suit la souris sur les cartes
+  document.addEventListener('pointermove', (e) => {
+    const card = e.target.closest && e.target.closest('.bot-card, .stat-card, .card, .hero-card, .login-card');
+    if (!card) return;
+    const r = card.getBoundingClientRect();
+    card.style.setProperty('--x', `${e.clientX - r.left}px`);
+    card.style.setProperty('--y', `${e.clientY - r.top}px`);
+  }, { passive: true });
 })();

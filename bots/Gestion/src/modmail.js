@@ -250,7 +250,7 @@ async function onMessage(message, prefix) {
 
 async function onCommand(message, cmd, args) {
   const raw = message.content.replace(/^\S+\s*/, '');
-  if (cmd === 'reply') return raw || message.attachments.size ? staffReply(message, raw) : message.reply('Utilisation : `+reply <message>`');
+  if (cmd === 'reply') return raw || message.attachments.size ? staffReply(message, raw) : message.reply(require('./owner').withPrefix('Utilisation : `+reply <message>`', message.guild?.id));
   const found = findByChannel(message.channelId);
   if (found && (isStaff(message.member) || permctx.isBypass())) await close(message.client, found[0], message.author, args.join(' '));
 }

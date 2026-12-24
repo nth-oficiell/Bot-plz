@@ -1,8 +1,6 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { getUserPerm, getDb, saveDb } = require('../utils/db.js');
-const {
-  ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize
-} = require('discord.js');
+const { GREEN, card, error, imageOf } = require('../utils/ui.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -17,7 +15,7 @@ module.exports = {
 
   async execute(interaction) {
     const userPerm = getUserPerm(interaction.member);
-    if (userPerm < 1) return interaction.reply({ content: 'Permission insuffisante.', ephemeral: true });
+    if (userPerm < 1) return interaction.reply(error('Permission insuffisante.', { ephemeral: true }));
 
     const raison = interaction.options.getString('raison');
     const duree = interaction.options.getString('duree') || 'Non précisée';
@@ -33,15 +31,11 @@ module.exports = {
     };
     saveDb(db);
 
-    const container = new ContainerBuilder().setAccentColor(0x6366F1)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## Absence enregistrée`))
-      .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          `Utilisateur : <@${interaction.user.id}>\nRaison : ${raison}\nDurée : ${duree}\nDate : ${db.absences[interaction.user.id].date}`
-        )
-      );
-
-    await interaction.reply({ components: [container], flags: 1 << 15 });
+    await interaction.reply(card({
+      title: 'Absence enregistrée',
+      thumb: imageOf(interaction.user),
+      color: GREEN,
+      body: `**Membre :** <@${interaction.user.id}>\n**Raison :** ${raison}\n**Durée :** ${duree}\n**Date :** ${db.absences[interaction.user.id].date}`,
+    }));
   }
 };

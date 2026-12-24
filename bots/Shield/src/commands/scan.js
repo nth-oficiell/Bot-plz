@@ -1,7 +1,7 @@
 const { ActionRowBuilder, ButtonStyle, PermissionFlagsBits: P } = require('discord.js');
 const db = require('../utils/db');
 const MODS = require('../settings/modules');
-const { box, text, sep, payload, ephemeral, errorPayload, btn, e } = require('../utils/ui');
+const { box, text, sep, footer, payload, ephemeral, errorPayload, btn, e } = require('../utils/ui');
 
 const DANGEROUS = [['Administrator', 'Administrateur'], ['ManageGuild', 'Gérer le serveur'], ['ManageRoles', 'Gérer les rôles'], ['ManageChannels', 'Gérer les salons'], ['BanMembers', 'Bannir'], ['KickMembers', 'Expulser'], ['MentionEveryone', '@everyone']];
 
@@ -50,7 +50,7 @@ function view(guild, uid) {
     btn(`scan:fixpun:${uid}`, 'Mute 1h aux modules sans sanction', ButtonStyle.Primary, 'mute', !noPun),
     btn(`scan:redo:${uid}`, 'Relancer le scan', ButtonStyle.Secondary, 'scan'),
   ));
-  return payload(c);
+  return payload(footer(c));
 }
 
 module.exports = {

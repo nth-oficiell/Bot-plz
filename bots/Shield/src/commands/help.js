@@ -1,4 +1,4 @@
-const { box, text, sep, payload, e } = require('../utils/ui');
+const { box, text, sep, header, payload, e } = require('../utils/ui');
 const { rank, RANKS } = require('../utils/perms');
 const botconfig = require('../utils/botconfig');
 
@@ -6,6 +6,7 @@ const sections = (PREFIX) => [
   { icon: 'protection', title: 'Protection', desc: 'Surveiller et configurer la sécurité du serveur', cmds: [
     ['/panel', 'Modules, seuils, sanctions et salons de logs'],
     ['/whitelist', 'Épargner un membre, module par module'],
+    [`${PREFIX}joinguard`, 'Anti-raid des arrivées : comptes récents et vagues de membres'],
     ['/scan', 'Audit de sécurité et corrections guidées'],
     ['/config', 'Configuration Control Center'],
   ] },
@@ -36,11 +37,11 @@ module.exports = {
     const SECTIONS = sections(PREFIX);
     const total = require('./index').length;
     const c = box();
-    text(c, `## ${e('help')}Centre d'aide\n${BOT_NAME} protège votre serveur contre les raids, les nukes et les comptes indésirables.\n-# Préfixe ${PREFIX} · ${total} commandes · Votre rang : ${RANKS[rank(ctx.member)]}`);
+    header(c, `## ${e('help')}Centre d'aide\n${BOT_NAME} protège votre serveur contre les raids, les nukes et les comptes indésirables.\n-# Préfixe ${PREFIX} · ${total} commandes · Votre rang : ${RANKS[rank(ctx.member)]}`, ctx.client?.user?.displayAvatarURL?.({ size: 256 }));
     for (const s of SECTIONS) {
       sep(c);
-      const lines = s.cmds.map(([n, d]) => `> **${n}**\n> ${d}`).join('\n');
-      text(c, `### ${e(s.icon)}${s.title}\n${s.desc}\n${lines}`);
+      const lines = s.cmds.map(([n, d]) => `· **\`${n}\`**\n-# └ **${d}**`).join('\n');
+      text(c, `### ${e(s.icon)}${s.title}\n-# ${s.desc}\n${lines}`);
     }
     sep(c);
     text(c, `-# Chaque commande en / existe aussi avec le préfixe ${PREFIX} · Vos accès dépendent de votre rang et des groupes de /permission.`);

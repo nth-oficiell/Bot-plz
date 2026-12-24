@@ -23,4 +23,11 @@ function resetPrefix(guildId) {
   store.set(guildId, 'prefix', { value: null });
 }
 
-module.exports = { defaultPrefix, getPrefix, setPrefix, resetPrefix };
+// Les messages d'aide sont écrits avec « + » : on met le vrai préfixe du serveur à la place.
+function withPrefix(text, guildIdOrPrefix) {
+  if (typeof text !== 'string') return text;
+  const p = /^\d{15,22}$/.test(String(guildIdOrPrefix || '')) ? getPrefix(guildIdOrPrefix) : (guildIdOrPrefix || defaultPrefix());
+  return p === '+' ? text : text.replace(/`\+(?=[a-z])/gi, () => '`' + p);
+}
+
+module.exports = { defaultPrefix, getPrefix, setPrefix, resetPrefix, withPrefix };

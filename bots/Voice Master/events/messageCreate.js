@@ -1,4 +1,4 @@
-const { msg } = require('../src/lib/v2');
+const { msg, fail } = require('../src/lib/v2');
 const op = require('../src/op');
 
 module.exports = {
@@ -21,7 +21,7 @@ module.exports = {
     if (command.permissions?.length) {
       const perms = message.channel.permissionsFor(message.author) || message.member.permissions;
       if (!perms.has(command.permissions) && !owners.includes(message.author.id)) {
-        return message.reply(msg("Vous n'avez pas les permissions necessaires pour executer cette commande.")).catch(() => {});
+        return message.reply(msg(fail("Vous n'avez pas les permissions nécessaires pour exécuter cette commande."))).catch(() => {});
       }
     }
     if (typeof client.supportNotice === 'function') await client.supportNotice(message.author, message.channel);

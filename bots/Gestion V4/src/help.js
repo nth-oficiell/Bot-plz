@@ -7,6 +7,7 @@ const CATS = {
   general: { label: 'Général', desc: 'Informations et membres' },
   config: { label: 'Config', desc: 'Réglages du serveur' },
   features: { label: 'Fonctions', desc: 'Tickets, vérification, suggestions' },
+  levels: { label: 'Niveaux', desc: 'XP, classement et rôles de niveau' },
   moderation: { label: 'Modération', desc: 'Sanctions, salons, rôles' },
   salons: { label: 'Salons et rôles', desc: 'Salons, rôles et protections' },
   protection: { label: 'Protection du serveur', desc: 'Antiraid, antilink et whitelist' },
@@ -15,10 +16,11 @@ const CATS = {
   vocal: { label: 'Gestion des vocals', desc: 'Modération et vocaux temporaires' },
   giveaway: { label: 'Giveaway', desc: 'Lancer et gérer les giveaways' },
   messages: { label: 'Messages', desc: 'Dire, embed, sondage' },
+  community: { label: 'Communauté', desc: 'Anniversaires, starboard, annonces, YouTube, bump' },
   utility: { label: 'Utilitaires', desc: 'Outils pratiques' },
   fun: { label: 'Fun', desc: 'Jeux et commandes amusantes' }
 };
-const ORDER = ['general', 'config', 'features', 'moderation', 'salons', 'protection', 'logs', 'permission', 'vocal', 'giveaway', 'messages', 'utility', 'fun'];
+const ORDER = ['general', 'config', 'features', 'levels', 'moderation', 'salons', 'protection', 'logs', 'permission', 'vocal', 'giveaway', 'messages', 'community', 'utility', 'fun'];
 const FOOTER = '© Glow Bots';
 
 const getPrefixModule = () => require('./prefix');

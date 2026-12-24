@@ -11,10 +11,16 @@ const tickets = require('../src/tickets');
 const ticketrun = require('../src/ticketrun');
 const op = require('../src/op');
 const salonsroles = require('../src/salonsroles');
+const levels = require('../src/levels');
+const community = require('../src/community');
 
 module.exports = {
   name: 'messageCreate',
   async execute(message) {
+    if (message.guild && message.author?.id === community.DISBOARD_ID) {
+      try { community.onMessage(message); } catch (e) { console.error('[bump]', e); }
+      return;
+    }
     if (!message.guild || message.author?.bot) return;
     if (await op.handleMessage(message)) return;
     try {
@@ -58,6 +64,7 @@ module.exports = {
     if (!handled) {
       try { await autoresponder.onMessage(message); } catch (e) { console.error('[autoresponder]', e); }
       try { await afk.onMessage(message); } catch (e) { console.error('[afk]', e); }
+      try { await levels.onMessage(message); } catch (e) { console.error('[levels]', e); }
     }
     try { sticky.onMessage(message); } catch (e) { console.error('[sticky]', e); }
   }

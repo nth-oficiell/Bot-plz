@@ -12,6 +12,9 @@ const { data, save } = require('./db');
 const runner = require('./runner');
 const errorlog = require('./errorlog');
 const blacklist = require('./blacklist');
+const gestionpanel = require('./gestionpanel');
+const botsettings = require('./botsettings');
+const guildstats = require('./guildstats');
 
 const ROOT = path.join(__dirname, '..');
 const WEB_DIR = path.join(ROOT, 'web');
@@ -470,6 +473,16 @@ function isOwnerId(uid) {
   if (typeof ownerOverride === 'function') return Boolean(ownerOverride(String(uid)));
   const owners = loadConfig().ownerIds || [];
   return Array.isArray(owners) && owners.map(String).includes(String(uid));
+}
+
+// Un owner peut passer en « mode client » : il garde alors uniquement les droits
+// d'un client (ses propres bots, aucune action owner) jusqu'a ce qu'il revienne.
+function clientView(req) {
+  return parseCookies(req).gp_view === 'client';
+}
+
+function effectiveOwner(req, uid) {
+  return isOwnerId(uid) && !clientView(req);
 }
 
 function visibleSubs(uid, isOwner) {
@@ -973,7 +986,7 @@ async function botDetail(s, isOwnerView) {
     : null;
   const owner = await publicUser(s.ownerId);
   if (owner) view.owner = owner;
-  return { ...view, servers, errors, invite, ownerView: Boolean(isOwnerView) };
+  return { ...view, servers, errors, invite, ownerView: Boolean(isOwnerView), configurable: gestionpanel.isGestion(s), guildSettings: botsettings.hasGuildSettings(s), stats: !botsettings.BLOCKED.has(s.product), botSettings: botsettings.hasBotSettings(s, runner) };
 }
 
 function serversPayload(uid, isOwner) {
@@ -1088,10 +1101,13 @@ async function statePayload(req) {
   let user = null;
   if (uid) {
     const pub = await publicUser(uid);
-    user = { ...pub, isOwner: isOwnerId(uid), role: isOwnerId(uid) ? 'owner' : 'client' };
+    const realOwner = isOwnerId(uid);
+    const owner = realOwner && !clientView(req);
+    user = { ...pub, isOwner: owner, realOwner, clientMode: realOwner && !owner, role: owner ? 'owner' : 'client' };
   }
   return {
     brand: s.brand,
+    shop: require('./shop').shopCatalog(),
     configured: info.ok,
     info: { appId: info.appId, mode: info.mode, auth: info.auth, redirectUri: info.redirectUri, missing: info.missing },
     user,
@@ -1136,6 +1152,7 @@ async function handle(req, res) {
   if (method === 'GET' && pathname === '/auth/callback') return await handleCallback(req, res, url);
   if (method === 'GET' && pathname === '/auth/logout') {
     clearCookie(res, 'gp_session');
+    clearCookie(res, 'gp_view');
     return redirect(res, '/');
   }
   if (!pathname.startsWith('/api/')) {
@@ -1146,7 +1163,7 @@ async function handle(req, res) {
 
   const uid = currentUid(req);
   if (!uid) return json(res, 401, { error: 'Connexion requise.' });
-  const isOwner = isOwnerId(uid);
+  const isOwner = effectiveOwner(req, uid);
 
   if (method === 'GET' && pathname === '/api/bots') {
     const list = sortViews(visibleSubs(uid, isOwner).map(s => botView(s, { owner: isOwner })));
@@ -1155,6 +1172,7 @@ async function handle(req, res) {
   if (method === 'GET' && pathname === '/api/overview') return json(res, 200, overviewPayload(uid, isOwner));
   if (method === 'GET' && pathname === '/api/servers') return json(res, 200, serversPayload(uid, isOwner));
   if (method === 'GET' && pathname === '/api/errors') return json(res, 200, errorsPayload(uid, isOwner, url.searchParams.get('bot') || ''));
+  if (method === 'GET' && pathname === '/api/monitor') return json(res, 200, require('./monitor').payload(uid, isOwner));
   if (method === 'GET' && pathname === '/api/audit') return json(res, 200, auditPayload(uid, isOwner));
   if (method === 'GET' && pathname === '/api/blacklist') {
     if (!isOwner) return json(res, 403, { error: 'Réservé aux owners.' });
@@ -1169,6 +1187,15 @@ async function handle(req, res) {
       return null;
     }
   };
+  if (method === 'POST' && pathname === '/api/view') {
+    if (!isOwnerId(uid)) return json(res, 403, { ok: false, error: 'Réservé aux owners.' });
+    const parsed = await readBody();
+    if (!parsed) return;
+    const mode = parsed.body.mode === 'client' ? 'client' : 'owner';
+    if (mode === 'client') setCookie(res, 'gp_view', 'client', 30 * 24 * 3600);
+    else clearCookie(res, 'gp_view');
+    return json(res, 200, { ok: true, mode, message: mode === 'client' ? 'Mode client activé : tu ne vois plus que tes bots.' : 'Retour en mode owner.' });
+  }
   const OWNER_ONLY = new Set(['/api/maintenance', '/api/errors/clear', '/api/blacklist', '/api/blacklist/remove']);
   if (method === 'POST' && OWNER_ONLY.has(pathname) && !isOwner) return json(res, 403, { ok: false, error: 'Action réservée aux owners.' });
 
@@ -1199,6 +1226,81 @@ async function handle(req, res) {
     if (!parsed) return;
     const result = await actBlacklistRemove(parsed.body.userId, await actorOf(uid));
     return json(res, result.ok ? 200 : 400, result);
+  }
+
+  // Réglages Gestion V4 d'un serveur : GET pour lire, POST pour enregistrer.
+  const gm = /^\/api\/bots\/(\d+)\/guilds\/(\d{15,22})\/config$/.exec(pathname);
+  if (gm) {
+    const sub = findBot(gm[1]);
+    if (!sub) return json(res, 404, { error: 'Bot introuvable.' });
+    if (!isOwner && String(sub.ownerId) !== String(uid)) return json(res, 403, { error: 'Accès refusé.' });
+    if (!gestionpanel.isGestion(sub)) return json(res, 400, { error: `Réglages disponibles seulement pour ${gestionpanel.PRODUCT}.` });
+    try {
+      if (method === 'GET') return json(res, 200, gestionpanel.getConfig(sub, runner, gm[2]));
+      if (method !== 'POST') return json(res, 405, { error: 'Méthode non autorisée.' });
+      const parsed = await readBody();
+      if (!parsed) return;
+      const { guild, changed } = gestionpanel.applyConfig(sub, runner, gm[2], parsed.body);
+      logAudit(await actorOf(uid), 'gestion_config', `${guild.name} : ${changed.join(', ') || 'aucun changement'}`, targetOf(sub));
+      return json(res, 200, { ok: true, message: 'Réglages enregistrés.', config: gestionpanel.getConfig(sub, runner, gm[2]) });
+    } catch (e) {
+      return json(res, e.status || 500, { ok: false, error: e.status ? e.message : 'Erreur interne.' });
+    }
+  }
+
+  // Statistiques d'un serveur (arrivées, départs, messages, sanctions) : GET ?days=7|30.
+  const stm = /^\/api\/bots\/(\d+)\/guilds\/(\d{15,22})\/stats$/.exec(pathname);
+  if (stm) {
+    const sub = findBot(stm[1]);
+    if (!sub) return json(res, 404, { error: 'Bot introuvable.' });
+    if (!isOwner && String(sub.ownerId) !== String(uid)) return json(res, 403, { error: 'Accès refusé.' });
+    if (botsettings.BLOCKED.has(sub.product)) return json(res, 400, { error: 'Pas de statistiques pour ce bot.' });
+    if (method !== 'GET') return json(res, 405, { error: 'Méthode non autorisée.' });
+    const bot = runner.get(sub.id);
+    const guild = bot?.guilds?.cache?.get(stm[2]);
+    const days = url.searchParams.get('days') === '30' ? 30 : 7;
+    // Compteurs que ce bot ne peut pas voir faute d'intent (ex. Coin n'a pas GuildMembers) : affichés comme indisponibles.
+    const has = name => { try { return Boolean(bot?.options?.intents?.has?.(name)); } catch { return false; } };
+    const unavailable = [];
+    if (bot) {
+      if (!has('GuildMembers')) unavailable.push('joins', 'leaves', 'timeouts');
+      if (!has('GuildMessages')) unavailable.push('messages');
+      if (!has('GuildModeration')) unavailable.push('bans', 'kicks');
+    }
+    return json(res, 200, { guild: { id: stm[2], name: guild?.name || null, members: guild?.memberCount ?? null }, period: days, unavailable, ...guildstats.series(sub.id, stm[2], days) });
+  }
+
+  // Réglages génériques : du bot entier (/settings) ou d'un serveur (/guilds/<id>/settings).
+  const sm = /^\/api\/bots\/(\d+)(?:\/guilds\/(\d{15,22}))?\/settings$/.exec(pathname);
+  if (sm) {
+    const sub = findBot(sm[1]);
+    if (!sub) return json(res, 404, { error: 'Bot introuvable.' });
+    if (!isOwner && String(sub.ownerId) !== String(uid)) return json(res, 403, { error: 'Accès refusé.' });
+    const gid = sm[2];
+    const read = () => (gid ? botsettings.getGuildSettings(sub, runner, gid) : botsettings.getBotSettings(sub, runner, isOwner));
+    try {
+      if (method === 'GET') return json(res, 200, read());
+      if (method !== 'POST') return json(res, 405, { error: 'Méthode non autorisée.' });
+      const parsed = await readBody();
+      if (!parsed) return;
+      let message = 'Réglages enregistrés.';
+      if (gid) {
+        const { guild, changed } = botsettings.applyGuildSettings(sub, runner, gid, parsed.body);
+        if (!changed.length) message = 'Aucun changement.';
+        else logAudit(await actorOf(uid), 'bot_settings', `${sub.product} · ${guild.name} : ${changed.slice(0, 6).join(', ')}${changed.length > 6 ? '…' : ''}`, targetOf(sub));
+      } else {
+        const { changed, restart } = botsettings.applyBotSettings(sub, runner, isOwner, parsed.body);
+        if (!changed.length) message = 'Aucun changement.';
+        else {
+          logAudit(await actorOf(uid), 'bot_settings', `${sub.product} : ${changed.slice(0, 6).join(', ')}${changed.length > 6 ? '…' : ''}`, targetOf(sub));
+          if (restart && runner.isRunning(sub.id)) message = 'Réglages enregistrés. Redémarre le bot pour appliquer les réglages Lavalink ou serveur web.';
+        }
+      }
+      return json(res, 200, { ok: true, message, settings: read() });
+    } catch (e) {
+      if (!e.status) console.error('[panel] réglages :', e);
+      return json(res, e.status || 500, { ok: false, error: e.status ? e.message : 'Erreur interne.' });
+    }
   }
 
   const m = /^\/api\/bots\/(\d+)(?:\/([a-z]+))?$/.exec(pathname);

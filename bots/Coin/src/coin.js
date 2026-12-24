@@ -1,5 +1,15 @@
+const fs = require('node:fs');
+const path = require('node:path');
 const { MessageFlags, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, StringSelectMenuBuilder, ActionRowBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder } = require('discord.js');
 const botconfig = require('./botconfig');
+const profile = require('./profile');
+const container = require('./container');
+const games = require('./rp/games');
+const economy = require('./rp/economy');
+const teams = require('./rp/teams');
+const { recover, account: rpAccount } = require('./rp/store');
+const RP = { ...games, ...economy, ...teams };
+delete RP.teamOf;
 
 // ---------- Affichage (Components V2, sans couleur) ----------
 const V2 = MessageFlags.IsComponentsV2;
@@ -15,67 +25,84 @@ const reply = (message, title, body) =>
 
 // ---------- Help ----------
 const HELP = {
+  menu: ['Menu help', [['help', "Affiche le menu d'aide du bot"]]],
   owner: ['Owner', [
     ['owner @membre', 'Ajoute un owner (créateur)'], ['unowner @membre', 'Retire un owner (créateur)'],
-    ['owners', 'Liste les owners'],
+    ['owners', 'Liste les owners'], ['prefix [nouveau]', 'Change le préfixe du bot (owner)'],
+    ['botconfig', 'Ouvre le Profile Builder du bot (owner)'],
+    ['container', 'Ouvre le constructeur de container (owner)'],
     ['resetcoins @membre', 'Remet un compte à zéro'],
     ['clearowners', 'Retire tous les owners (créateur)'], ['serverlist', 'Liste les serveurs du bot']]],
   permission: ['Permission', [
     ['setperm @role', 'Autorise un rôle à gérer les coins'], ['delperm @role', 'Retire cette autorisation'],
-    ['perms', 'Liste les rôles autorisés'], ['addcoins @membre montant', 'Ajoute des coins'],
-    ['removecoins @membre montant', 'Retire des coins']]],
+    ['perms', 'Liste les rôles autorisés'], ['addcoins @membre montant', 'Ajoute des coins (ou addmoney)'],
+    ['removecoins @membre montant', 'Retire des coins (ou removemoney)']]],
   coin: ['Coin', [
-    ['balance [@membre]', 'Voir le solde'], ['daily', 'Récompense quotidienne'], ['work', 'Travailler (1 fois par heure)'],
+    ['balance [@membre]', 'Voir le solde'], ['daily', 'Récompense quotidienne (série = plus de coins)'], ['work', 'Travailler (1 fois par heure)'],
     ['pay @membre montant', 'Donner des coins'], ['dep montant|all', 'Déposer en banque'],
     ['with montant|all', 'Retirer de la banque'], ['coinflip montant pile|face', 'Pile ou face'],
     ['leaderboard', 'Classement du serveur'], ['weekly', 'Récompense de la semaine'],
     ['beg', 'Mendier (toutes les 5 minutes)'], ['crime', 'Tenter un coup risqué (toutes les 2 heures)'],
     ['rob @membre', 'Voler un portefeuille (toutes les 2 heures)']]],
   jeux: ['Jeux', [['slots montant', 'Machine à sous'], ['dice montant', 'Ton dé contre celui du bot'],
-    ['roulette montant rouge|noir|vert', 'Roulette']]],
-  boutique: ['Boutique', [['shop', 'Voir la boutique'], ['buy nom', 'Acheter un article'], ['inventory [@membre]', 'Voir un inventaire'],
+    ['roulette montant rouge|noir|vert|0-36', 'Roulette'], ['blackjack montant', 'Blackjack (bj)'],
+    ['gunfight @membre montant', 'Duel de rapidité (gf)'], ['pfc @membre montant', 'Pierre feuille ciseaux'],
+    ['puissance4 @membre montant', 'Puissance 4 (p4)']]],
+  boutique: ['Boutique', [['shop', 'Voir la boutique'], ['buy [nom]', 'Acheter un article'], ['batiment', 'Entrepôt et bâtiments (bat)'],
+    ['profil [@membre]', 'Profil complet (inv)'], ['inventory [@membre]', 'Voir un inventaire'],
     ['additem prix nom', 'Ajouter un article (permission)'], ['delitem nom', 'Retirer un article (permission)']]],
+  metiers: ['Métiers et illégal', [['rep @membre', 'Donner une réputation'], ['job [nom]', 'Choisir un métier'],
+    ['mine', 'Miner avec un wagon'], ['wagon', 'Voir et vendre les minerais'], ['mobil', 'Téléphone illégal'],
+    ['recolt', 'Récolter (cultivateur)']]],
+  teams: ['Teams', [['team [create|add|kick|leave|dep|rep]', 'Gérer ta team'], ['tarmy', "Gérer l'armée"],
+    ['tarmysend id troupes', 'Envoyer des renforts (tas)'], ['tspy id', 'Espionner une team'],
+    ['tattack id troupes', 'Attaquer une team (tatt)']]],
   public: ['Public', [['avatar [@membre]', 'Photo de profil'], ['userinfo [@membre]', "Informations d'un membre"],
     ['serverinfo', 'Informations du serveur'], ['latence', 'Latence du bot']]]
 };
 
-function inviteUrl(client) {
-  const id = client?.user?.id;
-  if (!id) return null;
-  return `https://discord.com/oauth2/authorize?client_id=${id}&permissions=8&scope=bot`;
-}
+// Si banner.png est dans le dossier du bot, il est utilisé (ne peut pas expirer), sinon le lien
+const BANNER_URL = 'https://cdn.discordapp.com/attachments/1582771623763771626/1585344620185788558/Reve_cosmique_de_nuages_neon.png?ex=6b2d52bb&is=6b2c013b&hm=6cd36be54e60629f54ea41f2efd9d7d38f3dec329cbbf33215777b58dc39b03c&';
+const bannerFile = () => path.join(__dirname, '..', 'banner.png');
+const bannerFiles = () => (fs.existsSync(bannerFile()) ? [bannerFile()] : []);
 
-function helpView(client, key, userId) {
-  const p = (client.config || botconfig.config).prefix;
-  const support = (client.config || botconfig.config).support;
-  let body;
-  if (key) {
-    body = HELP[key][1].map(([c, d]) => `\`${p}${c}\` - ${d}`).join('\n');
-  } else {
-    const lines = ['Choisis une catégorie dans le menu.'];
-    if (support) lines.push('', `Support : ${support}`);
-    const invite = inviteUrl(client);
-    if (invite) lines.push(`Invitation : ${invite}`);
-    body = lines.join('\n');
-  }
+function helpView(client, key, userId, prefix) {
+  const p = prefix || (client.config || botconfig.get()).prefix;
+  const body = key
+    ? HELP[key][1].map(([c, d]) => `\`${p}${c}\` - ${d}`).join('\n')
+    : 'Choisis une catégorie dans le menu.';
   const menu = new StringSelectMenuBuilder()
     .setCustomId(`help:${userId}`)
     .setPlaceholder('Choisir une catégorie')
     .addOptions(Object.entries(HELP).map(([value, [label]]) => ({ label, value, default: value === key })));
-  return box(key ? HELP[key][0] : 'Help - Bot Coin', body)
+  const view = box(key ? HELP[key][0] : 'Help - Bot Coin', body)
+    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
+      new MediaGalleryItemBuilder().setURL(bannerFiles().length ? 'attachment://banner.png' : BANNER_URL)));
+  return view
     .addSeparatorComponents(new SeparatorBuilder())
     .addActionRowComponents(new ActionRowBuilder().addComponents(menu));
 }
 
 async function handleInteraction(i, client) {
-  if (!i.isStringSelectMenu() || !i.customId.startsWith('help:')) return;
-  const p = (client.config || botconfig.config).prefix;
+  const id = i.customId || '';
+  if (id.startsWith('ow_bcm:')) {
+    if (!isBotOwner(i.user.id, client)) return i.reply({ components: [box('Refusé', "Tu n'as pas la permission.")], flags: V2 | MessageFlags.Ephemeral });
+    return profile.handleModal(i, client);
+  }
+  if (id.startsWith('ow_bc:')) {
+    if (!isBotOwner(i.user.id, client)) return i.reply({ components: [box('Refusé', "Tu n'as pas la permission.")], flags: V2 | MessageFlags.Ephemeral });
+    return profile.handleInteraction(i, client);
+  }
+  if (id.startsWith('ctn_')) return container.handleInteraction(i);
+  if (!i.isStringSelectMenu() || !id.startsWith('help:')) return;
+  const cfgPrefix = (client.config || botconfig.get()).prefix;
+  const p = client.db?.prefix?.[i.guildId] || cfgPrefix;
   try {
     if (i.customId !== `help:${i.user.id}`) {
-      return await i.reply({ content: `Fais \`${p}help\` pour avoir ton propre menu.`, flags: MessageFlags.Ephemeral });
+      return await i.reply({ components: [box('Help', `Fais \`${p}help\` pour avoir ton propre menu.`)], flags: V2 | MessageFlags.Ephemeral });
     }
     if (!HELP[i.values[0]]) return;
-    await i.update({ components: [helpView(client, i.values[0], i.user.id)], flags: V2 });
+    await i.update({ components: [helpView(client, i.values[0], i.user.id, p)], files: bannerFiles(), attachments: [], flags: V2 });
   } catch (e) { console.error(e); }
 }
 
@@ -85,25 +112,78 @@ const wait = ms => `<t:${Math.ceil((Date.now() + ms) / 1000)}:R>`;
 const rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 
 const known = Object.values(HELP).flatMap(([, list]) => list.map(([c]) => c.split(' ')[0]));
+const ALIASES = {
+  addmoney: 'addcoins', removemoney: 'removecoins', bj: 'blackjack', slot: 'slots', roll: 'roulette',
+  gun: 'gunfight', gf: 'gunfight', p4: 'puissance4', power4: 'puissance4', 'pierre-feuille-ciseau': 'pfc',
+  profile: 'profil', inv: 'profil', inventaire: 'profil', boutique: 'shop', bat: 'batiment', batiments: 'batiment',
+  'métier': 'job', minerais: 'wagon', phone: 'mobil', mobile: 'mobil', blanchir: 'mobil', drugs: 'recolt', rt: 'recolt',
+  tarm: 'tarmy', tas: 'tarmysend', tatt: 'tattack'
+};
+
+function isBotOwner(userId, client) {
+  const c = client.config || botconfig.get() || {};
+  const me = String(userId);
+  const creatorId = String(c.creatorID || c.ownerId || '');
+  if (creatorId && me === creatorId) return true;
+  return Array.isArray(client.db?.owners) && client.db.owners.map(String).includes(me);
+}
+
+// Accepte une mention (<@id> ou <@!id>) ou un identifiant brut.
+function parseUserId(raw) {
+  const s = String(raw ?? '');
+  const m = s.match(/^<@!?(\d+)>$/);
+  if (m) return m[1];
+  return /^\d{15,25}$/.test(s) ? s : null;
+}
+
+async function findUser(message, client, raw) {
+  const id = parseUserId(raw);
+  if (!id) return null;
+  let u = null;
+  try { u = message.mentions?.users?.get?.(id) || client?.users?.cache?.get?.(id) || null; } catch {}
+  if (!u && client?.users?.fetch) { try { u = await client.users.fetch(id); } catch {} }
+  if (!u && message.mentions?.users?.find) {
+    try { u = message.mentions.users.filter(x => !x.bot).find(x => raw.includes(x.id)) || null; } catch {}
+  }
+  return u && !u.bot ? u : null;
+}
+
+// Accepte une mention de rôle (<@&id>) ou un identifiant brut.
+function findRole(message, raw) {
+  const s = String(raw ?? '');
+  const m = s.match(/^<@&(\d+)>$/);
+  const id = m ? m[1] : /^\d{15,25}$/.test(s) ? s : null;
+  if (id) {
+    const role = message.mentions?.roles?.get?.(id) || message.guild?.roles?.cache?.get?.(id) || null;
+    if (role) return role;
+  }
+  return message.mentions?.roles?.first?.() || null;
+}
 
 async function onMessage(message, client) {
   if (!message.guild || message.author.bot) return;
-  const c = client.config || botconfig.config;
-  const p = c.prefix;
-  if (!message.content.startsWith(p)) return;
+  const c = client.config || botconfig.get() || {};
   const db = client.db;
   if (!db) return;
+  const gid = message.guild.id;
+  const cfgPrefix = c.prefix || '=';
+  const p = db.prefix?.[gid] || cfgPrefix;
+  if (!message.content.startsWith(p)) return;
   const saveDb = () => client.saveDB?.();
   const account = (guild, id) => (db.users[`${guild}-${id}`] ??= { wallet: 0, bank: 0, daily: 0, work: 0 });
 
   const args = message.content.slice(p.length).trim().split(/\s+/);
-  const command = args.shift().toLowerCase();
-  const me = message.author.id;
-  const gid = message.guild.id;
-  const isCreator = me === (c.creatorID || c.ownerId);
-  const isOwner = isCreator || db.owners.includes(me);
-  const rolesPerm = db.perms[gid] ?? [];
-  const hasPerm = isOwner || message.member?.roles.cache.some(r => rolesPerm.includes(r.id));
+  const rawCommand = args.shift().toLowerCase();
+  const command = ALIASES[rawCommand] || rawCommand;
+  const me = String(message.author.id);
+  const creatorId = String(c.creatorID || c.ownerId || '');
+  const isCreator = !!creatorId && me === creatorId;
+  if (!Array.isArray(db.owners)) db.owners = [];
+  db.perms ??= {};
+  db.users ??= {};
+  const isOwner = isCreator || db.owners.map(String).includes(me);
+  const rolesPerm = Array.isArray(db.perms[gid]) ? db.perms[gid] : (db.perms[gid] = []);
+  const hasPerm = isOwner || (message.member?.roles?.cache?.some?.(r => rolesPerm.includes(r.id)) ?? false);
   const no = () => reply(message, 'Refusé', "Tu n'as pas la permission.");
 
   if (!known.includes(command) && command !== 'help') return;
@@ -112,17 +192,43 @@ async function onMessage(message, client) {
   }
 
   if (command === 'help') {
-    return message.reply({ components: [helpView(client, null, me)], flags: V2, allowedMentions: { parse: [] } });
+    return message.reply({ components: [helpView(client, null, me, p)], files: bannerFiles(), flags: V2, allowedMentions: { parse: [] } });
   }
 
-  const target = message.mentions.users.filter(u => !u.bot).find(u => args[0]?.includes(u.id));
-  const role = message.mentions.roles.first();
+  const target = await findUser(message, client, args[0]);
+  const role = findRole(message, args[0]);
+  const badTarget = !!args[0] && !target;
+
+  recover(client);
+  if (Object.hasOwn(RP, command)) return RP[command]({ message, client, gid, me, p, args, target, command });
 
   // Owner
+  if (command === 'prefix') {
+    if (!isOwner) return no();
+    const raw = args[0];
+    if (!raw) return reply(message, 'Préfixe', `Préfixe actuel : \`${p}\``);
+    if (raw.toLowerCase() === 'reset') {
+      if (db.prefix) delete db.prefix[gid];
+      saveDb();
+      return reply(message, 'Préfixe', `Préfixe remis à \`${cfgPrefix}\`.`);
+    }
+    if (raw.length > 3 || /\s/.test(raw)) return reply(message, 'Erreur', 'Préfixe invalide (1 à 3 caractères, sans espace).');
+    (db.prefix ??= {})[gid] = raw;
+    saveDb();
+    return reply(message, 'Préfixe', `Préfixe changé : \`${raw}\`. Exemple : \`${raw}help\``);
+  }
+  if (command === 'botconfig') {
+    if (!isOwner) return no();
+    return profile.open(message, client);
+  }
+  if (command === 'container') {
+    if (!isOwner) return no();
+    return container.open(message);
+  }
   if (command === 'owner' || command === 'unowner') {
     if (!isCreator) return no();
     if (!target) return reply(message, 'Erreur', 'Mentionne un membre.');
-    db.owners = db.owners.filter(id => id !== target.id);
+    db.owners = db.owners.filter(id => String(id) !== String(target.id));
     if (command === 'owner') db.owners.push(target.id);
     saveDb();
     return reply(message, 'Owners', `${target} ${command === 'owner' ? 'est maintenant owner.' : "n'est plus owner."}`);
@@ -143,8 +249,8 @@ async function onMessage(message, client) {
   if (command === 'setperm' || command === 'delperm') {
     if (!isOwner) return no();
     if (!role) return reply(message, 'Erreur', 'Mentionne un rôle.');
-    db.perms[gid] = rolesPerm.filter(id => id !== role.id);
-    if (command === 'setperm') db.perms[gid].push(role.id);
+    db.perms[gid] = rolesPerm.filter(id => String(id) !== String(role.id));
+    if (command === 'setperm' && !db.perms[gid].includes(role.id)) db.perms[gid].push(role.id);
     saveDb();
     return reply(message, 'Permissions', `${role} ${command === 'setperm' ? 'peut gérer les coins.' : 'ne peut plus gérer les coins.'}`);
   }
@@ -154,12 +260,15 @@ async function onMessage(message, client) {
   }
   if (command === 'addcoins' || command === 'removecoins') {
     if (!hasPerm) return no();
-    const n = amountOf(args[1], 0);
-    if (!target || n <= 0 || n > 1e9) return reply(message, 'Erreur', `\`${p}${command} @membre montant\``);
+    const rawN = amountOf(args[1], 0);
+    if (!target || rawN <= 0) return reply(message, 'Erreur', `\`${p}${command} @membre montant\``);
+    const MAX = Number.MAX_SAFE_INTEGER;
+    const n = Math.min(rawN, MAX);
     const acc = account(gid, target.id);
-    acc.wallet = command === 'addcoins' ? acc.wallet + n : Math.max(0, acc.wallet - n);
+    acc.wallet = command === 'addcoins' ? Math.min(MAX, acc.wallet + n) : Math.max(0, acc.wallet - n);
     saveDb();
-    return reply(message, 'Coins', `Portefeuille de ${target} : **${acc.wallet}** coins.`);
+    const note = rawN > MAX ? `\nMontant limité à **${MAX}** coins.` : '';
+    return reply(message, 'Coins', `Portefeuille de ${target} : **${acc.wallet}** coins.${note}`);
   }
 
   if (command === 'clearowners') {
@@ -177,14 +286,18 @@ async function onMessage(message, client) {
   const who = target ?? message.author;
   if (command === 'latence') return reply(message, 'Latence', `**${Math.max(0, Math.round(client.ws.ping))} ms**`);
   if (command === 'avatar') {
+    if (badTarget) return reply(message, 'Erreur', 'Utilisateur introuvable.');
     const url = who.displayAvatarURL({ size: 1024 });
-    const view = box('Avatar', `${who}`).addMediaGalleryComponents(
+    const view = box(`Avatar de ${who.username ?? who}`, `${who}`).addMediaGalleryComponents(
       new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(url)));
     return message.reply({ components: [view], flags: V2, allowedMentions: { parse: [] } });
   }
   if (command === 'userinfo') {
-    const member = await message.guild.members.fetch(who.id);
-    return reply(message, 'Informations', `${who}\nID : ${who.id}\nCompte créé : <t:${Math.floor(who.createdTimestamp / 1000)}:D>\nArrivé : <t:${Math.floor(member.joinedTimestamp / 1000)}:D>`);
+    if (badTarget) return reply(message, 'Erreur', 'Utilisateur introuvable.');
+    const member = await message.guild.members.fetch(who.id).catch(() => null);
+    const joined = member?.joinedTimestamp ? `<t:${Math.floor(member.joinedTimestamp / 1000)}:D>` : 'Inconnu';
+    const created = who.createdTimestamp ? `<t:${Math.floor(who.createdTimestamp / 1000)}:D>` : 'Inconnu';
+    return reply(message, 'Informations', `${who}\nID : ${who.id}\nCompte créé : ${created}\nArrivé : ${joined}`);
   }
   if (command === 'serverinfo') {
     const g = message.guild;
@@ -193,7 +306,6 @@ async function onMessage(message, client) {
 
   // Boutique
   const shop = ((db.shop ??= {})[gid] ??= []);
-  if (command === 'shop') return reply(message, 'Boutique', shop.map(i => `**${i.name}** - ${i.price} coins`).join('\n') || 'La boutique est vide.');
   if (command === 'additem') {
     if (!hasPerm) return no();
     const price = amountOf(args[0], 0);
@@ -205,24 +317,17 @@ async function onMessage(message, client) {
     saveDb();
     return reply(message, 'Boutique', `**${name}** ajouté pour ${price} coins.`);
   }
-  if (command === 'delitem' || command === 'buy') {
-    if (command === 'delitem' && !hasPerm) return no();
+  if (command === 'delitem') {
+    if (!hasPerm) return no();
     const name = args.join(' ').toLowerCase();
     const item = shop.find(i => i.name.toLowerCase() === name);
     if (!item) return reply(message, 'Erreur', 'Article introuvable.');
-    if (command === 'delitem') {
-      shop.splice(shop.indexOf(item), 1);
-      saveDb();
-      return reply(message, 'Boutique', `**${item.name}** retiré.`);
-    }
-    const buyer = account(gid, me);
-    if (buyer.wallet < item.price) return reply(message, 'Erreur', "Tu n'as pas assez de coins.");
-    buyer.wallet -= item.price;
-    (buyer.items ??= []).push(item.name);
+    shop.splice(shop.indexOf(item), 1);
     saveDb();
-    return reply(message, 'Achat', `Tu as acheté **${item.name}**.`);
+    return reply(message, 'Boutique', `**${item.name}** retiré.`);
   }
   if (command === 'inventory') {
+    if (badTarget) return reply(message, 'Erreur', 'Utilisateur introuvable.');
     const count = {};
     for (const n of account(gid, who.id).items ?? []) count[n] = (count[n] ?? 0) + 1;
     return reply(message, 'Inventaire', `${who}\n${Object.entries(count).map(([n, c]) => `${n} x${c}`).join('\n').slice(0, 3500) || 'Vide.'}`);
@@ -238,6 +343,7 @@ async function onMessage(message, client) {
     if (command === 'rob') {
       if (!target || target.id === me) return reply(message, 'Erreur', 'Mentionne un autre membre.');
       const victim = account(gid, target.id);
+      if (victim.antirob > Date.now()) return reply(message, 'Erreur', 'Ce membre est protégé par un anti-rob.');
       if (victim.wallet < 100) return reply(message, 'Erreur', 'Ce membre a moins de 100 coins sur lui.');
       if (Math.random() < 0.4) {
         const n = rand(1, Math.floor(victim.wallet * 0.3));
@@ -262,51 +368,60 @@ async function onMessage(message, client) {
     saveDb();
     return reply(message, command[0].toUpperCase() + command.slice(1), result);
   }
-  if (['slots', 'dice', 'roulette'].includes(command)) {
+  if (command === 'dice') {
     const n = amountOf(args[0], acc.wallet);
-    if (n <= 0 || n > acc.wallet) return reply(message, 'Erreur', 'Montant invalide.');
-    let gain, detail;
-    if (command === 'slots') {
-      const symbols = ['7', 'BAR', 'A', 'K', 'Q'];
-      const r = [0, 1, 2].map(() => symbols[rand(0, 4)]);
-      const unique = new Set(r).size;
-      gain = unique === 1 ? n * 9 : unique === 2 ? 0 : -n;
-      detail = `[ ${r.join(' | ')} ]`;
-    } else if (command === 'dice') {
-      const a = rand(1, 6), b = rand(1, 6);
-      gain = a > b ? n : a < b ? -n : 0;
-      detail = `Toi : **${a}**\nBot : **${b}**`;
-    } else {
-      const choice = args[1]?.toLowerCase();
-      if (!['rouge', 'noir', 'vert'].includes(choice)) return reply(message, 'Erreur', `\`${p}roulette montant rouge|noir|vert\``);
-      const x = rand(0, 36);
-      const color = x === 0 ? 'vert' : x % 2 ? 'rouge' : 'noir';
-      gain = color === choice ? n * (color === 'vert' ? 35 : 1) : -n;
-      detail = `La bille tombe sur **${x} ${color}**`;
-    }
+    if (n <= 0) return reply(message, 'Erreur', `\`${p}${command} montant\``);
+    if (n > acc.wallet) return reply(message, 'Erreur', `Tu n'as pas assez de coins dans ton portefeuille (**${acc.wallet}**).`);
+    const a = rand(1, 6), b = rand(1, 6);
+    const gain = a > b ? n : a < b ? -n : 0;
+    const detail = `Toi : **${a}**\nBot : **${b}**`;
     acc.wallet += gain;
     saveDb();
     const outcome = gain > 0 ? `Tu gagnes **${gain}** coins.` : gain < 0 ? `Tu perds **${-gain}** coins.` : 'Mise rendue.';
-    return reply(message, HELP.jeux[0], `${detail}\n${outcome}`);
+    return reply(message, 'Dés', `${detail}\n${outcome}`);
   }
   if (command === 'balance') {
-    const user = target ?? message.author;
+    if (badTarget) return reply(message, 'Erreur', 'Utilisateur introuvable.');
+    const user = who;
     const a = account(gid, user.id);
-    return reply(message, 'Solde', `${user}\nPortefeuille : **${a.wallet}**\nBanque : **${a.bank}**`);
+    return reply(message, 'Solde', `${user}\nPortefeuille : **${a.wallet ?? 0}**\nBanque : **${a.bank ?? 0}**`);
   }
   if (command === 'daily' || command === 'work') {
     const delay = command === 'daily' ? 86400000 : 3600000;
-    const left = acc[command] + delay - Date.now();
+    const left = (acc[command] ?? 0) + delay - Date.now();
     if (left > 0) return reply(message, 'Patiente', `Reviens ${wait(left)}.`);
-    const gain = command === 'daily' ? 500 : rand(50, 200);
+    const bonus = rpAccount(client, gid, me).metier === (command === 'daily' ? 'banquier' : 'ouvrier') ? 1.5 : 1;
+    if (command === 'daily') {
+      // Serie : un daily dans les 48 h apres le precedent la prolonge, sinon elle repart a 1.
+      // +10 % par jour de serie (plafond +90 % au jour 10), et 1000 coins bonus tous les 7 jours.
+      const kept = acc.daily && Date.now() - acc.daily < 2 * 86400000;
+      const lost = acc.daily && !kept && (acc.streak || 0) > 1 ? acc.streak : 0;
+      acc.streak = kept ? (acc.streak || 1) + 1 : 1;
+      acc.bestStreak = Math.max(acc.bestStreak || 0, acc.streak);
+      const base = Math.floor(500 * (1 + 0.1 * (Math.min(acc.streak, 10) - 1)) * bonus);
+      const milestone = acc.streak % 7 === 0 ? 1000 : 0;
+      acc.wallet += base + milestone;
+      acc.daily = Date.now();
+      saveDb();
+      const next = 7 - (acc.streak % 7);
+      const lines = [
+        `Tu gagnes **${base + milestone}** coins.`,
+        `🔥 Série : **${acc.streak} jour${acc.streak > 1 ? 's' : ''}** (record : ${acc.bestStreak})`,
+        milestone ? `🎁 Bonus de série : **+${milestone}** coins !` : `🎁 Bonus de **1000** coins dans ${next} jour${next > 1 ? 's' : ''}.`,
+        lost ? `-# Ta série de ${lost} jours s'est arrêtée : il faut revenir dans les 48 h.` : `-# Reviens entre 24 h et 48 h pour garder ta série.`,
+      ];
+      return reply(message, 'Daily', lines.join('\n'));
+    }
+    const gain = Math.floor(rand(50, 200) * bonus);
     acc.wallet += gain;
     acc[command] = Date.now();
     saveDb();
-    return reply(message, command === 'daily' ? 'Daily' : 'Work', `Tu gagnes **${gain}** coins.`);
+    return reply(message, 'Work', `Tu gagnes **${gain}** coins.`);
   }
   if (command === 'pay') {
     const n = amountOf(args[1], acc.wallet);
-    if (!target || target.id === me || n <= 0 || n > acc.wallet) return reply(message, 'Erreur', 'Membre ou montant invalide.');
+    if (!target || target.id === me || n <= 0) return reply(message, 'Erreur', `\`${p}pay @membre montant\``);
+    if (n > acc.wallet) return reply(message, 'Erreur', `Tu n'as pas assez de coins dans ton portefeuille (**${acc.wallet}**).`);
     acc.wallet -= n;
     account(gid, target.id).wallet += n;
     saveDb();
@@ -315,7 +430,8 @@ async function onMessage(message, client) {
   if (command === 'dep' || command === 'with') {
     const [from, to] = command === 'dep' ? ['wallet', 'bank'] : ['bank', 'wallet'];
     const n = amountOf(args[0], acc[from]);
-    if (n <= 0 || n > acc[from]) return reply(message, 'Erreur', 'Montant invalide.');
+    if (n <= 0) return reply(message, 'Erreur', `\`${p}${command} montant|all\``);
+    if (n > acc[from]) return reply(message, 'Erreur', command === 'dep' ? `Tu n'as pas assez de coins dans ton portefeuille (**${acc.wallet}**).` : `Tu n'as pas assez de coins en banque (**${acc.bank}**).`);
     acc[from] -= n;
     acc[to] += n;
     saveDb();
@@ -324,7 +440,8 @@ async function onMessage(message, client) {
   if (command === 'coinflip') {
     const n = amountOf(args[0], acc.wallet);
     const choice = args[1]?.toLowerCase();
-    if (n <= 0 || n > acc.wallet || !['pile', 'face'].includes(choice)) return reply(message, 'Erreur', `\`${p}coinflip montant pile|face\``);
+    if (n <= 0 || !['pile', 'face'].includes(choice)) return reply(message, 'Erreur', `\`${p}coinflip montant pile|face\``);
+    if (n > acc.wallet) return reply(message, 'Erreur', `Tu n'as pas assez de coins dans ton portefeuille (**${acc.wallet}**).`);
     const result = Math.random() < 0.5 ? 'pile' : 'face';
     acc.wallet += result === choice ? n : -n;
     saveDb();
@@ -332,8 +449,8 @@ async function onMessage(message, client) {
   }
   if (command === 'leaderboard') {
     const top = Object.entries(db.users)
-      .filter(([k]) => k.startsWith(`${gid}-`))
-      .map(([k, a]) => [k.split('-')[1], a.wallet + a.bank])
+      .filter(([k, a]) => k.startsWith(`${gid}-`) && a && typeof a === 'object')
+      .map(([k, a]) => [k.split('-')[1], (Number(a.wallet) || 0) + (Number(a.bank) || 0)])
       .sort((a, b) => b[1] - a[1]).slice(0, 10);
     return reply(message, 'Classement', top.map(([id, t], i) => `**${i + 1}.** <@${id}> - ${t}`).join('\n') || 'Personne pour le moment.');
   }

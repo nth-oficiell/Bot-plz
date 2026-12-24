@@ -1,8 +1,12 @@
 const { SlashCommandBuilder, PermissionsBitField } = require('discord.js');
-const { panel } = require('../utils/v2');
+const { card, linkRow } = require('../utils/v2');
 
 const SUPPORT_LINK = 'https://discord.gg/qc66WNmGfx';
-const build = () => panel('Support', `Serveur support : ${SUPPORT_LINK}`);
+const build = () => card({
+    title: 'Support',
+    body: 'Une question, un souci ou une suggestion ? Rejoins le serveur support.',
+    rows: [linkRow('Rejoindre le support', SUPPORT_LINK)]
+});
 
 module.exports = {
     name: 'support',

@@ -1,5 +1,5 @@
-const { SlashCommandBuilder, PermissionsBitField, ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder } = require('discord.js');
-const { COLOR, text, separator, payload, note } = require('../utils/v2');
+const { SlashCommandBuilder, PermissionsBitField, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { card, error, imageOf, GREEN } = require('../utils/v2');
 const { findUser } = require('../utils/find');
 
 const PER_PAGE = 10;
@@ -9,20 +9,14 @@ function buildList(client, page, disabled = false) {
     const pages = Math.max(1, Math.ceil(ids.length / PER_PAGE));
     page = Math.min(Math.max(page, 1), pages);
     const body = ids.length
-        ? ids.map((r, i) => `\`${i + 1}\` - <@${r}> (\`${client.db[r].reason}\`)`).slice((page - 1) * PER_PAGE, page * PER_PAGE).join('\n')
-        : 'Aucun';
-    const c = new ContainerBuilder().setAccentColor(COLOR)
-        .addTextDisplayComponents(text('## Utilisateurs blacklist'))
-        .addSeparatorComponents(separator())
-        .addTextDisplayComponents(text(body));
-    if (ids.length > PER_PAGE) {
-        c.addSeparatorComponents(separator()).addActionRowComponents(new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setCustomId('back').setLabel('Précédent').setStyle(ButtonStyle.Secondary).setDisabled(disabled || page <= 1),
-            new ButtonBuilder().setCustomId('page').setLabel(`${page}/${pages}`).setStyle(ButtonStyle.Secondary).setDisabled(true),
-            new ButtonBuilder().setCustomId('next').setLabel('Suivant').setStyle(ButtonStyle.Secondary).setDisabled(disabled || page >= pages)
-        ));
-    }
-    return { payload: payload(c), page };
+        ? ids.map((r, i) => `**${i + 1}.** <@${r}>\n-# └ ${String(client.db[r].reason).slice(0, 200)}`).slice((page - 1) * PER_PAGE, page * PER_PAGE).join('\n')
+        : 'Aucun utilisateur blacklist.';
+    const rows = ids.length > PER_PAGE ? [new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('back').setLabel('Précédent').setStyle(ButtonStyle.Secondary).setDisabled(disabled || page <= 1),
+        new ButtonBuilder().setCustomId('page').setLabel(`${page}/${pages}`).setStyle(ButtonStyle.Secondary).setDisabled(true),
+        new ButtonBuilder().setCustomId('next').setLabel('Suivant').setStyle(ButtonStyle.Secondary).setDisabled(disabled || page >= pages)
+    )] : [];
+    return { payload: card({ title: 'Utilisateurs blacklist', desc: `**${ids.length}** au total`, body, rows }), page };
 }
 
 async function showList(client, userId, send) {
@@ -30,7 +24,7 @@ async function showList(client, userId, send) {
     const msg = await send(buildList(client, page).payload);
     const collector = msg.createMessageComponentCollector({ time: 1000 * 60 * 10 });
     collector.on('collect', async i => {
-        if (i.user.id !== userId) return i.reply(note('Vous ne pouvez pas utiliser ce bouton.', { ephemeral: true })).catch(() => {});
+        if (i.user.id !== userId) return i.reply(error('Vous ne pouvez pas utiliser ce bouton.', { ephemeral: true })).catch(() => {});
         const r = buildList(client, page + (i.customId === 'next' ? 1 : -1));
         page = r.page;
         await i.update(r.payload).catch(() => {});
@@ -45,7 +39,15 @@ async function doBlacklist(client, user, reason, authorId) {
     }
     client.db[user.id] = { reason, date: Date.now(), authorId };
     client.saveDB();
-    return `**${user.displayName}** a été blacklist.\nIl a été **banni** de **${banned} serveurs**.\nIl n'a pas pu être **banni** de **${notban} serveurs**.`;
+    return card({
+        title: 'Utilisateur blacklist',
+        thumb: imageOf(user),
+        color: GREEN,
+        body: [
+            `**Utilisateur :** ${user} (\`${user.id}\`)\n**Raison :** ${reason}\n**Par :** <@${authorId}>`,
+            `**Serveurs bannis :** ${banned}\n**Échecs :** ${notban}`
+        ]
+    });
 }
 
 module.exports = {
@@ -60,12 +62,12 @@ module.exports = {
         if (!args[0]) return showList(client, message.author.id, p => message.channel.send(p));
 
         const user = await findUser(client, message, args);
-        if (!user) return message.channel.send(note(`Aucun utilisateur de trouvé pour \`${args[0]}\``));
-        if (client.db[user.id]) return message.channel.send(note(`\`${user.displayName}\` est déjà blacklist`));
-        if (client.config.owners.includes(user.id)) return message.channel.send(note('Vous ne pouvez pas blacklist un owner'));
+        if (!user) return message.channel.send(error(`Aucun utilisateur de trouvé pour \`${args[0]}\``));
+        if (client.db[user.id]) return message.channel.send(error(`\`${user.displayName}\` est déjà blacklist`));
+        if (client.config.owners.includes(user.id)) return message.channel.send(error('Vous ne pouvez pas blacklist un owner'));
 
         const reason = args[1] ? args.slice(1).join(' ') : 'Aucune raison fournie';
-        return message.channel.send(note(await doBlacklist(client, user, reason, message.author.id)));
+        return message.channel.send(await doBlacklist(client, user, reason, message.author.id));
     },
     async executeSlash(client, interaction) {
         const user = interaction.options.getUser('user');
@@ -74,11 +76,11 @@ module.exports = {
         if (!user) {
             return showList(client, interaction.user.id, async p => { await interaction.reply(p); return interaction.fetchReply(); });
         }
-        if (client.db[user.id]) return interaction.reply(note(`\`${user.displayName}\` est déjà blacklist`, { ephemeral: true }));
-        if (client.config.owners.includes(user.id)) return interaction.reply(note('Vous ne pouvez pas blacklist un owner', { ephemeral: true }));
+        if (client.db[user.id]) return interaction.reply(error(`\`${user.displayName}\` est déjà blacklist`, { ephemeral: true }));
+        if (client.config.owners.includes(user.id)) return interaction.reply(error('Vous ne pouvez pas blacklist un owner', { ephemeral: true }));
 
         await interaction.deferReply();
-        return interaction.editReply(note(await doBlacklist(client, user, reason, interaction.user.id)));
+        return interaction.editReply(await doBlacklist(client, user, reason, interaction.user.id));
     },
     get data() {
         return new SlashCommandBuilder()

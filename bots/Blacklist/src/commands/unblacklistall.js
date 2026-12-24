@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, PermissionsBitField } = require('discord.js');
-const { note } = require('../utils/v2');
+const { success } = require('../utils/v2');
 
 module.exports = {
     name: "unblacklistall",
@@ -12,13 +12,13 @@ module.exports = {
         const n = Object.keys(client.db).length;
         client.db = {};
         client.saveDB();
-        return message.channel.send(note(`**${n}** utilisateurs ont été unblacklist.`));
+        return message.channel.send(success('Blacklist vidée', `**${n}** utilisateur${n > 1 ? 's' : ''} retiré${n > 1 ? 's' : ''} de la blacklist.`));
     },
     async executeSlash(client, interaction) {
         const n = Object.keys(client.db).length;
         client.db = {};
         client.saveDB();
-        return interaction.reply(note(`**${n}** utilisateurs ont été unblacklist.`));
+        return interaction.reply(success('Blacklist vidée', `**${n}** utilisateur${n > 1 ? 's' : ''} retiré${n > 1 ? 's' : ''} de la blacklist.`));
     },
     get data() { return new SlashCommandBuilder().setName(this.name).setDescription(this.description); }
 }

@@ -1,21 +1,18 @@
 const { SlashCommandBuilder, PermissionsBitField } = require("discord.js");
-const { MessageFlags } = require("discord.js");
-const { box, sep, text } = require("../lib/v2");
-
-function lines(client, prefix) {
-    return [
-        "## Voice",
-        "*Les parametres entre **`<>`** sont obligatoires, ceux entre **`[]`** sont facultatifs*",
-        "",
-        ...client.commands.filter(c => !c.hide).map(c => `**\`${prefix}${c.name}${c.arguments ? ` ${c.arguments}` : ''}\`**\n${c.description}`),
-        "",
-        `-# ${client.user.displayName} - Prefixe actuel : ${prefix}`
-    ].join("\n");
-}
+const { card, commandLines, fit, imageOf } = require("../lib/v2");
 
 function helpPayload(client, prefix) {
-    const c = box(lines(client, prefix)).addSeparatorComponents(sep()).addTextDisplayComponents(text("-# © Glow Bots"));
-    return { components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
+    const list = [...client.commands.filter(c => !c.hide).values()];
+    return card({
+        title: 'Voice',
+        desc: 'Gère les salons vocaux de ton serveur.',
+        thumb: imageOf(client.user),
+        body: [
+            fit(commandLines(list, prefix)),
+            '-# `<x>` obligatoire · `[x]` facultatif'
+        ],
+        footer: `Préfixe actuel : ${prefix}  ·  © Glow Bots`
+    });
 }
 
 module.exports = {

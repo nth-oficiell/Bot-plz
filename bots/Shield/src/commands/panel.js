@@ -4,7 +4,7 @@ const {
 } = require('discord.js');
 const db = require('../utils/db');
 const MODS = require('../settings/modules');
-const { box, text, sep, payload, ephemeral, errorPayload, btn, moduleSelect, e, thresholdLabel, sanctionLabel } = require('../utils/ui');
+const { box, text, sep, footer, payload, ephemeral, errorPayload, btn, moduleSelect, e, thresholdLabel, sanctionLabel } = require('../utils/ui');
 
 function homeView(guild, uid) {
   const g = db.guild(guild.id);
@@ -21,7 +21,7 @@ function homeView(guild, uid) {
     moduleSelect(`panel:sel:${uid}`, 'Choisir un module à configurer', (id) => `${thresholdLabel(g.modules[id])} · ${g.modules[id].enabled ? 'actif' : 'désactivé'}`)));
   c.addActionRowComponents(new ActionRowBuilder().addComponents(
     new ChannelSelectMenuBuilder().setCustomId(`panel:log:${uid}`).setChannelTypes(ChannelType.GuildText).setPlaceholder('Définir le salon de logs')));
-  return payload(c);
+  return payload(footer(c));
 }
 
 function moduleView(guild, uid, id) {
@@ -41,7 +41,7 @@ function moduleView(guild, uid, id) {
     btn(`panel:thr:${uid}:${id}`, 'Modifier le seuil', ButtonStyle.Primary, id),
     btn(`panel:home:${uid}`, 'Retour', ButtonStyle.Secondary, 'back'),
   ));
-  return payload(c);
+  return payload(footer(c));
 }
 
 

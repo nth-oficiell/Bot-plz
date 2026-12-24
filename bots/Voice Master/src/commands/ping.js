@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, PermissionsBitField } = require("discord.js");
-const { msg } = require("../lib/v2");
+const { panel } = require("../lib/v2");
 
 module.exports = {
     name: "ping",
@@ -10,10 +10,10 @@ module.exports = {
     botOwnerOnly: false,
     hide: true,
     async execute(client, message) {
-        message.reply(msg(`**Ping :** ${client.ws.ping} ms`)).catch(() => {});
+        message.reply(panel('Latence', `**Ping :** \`${client.ws.ping} ms\``)).catch(() => {});
     },
     async executeSlash(client, interaction) {
-        interaction.reply(msg(`**Ping :** ${client.ws.ping} ms`)).catch(() => {});
+        interaction.reply(panel('Latence', `**Ping :** \`${client.ws.ping} ms\``)).catch(() => {});
     },
     get data() {
         return new SlashCommandBuilder().setName(this.name).setDescription(this.description)

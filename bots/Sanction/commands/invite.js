@@ -2,6 +2,7 @@ const { SlashCommandBuilder } = require('discord.js');
 const { getUserPerm } = require('../utils/db.js');
 const { buildInviteEmbed } = require('../utils/components.js');
 const invites = require('../utils/invites.js');
+const { error } = require('../utils/ui.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -16,7 +17,7 @@ module.exports = {
 
   async execute(interaction) {
     const userPerm = getUserPerm(interaction.member);
-    if (userPerm < 1) return interaction.reply({ content: 'Permission insuffisante.', ephemeral: true });
+    if (userPerm < 1) return interaction.reply(error('Permission insuffisante.', { ephemeral: true }));
 
     let target = interaction.options.getUser('utilisateur');
     const idInput = interaction.options.getString('id');

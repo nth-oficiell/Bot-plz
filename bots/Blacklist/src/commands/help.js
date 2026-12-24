@@ -1,13 +1,18 @@
 const { SlashCommandBuilder, PermissionsBitField } = require('discord.js');
-const { container, separator, text, payload } = require('../utils/v2');
+const { card, commandLines, fit, imageOf } = require('../utils/v2');
 
 function build(client, prefix) {
-    const body = '*Les paramètres entre **`<>`** sont obligatoires, alors que ceux entre **`[]`** sont facultatifs.*\n\n'
-        + client.commands.filter(c => !c.hide).map(c => `**\`${prefix}${c.name}${c.arguments ? ` ${c.arguments}` : ''}\`**\n${c.description}`).join('\n\n')
-        + `\n\n-# ${client.user.displayName} • Préfixe actuel : ${prefix}`;
-    const c = container('Blacklist', body);
-    c.addSeparatorComponents(separator()).addTextDisplayComponents(text('-# © Glow Bots'));
-    return payload(c);
+    const list = [...client.commands.filter(c => !c.hide).values()];
+    return card({
+        title: 'Blacklist',
+        desc: 'Bannis un membre de tous les serveurs où le bot est présent.',
+        thumb: imageOf(client.user),
+        body: [
+            fit(commandLines(list, prefix)),
+            '-# `<x>` obligatoire · `[x]` facultatif'
+        ],
+        footer: `Préfixe actuel : ${prefix}  ·  © Glow Bots`
+    });
 }
 
 module.exports = {
