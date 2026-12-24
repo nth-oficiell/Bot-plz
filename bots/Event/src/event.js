@@ -30,6 +30,16 @@ const IMAGE = path.join(__dirname, '..', 'assets', 'roue.jpg');
 const wheelBots = () => fromRoot('utils/shop').products().filter(p => !EXCLUDED.has(p));
 const pick = list => list[Math.floor(Math.random() * list.length)];
 const HOUR = 3600 * 1000;
+const QUIZ_HOURS = 5;
+const QUIZ = require('../assets/quiz.json').questions;
+const shuffle = list => {
+  const a = [...list];
+  for (let n = a.length - 1; n > 0; n--) {
+    const k = Math.floor(Math.random() * (n + 1));
+    [a[n], a[k]] = [a[k], a[n]];
+  }
+  return a;
+};
 
 const FILE = path.join(__dirname, '..', 'data', 'state.json');
 let state = { guilds: {} };
@@ -104,8 +114,74 @@ async function sendDrop(client, guildId) {
   save();
 }
 
+function quizView(current, winnerId) {
+  const q = QUIZ[current.index];
+  const buttons = current.options.map((option, n) => new ButtonBuilder()
+    .setCustomId(`ev_quiz:${current.id}:${n}`)
+    .setLabel(option)
+    .setStyle(winnerId && option === q.correct_answer ? ButtonStyle.Success : ButtonStyle.Secondary)
+    .setDisabled(!!winnerId));
+  const lines = winnerId
+    ? [`<@${winnerId}> a trouvé et gagne **1 point**.`, `**Réponse :** ${q.correct_answer}`, q.explanation]
+    : ['Le premier qui trouve la réponse gagne **1 point**.', '-# Un seul essai par personne.'];
+  const c = new ContainerBuilder()
+    .addTextDisplayComponents(text(`## ${EMO.point} Quiz\n<@&${PING_ROLE}>`))
+    .addSeparatorComponents(new SeparatorBuilder())
+    .addTextDisplayComponents(text(`**${q.question}**\n${lines.join('\n')}`));
+  // Un bouton par ligne : les réponses longues restent lisibles sur mobile.
+  for (const b of buttons) c.addActionRowComponents(new ActionRowBuilder().addComponents(b));
+  return { components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { roles: [PING_ROLE] } };
+}
+
+async function sendQuiz(client, guildId) {
+  const quiz = guild(guildId).quiz;
+  const channel = await client.channels.fetch(quiz.channelId);
+  // Toutes les questions passent une fois avant qu'une ne revienne.
+  let queue = (quiz.queue || []).filter(n => n < QUIZ.length);
+  if (!queue.length) queue = shuffle(QUIZ.map((_, n) => n));
+  const [index, ...rest] = queue;
+  const current = { id: Date.now().toString(36), index, options: shuffle(QUIZ[index].options), tried: [] };
+  const previous = quiz.current;
+  quiz.current = current;
+  try {
+    await channel.send(quizView(current));
+  } catch (e) {
+    quiz.current = previous;
+    throw e;
+  }
+  quiz.queue = rest;
+  save();
+}
+
+async function answerQuiz(i) {
+  const quiz = guild(i.guildId).quiz;
+  const [, quizId, choice] = i.customId.split(':');
+  const current = quiz?.current;
+  // Verification et attribution sans await : un seul gagnant possible.
+  if (current?.id !== quizId) return i.reply(secret([`## ${EMO.erreur} Trop tard`, 'Cette question est terminée.']));
+  if (current.tried.includes(i.user.id)) return i.reply(secret([`## ${EMO.erreur} Déjà répondu`, 'Tu n’as qu’un essai par question.']));
+  current.tried.push(i.user.id);
+  if (current.options[choice] !== QUIZ[current.index].correct_answer) {
+    save();
+    return i.reply(secret([`## ${EMO.erreur} Mauvaise réponse`, 'Retente ta chance à la prochaine question.']));
+  }
+  quiz.current = null;
+  const g = guild(i.guildId);
+  const total = (g.points[i.user.id] || 0) + 1;
+  g.points[i.user.id] = total;
+  save();
+  await i.update(quizView(current, i.user.id));
+  await i.followUp(secret([`## ${EMO.succes} Bonne réponse`, `Tu as **${total} point(s)**.`]));
+}
+
 async function tick(client) {
   for (const [id, g] of Object.entries(state.guilds)) {
+    const quiz = g.quiz;
+    if (quiz?.enabled && Date.now() >= quiz.nextAt && client.guilds.cache.has(id)) {
+      quiz.nextAt = Date.now() + QUIZ_HOURS * HOUR;
+      save();
+      await sendQuiz(client, id).catch(e => console.error('[event] quiz', e.message));
+    }
     if (!g.channelId || !g.hours || Date.now() < g.nextAt || !client.guilds.cache.has(id)) continue;
     g.nextAt = Date.now() + g.hours * HOUR;
     save();
@@ -179,4 +255,4 @@ async function spin(i, sub) {
   await answer(lines);
 }
 
-module.exports = { EMO, box, secret, guild, save, isOwner, dropView, wheelView, sendDrop, tick, claim, spin, COST, HOUR };
+module.exports = { EMO, box, secret, guild, save, isOwner, dropView, wheelView, sendDrop, tick, claim, spin, sendQuiz, answerQuiz, COST, HOUR, QUIZ_HOURS };
