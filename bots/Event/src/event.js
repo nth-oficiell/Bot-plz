@@ -30,7 +30,7 @@ const IMAGE = path.join(__dirname, '..', 'assets', 'roue.jpg');
 const wheelBots = () => fromRoot('utils/shop').products().filter(p => !EXCLUDED.has(p));
 const pick = list => list[Math.floor(Math.random() * list.length)];
 const HOUR = 3600 * 1000;
-const QUIZ_HOURS = 5;
+const QUIZ_HOURS = 1;
 const QUIZ = require('../assets/quiz.json').questions;
 const shuffle = list => {
   const a = [...list];
