@@ -174,8 +174,41 @@ async function answerQuiz(i) {
   await i.followUp(secret([`## ${EMO.succes} Bonne réponse`, `Tu as **${total} point(s)**.`]));
 }
 
+function topView(guildId) {
+  const best = Object.entries(guild(guildId).points)
+    .filter(([, points]) => points > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10);
+  const medals = ['🥇', '🥈', '🥉'];
+  const lines = best.map(([userId, points], n) => `${medals[n] || `**${n + 1}.**`} <@${userId}> : **${points}** point${points > 1 ? 's' : ''}`);
+  return box([
+    `## ${EMO.gain} Top 10`,
+    ...(lines.length ? lines : ['Aucun point pour le moment.']),
+    `-# Mis à jour <t:${Math.floor(Date.now() / 1000)}:R>`
+  ]);
+}
+
+async function updateTop(client, guildId) {
+  const g = guild(guildId);
+  const top = g.top;
+  try {
+    const channel = await client.channels.fetch(top.channelId);
+    await channel.messages.edit(top.messageId, topView(guildId));
+  } catch (e) {
+    // Message ou salon supprime : on arrete de le mettre a jour.
+    if (e.code !== 10008 && e.code !== 10003) throw e;
+    if (g.top === top) delete g.top;
+    save();
+  }
+}
+
 async function tick(client) {
   for (const [id, g] of Object.entries(state.guilds)) {
+    if (g.top && Date.now() >= g.top.nextAt && client.guilds.cache.has(id)) {
+      // Un peu moins de 60 s : le minuteur passe toutes les 30 s.
+      g.top.nextAt = Date.now() + 55000;
+      await updateTop(client, id).catch(e => console.error('[event] top', e.message));
+    }
     const quiz = g.quiz;
     if (quiz?.enabled && Date.now() >= quiz.nextAt && client.guilds.cache.has(id)) {
       quiz.nextAt = Date.now() + QUIZ_HOURS * HOUR;
@@ -255,4 +288,4 @@ async function spin(i, sub) {
   await answer(lines);
 }
 
-module.exports = { EMO, box, secret, guild, save, isOwner, dropView, wheelView, sendDrop, tick, claim, spin, sendQuiz, answerQuiz, COST, HOUR, QUIZ_HOURS };
+module.exports = { EMO, box, secret, guild, save, isOwner, dropView, wheelView, sendDrop, tick, claim, spin, sendQuiz, answerQuiz, topView, COST, HOUR, QUIZ_HOURS };
