@@ -5,6 +5,9 @@
 module.exports = {
   // Bot manager
   token: '',
+  // Depot GitHub prive : token GitHub en lecture seule (fine-grained, « Contents: Read-only » sur Bot-plz).
+  // Ne mets jamais ce fichier rempli sur GitHub.
+  githubToken: '',
   ownerIds: [],
   guildId: '',
   clientRoleId: '',

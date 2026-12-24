@@ -39,6 +39,23 @@ function friendly(e) {
 // (sinon Discord refuse la connexion : erreur 4014 « disallowed intents »).
 // - Message Content : +op en message.
 // - Server Members : re-ban automatique des blacklistes a la reconnexion.
+// Drapeaux de l'application mis en cache 10 minutes par token (hash) : evite un appel a Discord a chaque redemarrage.
+const flagsCache = new Map();
+async function appFlags(token) {
+  const key = require('crypto').createHash('sha256').update(String(token)).digest('hex');
+  const hit = flagsCache.get(key);
+  if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.flags;
+  const res = await fetch('https://discord.com/api/v10/oauth2/applications/@me', {
+    headers: { Authorization: `Bot ${token}` },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) return null;
+  const app = await res.json();
+  const flags = Number(app?.flags) || 0;
+  flagsCache.set(key, { flags, at: Date.now() });
+  return flags;
+}
+
 async function adaptIntents(token, intents) {
   const list = Array.isArray(intents) ? intents : [];
   const mc = GatewayIntentBits.MessageContent;
@@ -47,13 +64,8 @@ async function adaptIntents(token, intents) {
   const wantGm = Boolean(gm) && list.includes(gm);
   if ((!wantMc && !wantGm) || !token) return list;
   try {
-    const res = await fetch('https://discord.com/api/v10/oauth2/applications/@me', {
-      headers: { Authorization: `Bot ${token}` },
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) return list;
-    const app = await res.json();
-    const flags = Number(app?.flags) || 0;
+    const flags = await appFlags(token);
+    if (flags === null) return list;
     let out = list;
     // GATEWAY_MESSAGE_CONTENT (1 << 18) ou GATEWAY_MESSAGE_CONTENT_LIMITED (1 << 19).
     if (wantMc && (flags & ((1 << 18) | (1 << 19))) === 0) {
