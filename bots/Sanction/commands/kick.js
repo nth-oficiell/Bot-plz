@@ -27,6 +27,7 @@ module.exports = {
 
     if (!target && idInput) target = await interaction.client.users.fetch(idInput).catch(() => null);
     if (!target) return interaction.reply(error('Sélectionne un membre ou fournis un ID valide.', { ephemeral: true }));
+    if (await panel.refuse(interaction, target)) return;
 
     const member = await interaction.guild.members.fetch(target.id).catch(() => null);
     if (!member) return interaction.reply(error('Membre introuvable.', { ephemeral: true }));

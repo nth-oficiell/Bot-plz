@@ -1,6 +1,6 @@
 // Réglages du serveur faits depuis le site : salon de logs, message privé, sanctions automatiques.
 const { getDb, saveDb } = require('./db.js');
-const { card } = require('./ui.js');
+const { card, error } = require('./ui.js');
 
 const confOf = i => i.client.panelConf?.(i.guildId)?.sa || {};
 const uid = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -10,7 +10,7 @@ async function dm(i, target, { type, reason, duration }) {
   if (!confOf(i).dm || target.bot) return;
   await target.send(card({
     title: `${type} sur ${i.guild.name}`,
-    body: `**Raison :** ${reason}${duration ? `\n**Durée :** ${duration}` : ''}`,
+    body: [`**Raison :** ${reason}${duration ? `\n**Durée :** ${duration}` : ''}`, confOf(i).dmText || null],
   })).catch(() => {});
 }
 
@@ -32,7 +32,8 @@ async function log(i, target, { type, reason, duration, auto }) {
 // Sanction prévue quand ce nombre d'avertissements est atteint sur ce serveur.
 async function autoSanction(i, target) {
   const all = getDb().avertissements?.[target.id] || [];
-  const count = all.filter(a => !a.guildId || a.guildId === i.guildId).length;
+  const days = confOf(i).expire;
+  const count = all.filter(a => (!a.guildId || a.guildId === i.guildId) && !(days && a.at && Date.now() - a.at > days * 86400000)).length;
   const rule = (confOf(i).rules || []).find(r => r.count === count);
   if (!rule) return;
   const reason = `${count} avertissements`;
@@ -80,4 +81,18 @@ async function after(i, target, info, { sent = false } = {}) {
   }
 }
 
-module.exports = { after, dm };
+// Sanction refusée par les réglages du serveur : répond et renvoie true.
+async function refuse(i, target) {
+  const conf = confOf(i);
+  let why = null;
+  if (conf.reason && !i.options.getString('raison')?.trim()) why = 'Écris une raison, elle est obligatoire sur ce serveur.';
+  else if (conf.safe?.length) {
+    const member = await i.guild.members.fetch(target.id).catch(() => null);
+    if (member && conf.safe.some(id => member.roles.cache.has(id))) why = 'Ce membre a un rôle protégé.';
+  }
+  if (!why) return false;
+  await i.reply(error(why, { ephemeral: true }));
+  return true;
+}
+
+module.exports = { after, dm, refuse };

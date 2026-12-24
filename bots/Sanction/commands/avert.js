@@ -27,6 +27,7 @@ module.exports = {
 
     if (!target && idInput) target = await interaction.client.users.fetch(idInput).catch(() => null);
     if (!target) return interaction.reply(error('Sélectionne un membre ou fournis un ID valide.', { ephemeral: true }));
+    if (await panel.refuse(interaction, target)) return;
 
     const db = getDb();
     if (!db.avertissements) db.avertissements = {};
@@ -37,6 +38,7 @@ module.exports = {
       reason: raison,
       moderator: interaction.user.id,
       guildId: interaction.guildId,
+      at: Date.now(),
       date: new Date().toLocaleDateString('fr-FR'),
     };
     db.avertissements[target.id].push(avert);

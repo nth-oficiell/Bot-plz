@@ -192,7 +192,15 @@ function render(gw) {
 
 // ---------- Conditions ----------
 
+// Réglages du serveur faits depuis le site.
+const confOf = (client, guildId) => client?.panelConf?.(guildId)?.gw || {};
+
 function refusal(member, gw) {
+  const conf = confOf(member?.client, gw.guildId);
+  if ((conf.block || []).some((id) => member?.roles?.cache?.has(id))) return 'Un de tes rôles ne peut pas participer aux giveaways.';
+  if (conf.joinDays && member?.joinedTimestamp && Date.now() - member.joinedTimestamp < conf.joinDays * 86400000) {
+    return `Tu dois être sur le serveur depuis au moins ${conf.joinDays} jour${conf.joinDays > 1 ? 's' : ''} pour participer.`;
+  }
   if (gw.roleId && !member?.roles?.cache?.has(gw.roleId)) return `Tu dois avoir le rôle <@&${gw.roleId}> pour participer.`;
   if (gw.boostersOnly && !member?.premiumSince) return 'Ce giveaway est réservé aux boosters du serveur.';
   const minAge = Math.max(0, Number(gw.minAgeDays) || 0);
@@ -302,7 +310,11 @@ async function refreshMessage(guild, gw) {
 async function announce(guild, gw, winners, { reroll = false } = {}) {
   const channel = await getChannel(guild, gw.channelId);
   if (!channel?.isTextBased?.()) return;
-  const body = winners.length
+  const conf = confOf(guild.client, guild.id);
+  const names = winners.map((id) => `<@${id}>`).join(', ');
+  const body = winners.length && conf.winText
+    ? conf.winText.replace(/\{gagnants\}/gi, names).replace(/\{prix\}/gi, gw.prize).replace(/\{serveur\}/gi, guild.name)
+    : winners.length
     ? `🎉 ${winners.map((id) => `<@${id}>`).join(', ')}, ${winners.length > 1 ? 'vous remportez' : 'tu remportes'} **${gw.prize}**.`
     : `Aucun gagnant pour **${gw.prize}** : pas assez de participants valides.`;
   await channel.send({
@@ -313,6 +325,11 @@ async function announce(guild, gw, winners, { reroll = false } = {}) {
     }),
     allowedMentions: { parse: [], users: winners }
   }).catch((e) => console.error('[giveaway] annonce impossible :', e.message));
+  if (!conf.dm) return;
+  for (const id of winners) {
+    const m = await guild.members.fetch(id).catch(() => null);
+    await m?.send(card({ title: 'Tu as gagné !', body: `Tu remportes **${gw.prize}** sur **${guild.name}**.${conf.dmText ? `\n${conf.dmText}` : ''}`, rows: gw.messageId ? [linkRow('Voir le giveaway', link(gw))] : [] })).catch(() => {});
+  }
 }
 
 const running = new Set();
@@ -431,6 +448,8 @@ async function create(client, guild, user, opts = {}) {
   all().push(gw);
   saveNow();
   start(client);
+  const { ping } = confOf(client, guild.id);
+  if (ping && guild.roles.cache.has(ping)) await channel.send({ content: `<@&${ping}>`, allowedMentions: { roles: [ping] } }).catch(() => {});
   return gw;
 }
 

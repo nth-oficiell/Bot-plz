@@ -207,7 +207,7 @@
   function productBadge(product, avatar, state) {
     const asleep = Boolean(state) && state !== 'online' && state !== 'starting';
     const ok = avatar && /^https:\/\/cdn\.discordapp\.com\//.test(avatar);
-    return `<div class="product-badge${ok ? ' has-avatar' : ''}${asleep ? ' asleep' : ''}" style="--pc:${esc(colorOf(product))}" data-product="${esc(product || '')}">${ok ? `<img src="${esc(avatar)}" alt="" loading="lazy">` : mascot(product, asleep)}</div>`;
+    return `<div class="product-badge${ok ? ' has-avatar' : ''}${asleep ? ' asleep' : ''}" style="--pc:${esc(colorOf(product))}" data-product="${esc(product || '')}" data-tried="${esc(avatar || '')}">${ok ? `<img src="${esc(avatar)}" alt="" loading="lazy">` : mascot(product, asleep)}</div>`;
   }
 
   // Badge d'un bot connu seulement par son numéro (erreurs, historique, performances…).
@@ -221,6 +221,9 @@
     if (srv) { srv.textContent = srv.dataset.letter || '?'; return; }
     const box = e.target.tagName === 'IMG' && e.target.closest('.product-badge');
     if (!box) return;
+    // La photo du bot ne charge plus : on essaie celle du produit avant le petit robot.
+    const spare = S.overview && S.overview.pictures && S.overview.pictures[box.dataset.product];
+    if (spare && spare !== box.dataset.tried) { box.dataset.tried = spare; e.target.src = spare; return; }
     box.classList.remove('has-avatar');
     box.innerHTML = mascot(box.dataset.product, box.classList.contains('asleep'));
   }, true);
@@ -829,7 +832,7 @@
             ${d.suspended ? `<button class="btn small primary" type="button" data-act="unsuspend" data-id="${esc(d.id)}">Réactiver le bot</button>` : `<form data-form="suspend" data-id="${esc(d.id)}" class="inline-form"><input name="reason" maxlength="300" placeholder="Raison (facultatif)" aria-label="Raison"><button class="btn small danger" type="submit">Suspendre</button></form>`}</div>
           <div class="tool-block danger-zone"><div class="tool-title">Supprimer le bot</div><div class="muted small">Définitif : le bot est arrêté et son abonnement est supprimé.</div><button class="btn small danger" type="button" data-action="ask-delete">Supprimer le bot</button></div>
         </div></div>` : '<p class="hint">Pour renouveler ce bot, utilise <code>/renewbot</code> sur Discord.</p>'}
-      ${d.code ? `<div class="code-box">Code de récupération : <span class="secret-code" tabindex="0" role="button" aria-label="Code de récupération, passe la souris ou appuie pour le voir"><code>${esc(d.code)}</code></span>. Il sert si ton compte Discord est banni (commande <code>/recupbot</code>).</div>` : ''}`;
+      ${d.code ? `<div class="code-box">Code de récupération : <span class="secret-code" tabindex="0" role="button" aria-label="Code de récupération, passe la souris ou appuie pour le voir"><code>${[...String(d.code)].map((ch, i) => `<i style="--i:${i}">${esc(ch)}</i>`).join('')}</code><b aria-hidden="true"></b></span>. Il sert si ton compte Discord est banni (commande <code>/recupbot</code>).</div>` : ''}`;
   }
 
   // ---------------------------------- réglages (schéma envoyé par le serveur) ----------------------------------
@@ -978,7 +981,7 @@
     const grid = parts.map(p => (p.row
       ? `<div class="bs-row"><div class="bs-row-label">${esc(p.row)}</div><div class="bs-row-fields">${p.fields.map(f => fieldHtml(f, val(f), c)).join('')}</div></div>`
       : p.fields.map(f => fieldHtml(f, val(f), c)).join(''))).join('');
-    const actions = (sec.actions || []).map(a => `<div class="sec-action"><button class="btn${a.primary ? ' primary' : ''}" type="button" data-action="guild-action" data-gaction="${esc(a.id)}">${esc(a.label)}</button><span class="muted small">${esc(a.hint || '')}</span></div>`).join('');
+    const actions = (sec.actions || []).map(a => `<div class="sec-action"><button class="btn${a.primary ? ' primary' : ''}" type="button" data-action="guild-action" data-gaction="${esc(a.id)}" ${a.confirm ? `data-confirm="${esc(a.confirm)}" data-label="${esc(a.label)}"` : ''}>${esc(a.label)}</button><span class="muted small">${esc(a.hint || '')}</span></div>`).join('');
     return `<div class="card sec-card"><h2>${esc(sec.title)}</h2>${sec.desc ? `<p class="hint">${esc(sec.desc)}</p>` : ''}<div class="bs-grid" id="sec-fields">${grid}</div>${actions}${itemsHtml(sec)}</div>`;
   }
 

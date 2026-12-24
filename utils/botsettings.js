@@ -804,7 +804,7 @@ function guildContext(sub, runner, gid) {
 
 // Réglages du bot, ses compléments, puis les commandes (communes à tous).
 function guildSections({ adapter, more: more2, m, guild, ctx }) {
-  return [...(adapter.sections?.(m, guild) || []), ...(more2.sections?.(m, guild, ctx) || []), panel.commandSection(ctx, guild)];
+  return [...(adapter.sections?.(m, guild) || []), ...(more2.sections?.(m, guild, ctx) || []), ...panel.commonSections(ctx, guild)];
 }
 
 function getGuildSettings(sub, runner, gid) {
@@ -827,6 +827,7 @@ async function applyGuildSettings(sub, runner, gid, body) {
   const values = cleanValues(sections, body?.values, guild);
   const keys = Object.keys(values);
   if (keys.length) {
+    panel.checkCommon(values);
     c.more.check?.(m, guild, values, ctx);
     await adapter.save?.(m, guild, values);
     await c.more.save?.(m, guild, values, ctx);
@@ -840,7 +841,7 @@ async function applyGuildSettings(sub, runner, gid, body) {
 // Bouton d'une section (ex. envoyer le panneau de tickets).
 async function runGuildAction(sub, runner, gid, id) {
   const { adapter, more: more2, m, guild, ctx } = guildContext(sub, runner, gid);
-  if (more2.action) return { guild, message: await more2.action(m, guild, String(id || ''), ctx) };
+  if (more2.action && (!more2.actions || more2.actions.includes(String(id)))) return { guild, message: await more2.action(m, guild, String(id || ''), ctx) };
   if (adapter.action) return { guild, message: await adapter.action(m, guild, String(id || '')) };
   if (!m.x) throw fail(404, 'Action inconnue.');
   return { guild, message: await extras.action(m.x, guild, String(id || '')) };

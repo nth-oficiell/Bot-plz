@@ -110,6 +110,7 @@ async function handleInteraction(i, client) {
 const MONEY = {
   daily: 500, streakEvery7: 1000, weekly: 3000, workMin: 50, workMax: 200, workMinutes: 60, begMin: 5, begMax: 50, begMinutes: 5,
   crimeMin: 200, crimeMax: 600, crimeFail: 45, crimeMinutes: 120, robWin: 40, robPercent: 30, robMinutes: 120, robFine: 100, start: 0, maxBet: 0,
+  msgMin: 0, msgMax: 0, msgSeconds: 60,
 };
 const money = (db, gid) => ({ ...MONEY, ...(db.money?.[gid] || {}) });
 const between = (a, b) => rand(Math.min(a, b), Math.max(a, b));
@@ -168,6 +169,20 @@ function findRole(message, raw) {
   return message.mentions?.roles?.first?.() || null;
 }
 
+// Coins gagnés en discutant (0 par défaut), un gain par membre et par délai.
+const talked = new Map();
+function talkReward(message, client, db, gid) {
+  const cfg = money(db, gid);
+  if (!cfg.msgMax) return;
+  const key = `${client.user?.id}:${gid}:${message.author.id}`;
+  if ((talked.get(key) || 0) > Date.now()) return;
+  if (talked.size > 5000) for (const [k, t] of talked) if (t < Date.now()) talked.delete(k);
+  talked.set(key, Date.now() + cfg.msgSeconds * 1000);
+  db.users ??= {};
+  rpAccount(client, gid, message.author.id).wallet += between(cfg.msgMin, cfg.msgMax);
+  client.saveDB?.();
+}
+
 async function onMessage(message, client) {
   if (!message.guild || message.author.bot) return;
   const c = client.config || botconfig.get() || {};
@@ -176,6 +191,7 @@ async function onMessage(message, client) {
   const gid = message.guild.id;
   const cfgPrefix = c.prefix || '=';
   const p = db.prefix?.[gid] || cfgPrefix;
+  if (!message.content.startsWith(p)) talkReward(message, client, db, gid);
   if (!message.content.startsWith(p)) return;
   const saveDb = () => client.saveDB?.();
   const cfg = money(db, gid);

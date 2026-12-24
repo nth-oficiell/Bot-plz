@@ -49,6 +49,10 @@ async function onMessage(message) {
   const g = db.guild(message.guild.id);
   const wl = g.whitelist[member.id] || [];
   if (wl.includes('all')) return;
+  // Salons et rôles laissés tranquilles (site).
+  const calm = message.client.panelConf?.(message.guild.id)?.sh;
+  if (calm?.channels?.some((id) => id === message.channelId || id === message.channel?.parentId)) return;
+  if (calm?.roles?.some((id) => member.roles.cache.has(id))) return;
 
   const gid = message.guild.id, uid = member.id;
   const content = norm(message.content || '');

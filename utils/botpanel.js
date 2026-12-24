@@ -44,17 +44,64 @@ function commandNames(product, dir, client) {
   return [...out].map(n => String(n).toLowerCase()).filter(n => !guildconf.HIDDEN.has(n)).sort();
 }
 
-function commandSection({ sub, dir, conf }, guild) {
+// Pages communes à tous les bots : commandes, règles, accès, apparence.
+function commonSections({ sub, dir, conf }, guild) {
   const names = commandNames(sub.product, dir, guild.client);
-  return {
-    id: 'commands', group: 'Général', title: 'Commandes',
-    desc: 'Les administrateurs du serveur gardent l’accès partout, sauf aux commandes désactivées.',
-    fields: [
-      { key: 'cmd.off', label: 'Commandes désactivées', type: 'choices', options: names.map(n => ({ value: n, label: n })), value: list(conf.cmdOff).filter(n => names.includes(n)) },
-      { key: 'cmd.channels', label: 'Salons où le bot répond', type: 'channels', source: 'any', maxItems: 50, value: list(conf.cmdChannels).filter(id => guild.channels.cache.has(id)), hint: 'Aucun = partout. Une catégorie compte pour tous ses salons.' },
-      { key: 'cmd.roles', label: 'Rôles qui peuvent utiliser le bot', type: 'roles', maxItems: 25, value: list(conf.cmdRoles).filter(id => guild.roles.cache.has(id)), hint: 'Aucun = tout le monde. Les permissions du bot s’appliquent en plus.' },
-    ],
-  };
+  const cmds = names.map(n => ({ value: n, label: n }));
+  const look = conf.look || {};
+  const roles = ids => list(ids).filter(id => guild.roles.cache.has(id));
+  const channels = ids => list(ids).filter(id => guild.channels.cache.has(id));
+  return [
+    {
+      id: 'commands', group: 'Commandes', title: 'Qui et où',
+      desc: 'Les administrateurs du serveur gardent l’accès partout, sauf aux commandes désactivées.',
+      fields: [
+        { key: 'cmd.Off', label: 'Commandes désactivées', type: 'choices', options: cmds, value: list(conf.cmdOff).filter(n => names.includes(n)) },
+        { key: 'cmd.Channels', label: 'Salons où le bot répond', type: 'channels', source: 'any', maxItems: 50, value: channels(conf.cmdChannels), hint: 'Aucun = partout. Une catégorie compte pour tous ses salons.' },
+        { key: 'cmd.Roles', label: 'Rôles qui peuvent utiliser le bot', type: 'roles', maxItems: 25, value: roles(conf.cmdRoles), hint: 'Aucun = tout le monde. Les permissions du bot s’appliquent en plus.' },
+        { key: 'cmd.BlockRoles', label: 'Rôles privés du bot', type: 'roles', maxItems: 25, value: roles(conf.cmdBlockRoles) },
+        { key: 'cmd.BlockUsers', label: 'Membres privés du bot', type: 'lines', format: 'id', maxItems: 100, maxLength: 22, value: list(conf.cmdBlockUsers), hint: 'Un identifiant Discord par ligne.' },
+      ],
+    },
+    {
+      id: 'cmdrules', group: 'Commandes', title: 'Une par une',
+      desc: 'Une règle remplace les réglages généraux pour sa commande.',
+      fields: [{
+        key: 'cmd.Rules', label: 'Règles', type: 'list', maxItems: 50, itemLabel: 'Règle', addLabel: 'Ajouter une règle',
+        fields: [
+          { key: 'cmd', label: 'Commande', type: 'select', options: cmds, value: names[0] || '' },
+          num('wait', 'Attente par membre (secondes)', 0, 86400, 0),
+          { key: 'roles', label: 'Rôles autorisés', type: 'roles', maxItems: 25, value: [] },
+          { key: 'channels', label: 'Salons autorisés', type: 'channels', source: 'any', maxItems: 25, value: [] },
+        ],
+        value: list(conf.cmdRules).filter(r => names.includes(r.cmd)).map(r => ({ ...r, roles: roles(r.roles), channels: channels(r.channels) })),
+      }],
+    },
+    {
+      id: 'cmdreply', group: 'Commandes', title: 'Réponses et suivi',
+      fields: [
+        num('cmd.Wait', 'Attente entre deux fois la même commande (secondes)', 0, 86400, conf.cmdWait || 0, { hint: 'Par membre. 0 = aucune.' }),
+        { key: 'cmd.Log', label: 'Noter chaque commande dans', type: 'channel', source: 'text', value: conf.cmdLog || null },
+        { key: 'cmd.Msg', label: 'Message quand une commande est refusée', type: 'text', maxLength: 300, value: conf.cmdMsg || '', placeholder: 'Vide = seulement la raison' },
+        { key: 'cmd.Quiet', label: 'Ne rien répondre aux commandes refusées', type: 'bool', value: Boolean(conf.cmdQuiet), hint: 'Sauf les commandes /, où Discord attend une réponse.' },
+        { key: 'cmd.Clean', label: 'Effacer le message de la commande', type: 'bool', value: Boolean(conf.cmdClean), hint: 'Le bot doit pouvoir gérer les messages.' },
+      ],
+    },
+    {
+      id: 'look', group: 'Général', title: 'Apparence', desc: 'Pour tous les messages du bot sur ce serveur. Les erreurs restent rouges.',
+      fields: [
+        // Gestion et Gestion V4 ont déjà leur couleur dans « Préfixe et apparence ».
+        ...(/^Gestion/.test(sub.product) ? [] : [{ key: 'cf.look.color', label: 'Couleur des messages', type: 'color', value: look.color || '', placeholder: 'Vide = couleur du bot' }]),
+        { key: 'cf.look.footer', label: 'Texte en bas des messages', type: 'text', maxLength: 80, value: look.footer || '', placeholder: 'Ex. le nom de ton serveur' },
+        { key: 'cf.look.silent', label: 'Envoyer sans notification', type: 'bool', value: Boolean(look.silent), hint: 'Les réponses aux commandes / ne changent pas.' },
+      ],
+    },
+  ];
+}
+
+function checkCommon(v) {
+  const rules = v['cmd.Rules'];
+  if (rules && new Set(rules.map(r => r.cmd)).size !== rules.length) throw fail(400, 'Deux règles visent la même commande.');
 }
 
 // ------------------------------------------------------------------ statut (tous les bots)
@@ -98,8 +145,12 @@ const MUSIC = {
         id: 'music', group: 'Musique', title: 'Lecture',
         fields: [
           num('cf.mu.volume', 'Volume au démarrage (%)', 1, 100, c.volume || Number(req(dir, 'src/botconfig.js').get().defaultVolume) || 100, { hint: 'Compte à partir de la prochaine arrivée du bot en vocal.' }),
+          num('cf.mu.volumeMax', 'Volume maximum (%)', 1, 100, c.volumeMax || 100),
+          { key: 'cf.mu.loop', label: 'Boucle au démarrage', type: 'select', options: opts([['off', 'Aucune'], ['track', 'La musique en cours'], ['queue', 'Toute la file']]), value: c.loop || 'off' },
+          num('cf.mu.perUser', 'Musiques par personne dans la file', 0, 100, c.perUser || 0, { hint: '0 = sans limite.' }),
           num('cf.mu.maxQueue', 'Musiques maximum dans la file', 1, max, c.maxQueue || max),
           num('cf.mu.maxMinutes', 'Durée maximum d’une musique (minutes)', 0, 1440, c.maxMinutes || 0, { hint: '0 = sans limite. Les directs passent toujours.' }),
+          { key: 'cf.mu.words', label: 'Mots interdits dans le titre ou l’artiste', type: 'lines', maxItems: 50, maxLength: 60, value: list(c.words) },
         ],
       },
       {
@@ -135,14 +186,18 @@ const MONEY_SECTIONS = [
     ['crimeMin', 'crime : gain minimum', 0, 1e6], ['crimeMax', 'crime : gain maximum', 0, 1e6], ['crimeFail', 'crime : risque d’échec (%)', 0, 100], ['crimeMinutes', 'crime : attente (minutes)', 1, 10080],
     ['robWin', 'rob : chance de réussir (%)', 0, 100], ['robPercent', 'rob : part volée maximum (%)', 1, 100], ['robFine', 'rob : amende si raté', 0, 1e6], ['robMinutes', 'rob : attente (minutes)', 1, 10080],
   ]],
+  ['money-talk', 'Discuter', [
+    ['msgMin', 'Coins par message : minimum', 0, 1e6], ['msgMax', 'Coins par message : maximum (0 = aucun gain)', 0, 1e6], ['msgSeconds', 'Attente entre deux gains (secondes)', 1, 86400],
+  ]],
   ['money-bet', 'Jeux', [['maxBet', 'Mise maximum (0 = sans limite)', 0, 1e9]]],
 ];
-const RANGES = [['workMin', 'workMax'], ['begMin', 'begMax'], ['crimeMin', 'crimeMax']];
+const RANGES = [['msgMin', 'msgMax'], ['workMin', 'workMax'], ['begMin', 'begMax'], ['crimeMin', 'crimeMax']];
 
 const GUILD = {
   // ---------------------------------------------------------------- Giveaway
   Giveaway: {
-    sections({ giveaway, store }, guild) {
+    sections({ giveaway, store }, guild, { conf }) {
+      const c = conf.gw || {};
       const s = store.get(guild.id);
       const all = giveaway.listForGuild(guild.id);
       const where = g => `#${guild.channels.cache.get(g.channelId)?.name || 'salon supprimé'}`;
@@ -159,6 +214,22 @@ const GUILD = {
             fields: [{ key: 'roleId', label: 'Rôle', type: 'role', required: true, value: null }, num('entries', 'Participations', 2, 10, 2)],
             value: giveaway.cleanBonus(s.bonus).filter(b => guild.roles.cache.has(b.roleId)),
           }],
+        },
+        {
+          id: 'gwrules', group: 'Giveaways', title: 'Conditions', desc: 'Valables pour tous les giveaways du serveur, en plus de celles de chaque giveaway.',
+          fields: [
+            { key: 'cf.gw.block', label: 'Rôles qui ne peuvent pas participer', type: 'roles', maxItems: 25, value: list(c.block).filter(id => guild.roles.cache.has(id)) },
+            num('cf.gw.joinDays', 'Jours minimum sur le serveur', 0, 3650, c.joinDays || 0),
+          ],
+        },
+        {
+          id: 'gwnews', group: 'Giveaways', title: 'Annonces',
+          fields: [
+            { key: 'cf.gw.ping', label: 'Rôle mentionné au lancement', type: 'role', value: guild.roles.cache.has(c.ping) ? c.ping : null },
+            { key: 'cf.gw.winText', label: 'Message des gagnants', type: 'textarea', maxLength: 1000, value: c.winText || '', placeholder: 'Vide = texte du bot', hint: 'Variables : {gagnants}, {prix}, {serveur}' },
+            { key: 'cf.gw.dm', label: 'Prévenir les gagnants en message privé', type: 'bool', value: Boolean(c.dm) },
+            { key: 'cf.gw.dmText', label: 'Texte ajouté au message privé', type: 'textarea', maxLength: 500, value: c.dmText || '', placeholder: 'Ex. ouvre un ticket pour recevoir ton lot' },
+          ],
         },
         {
           id: 'live', group: 'Giveaways', title: `En cours (${live.length})`, fields: [], empty: 'Aucun giveaway en cours. Lance-en un depuis « Nouveau giveaway ».',
@@ -232,12 +303,18 @@ const GUILD = {
             num('cf.tv.limit', 'Places (0 = sans limite)', 0, 99, c.limit || 0),
             { key: 'cf.tv.privacy', label: 'Accès au départ', type: 'select', options: Object.entries(P).map(([value, p]) => ({ value, label: `${p.label} : ${p.desc}` })), value: c.privacy || 'public' },
             { key: 'cf.tv.category', label: 'Catégorie', type: 'channel', source: 'category', value: c.category || null, hint: 'Aucune = celle du salon générateur.' },
+            num('cf.tv.bitrate', 'Qualité du son (kbps)', 0, 384, c.bitrate || 0, { hint: '0 = celle du salon générateur. Limité par le niveau de boost.' }),
+            { key: 'cf.tv.welcome', label: 'Message d’accueil dans le salon', type: 'textarea', maxLength: 500, value: c.welcome || '', hint: 'Variables : {pseudo}, {serveur}' },
             { key: 'cf.tv.panel', label: 'Envoyer le panneau de contrôle dans le salon', type: 'bool', value: c.panel !== false },
           ],
         },
         {
-          id: 'whocreate', group: 'Vocaux', title: 'Qui peut en créer',
-          fields: [{ key: 'cf.tv.roles', label: 'Rôles autorisés', type: 'roles', maxItems: 25, value: list(c.roles), hint: 'Aucun = tout le monde.' }],
+          id: 'whocreate', group: 'Vocaux', title: 'Création et limites',
+          fields: [
+            { key: 'cf.tv.roles', label: 'Rôles autorisés', type: 'roles', maxItems: 25, value: list(c.roles).filter(id => guild.roles.cache.has(id)), hint: 'Aucun = tout le monde.' },
+            num('cf.tv.max', 'Salons ouverts en même temps (0 = sans limite)', 0, 200, c.max || 0),
+            num('cf.tv.delay', 'Attente avant de supprimer un salon vide (secondes)', 0, 600, c.delay || 0),
+          ],
         },
         {
           id: 'voicestats', group: 'Panneaux', title: 'Statistiques',
@@ -264,14 +341,33 @@ const GUILD = {
     sections(m, guild, { conf }) {
       const c = conf.bl || {};
       return [{
+        id: 'blsanction', group: 'Protection', title: 'Sanction',
+        fields: [
+          { key: 'cf.bl.action', label: 'Sanction', type: 'select', options: opts([['ban', 'Bannissement'], ['kick', 'Expulsion']]), value: c.action || 'ban' },
+          num('cf.bl.days', 'Effacer ses messages des derniers jours', 0, 7, c.days || 0, { hint: 'Pour un bannissement. 0 = garder ses messages.' }),
+          { key: 'cf.bl.dm', label: 'Prévenir la personne en message privé', type: 'bool', value: Boolean(c.dm) },
+          { key: 'cf.bl.dmText', label: 'Texte du message privé', type: 'textarea', maxLength: 1000, value: c.dmText || '', placeholder: 'Vide = la raison de la blacklist' },
+        ],
+      }, {
+        id: 'blexempt', group: 'Protection', title: 'Exceptions',
+        desc: 'Ces personnes restent sur ce serveur même si elles sont blacklistées.',
+        fields: [{ key: 'cf.bl.exempt', label: 'Identifiants Discord', type: 'lines', format: 'id', maxItems: 100, maxLength: 22, value: list(c.exempt) }],
+      }, {
         id: 'guard', group: 'Protection', title: 'Bannissement automatique',
         desc: 'Ce que le bot fait des personnes blacklistées sur ce serveur.',
+        actions: [{ id: 'bl-scan', label: 'Vérifier les membres présents', hint: 'Sanctionne ceux qui sont déjà blacklistés.', confirm: 'Les personnes blacklistées déjà sur ce serveur sont sanctionnées tout de suite.' }],
         fields: [
           { key: 'cf.bl.join', label: 'Bannir à leur arrivée', type: 'bool', value: c.join !== false },
           { key: 'cf.bl.message', label: 'Bannir si elles écrivent un message', type: 'bool', value: c.message !== false },
           { key: 'cf.bl.log', label: 'Salon des logs', type: 'channel', source: 'text', value: c.log || null },
         ],
       }];
+    },
+    async action(m, guild, id, { dir }) {
+      if (id !== 'bl-scan') throw fail(404, 'Action inconnue.');
+      let n;
+      try { n = await req(dir, 'src/guard.js').scan(guild.client, guild); } catch (e) { throw fail(400, `Vérification impossible : ${e.message}`); }
+      return n ? `${n} personne${n > 1 ? 's' : ''} blacklistée${n > 1 ? 's' : ''} trouvée${n > 1 ? 's' : ''}, regarde les logs.` : 'Personne de blacklisté sur ce serveur.';
     },
   },
 
@@ -300,7 +396,34 @@ const GUILD = {
           ],
         },
         {
+          id: 'droptext', group: 'Points', title: 'Texte des points',
+          fields: [
+            { key: 'evc.dropTitle', label: 'Titre', type: 'text', maxLength: 100, value: c.dropTitle || '', placeholder: 'Points à récupérer' },
+            { key: 'evc.dropText', label: 'Texte', type: 'textarea', maxLength: 500, value: c.dropText || '' },
+          ],
+        },
+        {
+          id: 'questions', group: 'Points', title: 'Mes questions de quiz',
+          desc: 'Elles se mélangent à celles du bot, une fois sur deux.',
+          fields: [
+            { key: 'evc.onlyOwn', label: 'Utiliser seulement mes questions', type: 'bool', value: Boolean(c.onlyOwn) },
+            {
+              key: 'evc.questions', label: 'Questions', type: 'list', maxItems: 50, itemLabel: 'Question', addLabel: 'Ajouter une question',
+              fields: [
+                { key: 'question', label: 'Question', type: 'text', maxLength: 300, required: true, value: '' },
+                { key: 'good', label: 'Bonne réponse', type: 'text', maxLength: 80, required: true, value: '' },
+                { key: 'bad1', label: 'Mauvaise réponse', type: 'text', maxLength: 80, required: true, value: '' },
+                { key: 'bad2', label: 'Mauvaise réponse (facultatif)', type: 'text', maxLength: 80, value: '' },
+                { key: 'bad3', label: 'Mauvaise réponse (facultatif)', type: 'text', maxLength: 80, value: '' },
+                { key: 'explain', label: 'Explication (facultatif)', type: 'text', maxLength: 300, value: '' },
+              ],
+              value: list(c.questions),
+            },
+          ],
+        },
+        {
           id: 'members', group: 'Points', title: 'Points des membres', desc: 'Écris un identifiant et son nouveau total. 0 remet ses points à zéro.',
+          actions: [{ id: 'event-reset', label: 'Remettre tout le monde à zéro', confirm: 'Tous les points de ce serveur sont effacés définitivement.' }],
           fields: [
             { key: 'evp.who', label: 'Identifiant du membre', type: 'id', value: '' }, num('evp.points', 'Nouveau total', 0, 1e6, 0),
           ],
@@ -313,6 +436,7 @@ const GUILD = {
       const next = { ...E.conf(guild.id) };
       for (const k of Object.keys(v)) if (k.startsWith('evc.')) next[k.slice(4)] = v[k];
       if (next.dropMin > next.dropMax) throw fail(400, 'Le minimum de points dépasse le maximum.');
+      if (list(v['evc.questions']).some(q => { const a = [q.good, q.bad1, q.bad2, q.bad3].filter(Boolean).map(x => x.toLowerCase()); return new Set(a).size !== a.length; })) throw fail(400, 'Une question a deux réponses identiques.');
       if (!next.prizes.length) throw fail(400, 'Garde au moins une durée à gagner.');
       if ('evp.points' in v && !v['evp.who']) throw fail(400, 'Écris l’identifiant du membre.');
     },
@@ -332,6 +456,12 @@ const GUILD = {
       }
       E.save();
     },
+    actions: ['event-reset'],
+    async action({ E }, guild) {
+      E.guild(guild.id).points = {};
+      E.save();
+      return 'Tous les points sont remis à zéro.';
+    },
   },
 
   // ---------------------------------------------------------------- Coin
@@ -340,14 +470,41 @@ const GUILD = {
       const db = guild.client.db;
       if (!db) return [];
       const c = req(dir, 'src/coin.js').money(db, guild.id);
-      return MONEY_SECTIONS.map(([id, title, rows]) => ({ id, group: 'Économie', title, fields: rows.map(([k, label, min, max]) => num(`money.${k}`, label, min, max, c[k])) }));
+      const rich = Object.entries(db.users || {}).filter(([k]) => k.startsWith(`${guild.id}-`)).map(([k, a]) => [k.slice(guild.id.length + 1), a])
+        .sort((a, b) => (b[1].wallet + b[1].bank) - (a[1].wallet + a[1].bank)).slice(0, 25);
+      return [
+        ...MONEY_SECTIONS.map(([id, title, rows]) => ({ id, group: 'Économie', title, fields: rows.map(([k, label, min, max]) => num(`money.${k}`, label, min, max, c[k])) })),
+        {
+          id: 'accounts', group: 'Membres', title: 'Comptes', desc: 'Écris un identifiant, puis son nouveau solde.',
+          actions: [{ id: 'coin-reset', label: 'Remettre l’économie à zéro', confirm: 'Les coins, objets et bâtiments de tous les membres de ce serveur sont effacés définitivement.' }],
+          fields: [
+            { key: 'acc.who', label: 'Identifiant du membre', type: 'id', value: '' }, num('acc.wallet', 'Coins en poche', 0, 1e12, 0), num('acc.bank', 'Coins en banque', 0, 1e12, 0),
+          ],
+          empty: 'Personne n’a encore de compte.',
+          items: rich.map(([id, a]) => ({ title: guild.members?.cache?.get(id)?.displayName || id, sub: `${id}, ${a.wallet} en poche, ${a.bank} en banque`, actions: [] })),
+        },
+      ];
+    },
+    actions: ['coin-reset'],
+    async action(m, guild) {
+      const { db } = guild.client;
+      for (const k of Object.keys(db?.users || {})) if (k.startsWith(`${guild.id}-`)) delete db.users[k];
+      guild.client.saveDB?.();
+      return 'L’économie est remise à zéro.';
     },
     check(m, guild, v, { dir }) {
+      if (('acc.wallet' in v || 'acc.bank' in v) && !v['acc.who']) throw fail(400, 'Écris l’identifiant du membre.');
       const next = { ...req(dir, 'src/coin.js').money(guild.client.db || {}, guild.id) };
       for (const k of Object.keys(v)) if (k.startsWith('money.')) next[k.slice(6)] = v[k];
-      for (const [a, b] of RANGES) if (next[a] > next[b]) throw fail(400, `${a.replace('Min', '')} : le gain minimum dépasse le maximum.`);
+      for (const [a, b] of RANGES) if (next[a] > next[b]) throw fail(400, `${a === 'msgMin' ? 'Discuter' : a.replace('Min', '')} : le gain minimum dépasse le maximum.`);
     },
-    save(m, guild, v) {
+    save(m, guild, v, { dir }) {
+      if (v['acc.who']) {
+        const a = req(dir, 'src/rp/store.js').account(guild.client, guild.id, v['acc.who']);
+        a.wallet = v['acc.wallet'] ?? 0;
+        a.bank = v['acc.bank'] ?? 0;
+        guild.client.saveDB?.();
+      }
       const keys = Object.keys(v).filter(k => k.startsWith('money.'));
       if (!keys.length) return;
       const mine = ((guild.client.db.money ??= {})[guild.id] ??= {});
@@ -358,7 +515,7 @@ const GUILD = {
 
   // ---------------------------------------------------------------- Shield
   Shield: {
-    sections({ db, mods }, guild) {
+    sections({ db, mods }, guild, { conf }) {
       const g = db.guild(guild.id);
       const here = ids => list(ids).map(String).filter(id => guild.roles.cache.has(id));
       const allMods = [{ value: 'all', label: 'Tous les modules' }, ...Object.entries(mods).map(([value, d]) => ({ value, label: d.label }))];
@@ -378,6 +535,13 @@ const GUILD = {
             fields: [{ key: 'id', label: 'Identifiant Discord', type: 'id', required: true, value: '' }, { key: 'mods', label: 'Modules', type: 'choices', options: allMods, value: ['all'] }],
             value: Object.entries(g.whitelist).map(([id, m]) => ({ id, mods: list(m) })),
           }],
+        },
+        {
+          id: 'shield-calm', group: 'Accès', title: 'Salons et rôles ignorés', desc: 'La protection des messages n’y surveille rien.',
+          fields: [
+            { key: 'cf.sh.channels', label: 'Salons ou catégories', type: 'channels', source: 'any', maxItems: 50, value: list(conf.sh?.channels).filter(id => guild.channels.cache.has(id)) },
+            { key: 'cf.sh.roles', label: 'Rôles', type: 'roles', maxItems: 25, value: here(conf.sh?.roles) },
+          ],
         },
         {
           id: 'shield-black', group: 'Protection', title: 'Blacklist', desc: 'Bannis tout de suite, et à nouveau s’ils reviennent. Retirer quelqu’un le débannit.',
@@ -427,6 +591,15 @@ const GUILD = {
           fields: [
             { key: 'cf.sa.log', label: 'Salon où chaque sanction est notée', type: 'channel', source: 'text', value: c.log || null },
             { key: 'cf.sa.dm', label: 'Prévenir la personne en message privé', type: 'bool', value: Boolean(c.dm) },
+            { key: 'cf.sa.dmText', label: 'Texte ajouté au message privé', type: 'textarea', maxLength: 500, value: c.dmText || '', placeholder: 'Ex. le lien pour contester' },
+          ],
+        },
+        {
+          id: 'sanction-rules', group: 'Général', title: 'Règles',
+          fields: [
+            { key: 'cf.sa.reason', label: 'Raison obligatoire', type: 'bool', value: Boolean(c.reason) },
+            { key: 'cf.sa.safe', label: 'Rôles protégés', type: 'roles', maxItems: 25, value: list(c.safe).filter(id => guild.roles.cache.has(id)), hint: 'Leurs membres ne peuvent pas être sanctionnés avec le bot.' },
+            num('cf.sa.expire', 'Un avertissement compte pendant (jours)', 0, 3650, c.expire || 0, { hint: 'Pour les sanctions automatiques. 0 = toujours.' }),
           ],
         },
         {
@@ -466,6 +639,8 @@ const GUILD = {
             { key: 'cf.gb.on', label: 'Activée', type: 'bool', value: c.on },
             num('cf.gb.hours', 'Toutes les (heures)', 1, 720, c.hours),
             num('cf.gb.keep', 'Garder les dernières', 1, 10, c.keep),
+            { key: 'cf.gb.name', label: 'Nom des sauvegardes', type: 'text', maxLength: 40, value: c.name || '', placeholder: 'Auto et le nom du serveur', hint: 'La date est ajoutée.' },
+            { key: 'cf.gb.log', label: 'Prévenir dans le salon', type: 'channel', source: 'text', value: c.log || null },
             { key: 'cf.gb.modules', label: 'À sauvegarder', type: 'choices', options: mods.map(x => ({ value: x.key, label: x.label })), value: c.modules },
           ],
         },
@@ -503,6 +678,8 @@ const GUILD = {
           id: 'verify', group: 'Vérification', title: 'Rôle et logs', desc: saved == null ? '' : `${saved} compte${saved > 1 ? 's' : ''} sauvegardé${saved > 1 ? 's' : ''} par ce bot.`,
           fields: [
             { key: 'cf.oa.role', label: 'Rôle donné après vérification', type: 'role', give: true, value: c.role || null, hint: 'Aucun = le rôle de la configuration du bot.' },
+            { key: 'cf.oa.remove', label: 'Rôle retiré après vérification', type: 'role', give: true, value: c.remove || null },
+            num('cf.oa.minAge', 'Âge minimum du compte pour avoir le rôle (jours)', 0, 3650, c.minAge || 0),
             { key: 'cf.oa.log', label: 'Salon des logs', type: 'channel', source: 'text', value: c.log || null },
           ],
         },
@@ -511,6 +688,7 @@ const GUILD = {
           actions: [{ id: 'oa-panel', label: 'Envoyer le panneau', hint: 'Le même que /verify.' }],
           fields: [
             { key: 'cf.oa.channel', label: 'Salon du panneau', type: 'channel', source: 'text', value: c.channel || null },
+            { key: 'cf.oa.button', label: 'Texte du bouton', type: 'text', maxLength: 80, value: c.button || '', placeholder: 'Autoriser sur Discord' },
             { key: 'cf.oa.title', label: 'Titre', type: 'text', maxLength: 100, value: c.title || '', placeholder: 'Vérification' },
             { key: 'cf.oa.desc', label: 'Texte', type: 'textarea', maxLength: 500, value: c.desc || '', placeholder: 'Autorise le bot à te rajouter si le serveur est recréé.' },
           ],
@@ -603,11 +781,9 @@ function saveConf(dir, gid, v) {
   for (const [k, val] of Object.entries(v)) {
     const m = /^cf\.(\w+)\.(\w+)$/.exec(k);
     if (m) (patch[m[1]] ??= { ...(cur[m[1]] || {}) })[m[2]] = val;
-    if (k === 'cmd.off') patch.cmdOff = val;
-    if (k === 'cmd.channels') patch.cmdChannels = val;
-    if (k === 'cmd.roles') patch.cmdRoles = val;
+    if (k.startsWith('cmd.')) patch[`cmd${k.slice(4)}`] = val;
   }
   if (Object.keys(patch).length) guildconf.set(dir, gid, patch);
 }
 
-module.exports = { GUILD, BOT, commandSection, statusSection, saveStatus, saveConf };
+module.exports = { GUILD, BOT, commonSections, checkCommon, statusSection, saveStatus, saveConf };

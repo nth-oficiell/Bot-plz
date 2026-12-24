@@ -43,7 +43,7 @@ async function build(client, sub, guildId) {
       "> **1.** Clique sur le bouton ci-dessous\n> **2.** Connecte-toi avec ton compte Discord\n> **3.** Accepte : tu autorises uniquement ton identité et le fait d'être rajouté à un serveur",
       "-# Ce lien est le même pour tout le monde : tu peux le partager. Tu peux retirer ton autorisation à tout moment avec `/forget`."
     ],
-    rows: [row(linkButton('Autoriser sur Discord', link.url))]
+    rows: [row(linkButton(text.button || 'Autoriser sur Discord', link.url))]
   }) };
 }
 

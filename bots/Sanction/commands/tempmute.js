@@ -48,6 +48,7 @@ module.exports = {
 
     if (!target && idInput) target = await interaction.client.users.fetch(idInput).catch(() => null);
     if (!target) return interaction.reply(error('Sélectionne un membre ou fournis un ID valide.', { ephemeral: true }));
+    if (await panel.refuse(interaction, target)) return;
 
     const durationMs = parseDuration(dureeStr);
     if (!durationMs) return interaction.reply(error('Durée invalide. Exemples : `10m`, `2h`, `1d`', { ephemeral: true }));

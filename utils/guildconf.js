@@ -35,36 +35,72 @@ function set(dir, gid, patch) {
   fs.renameSync(`${file}.tmp`, file);
 }
 
+const waits = new Map(); // « bot:serveur:membre:commande » -> prochaine utilisation
+
 // Pourquoi une commande est refusée ici (null = autorisée).
-// Une commande coupée l'est pour tout le monde ; salons et rôles ne gênent pas les administrateurs.
+// Une commande coupée l'est pour tout le monde ; le reste ne gêne pas les administrateurs.
 function refusal(conf, sub, { guild, channel, channelId, member, userId }, name) {
   if (HIDDEN.has(name)) return null;
   if ((conf.cmdOff || []).includes(name)) return 'Cette commande est désactivée sur ce serveur.';
   const boss = String(userId) === String(sub.ownerId) || String(userId) === String(guild.ownerId)
     || Boolean(member?.permissions?.has?.(PermissionFlagsBits.Administrator));
   if (boss) return null;
+  const has = id => member?.roles?.cache?.has(id);
+  if ((conf.cmdBlockUsers || []).includes(String(userId)) || (conf.cmdBlockRoles || []).some(has)) return 'Tu n’as pas le droit d’utiliser ce bot.';
+  // La règle de la commande passe avant les réglages généraux.
   // Un salon ou un rôle supprimé ne doit pas bloquer tout le monde.
-  const channels = (conf.cmdChannels || []).filter(id => guild.channels.cache.has(id));
+  const rule = (conf.cmdRules || []).find(r => r.cmd === name) || {};
+  const alive = (own, all, cache) => {
+    const mine = (own || []).filter(id => cache.has(id));
+    return mine.length ? mine : (all || []).filter(id => cache.has(id));
+  };
+  const channels = alive(rule.channels, conf.cmdChannels, guild.channels.cache);
   if (channels.length && !channels.includes(channelId) && !channels.includes(channel?.parentId)) {
-    return `Utilise les commandes dans ${channels.slice(0, 5).map(id => `<#${id}>`).join(', ')}.`;
+    return `Utilise ${rule.channels?.length ? 'cette commande' : 'les commandes'} dans ${channels.slice(0, 5).map(id => `<#${id}>`).join(', ')}.`;
   }
-  const roles = (conf.cmdRoles || []).filter(id => guild.roles.cache.has(id));
-  if (roles.length && !roles.some(id => member?.roles?.cache?.has(id))) return 'Tu n’as pas le rôle demandé pour utiliser ce bot.';
+  const roles = alive(rule.roles, conf.cmdRoles, guild.roles.cache);
+  if (roles.length && !roles.some(has)) return `Tu n’as pas le rôle demandé pour ${rule.roles?.length ? 'cette commande' : 'utiliser ce bot'}.`;
+  const wait = Number(rule.wait) || Number(conf.cmdWait) || 0;
+  if (wait) {
+    const key = `${sub.id}:${guild.id}:${userId}:${name}`;
+    const until = waits.get(key) || 0;
+    if (until > Date.now()) return `Attends encore ${Math.ceil((until - Date.now()) / 1000)} s avant de refaire cette commande.`;
+    if (waits.size > 5000) for (const [k, t] of waits) if (t < Date.now()) waits.delete(k);
+    waits.set(key, Date.now() + wait * 1000);
+  }
   return null;
+}
+
+// Note chaque commande utilisée dans le salon choisi.
+function logUse(conf, ctx, name, why) {
+  const ch = ctx.guild.channels.cache.get(conf.cmdLog);
+  if (!ch?.send) return;
+  const user = ctx.user || ctx.author;
+  Promise.resolve(ch.send({
+    content: `<@${user.id}> a utilisé \`${name}\` dans <#${ctx.channelId || ctx.channel?.id}>${why ? ' (refusée)' : ''}`, allowedMentions: { parse: [] },
+  })).catch(() => {});
 }
 
 function attach(client, sub, dir) {
   client.panelConf = gid => get(dir, gid);
-  client.commandGate = async (ctx, name) => {
+  require('./botlook').attach(client, sub, gid => get(dir, gid).look);
+  client.commandGate = async (ctx, rawName) => {
     if (!ctx?.guild) return true;
-    const why = refusal(get(dir, ctx.guild.id), sub, {
+    const name = String(rawName || '').toLowerCase();
+    const conf = get(dir, ctx.guild.id);
+    const why = refusal(conf, sub, {
       guild: ctx.guild, channel: ctx.channel, channelId: ctx.channelId || ctx.channel?.id,
       member: ctx.member, userId: (ctx.user || ctx.author)?.id,
-    }, String(name || '').toLowerCase());
+    }, name);
+    if (conf.cmdLog) logUse(conf, ctx, name, why);
+    // Après un court délai : le bot doit encore pouvoir répondre au message.
+    if (conf.cmdClean && !ctx.isRepliable && ctx.delete) setTimeout(() => Promise.resolve(ctx.delete()).catch(() => {}), 6000).unref?.();
     if (!why) return true;
-    if (ctx.isRepliable) await ctx.reply({ content: why, flags: MessageFlags.Ephemeral }).catch(() => {});
-    else {
-      const m = await ctx.reply?.({ content: why, allowedMentions: { parse: [], repliedUser: false } }).catch(() => null);
+    const content = conf.cmdMsg ? `${conf.cmdMsg}\n-# ${why}` : why;
+    // Une commande / sans réponse affiche une erreur chez Discord : on y répond toujours.
+    if (ctx.isRepliable) await ctx.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } }).catch(() => {});
+    else if (!conf.cmdQuiet) {
+      const m = await ctx.reply?.({ content, allowedMentions: { parse: [], repliedUser: false } }).catch(() => null);
       if (m?.delete) setTimeout(() => m.delete().catch(() => {}), 8000).unref?.();
     }
     return false;

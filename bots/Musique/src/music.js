@@ -7,6 +7,7 @@ const MAX_QUEUE = 100;
 
 // Réglages du serveur faits depuis le site (volume, file, annonces, DJ).
 const confOf = (guildId) => boundClient?.panelConf?.(guildId)?.mu || {};
+const volumeCap = (guildId) => confOf(guildId).volumeMax || 100;
 const maxQueue = (guildId) => confOf(guildId).maxQueue || MAX_QUEUE;
 
 // Raison du refus d'une piste ou d'un salon vocal, null si c'est autorisé.
@@ -15,6 +16,13 @@ function refuse(guild, voiceChannel, track) {
   const rooms = (c.voice || []).filter((id) => guild.channels.cache.has(id));
   if (rooms.length && !rooms.includes(voiceChannel.id)) return `La musique est réservée à ${rooms.slice(0, 5).map((id) => `<#${id}>`).join(', ')}.`;
   const t = lavalink.toDisplay(track);
+  const title = `${t?.title || ''} ${t?.author || ''}`.toLowerCase();
+  if ((c.words || []).some((w) => title.includes(w.toLowerCase()))) return 'Cette musique est interdite sur ce serveur.';
+  const who = track?.__raw?.requester?.id;
+  if (c.perUser && who) {
+    const mine = (states.get(guild.id)?.player?.queue?.tracks || []).filter((x) => x.requester?.id === who).length;
+    if (mine >= c.perUser) return `Tu as déjà ${mine} musique${mine > 1 ? 's' : ''} dans la file, attends qu'elles passent.`;
+  }
   if (c.maxMinutes && t && !t.isLive && t.duration > c.maxMinutes * 60) return `Cette musique est trop longue (**${c.maxMinutes} min** maximum sur ce serveur).`;
   return null;
 }
@@ -87,8 +95,8 @@ function makeState(guildId, voiceChannelId, textChannel) {
     voiceChannelId,
     textChannel,
     player: null,
-    volume: confOf(guildId).volume || botconfig.get().defaultVolume,
-    loop: 'off',
+    volume: Math.min(confOf(guildId).volume || botconfig.get().defaultVolume, volumeCap(guildId)),
+    loop: ['track', 'queue'].includes(confOf(guildId).loop) ? confOf(guildId).loop : 'off',
     skipStartAnnounce: false,
     lastAnnouncedId: null,
     destroyed: false,
@@ -271,6 +279,7 @@ async function addTrack({ guild, voiceChannel, textChannel, track }) {
       });
       s.player = player;
       await player.connect();
+      if (s.loop !== 'off') await player.setRepeatMode(s.loop);
     } catch (e) {
       await abandon(s, guild.id);
       throw new Error(lavalink.explainError(e));
@@ -353,7 +362,7 @@ async function stop(guildId) {
 async function setVolume(guildId, volume) {
   const s = states.get(guildId);
   if (!s || !s.player) return { ok: false, reason: 'empty' };
-  const v = Math.max(0, Math.min(100, Math.round(Number(volume))));
+  const v = Math.max(0, Math.min(volumeCap(guildId), Math.round(Number(volume))));
   try {
     await s.player.setVolume(v);
   } catch {
