@@ -10,6 +10,24 @@ const handlers = {
   ...require('../handlers/gifts')
 };
 
+// Commandes qui agissent sur les bots ou la boutique : notées dans le salon /botlogs (jamais un token).
+const LOGGED_COMMANDS = new Set(['suspend', 'unsuspend', 'recupbot', 'renewbot', 'restartall', 'sync', 'delbot', 'bl', 'unbl', 'maintenance', 'calendrier', 'drop', 'coupon', 'botlogs']);
+function logCommand(i) {
+  try {
+    const parts = [];
+    const walk = opts => {
+      for (const o of opts || []) {
+        if (o.options) { parts.push(o.name); walk(o.options); continue; }
+        if (/token/i.test(o.name)) continue;
+        const v = o.type === 6 ? `<@${o.value}>` : o.type === 7 ? `<#${o.value}>` : o.type === 8 ? `<@&${o.value}>` : String(o.value).slice(0, 80);
+        parts.push(`${o.name}:${v}`);
+      }
+    };
+    walk(i.options?.data);
+    require('../utils/botlog').log('command', { actor: i.user.id, lines: [`\`/${i.commandName}${parts.length ? ' ' + parts.join(' ') : ''}\``] });
+  } catch {}
+}
+
 const OWNER_ONLY = /^(cart_|pay_|order_paid$|bot_|renew_)/;
 const GONE = new Set([10008, 10062, 40060]);
 const isGone = e => GONE.has(e?.code) || /Unknown (Message|interaction)/i.test(String(e?.message || ''));
@@ -27,6 +45,7 @@ module.exports = {
       if (i.isChatInputCommand()) {
         const c = client.commands.get(i.commandName);
         if (c) await c.execute(i, client);
+        if (c && LOGGED_COMMANDS.has(i.commandName)) logCommand(i);
         return;
       }
       if (i.isMessageComponent() || i.isModalSubmit()) {

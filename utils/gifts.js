@@ -65,7 +65,7 @@ const expiryFrom = (dur, from = Date.now()) => {
 };
 
 // Donne un bot pour une durée libre ({ ms } ou { months }). Renvoie l'abonnement créé.
-function grantBot(userId, product, dur, source) {
+function grantBot(userId, product, dur, source, actorId) {
   const expiresAt = expiryFrom(dur);
   const left = expiresAt - Date.now();
   const s = {
@@ -79,6 +79,8 @@ function grantBot(userId, product, dur, source) {
   };
   data.subs.push(s);
   save();
+  const why = source === 'add' ? '`/add bot`' : String(source).startsWith('calendrier') ? 'Cadeau du calendrier' : String(source).startsWith('drop') ? 'Drop gagné' : source;
+  try { require('./botlog').log('create', { sub: s, actor: actorId || userId, lines: [`${why} · ${dur.label || ''} · expire <t:${Math.floor(expiresAt / 1000)}:R>`] }); } catch {}
   return s;
 }
 

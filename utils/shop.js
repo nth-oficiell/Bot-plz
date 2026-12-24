@@ -346,6 +346,7 @@ function grantOrder(order) {
       }
     }
   }
+  try { for (const g of out) require('./botlog').log(g.renewed ? 'renew' : 'create', { sub: g.sub, actor: order.userId, lines: [`Commande \`${order.id}\` · expire <t:${Math.floor(g.sub.expiresAt / 1000)}:R>`] }); } catch {}
   if (order.coupon) {
     const coupon = coupons()[normalizeCode(order.coupon)];
     if (coupon) coupon.uses = (coupon.uses || 0) + 1;
