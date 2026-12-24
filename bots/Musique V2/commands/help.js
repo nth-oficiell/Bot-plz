@@ -7,6 +7,8 @@ module.exports = {
     .setDescription("Affiche toutes les commandes")
     .setContexts(InteractionContextType.Guild),
   async execute(i, client) {
+    // Réponse différée publique : l'aide est ensuite éditée en message visible par tous.
+    await i.deferReply();
     return run('help', i, client);
   },
 };

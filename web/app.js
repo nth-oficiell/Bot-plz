@@ -235,6 +235,7 @@
     if (S.view === 'bots') return S.me && S.me.isOwner ? 'Tous les bots' : 'Mes bots';
     if (S.view === 'servers') return 'Serveurs';
     if (S.view === 'errors') return 'Erreurs';
+    if (S.view === 'monitor') return 'Supervision';
     if (S.view === 'blacklist') return 'Blacklist';
     if (S.view === 'audit') return 'Historique';
     return 'Mon compte';
@@ -242,30 +243,39 @@
 
   // ---------------------------------- connexion ----------------------------------
 
+  const euros = (n) => `${Number(n).toLocaleString('fr-FR')} €`;
+
   function loginHtml() {
-    const configured = S.configured;
-    const setup = configured ? '' : `
-      <div class="setup-box">
-        <b>Connexion Discord indisponible.</b> Le bot manager n'est pas encore connecté à Discord.
-        Vérifie qu'il est démarré (token valide dans <code>config.js</code>), puis recharge cette page.
-      </div>`;
+    const shop = S.shop || { prices: {}, durations: [], faq: [] };
+    const months = S.months || (shop.durations[0] && shop.durations[0].months) || 1;
+    const login = S.configured
+      ? '<a class="btn-discord" href="/auth/login">Se connecter avec Discord</a>'
+      : '<button class="btn-discord" disabled>Connexion indisponible</button>';
+    const products = Object.entries(shop.prices).filter(([, p]) => p[months] !== undefined)
+      .map(([name, p]) => `<div class="card product"><h3>${esc(name)}</h3><div class="stat-value">${euros(p[months])}</div></div>`).join('');
+    const durations = shop.durations.map((d) => `<button type="button" class="btn ${d.months === months ? 'primary' : ''}" data-months="${Number(d.months)}" aria-pressed="${d.months === months}">${esc(d.label)}</button>`).join('');
+    const faq = shop.faq.map((f) => `<details class="card"><summary>${esc(f.q)}</summary><p>${esc(String(f.a).replace(/`/g, ''))}</p></details>`).join('');
     return `
-      <div class="login-wrap">
-        <div class="login-card">
-          <div class="brand-row">
-            <div class="brand-logo">${esc(initialOf(S.brand))}</div>
-            <div><div class="brand-name">${esc(S.brand)}</div><div class="brand-sub">Panneau de gestion</div></div>
-          </div>
-          <h1>Connexion</h1>
-          <p>Connecte-toi avec le compte Discord qui possède tes bots (ou un compte owner).</p>
-          ${configured
-            ? `<a class="btn-discord" href="/auth/login">Se connecter avec Discord</a>`
-            : `<button class="btn-discord" disabled>Connexion indisponible</button>`}
-          <div class="login-note">La connexion se fait avec Discord. Aucun mot de passe n'est demandé.</div>
-          ${setup}
-        </div>
+      <div class="home">
+        <header class="home-nav"><div class="brand-name">${esc(S.brand)}</div><a href="#tarifs">Tarifs</a><a href="#faq">Questions</a><a href="https://discord.gg/aHF89FbYR3" target="_blank" rel="noopener">Support</a></header>
+        <section class="home-hero">
+          <h1>Ton bot Discord, à toi, prêt à tourner</h1>
+          <p>Choisis un bot ${esc(S.brand)}, puis gère-le depuis ton panneau : démarrage, statut et réglages.</p>
+          <div class="home-login">${login}</div>
+        </section>
+        <section id="tarifs"><h2>Nos bots et leurs tarifs</h2><div class="home-durations">${durations}</div><div class="bot-grid">${products}</div></section>
+        <section id="faq"><h2>Questions fréquentes</h2><div class="list">${faq}</div></section>
       </div>`;
   }
+
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-months]');
+    if (!b || S.me) return;
+    S.months = Number(b.dataset.months);
+    const y = window.scrollY;
+    render();
+    window.scrollTo(0, y);
+  });
 
   // ---------------------------------- contenu ----------------------------------
 
@@ -555,6 +565,32 @@
       </div>`;
   }
 
+  const duration = (ms) => `${Math.floor(ms / 86400000)} j ${Math.floor(ms / 3600000) % 24} h ${Math.floor(ms / 60000) % 60} min`;
+
+  function monitorHtml() {
+    const m = S.monitor;
+    if (!m) return '<div class="card muted">Chargement…</div>';
+    const p = m.process;
+    const stats = p ? `<div class="stats-grid">${[['RAM (tous les bots)', `${p.ram} Mo`], ['CPU moyen', `${p.cpu} %`], ['En marche depuis', duration(p.uptime)]].map(([k, v]) => `<div class="stat-card"><div class="stat-label">${k}</div><div class="stat-value">${v}</div></div>`).join('')}</div>` : '';
+    const rows = m.bots.map((b) => `<div class="list-row"><div class="list-main"><div class="list-name">${esc(b.name)} (n°${b.id})</div><div class="list-sub">${b.up ? `En ligne depuis ${duration(b.uptime)}, ping ${b.ping} ms` : 'Hors ligne'}</div></div><span class="pill ${b.up ? 'ok' : 'muted'}"><span class="dot"></span>${b.up ? 'En ligne' : 'Arrêté'}</span></div>`).join('');
+    const term = m.lines ? `<div class="card"><h3 class="card-title">Console</h3><pre class="console">${m.lines.map((l) => `<span class="${l.level}">${new Date(l.at).toLocaleTimeString('fr-FR')} ${esc(l.text)}</span>`).join('\n') || 'Aucun message.'}</pre></div>` : '';
+    return `${stats}<div class="list">${rows || '<div class="card muted">Aucun bot.</div>'}</div>${term}`;
+  }
+
+  async function loadMonitor() {
+    if (S.view !== 'monitor' || !S.me || document.hidden) return;
+    try {
+      S.monitor = await api('/api/monitor');
+      const el = document.getElementById('content');
+      if (el && S.view === 'monitor') {
+        el.innerHTML = monitorHtml();
+        const pre = el.querySelector('.console');
+        if (pre) pre.scrollTop = pre.scrollHeight;
+      }
+    } catch {}
+  }
+  setInterval(loadMonitor, 5000);
+
   function contentHtml() {
     if (S.view === 'overview') return overviewHtml();
     if (S.view === 'bots') return botsHtml();
@@ -562,6 +598,7 @@
     if (S.view === 'errors') return errorsHtml();
     if (S.view === 'blacklist') return blacklistHtml();
     if (S.view === 'audit') return auditHtml();
+    if (S.view === 'monitor') return monitorHtml();
     return accountHtml();
   }
 
@@ -575,10 +612,12 @@
       ['servers', 'Serveurs'],
       ['errors', 'Erreurs'],
       ...(me.isOwner ? [['blacklist', 'Blacklist']] : []),
+      ['monitor', 'Supervision'],
       ['audit', 'Historique'],
       ['account', 'Mon compte'],
     ];
-    const navSelect = `<select class="filter-select nav-select" data-view-select aria-label="Choisir une page">${views.map(([id, label]) => `<option value="${id}" ${S.view === id ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
+    const navIcons = {overview: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',bots: 'M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01',servers: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',errors: 'M12 3l10 18H2zM12 10v5M12 18h.01',blacklist: 'M12 3a9 9 0 100 18 9 9 0 000-18zM6 6l12 12',monitor: 'M3 12h4l3-8 4 16 3-8h4', audit: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2',account: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0'};
+    const navHtml = views.map(([id, label]) => `<button type="button" class="nav-item" data-view="${id}" ${S.view === id ? 'aria-current="page"' : ''}><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${navIcons[id]}"/></svg>${label}</button>`).join('');
     return `
       <div class="layout">
         <aside class="sidebar">
@@ -586,7 +625,7 @@
             <div class="brand-logo">${esc(initialOf(S.brand))}</div>
             <div><div class="brand-name">${esc(S.brand)}</div><div class="brand-sub">Panneau de gestion</div></div>
           </div>
-          <nav class="nav" aria-label="Pages">${navSelect}</nav>
+          <nav class="nav" aria-label="Pages">${navHtml}</nav>
           <div class="side-foot">
             <div class="user-card">
               <img class="avatar" src="${esc(me.avatar)}" alt="">
@@ -1125,7 +1164,7 @@
 
   function goView(id) {
     if (!S.me || !id) return;
-    const views = ['overview', 'bots', 'servers', 'errors', 'audit', 'account'];
+    const views = ['overview', 'bots', 'servers', 'errors', 'audit', 'account', 'monitor'];
     if (S.me.isOwner) views.push('blacklist');
     if (!views.includes(id)) return;
     S.view = id;
@@ -1133,7 +1172,10 @@
     S.filter = 'all';
     S.errorBot = '';
     render();
+    const c = document.getElementById('content');
+    if (c) { c.classList.add('enter'); setTimeout(() => c.classList.remove('enter'), 900); }
     if (!S.overview) loadAll();
+    loadMonitor();
   }
 
   async function loadAll() {
@@ -1457,6 +1499,7 @@
       const st = await api('/api/state');
       S.brand = st.brand || 'Glow Bots';
       S.configured = Boolean(st.configured);
+      S.shop = st.shop;
       S.me = st.user || null;
       if (!S.me) {
         render();
@@ -1488,4 +1531,12 @@
   }, 20000);
 
   boot();
+  // Halo qui suit la souris sur les cartes
+  document.addEventListener('pointermove', (e) => {
+    const card = e.target.closest && e.target.closest('.bot-card, .stat-card, .card, .hero-card, .login-card');
+    if (!card) return;
+    const r = card.getBoundingClientRect();
+    card.style.setProperty('--x', `${e.clientX - r.left}px`);
+    card.style.setProperty('--y', `${e.clientY - r.top}px`);
+  }, { passive: true });
 })();

@@ -7,7 +7,6 @@ const errorlog = require('./errorlog');
 const config = require('../config');
 const op = require('./op');
 const blacklist = require('./blacklist');
-const botalert = require('./botalert');
 const guildstats = require('./guildstats');
 
 const root = path.join(__dirname, '..');
@@ -314,7 +313,6 @@ async function start(sub) {
       return supersededError;
     }
     running.set(id, client);
-    botalert.watchClient(sub, client);
     return { ok: true, name: sub.name };
   } catch (e) {
     drop();
@@ -340,12 +338,9 @@ function stop(id) {
 async function startAll() {
   for (const s of data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended)) {
     const r = await start(s);
-    if (!r.ok) {
-      console.log(`[bot ${s.id}] ${r.error}`);
-      if (!r.superseded) botalert.down(s, r.error).catch(() => {});
-    }
+    if (!r.ok) console.log(`[bot ${s.id}] ${r.error}`);
     await new Promise(r => setTimeout(r, 250));
   }
 }
 
-module.exports = { start, stop, startAll, writeConfig, refreshSource, sourceDiff, metaOf, applyStatus, sendSupportOnce, get: id => running.get(id), isRunning: id => running.has(id), dirOf };
+module.exports = { start, stop, startAll, writeConfig, refreshSource, sourceDiff, metaOf, applyStatus, sendSupportOnce, get: id => running.get(id), isRunning: id => running.has(id), generation: id => generations.get(id), dirOf };

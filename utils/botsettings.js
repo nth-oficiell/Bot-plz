@@ -160,26 +160,21 @@ function botSections(sub, runner, isOwner) {
   if (BLOCKED.has(sub.product)) return [];
   const defaults = runner.metaOf(sub.product).defaults || {};
   const keys = Object.keys(defaults).filter(k => !BOT_SKIP.has(k));
-  const alerts = {
-    id: 'alerts', title: 'Alertes',
-    desc: 'Un MP au propriétaire du bot quand il tombe hors ligne, puis quand il repart.',
-    fields: [{ key: 'alertDm', label: 'Me prévenir en MP si le bot s’arrête', type: 'bool', value: sub.alertDm !== false }],
-  };
-  if (!keys.length) return [alerts];
+  if (!keys.length) return [];
   let cfg = {};
-  // Bot jamais démarré : pas encore de config.js, on ne montre que les alertes.
-  try { cfg = readCopyConfig(sub, runner).cfg; } catch { return [alerts]; }
+  try { cfg = readCopyConfig(sub, runner).cfg; } catch {}
   const fields = keys.map(key => {
     const meta = BOT_FIELDS[key] || { label: key, type: typeof defaults[key] === 'number' ? 'number' : typeof defaults[key] === 'boolean' ? 'bool' : 'text', maxLength: 500 };
     const value = cfg[key] !== undefined ? cfg[key] : defaults[key];
     return { key, ...meta, value, readOnly: Boolean(meta.ownerOnly && !isOwner) };
   });
-  return [{ id: 'bot', title: 'Configuration du bot', desc: 'Valable sur tous les serveurs de ce bot.', fields }, alerts];
+  return [{ id: 'bot', title: 'Configuration du bot', desc: 'Valable sur tous les serveurs de ce bot.', fields }];
 }
 
 function getBotSettings(sub, runner, isOwner) {
   const sections = botSections(sub, runner, isOwner);
   if (!sections.length) throw fail(400, 'Ce bot n’a pas de configuration réglable ici.');
+  readCopyConfig(sub, runner);
   return { scope: 'bot', title: `Configuration · ${sub.product}`, sections: publicSections(sections) };
 }
 
@@ -188,15 +183,6 @@ function applyBotSettings(sub, runner, isOwner, body) {
   if (!sections.length) throw fail(400, 'Ce bot n’a pas de configuration réglable ici.');
   const values = cleanValues(sections, body?.values, null);
   const changed = [];
-  if ('alertDm' in values) {
-    const on = Boolean(values.alertDm);
-    delete values.alertDm;
-    if ((sub.alertDm !== false) !== on) {
-      sub.alertDm = on;
-      require('./db').save();
-      changed.push('Alertes en MP');
-    }
-  }
   const keys = Object.keys(values);
   if (!keys.length) return { changed, restart: false };
   const { file, cfg } = readCopyConfig(sub, runner);
@@ -525,8 +511,9 @@ const GUILD_ADAPTERS = {
 
 const hasGuildSettings = sub => Boolean(sub && !BLOCKED.has(sub.product) && GUILD_ADAPTERS[sub.product]);
 const hasBotSettings = (sub, runner) => {
-  // Toujours vrai hors bots bloques : la section « Alertes » existe pour tous les bots.
-  return Boolean(sub && !BLOCKED.has(sub.product));
+  if (!sub || BLOCKED.has(sub.product)) return false;
+  const defaults = runner.metaOf(sub.product).defaults || {};
+  return Object.keys(defaults).some(k => !BOT_SKIP.has(k));
 };
 
 function guildContext(sub, runner, gid) {
