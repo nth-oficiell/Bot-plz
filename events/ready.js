@@ -82,7 +82,7 @@ module.exports = {
 
     // Panneau web de gestion des bots (site sur l'IP de l'hebergeur, connexion Discord OAuth2).
     try {
-      Promise.resolve(require('../utils/webpanel').start(client)).catch(e => console.error('[web]', e.message));
+      Promise.resolve((require('../utils/monitor').start(client), require('../utils/webpanel').start(client))).catch(e => console.error('[web]', e.message));
     } catch (e) { console.error('[web]', e.message); }
 
     const syncRole = () => clientRole.sync(client).catch(e => console.error('[clientrole]', e.message));
@@ -113,9 +113,9 @@ module.exports = {
         if (s.expired || s.expiresAt <= now || s.suspended) continue;
         const left = s.expiresAt - now;
         let remind = null;
-        if (left <= 3 * day && left > day && !s.reminded3) {
+        if (left <= 7 * day && left > day && !s.reminded3) {
           s.reminded3 = true;
-          remind = `Votre bot n°${s.id} (**${s.product}**) expire dans moins de 3 jours (<t:${Math.floor(s.expiresAt / 1000)}:R>). Pensez à le renouveler avec \`/renewbot\`.`;
+          remind = `Votre bot n°${s.id} (**${s.product}**) expire dans moins de 7 jours (<t:${Math.floor(s.expiresAt / 1000)}:R>). Pensez à le renouveler avec \`/renewbot\`.`;
         } else if (left <= day && !s.reminded1) {
           s.reminded1 = true;
           remind = `Votre bot n°${s.id} (**${s.product}**) expire dans moins de 24 heures (<t:${Math.floor(s.expiresAt / 1000)}:R>). Renouvelez-le avec \`/renewbot\` pour éviter l'arrêt.`;
