@@ -1170,6 +1170,7 @@ async function handle(req, res) {
   if (method === 'GET' && pathname === '/api/overview') return json(res, 200, overviewPayload(uid, isOwner));
   if (method === 'GET' && pathname === '/api/servers') return json(res, 200, serversPayload(uid, isOwner));
   if (method === 'GET' && pathname === '/api/errors') return json(res, 200, errorsPayload(uid, isOwner, url.searchParams.get('bot') || ''));
+  if (method === 'GET' && pathname === '/api/monitor') return json(res, 200, require('./monitor').payload(uid, isOwner));
   if (method === 'GET' && pathname === '/api/audit') return json(res, 200, auditPayload(uid, isOwner));
   if (method === 'GET' && pathname === '/api/blacklist') {
     if (!isOwner) return json(res, 403, { error: 'Réservé aux owners.' });
