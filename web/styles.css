@@ -473,3 +473,7 @@ body::before {
 .content.enter > :nth-child(2) { animation-delay: .08s; }
 .content.enter > :nth-child(n+3) { animation-delay: .16s; }
 .modal { animation: rise .25s ease; }
+
+.console { max-height: 380px; overflow: auto; margin: 0; padding: 12px; background: #07080f; border-radius: 10px; font: 12px/1.6 var(--mono); white-space: pre-wrap; word-break: break-word; }
+.console .warn { color: var(--warn); }
+.console .error { color: var(--danger); }

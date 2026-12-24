@@ -213,6 +213,7 @@
     if (S.view === 'bots') return S.me && S.me.isOwner ? 'Tous les bots' : 'Mes bots';
     if (S.view === 'servers') return 'Serveurs';
     if (S.view === 'errors') return 'Erreurs';
+    if (S.view === 'monitor') return 'Supervision';
     if (S.view === 'blacklist') return 'Blacklist';
     if (S.view === 'audit') return 'Historique';
     return 'Mon compte';
@@ -533,6 +534,32 @@
       </div>`;
   }
 
+  const duration = (ms) => `${Math.floor(ms / 86400000)} j ${Math.floor(ms / 3600000) % 24} h ${Math.floor(ms / 60000) % 60} min`;
+
+  function monitorHtml() {
+    const m = S.monitor;
+    if (!m) return '<div class="card muted">Chargement…</div>';
+    const p = m.process;
+    const stats = p ? `<div class="stats-grid">${[['RAM (tous les bots)', `${p.ram} Mo`], ['CPU moyen', `${p.cpu} %`], ['En marche depuis', duration(p.uptime)]].map(([k, v]) => `<div class="stat-card"><div class="stat-label">${k}</div><div class="stat-value">${v}</div></div>`).join('')}</div>` : '';
+    const rows = m.bots.map((b) => `<div class="list-row"><div class="list-main"><div class="list-name">${esc(b.name)} (n°${b.id})</div><div class="list-sub">${b.up ? `En ligne depuis ${duration(b.uptime)}, ping ${b.ping} ms` : 'Hors ligne'}</div></div><span class="pill ${b.up ? 'ok' : 'muted'}"><span class="dot"></span>${b.up ? 'En ligne' : 'Arrêté'}</span></div>`).join('');
+    const term = m.lines ? `<div class="card"><h3 class="card-title">Console</h3><pre class="console">${m.lines.map((l) => `<span class="${l.level}">${new Date(l.at).toLocaleTimeString('fr-FR')} ${esc(l.text)}</span>`).join('\n') || 'Aucun message.'}</pre></div>` : '';
+    return `${stats}<div class="list">${rows || '<div class="card muted">Aucun bot.</div>'}</div>${term}`;
+  }
+
+  async function loadMonitor() {
+    if (S.view !== 'monitor' || !S.me || document.hidden) return;
+    try {
+      S.monitor = await api('/api/monitor');
+      const el = document.getElementById('content');
+      if (el && S.view === 'monitor') {
+        el.innerHTML = monitorHtml();
+        const pre = el.querySelector('.console');
+        if (pre) pre.scrollTop = pre.scrollHeight;
+      }
+    } catch {}
+  }
+  setInterval(loadMonitor, 5000);
+
   function contentHtml() {
     if (S.view === 'overview') return overviewHtml();
     if (S.view === 'bots') return botsHtml();
@@ -540,6 +567,7 @@
     if (S.view === 'errors') return errorsHtml();
     if (S.view === 'blacklist') return blacklistHtml();
     if (S.view === 'audit') return auditHtml();
+    if (S.view === 'monitor') return monitorHtml();
     return accountHtml();
   }
 
@@ -553,10 +581,11 @@
       ['servers', 'Serveurs'],
       ['errors', 'Erreurs'],
       ...(me.isOwner ? [['blacklist', 'Blacklist']] : []),
+      ['monitor', 'Supervision'],
       ['audit', 'Historique'],
       ['account', 'Mon compte'],
     ];
-    const navIcons = {overview: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',bots: 'M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01',servers: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',errors: 'M12 3l10 18H2zM12 10v5M12 18h.01',blacklist: 'M12 3a9 9 0 100 18 9 9 0 000-18zM6 6l12 12',audit: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2',account: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0'};
+    const navIcons = {overview: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',bots: 'M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01',servers: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',errors: 'M12 3l10 18H2zM12 10v5M12 18h.01',blacklist: 'M12 3a9 9 0 100 18 9 9 0 000-18zM6 6l12 12',monitor: 'M3 12h4l3-8 4 16 3-8h4', audit: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2',account: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0'};
     const navHtml = views.map(([id, label]) => `<button type="button" class="nav-item" data-view="${id}" ${S.view === id ? 'aria-current="page"' : ''}><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${navIcons[id]}"/></svg>${label}</button>`).join('');
     return `
       <div class="layout">
@@ -1010,7 +1039,7 @@
 
   function goView(id) {
     if (!S.me || !id) return;
-    const views = ['overview', 'bots', 'servers', 'errors', 'audit', 'account'];
+    const views = ['overview', 'bots', 'servers', 'errors', 'audit', 'account', 'monitor'];
     if (S.me.isOwner) views.push('blacklist');
     if (!views.includes(id)) return;
     S.view = id;
@@ -1021,6 +1050,7 @@
     const c = document.getElementById('content');
     if (c) { c.classList.add('enter'); setTimeout(() => c.classList.remove('enter'), 900); }
     if (!S.overview) loadAll();
+    loadMonitor();
   }
 
   async function loadAll() {
