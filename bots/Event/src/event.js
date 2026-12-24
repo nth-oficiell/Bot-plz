@@ -141,18 +141,39 @@ async function spin(i, sub) {
   const product = pick(bots);
   const prize = pick(PRIZES);
   let won;
+  let extended = false;
   try {
-    won = G.grantBot(i.user.id, product, G.parseDuration(prize), 'roue');
+    const { data, save: saveManager } = fromRoot('utils/db');
+    const dur = G.parseDuration(prize);
+    // Bot du meme type deja actif : on ajoute le temps gagne (celui qui expire en premier).
+    won = data.subs
+      .filter(x => x.ownerId === i.user.id && x.product === product && !x.expired && !x.disabled && !x.suspended && x.expiresAt > Date.now())
+      .sort((a, b) => a.expiresAt - b.expiresAt)[0];
+    if (won) {
+      extended = true;
+      won.expiresAt += dur.ms;
+      won.reminded3 = won.expiresAt - Date.now() <= 7 * 24 * HOUR;
+      won.reminded1 = won.expiresAt - Date.now() <= 24 * HOUR;
+      saveManager();
+    } else {
+      won = G.grantBot(i.user.id, product, dur, 'roue');
+    }
   } catch (e) {
     g.points[i.user.id] += COST;
     save();
     throw e;
   }
+  if (extended) {
+    try { fromRoot('utils/runner').writeConfig(won); } catch (e) { console.error('[event] config', e.message); }
+  }
   const lines = [
     `## ${EMO.gain} La roue a tourné`,
-    `${EMO.bot} Tu gagnes **${product}** pendant **${prize}** (n°${won.id}).`,
+    `${EMO.bot} Tu gagnes **${product}** pendant **${prize}**.`,
+    extended ? `Le temps est ajouté à ton bot n°${won.id}.` : `Nouveau bot n°${won.id}.`,
     `Expire <t:${Math.floor(won.expiresAt / 1000)}:R>.`,
-    'Sur le bot manager, fais `/changetoken` pour le démarrer, puis `/mybots` pour le gérer.'
+    extended
+      ? 'Retrouve-le dans `/mybots` sur le bot manager.'
+      : 'Sur le bot manager, fais `/changetoken` pour le démarrer, puis `/mybots` pour le gérer.'
   ];
   await i.user.send(box(lines)).catch(() => {});
   await answer(lines);
