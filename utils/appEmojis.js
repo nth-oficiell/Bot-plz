@@ -1,0 +1,92 @@
+// Copie les emojis d'application du bot racine sur chaque bot client, puis remplace
+// les emojis classiques (et les IDs du bot racine) dans les messages envoyés par ce client.
+
+// Emoji classique -> noms possibles sur le Developer Portal du bot racine (le premier trouvé gagne).
+const MAP = {
+  '📜': ['silverscrollicon', '175477blurplescrollicon'],
+  '🟢': ['toggleon', '609502toggleon'],
+  '🌙': ['23699blurplesparklesicon'],
+  '⛔': ['2572donotdisturb'],
+  '⚫': ['toggleoff', '286064blurplegemicon'],
+  '📨': ['silverenvelopeicon'],
+  '🔗': ['silverlinkchainicon'],
+  '🗑': ['trash', '67017delete'],
+  '⚙': ['silversettingsgearicon', '571728blurplesettingsgearicon'],
+  '✏': ['571728blurplesettingsgearicon'],
+  '🖼': ['174146blurplepuzzlepieceicon'],
+  '🛒': ['polishedchromeshoppingcart'],
+  '✅': ['success', '237470blurplecheckmarkshieldicon'],
+  '❌': ['439506blurplecodebracketsicon'],
+  '⚠': ['780439blurplewarningtriangleicon'],
+};
+
+const CUSTOM = /<(a?):(\w{2,32}):(\d{17,20})>/g;
+const strip = s => String(s).replace(/\uFE0F/g, '');
+
+let resolveSource;
+const sourceReady = new Promise(r => { resolveSource = r; });
+let sourceList = null;
+
+// Appelé une fois par le bot racine quand il est connecté.
+function setSource(rootClient) {
+  sourceList ??= rootClient.application.emojis.fetch()
+    .then(list => [...list.values()])
+    .catch(e => { console.error('[emojis] lecture du bot racine :', e.message); sourceList = null; return []; });
+  resolveSource(sourceList);
+}
+
+function transform(value, maps, key) {
+  if (typeof value === 'string') {
+    if (key !== 'content' && key !== 'description') return value;
+    let out = value.replace(CUSTOM, (m, a, n, id) => maps.byRootId.get(id)?.text ?? m);
+    for (const [char, e] of maps.byChar) out = out.replace(new RegExp(`${char}\uFE0F?`, 'gu'), e.text);
+    return out;
+  }
+  if (Array.isArray(value)) return value.map(v => transform(v, maps, key));
+  if (!value || Object.getPrototypeOf(value) !== Object.prototype) return value;
+  if (key === 'emoji') {
+    const e = value.id ? maps.byRootId.get(value.id) : maps.byChar.get(strip(value.name));
+    return e ? { id: e.id, name: e.name, animated: e.animated } : value;
+  }
+  // Les descriptions d'options de menu n'affichent pas les emojis personnalisés.
+  const isOption = 'label' in value && 'value' in value;
+  return Object.fromEntries(Object.entries(value).map(([k, v]) =>
+    [k, isOption && k === 'description' ? v : transform(v, maps, k)]));
+}
+
+async function sync(client, maps) {
+  const source = await sourceReady;
+  const own = await client.application.emojis.fetch();
+  const byName = new Map();
+  for (const src of source) {
+    try {
+      const copy = own.find(e => e.name === src.name)
+        ?? await client.application.emojis.create({ name: src.name, attachment: src.imageURL() });
+      const entry = { id: copy.id, name: copy.name, animated: !!copy.animated, text: `<${copy.animated ? 'a' : ''}:${copy.name}:${copy.id}>` };
+      maps.byRootId.set(src.id, entry);
+      byName.set(src.name, entry);
+    } catch (e) {
+      console.error(`[emojis] ${client.user.tag} : ${src.name} :`, e.message);
+    }
+  }
+  for (const [char, names] of Object.entries(MAP)) {
+    const found = names.map(n => byName.get(n)).find(Boolean);
+    if (found) maps.byChar.set(char, found);
+  }
+}
+
+// À appeler juste après new Client(), avant login().
+function attach(client) {
+  const maps = { byRootId: new Map(), byChar: new Map() };
+  const request = client.rest.request.bind(client.rest);
+  client.rest.request = options => request(
+    options.body && (maps.byRootId.size || maps.byChar.size)
+      ? { ...options, body: transform(options.body, maps) }
+      : options
+  );
+  client.once('clientReady', () => {
+    sync(client, maps).catch(e => console.error('[emojis]', e.message));
+  });
+}
+
+module.exports = { setSource, attach, transform };

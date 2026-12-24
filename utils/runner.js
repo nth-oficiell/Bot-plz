@@ -8,7 +8,6 @@ const config = require('../config');
 const op = require('./op');
 const blacklist = require('./blacklist');
 const guildstats = require('./guildstats');
-const guildconf = require('./guildconf');
 
 const root = path.join(__dirname, '..');
 const botsDir = path.join(root, config.botsFolder);
@@ -98,8 +97,6 @@ function writeConfig(sub) {
     intents: meta.intents || prev.intents || ['Guilds'],
     partials: meta.partials || prev.partials || []
   };
-  // Lien support : toujours celui du modele, une valeur modifiee avant est remise a zero.
-  if ('support' in defaults) cfg.support = defaults.support;
   // Produit Manager : liste des bots autorises par le proprietaire du manager principal.
   if (Array.isArray(sub.allowedProducts)) cfg.allowedProducts = sub.allowedProducts;
   const content = `// Fichier genere automatiquement par le bot manager.\nmodule.exports = ${JSON.stringify(cfg, null, 2)};\n`;
@@ -190,24 +187,10 @@ function loadFrom(dir) {
 function applyStatus(client, sub) {
   if (!client?.user) return;
   const st = sub.status || { type: 'Playing', text: '', presence: 'online' };
-  clearInterval(client.statusTimer);
-  const type = ActivityType[st.type] ?? ActivityType.Playing;
-  const show = text => client.user.setPresence({
+  client.user.setPresence({
     status: st.presence || 'online',
-    activities: !text ? [] : type === ActivityType.Custom
-      ? [{ name: 'Custom Status', state: text, type }]
-      : [{ name: text, type, ...(type === ActivityType.Streaming && st.url ? { url: st.url } : {}) }]
+    activities: st.text ? [{ name: st.text, type: ActivityType[st.type] ?? ActivityType.Playing }] : []
   });
-  // Plusieurs textes : ils s'affichent chacun leur tour.
-  const texts = [st.text, ...(st.rotate || [])].filter(Boolean);
-  show(texts[0]);
-  if (texts.length < 2) return;
-  let n = 0;
-  client.statusTimer = setInterval(() => {
-    if (!client.isReady()) return clearInterval(client.statusTimer);
-    show(texts[++n % texts.length]);
-  }, Math.max(1, Number(st.minutes) || 5) * 60000);
-  client.statusTimer.unref?.();
 }
 
 async function start(sub) {
@@ -241,9 +224,9 @@ async function start(sub) {
     blacklist.register(`sub:${id}`, client);
     blacklist.attach(client);
     client.commands = commands;
+    require('./appEmojis').attach(client);
+    globalThis.__glowEmojis = require('./appEmojis');
     if (!require('./botsettings').BLOCKED.has(sub.product)) guildstats.attach(sub, client);
-    guildconf.attach(client, sub, dir);
-    client.slashNames = [...commands.keys()];
     client.supportNotice = (user, channel) => sendSupportOnce(sub, user, channel);
     client.on(Events.Error, e => {
       console.error(`[bot ${sub.id}] erreur client :`, e);
@@ -254,7 +237,7 @@ async function start(sub) {
       try {
         if (i.isChatInputCommand()) {
           const c = commands.get(i.commandName);
-          if (c && await client.commandGate(i, i.commandName)) {
+          if (c) {
             await sendSupportOnce(sub, i.user, i.channel, i);
             await c.execute(i, client, sub);
           }
@@ -309,21 +292,16 @@ async function start(sub) {
 
     const name = client.user.username;
     const appId = client.user.id;
-    const avatar = client.user.displayAvatarURL({ extension: 'png', size: 128 });
-    if (sub.name !== name || sub.appId !== appId || sub.avatar !== avatar) {
+    if (sub.name !== name || sub.appId !== appId) {
       sub.name = name;
       sub.appId = appId;
-      sub.avatar = avatar;
       save();
     }
     applyStatus(client, sub);
-    running.set(id, client);
     // N'enregistre les commandes que si elles ont change : un PUT global est lent et limite par Discord.
-    // Fait en arriere-plan : le bot est deja en ligne, inutile d'attendre la reponse de Discord.
-    (async () => {
+    try {
       const payload = [...commands.values()].map(c => c.data.toJSON());
       const existing = await client.application.commands.fetch();
-      if (!isCurrent()) return;
       // ApplicationCommand#toJSON contient des BigInt (permissions) : JSON.stringify plante.
       // On utilise donc ApplicationCommand#equals de discord.js, qui compare proprement.
       const unchanged = existing.size === payload.length && payload.every(p => {
@@ -331,7 +309,12 @@ async function start(sub) {
         return cur && cur.equals(p, true);
       });
       if (!unchanged) await client.application.commands.set(payload);
-    })().catch(e => console.error(`[bot ${sub.id}] commandes :`, e.message));
+    } catch (e) { console.error(e); }
+    if (!isCurrent()) {
+      drop();
+      return supersededError;
+    }
+    running.set(id, client);
     return { ok: true, name: sub.name };
   } catch (e) {
     drop();
@@ -354,23 +337,12 @@ function stop(id) {
   if (c) { blacklist.unregister(`sub:${id}`, c); killClient(c); running.delete(id); }
 }
 
-// Demarre tous les bots en parallele (plusieurs a la fois) au lieu de l'un apres l'autre :
-// chaque bot a son propre token, donc ses propres limites Discord.
 async function startAll() {
-  const list = data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended);
-  const limit = Math.max(1, Math.min(16, Number(config.startConcurrency) || 6));
-  const t0 = Date.now();
-  let next = 0, ok = 0;
-  const worker = async () => {
-    while (next < list.length) {
-      const s = list[next++];
-      const r = await start(s).catch(e => ({ ok: false, error: e.message }));
-      if (r.ok) ok++;
-      else if (!r.superseded) console.log(`[bot ${s.id}] ${r.error}`);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, list.length) }, worker));
-  if (list.length) console.log(`[bots] ${ok}/${list.length} bot(s) démarré(s) en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  for (const s of data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended)) {
+    const r = await start(s);
+    if (!r.ok) console.log(`[bot ${s.id}] ${r.error}`);
+    await new Promise(r => setTimeout(r, 250));
+  }
 }
 
 module.exports = { start, stop, startAll, writeConfig, refreshSource, sourceDiff, metaOf, applyStatus, sendSupportOnce, get: id => running.get(id), isRunning: id => running.has(id), generation: id => generations.get(id), dirOf };
