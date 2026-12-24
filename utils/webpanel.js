@@ -528,7 +528,7 @@ function botView(s, opts = {}) {
     remainingMs: Number.isFinite(remainingMs) ? remainingMs : null,
     status: s.status || null,
     tag: online ? c.user.tag || c.user.username || null : null,
-    avatar: (online ? c.user.displayAvatarURL({ extension: 'png', size: 128 }) : null) || s.avatar || null,
+    avatar: (online ? c.user.displayAvatarURL({ extension: 'png', size: 128 }) : null) || s.avatar || productPictures()[s.product] || null,
     ping: online && Number.isFinite(c.ws?.ping) ? c.ws.ping : null,
     guilds: online ? c.guilds?.cache?.size ?? 0 : 0,
     uptime: online && Number.isFinite(c.uptime) ? c.uptime : null,
@@ -1004,13 +1004,17 @@ const FACES = 5; // photos de bots montrées par serveur
 
 // Photos des produits sur la page d'accueil publique : seulement celles des bots des owners,
 // jamais celle du bot d'un client.
+let pictures = { at: 0, map: {} };
 function productPictures() {
+  if (Date.now() - pictures.at < 15000) return pictures.map;
   const out = {};
   for (const s of data.subs || []) {
     if (out[s.product] || !isOwnerId(String(s.ownerId))) continue;
     const url = pictureOf(runner.get(s.id)?.user) || s.avatar;
-    if (url) out[s.product] = url;
+    // Le logo gris de Discord n'est pas une photo de produit.
+    if (url && !url.includes('/embed/avatars/')) out[s.product] = url;
   }
+  pictures = { at: Date.now(), map: out };
   return out;
 }
 
@@ -1104,6 +1108,7 @@ function overviewPayload(uid, isOwner) {
       id: v.id, product: v.product, name: v.name, avatar: v.avatar, remainingMs: v.remainingMs, expiresAt: v.expiresAt, state: v.state, ownerId: v.ownerId,
     })),
     expiringTotal: expiring.length,
+    pictures: productPictures(),
     products,
   };
   if (isOwner) {
@@ -1447,7 +1452,8 @@ function watchAvatars() {
   if (avatarTimer) return;
   const run = () => fillAvatars().catch(e => console.error('[web] photos des bots :', e.message));
   // Laisse d'abord les bots démarrer.
-  setTimeout(run, 90000).unref?.();
+  setTimeout(run, 20000).unref?.();
+  setTimeout(run, 180000).unref?.();
   avatarTimer = setInterval(run, 6 * 3600000);
   avatarTimer.unref?.();
 }

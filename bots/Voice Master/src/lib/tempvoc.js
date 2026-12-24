@@ -91,6 +91,9 @@ async function createFor(client, state) {
     if (roles.length && !roles.some(id => member.roles.cache.has(id))) {
         return notify(state.channel, `${member}, tu n'as pas le rôle demandé pour créer un salon.`);
     }
+    if (conf.max && Object.values(data.temp).filter(t => t.guildId === guild.id).length >= conf.max) {
+        return notify(state.channel, `${member}, il y a déjà ${conf.max} salons ouverts, réessaie plus tard.`);
+    }
 
     const existing = Object.entries(data.temp).find(([id, t]) => t.ownerId === member.id && t.guildId === guild.id && guild.channels.cache.has(id));
     if (existing) return member.voice.setChannel(existing[0]).catch(() => {});
@@ -136,7 +139,7 @@ async function createFor(client, state) {
             type: ChannelType.GuildVoice,
             parent: category?.id ?? null,
             userLimit: conf.limit || 0,
-            bitrate: generator.bitrate,
+            bitrate: conf.bitrate ? Math.min(conf.bitrate * 1000, guild.maximumBitrate || 96000) : generator.bitrate,
             permissionOverwrites
         });
 
@@ -154,6 +157,7 @@ async function createFor(client, state) {
             return notify(generator, `Je n'ai pas pu vous déplacer dans votre salon (${moveError.code === 50013 ? "permission manquante : Déplacer des membres / Se connecter" : moveError.message}).`);
         }
 
+        if (conf.welcome) await channel.send({ content: conf.welcome.replace(/\{pseudo\}/gi, `<@${member.id}>`).replace(/\{serveur\}/gi, guild.name), allowedMentions: { users: [member.id] } }).catch(() => {});
         if (conf.panel !== false) await channel.send(panelPayload()).catch(e => console.log("[TEMPVOC] envoi du panneau impossible :", e.message));
     } catch (e) {
         console.log("[TEMPVOC] creation impossible :", e.message);
@@ -184,7 +188,9 @@ async function onVoiceState(client, oldState, newState) {
 
     if (oldState.channelId && oldState.channelId !== newState.channelId && data.temp[oldState.channelId]) {
         const channel = oldState.channel;
-        if (channel && channel.members.size === 0) await deleteTemp(channel);
+        const delay = (confOf(client, newState.guild.id).delay || 0) * 1000;
+        if (delay) await new Promise(r => setTimeout(r, delay));
+        if (channel && channel.members.size === 0 && db.get().temp[channel.id]) await deleteTemp(channel);
     }
 }
 

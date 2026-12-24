@@ -86,7 +86,7 @@ const isOwner = (userId, sub) => userId === sub?.ownerId || fromRoot('config').o
 const canGrant = sub => fromRoot('config').ownerIds.includes(sub?.ownerId);
 
 function dropView(guildId, dropId, amount, winnerId) {
-  const { cost, pingRole } = conf(guildId);
+  const { cost, pingRole, dropTitle, dropText } = conf(guildId);
   const button = new ButtonBuilder().setCustomId(`ev_claim:${dropId}`)
     .setLabel(winnerId ? 'Déjà récupéré' : 'Récupérer')
     .setStyle(winnerId ? ButtonStyle.Secondary : ButtonStyle.Success)
@@ -94,9 +94,9 @@ function dropView(guildId, dropId, amount, winnerId) {
     .setEmoji(winnerId ? EMO.pris : EMO.recup);
   const pts = `**${amount} point${amount > 1 ? 's' : ''}**`;
   const view = box([
-    `## ${EMO.point} Points à récupérer`,
+    `## ${EMO.point} ${dropTitle || 'Points à récupérer'}`,
     ...(pingRole ? [`<@&${pingRole}>`] : []),
-    winnerId ? `<@${winnerId}> a remporté ${pts}.` : `Le premier qui clique gagne ${pts}.`,
+    winnerId ? `<@${winnerId}> a remporté ${pts}.` : `${dropText ? `${dropText}\n` : ''}Le premier qui clique gagne ${pts}.`,
     `-# ${cost} points = 1 tour de roue pour gagner un bot`
   ], button);
   view.allowedMentions = { roles: pingRole ? [pingRole] : [] };
@@ -127,16 +127,19 @@ async function sendDrop(client, guildId) {
   save();
 }
 
+// Question du bot, ou question du serveur écrite sur le site (gardée avec le quiz en cours).
+const questionOf = current => current.custom || QUIZ[current.index];
+
 function quizView(guildId, current, winnerId) {
   const { quizPoints, pingRole } = conf(guildId);
-  const q = QUIZ[current.index];
+  const q = questionOf(current);
   const buttons = current.options.map((option, n) => new ButtonBuilder()
     .setCustomId(`ev_quiz:${current.id}:${n}`)
     .setLabel(option)
     .setStyle(winnerId && option === q.correct_answer ? ButtonStyle.Success : ButtonStyle.Secondary)
     .setDisabled(!!winnerId));
   const lines = winnerId
-    ? [`<@${winnerId}> a trouvé et gagne ${plural(quizPoints)}.`, `**Réponse :** ${q.correct_answer}`, q.explanation]
+    ? [`<@${winnerId}> a trouvé et gagne ${plural(quizPoints)}.`, `**Réponse :** ${q.correct_answer}`, ...(q.explanation ? [q.explanation] : [])]
     : [`Le premier qui trouve la réponse gagne ${plural(quizPoints)}.`, '-# Un seul essai par personne.'];
   const c = new ContainerBuilder()
     .addTextDisplayComponents(text(`## ${EMO.point} Quiz${pingRole ? `\n<@&${pingRole}>` : ''}`))
@@ -151,6 +154,18 @@ async function sendQuiz(client, guildId) {
   const quiz = guild(guildId).quiz;
   const channel = await client.channels.fetch(quiz.channelId);
   // Toutes les questions passent une fois avant qu'une ne revienne.
+  const own = conf(guildId).questions || [];
+  if (own.length && (conf(guildId).onlyOwn || Math.random() < 0.5)) {
+    const n = (quiz.ownNext || 0) % own.length;
+    const x = own[n];
+    const custom = { question: x.question, options: [x.good, x.bad1, x.bad2, x.bad3].filter(Boolean), correct_answer: x.good, explanation: x.explain || '' };
+    const current = { id: Date.now().toString(36), custom, options: shuffle(custom.options), tried: [] };
+    const previous = quiz.current;
+    quiz.current = current;
+    try { await channel.send(quizView(guildId, current)); } catch (e) { quiz.current = previous; throw e; }
+    quiz.ownNext = n + 1;
+    return save();
+  }
   let queue = (quiz.queue || []).filter(n => n < QUIZ.length);
   if (!queue.length) queue = shuffle(QUIZ.map((_, n) => n));
   const [index, ...rest] = queue;
@@ -175,7 +190,7 @@ async function answerQuiz(i) {
   if (current?.id !== quizId) return i.reply(secret([`## ${EMO.erreur} Trop tard`, 'Cette question est terminée.']));
   if (current.tried.includes(i.user.id)) return i.reply(secret([`## ${EMO.erreur} Déjà répondu`, 'Tu n’as qu’un essai par question.']));
   current.tried.push(i.user.id);
-  if (current.options[choice] !== QUIZ[current.index].correct_answer) {
+  if (current.options[choice] !== questionOf(current).correct_answer) {
     save();
     return i.reply(secret([`## ${EMO.erreur} Mauvaise réponse`, 'Retente ta chance à la prochaine question.']));
   }

@@ -18,6 +18,10 @@ async function giveVerifyRole(client, cfg, guild, userId) {
 
   const member = await guild.members?.fetch?.(userId).catch(() => null);
   if (!member) return { ok: false, reason: 'membre absent' };
+  const conf = client?.panelConf?.(guild.id)?.oa || {};
+  if (conf.minAge && Date.now() - (member.user?.createdTimestamp || 0) < conf.minAge * 86400000) return { ok: false, reason: 'compte trop recent' };
+  // Rôle « non vérifié » à retirer une fois la personne vérifiée.
+  if (conf.remove && member.roles?.cache?.has?.(conf.remove)) await member.roles.remove(conf.remove, 'Verification OAuth2').catch(() => {});
   if (member.roles?.cache?.has?.(roleId)) return { ok: true, already: true };
 
   try {
