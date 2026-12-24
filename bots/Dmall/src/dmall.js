@@ -14,9 +14,7 @@ const { tb, sep, panel, bar, green, red, gold } = require('./ui');
 const concurrency = 12;          // envois en parallele par bot (garde la cadence saturee malgre la latence)
 const delay = 0;                 // delai (ms) entre deux MP pour un meme bot (0 = turbo)
 const requestsPerSecond = 45;    // debit max de requetes REST par bot (Discord : 50/s global)
-const openRequestsPerSecond = 2; // ouverture de nouveaux MP par bot (trop rapide = 40003 puis quarantaine anti-spam)
-const MIN_OPEN_RPS = 0.5;        // cadence d'ouverture minimale apres une limitation 40003
-const OPEN_RPS_STEP = 0.25;      // remontee progressive de la cadence d'ouverture a chaque DMall sans 40003
+// Pas de plafond d'ouverture : les ouvertures de MP partagent le debit global de 45 requetes/s par bot.
 const retries = 3;               // tentatives supplementaires sur 5xx / reseau
 const MAX_429_RETRIES = 12;      // essais sur 429 avant d'abandonner un MP
 const MAX_THROTTLE_RETRIES = 3;  // essais sur 40004 (envoi desactive) avant pause du bot
@@ -28,12 +26,12 @@ const DM_CACHE_LIMIT = 50000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Cache des salons MP par client + cadenceur (pacing) par client.
+// Cache des salons MP par client + cadenceur de requetes REST par client.
 const dmCaches = new WeakMap();
 const cacheVersions = new WeakMap();
 const pacers = new WeakMap();
 const clientTokens = new WeakMap();
-// Salons MP connus et cadence d'ouverture apprise, sauvegardes sur disque (par token hashe).
+// Salons MP connus, sauvegardes sur disque (par token hashe).
 const CACHE_FILE = path.join(botconfig.dataDir(), 'dmcache.json');
 let persisted = null;
 
@@ -41,16 +39,10 @@ function tokenKey(token) {
   return crypto.createHash('sha256').update(String(token)).digest('hex').slice(0, 16);
 }
 
-function clampOpenRps(v) {
-  const n = Number(v);
-  if (!Number.isFinite(n) || n <= 0) return openRequestsPerSecond;
-  return Math.round(Math.min(openRequestsPerSecond, Math.max(MIN_OPEN_RPS, n)) * 100) / 100;
-}
-
-// Fichier dmcache.json : salons MP connus (tokens) + cadence d'ouverture apprise (pacing).
+// Fichier dmcache.json : salons MP deja ouverts par chaque bot (tokens).
 function readPersisted() {
   if (persisted) return persisted;
-  persisted = { tokens: new Map(), pacing: new Map() };
+  persisted = { tokens: new Map() };
   try {
     const raw = JSON.parse(fs.readFileSync(CACHE_FILE, 'utf8'));
     for (const [key, entries] of Object.entries(raw?.tokens || {})) {
@@ -63,24 +55,8 @@ function readPersisted() {
       }
       if (map.size) persisted.tokens.set(key, map);
     }
-    for (const [key, p] of Object.entries(raw?.pacing || {})) {
-      if (!p || typeof p !== 'object') continue;
-      const rps = Number(p.openRps);
-      if (!Number.isFinite(rps) || rps <= 0) continue;
-      persisted.pacing.set(key, { openRps: clampOpenRps(rps), throttled: !!p.throttled });
-    }
   } catch {}
   return persisted;
-}
-
-// Cadence d'ouverture au debut d'un DMall : un bot qui a pris un 40003 repart a sa cadence reduite,
-// sinon il remonte progressivement vers 2/s.
-function startOpenRps(token) {
-  if (!token) return openRequestsPerSecond;
-  const entry = readPersisted().pacing.get(tokenKey(token));
-  if (!entry) return openRequestsPerSecond;
-  if (entry.throttled) return entry.openRps;
-  return clampOpenRps(entry.openRps + OPEN_RPS_STEP);
 }
 
 function cacheOf(client, token) {
@@ -102,7 +78,7 @@ function markCacheChanged(client) {
   cacheVersions.set(client, (cacheVersions.get(client) || 0) + 1);
 }
 
-// Sauvegarde les salons MP modifies des bots de l'envoi et la cadence d'ouverture apprise.
+// Sauvegarde les salons MP modifies des bots de l'envoi.
 // Ecriture atomique, sans jamais stocker les tokens en clair, et seulement si quelque chose a change.
 function saveCache(bots) {
   if (!Array.isArray(bots) || !bots.length) return;
@@ -123,15 +99,6 @@ function saveCache(bots) {
       savedClients.push(bot.client);
       changed = true;
     }
-    const p = pacers.get(bot.client);
-    if (p) {
-      const entry = { openRps: clampOpenRps(p.openRps), throttled: !!p.openThrottled };
-      const prev = state.pacing.get(key);
-      if (!prev || prev.openRps !== entry.openRps || prev.throttled !== entry.throttled) {
-        state.pacing.set(key, entry);
-        changed = true;
-      }
-    }
   }
   if (!changed) return;
   const tokens = {};
@@ -140,29 +107,25 @@ function saveCache(bots) {
     for (const [uid, e] of map) entries[uid] = [e.id, e.username || '', e.display || ''];
     tokens[key] = entries;
   }
-  const pacing = {};
-  for (const [key, e] of state.pacing) pacing[key] = { openRps: e.openRps, throttled: !!e.throttled };
   const tmp = `${CACHE_FILE}.tmp-${process.pid}-${Date.now()}`;
-  fs.writeFileSync(tmp, JSON.stringify({ version: 2, tokens, pacing }));
+  fs.writeFileSync(tmp, JSON.stringify({ version: 3, tokens }));
   fs.renameSync(tmp, CACHE_FILE);
   for (const client of savedClients) cacheVersions.set(client, 0);
 }
 
-// Cadenceur par bot : chaque requete REST (ouverture du MP + envoi) reserve sa place.
-// L'ouverture de nouveaux MP a sa propre cadence (openRps) ET sa propre pause (untilOpen),
-// separee de la pause d'envoi des MP (until) : un 40003 a l'ouverture ne bloque pas les MP deja en cache.
-function makePacer(openRps = openRequestsPerSecond) {
+// Cadenceur par bot : chaque requete REST (ouverture du MP + envoi) reserve sa place dans le debit
+// global de 45 requetes/s. Aucun plafond propre a l'ouverture des MP.
+// untilOpen : pause des ouvertures sur 40003/429 a l'ouverture (separee de until, pause d'envoi) :
+// un 40003 a l'ouverture ne bloque pas les MP deja en cache.
+function makePacer() {
   return {
     next: 0,
     until: 0,
     rps: requestsPerSecond,
-    openNext: 0,
     untilOpen: 0,
-    openRps: clampOpenRps(openRps),
     openBlocked: false,
     openBlockedReason: '',
     opened: 0,
-    openThrottled: false,
   };
 }
 
@@ -176,42 +139,40 @@ function pacerOf(client) {
 }
 
 // Remet les cadences et les pauses a leur valeur de depart au debut de chaque DMall.
-// La cadence d'ouverture tient compte des limitations 40003 des DMall precedents (par token).
-function resetPacer(client, token) {
-  const state = makePacer(startOpenRps(token));
+function resetPacer(client) {
+  const state = makePacer();
   pacers.set(client, state);
   return state;
 }
 
-// Reserve un creneau (message ou ouverture de MP). Retourne false si le DMall ou le bot est arrete pendant l'attente.
-async function reserveSlot(pacer, state, kind = 'msg', control) {
-  const key = kind === 'open' ? 'openNext' : 'next';
-  const rpsKey = kind === 'open' ? 'openRps' : 'rps';
-  const untilKey = kind === 'open' ? 'untilOpen' : 'until';
+// Reserve un creneau de requete REST pour ce bot (45 requetes/s max). Retourne false si le DMall
+// ou le bot est arrete pendant l'attente.
+async function reserve(client, state, control) {
+  const pacer = pacerOf(client);
   while (true) {
     const now = Date.now();
-    const at = Math.max(now, pacer[key], pacer[untilKey]);
-    const rps = pacer[rpsKey];
-    pacer[key] = rps > 0 ? at + 1000 / rps : at;
+    const at = Math.max(now, pacer.next, pacer.until);
+    pacer.next = pacer.rps > 0 ? at + 1000 / pacer.rps : at;
     const waitMs = at - now;
     if (waitMs > 0) await wait(state, waitMs, control);
     if (control?.stopped) return false;
     if (state?.aborted) {
       // Libere les creneaux non utilises pour un prochain DMall (la pause 429, elle, reste due).
-      if (pacer[key] > Date.now()) pacer[key] = Date.now();
+      if (pacer.next > Date.now()) pacer.next = Date.now();
       return false;
     }
     // Un 429 peut avoir pose une pause pendant l'attente : on attend sa fin avant d'envoyer.
-    if (Date.now() >= pacer[untilKey]) return true;
+    if (Date.now() >= pacer.until) return true;
   }
 }
 
-function reserve(client, state, control) {
-  return reserveSlot(pacerOf(client), state, 'msg', control);
-}
-
-function reserveOpen(client, state, control) {
-  return reserveSlot(pacerOf(client), state, 'open', control);
+// Attend la fin d'une pause d'ouverture (40003/429 sur l'ouverture) sans bloquer les MP en cache.
+async function waitOpenPause(pacer, state, control) {
+  while (Date.now() < pacer.untilOpen) {
+    await wait(state, pacer.untilOpen - Date.now(), control);
+    if (control?.stopped || state?.aborted) return false;
+  }
+  return !control?.stopped && !state?.aborted;
 }
 
 // kind : 'open' (ouverture de MP seulement), 'send' (envoi de MP seulement) ou 'all' (40004).
@@ -222,17 +183,11 @@ function coolDown(client, ms, kind = 'send') {
   if (kind === 'send' || kind === 'all') state.until = Math.max(state.until, until);
 }
 
-// Limitation spam : on ralentit l'ouverture de nouveaux MP de ce bot (et l'envoi des MP si 40004),
-// sans casser le debit des MP deja ouverts quand seule l'ouverture est en cause (40003).
-// La cadence d'ouverture reduite est retenue pour les DMall suivants (openThrottled).
+// Limitation spam 40004 : on ralentit l'envoi de ce bot (pas de plafond d'ouverture a reduire).
 function slowDown(client, thr) {
+  if (thr?.code !== 40004) return;
   const p = pacerOf(client);
-  if (thr?.code === 40004) {
-    p.rps = Math.max(10, Math.round(p.rps / 2));
-    return;
-  }
-  p.openRps = Math.max(MIN_OPEN_RPS, Math.round((p.openRps / 2) * 100) / 100);
-  p.openThrottled = true;
+  p.rps = Math.max(10, Math.round(p.rps / 2));
 }
 
 // Delai demande par Discord en millisecondes (0 si absent) :
@@ -344,8 +299,7 @@ async function openDM(client, id, state, control) {
 
   const pacer = pacerOf(client);
   if (pacer.openBlocked) return null;
-  if (!(await reserveOpen(client, state, control))) return null;
-  if (pacer.openBlocked) return null;
+  if (!(await waitOpenPause(pacer, state, control))) return null;
   if (!(await reserve(client, state, control))) return null;
   if (control?.stopped || pacer.openBlocked) return null;
   const data = await post(client, Routes.userChannels(), { recipient_id: id }, control);
@@ -595,7 +549,7 @@ async function run({ userId, doc, members, state, onTick, guilds }) {
   if (!bots.length) return { error: 'Aucun bot connecté.' };
   for (const bot of bots) {
     cacheOf(bot.client, bot.token);
-    resetPacer(bot.client, bot.token);
+    resetPacer(bot.client);
   }
   const connect = (Date.now() - t0) / 1000;
 
@@ -1031,9 +985,6 @@ module.exports = {
   concurrency,
   delay,
   requestsPerSecond,
-  openRequestsPerSecond,
-  MIN_OPEN_RPS,
-  OPEN_RPS_STEP,
   retries,
   MAX_429_RETRIES,
   MAX_THROTTLE_RETRIES,
