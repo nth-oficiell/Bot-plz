@@ -347,7 +347,9 @@ async function sendOne(client, id, doc, state, control) {
       phase = 'send';
       const x = message.vars(id, { username: channel.username, displayName: channel.display });
       const rendered = message.renderMessage(doc, x);
-      const allowed_mentions = rendered.mention ? { parse: ['users'], users: [x.id] } : { parse: [] };
+      // Discord refuse parse:['users'] avec users:[...] (50035 « mutually exclusive ») :
+      // parse vide + users limite les mentions autorisees au seul destinataire.
+      const allowed_mentions = rendered.mention ? { parse: [], users: [x.id] } : { parse: [] };
       try {
         if (!(await reserve(client, state, control))) {
           if (control?.stopped) return { ok: false, stopped: true };
