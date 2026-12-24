@@ -247,11 +247,12 @@
 
   function loginHtml() {
     const shop = S.shop || { prices: {}, durations: [], faq: [] };
-    const months = S.months || (shop.durations[0] && shop.durations[0].months) || 1;
+    const okPrice = (v) => v !== null && v !== '' && Number.isFinite(Number(v)) && Number(v) > 0;
+    const months = shop.durations.some((d) => d.months === S.months) ? S.months : ((shop.durations[0] && shop.durations[0].months) || 1);
     const login = S.configured
       ? '<a class="btn-discord" href="/auth/login">Se connecter avec Discord</a>'
       : '<button class="btn-discord" disabled>Connexion indisponible</button>';
-    const products = Object.entries(shop.prices).filter(([, p]) => p[months] !== undefined)
+    const products = Object.entries(shop.prices).filter(([, p]) => p && okPrice(p[months]))
       .map(([name, p]) => `<div class="card product"><h3>${esc(name)}</h3><div class="stat-value">${euros(p[months])}</div></div>`).join('');
     const durations = shop.durations.map((d) => `<button type="button" class="btn ${d.months === months ? 'primary' : ''}" data-months="${Number(d.months)}" aria-pressed="${d.months === months}">${esc(d.label)}</button>`).join('');
     const faq = shop.faq.map((f) => `<details class="card"><summary>${esc(f.q)}</summary><p>${esc(String(f.a).replace(/`/g, ''))}</p></details>`).join('');
@@ -263,7 +264,7 @@
           <p>Choisis un bot ${esc(S.brand)}, puis gère-le depuis ton panneau : démarrage, statut et réglages.</p>
           <div class="home-login">${login}</div>
         </section>
-        <section id="tarifs"><h2>Nos bots et leurs tarifs</h2><div class="home-durations">${durations}</div><div class="bot-grid">${products}</div></section>
+        <section id="tarifs"><h2>Nos bots et leurs tarifs</h2>${products ? `<div class="home-durations">${durations}</div><div class="bot-grid">${products}</div>` : '<p class="hint">Les tarifs arrivent bientôt. Passe sur le Discord pour en savoir plus.</p>'}</section>
         <section id="faq"><h2>Questions fréquentes</h2><div class="list">${faq}</div></section>
       </div>`;
   }

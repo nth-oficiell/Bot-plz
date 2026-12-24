@@ -303,6 +303,25 @@ function proofView(o, state, by) {
   ];
 }
 
+// Tarifs montrés sur le site : mêmes bots que /buybot (dossier présent, pas retirés de la vente),
+// relus depuis config.js, et seulement les prix renseignés (nombre > 0). Un bot sans aucun prix n'apparaît pas.
+function shopCatalog() {
+  refreshConfig();
+  const durations = (config.durations || []).filter(d => Number.isFinite(Number(d.months)));
+  const valid = v => v !== null && v !== '' && Number.isFinite(Number(v)) && Number(v) > 0;
+  const prices = {};
+  for (const name of products()) {
+    const row = {};
+    for (const d of durations) { const v = config.prices?.[name]?.[d.months]; if (valid(v)) row[d.months] = Number(v); }
+    if (Object.keys(row).length) prices[name] = row;
+  }
+  return {
+    prices,
+    durations: durations.filter(d => Object.values(prices).some(r => r[d.months] !== undefined)).map(d => ({ months: Number(d.months), label: d.label })),
+    faq: Array.isArray(config.faq) ? config.faq : []
+  };
+}
+
 function grantOrder(order) {
   const out = [];
   for (const it of order.items) {
@@ -338,5 +357,5 @@ function grantOrder(order) {
 module.exports = {
   getS, products, allProducts, isHiddenProduct, price, durLabel, fmt, subtotal, total, count, methodLabel, orderId,
   coupons, normalizeCode, couponState, couponDiscount, couponLabel, couponModal, maintenanceInfo,
-  buildCart, addModal, removeModal, buildRecap, buildValidation, buildRenewPick, buildRenewDur, proofView, grantOrder
+  buildCart, addModal, removeModal, buildRecap, buildValidation, buildRenewPick, buildRenewDur, proofView, grantOrder, shopCatalog
 };
