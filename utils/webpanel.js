@@ -527,6 +527,7 @@ function botView(s, opts = {}) {
     remainingMs: Number.isFinite(remainingMs) ? remainingMs : null,
     status: s.status || null,
     tag: online ? c.user.tag || c.user.username || null : null,
+    avatar: (online ? c.user.displayAvatarURL({ extension: 'png', size: 128 }) : null) || s.avatar || null,
     ping: online && Number.isFinite(c.ws?.ping) ? c.ws.ping : null,
     guilds: online ? c.guilds?.cache?.size ?? 0 : 0,
     uptime: online && Number.isFinite(c.uptime) ? c.uptime : null,
@@ -807,7 +808,8 @@ async function runPool(items, limit, worker) {
 }
 
 async function actBulk(uid, isOwner, action, actor) {
-  const labels = { start: 'démarré(s)', stop: 'arrêté(s)', restart: 'redémarré(s)', update: 'mis à jour' };
+  if (action === 'update') return { ok: false, error: 'Le code des bots se met à jour seulement avec /sync.' };
+  const labels = { start: 'démarré(s)', stop: 'arrêté(s)', restart: 'redémarré(s)' };
   if (!labels[action]) return { ok: false, error: 'Action groupée inconnue.' };
   const now = Date.now();
   const subs = visibleSubs(uid, isOwner);
@@ -1072,7 +1074,7 @@ function overviewPayload(uid, isOwner) {
       suspended: count('suspended'),
     },
     expiring: expiring.slice(0, 8).map(v => ({
-      id: v.id, product: v.product, name: v.name, remainingMs: v.remainingMs, expiresAt: v.expiresAt, state: v.state, ownerId: v.ownerId,
+      id: v.id, product: v.product, name: v.name, avatar: v.avatar, remainingMs: v.remainingMs, expiresAt: v.expiresAt, state: v.state, ownerId: v.ownerId,
     })),
     expiringTotal: expiring.length,
     products,
@@ -1327,7 +1329,7 @@ async function handle(req, res) {
       if (m[2] === 'start') result = await actStart(sub, actor);
       else if (m[2] === 'stop') result = actStop(sub, actor);
       else if (m[2] === 'restart') result = await actStart(sub, actor, 'restart');
-      else if (m[2] === 'update') result = await actUpdate(sub, actor);
+      else if (m[2] === 'update') result = { ok: false, error: 'Le code des bots se met à jour seulement avec /sync.' };
       else if (m[2] === 'token') result = await actToken(sub, body.token, actor);
       else if (m[2] === 'status') result = actStatus(sub, body, actor);
       else if (m[2] === 'rename') result = actRename(sub, body.name, actor);

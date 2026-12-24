@@ -143,7 +143,8 @@ const BOT_FIELDS = {
   tlsCert: { label: 'Fichier du certificat TLS', type: 'text', maxLength: 300, ownerOnly: true, restart: true },
   tlsKey: { label: 'Fichier de la clé TLS', type: 'text', maxLength: 300, ownerOnly: true, restart: true },
 };
-const BOT_SKIP = new Set(['allowedProducts']);
+// Le lien du serveur support n'est pas modifiable (ni sur le site, ni par les clients).
+const BOT_SKIP = new Set(['allowedProducts', 'support']);
 
 function readCopyConfig(sub, runner) {
   const file = path.join(runner.dirOf(sub), 'config.js');

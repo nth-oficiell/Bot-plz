@@ -97,6 +97,8 @@ function writeConfig(sub) {
     intents: meta.intents || prev.intents || ['Guilds'],
     partials: meta.partials || prev.partials || []
   };
+  // Lien support : toujours celui du modele, une valeur modifiee avant est remise a zero.
+  if ('support' in defaults) cfg.support = defaults.support;
   // Produit Manager : liste des bots autorises par le proprietaire du manager principal.
   if (Array.isArray(sub.allowedProducts)) cfg.allowedProducts = sub.allowedProducts;
   const content = `// Fichier genere automatiquement par le bot manager.\nmodule.exports = ${JSON.stringify(cfg, null, 2)};\n`;
@@ -290,9 +292,11 @@ async function start(sub) {
 
     const name = client.user.username;
     const appId = client.user.id;
-    if (sub.name !== name || sub.appId !== appId) {
+    const avatar = client.user.displayAvatarURL({ extension: 'png', size: 128 });
+    if (sub.name !== name || sub.appId !== appId || sub.avatar !== avatar) {
       sub.name = name;
       sub.appId = appId;
+      sub.avatar = avatar;
       save();
     }
     applyStatus(client, sub);

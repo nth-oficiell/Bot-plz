@@ -165,53 +165,10 @@ module.exports = {
     return i.update(v2(S.buildRenewDur(s, `bot_manage:${s.id}`)));
   },
 
-  bot_update: (i, id) => {
-    const s = own(i, id);
-    return s ? i.showModal(P.updateModal(s.id)) : notFound(i);
-  },
+  // Le code des bots se met a jour seulement avec /sync (anciens boutons encore affiches dans de vieux messages).
+  bot_update: i => i.reply(v2e([text('Le code des bots se met à jour automatiquement avec `/sync`.')])),
 
-  bot_update_modal: async (i, id) => {
-    await i.deferReply();
-    const s = own(i, id);
-    if (!s) return i.editReply(v2([text('Bot introuvable ou abonnement expiré.')]));
-    const token = i.fields.getTextInputValue('token').trim();
-    if (token && (token === config.token || data.subs.some(x => x.token === token && x.id !== s.id))) {
-      return i.editReply(v2([text(`${E.error} Ce token est déjà utilisé.`)]));
-    }
-    const old = s.token;
-    let diff;
-    try {
-      runner.stop(s.id);
-      diff = runner.refreshSource(s);
-    } catch (e) {
-      return i.editReply(v2([text(`${E.error} ${e.message}`)]));
-    }
-    const names = arr => arr.slice(0, 8).map(f => `\`${f}\``).join(', ') + (arr.length > 8 ? ` et ${arr.length - 8} autre(s)` : '');
-    const parts = [];
-    if (diff.added.length) parts.push(`**Ajouté (${diff.added.length}) :** ${names(diff.added)}`);
-    if (diff.changed.length) parts.push(`**Modifié (${diff.changed.length}) :** ${names(diff.changed)}`);
-    if (diff.removed.length) parts.push(`**Supprimé (${diff.removed.length}) :** ${names(diff.removed)}`);
-    const summary = parts.length ? parts.join('\n') : 'Aucun changement : votre bot était déjà à jour.';
-    botlog.log('update', { sub: s, actor: i.user.id, lines: [`${diff.added.length} ajouté(s), ${diff.changed.length} modifié(s), ${diff.removed.length} supprimé(s)${token ? ' · nouveau token configuré' : ''}`] });
-    if (token) s.token = token;
-    if (!s.token) {
-      save();
-      return i.editReply(v2([text(`## Mise à jour\n${E.success} Code source mis à jour. Enregistrez un token avec \`/changetoken\` pour démarrer le bot.\n\n${summary}`)]));
-    }
-    s.disabled = false;
-    const r = await runner.start(s);
-    if (!r.ok) {
-      if (token) {
-        s.token = old;
-        runner.writeConfig(s);
-        if (old) runner.start(s);
-      }
-      save();
-      return i.editReply(v2([text(`## Mise à jour\n${E.success} Code source mis à jour.\n${summary}\n${E.error} Démarrage impossible : ${r.error}`)]));
-    }
-    save();
-    return i.editReply(v2([text(`## Mise à jour\n${E.success} Code source mis à jour et bot **${r.name}** redémarré${token ? ' avec le nouveau token' : ''}.\n\n${summary}`)]));
-  },
+  bot_update_modal: i => i.reply(v2e([text('Le code des bots se met à jour automatiquement avec `/sync`.')])),
 
   bot_code: (i, id) => {
     const s = own(i, id);
