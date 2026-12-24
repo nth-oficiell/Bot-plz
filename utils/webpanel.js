@@ -1283,12 +1283,13 @@ async function handle(req, res) {
     if (!filesEnabled()) return json(res, 403, { error: 'La page Fichiers est coupée dans config.js.' });
     const repofiles = require('./repofiles');
     try {
+      if (method === 'GET' && url.searchParams.has('history')) return json(res, 200, await repofiles.history());
       if (method === 'GET') return json(res, 200, url.searchParams.has('path') ? await repofiles.read(url.searchParams.get('path')) : await repofiles.list());
       if (method !== 'POST') return json(res, 405, { error: 'Méthode non autorisée.' });
       if (!/^application\/json/i.test(req.headers['content-type'] || '')) return json(res, 415, { error: 'Format refusé.' });
       const parsed = await readBody(Math.ceil(repofiles.MAX_SEND * 1.4));
       if (!parsed) return;
-      const result = await repofiles.commit(parsed.body.changes, parsed.body.message);
+      const result = parsed.body.undo ? await repofiles.undo(parsed.body.undo) : await repofiles.commit(parsed.body.changes, parsed.body.message);
       if (!result.unchanged) logAudit(await actorOf(uid), 'files', `GitHub : ${result.title}`);
       return json(res, 200, result);
     } catch (e) {

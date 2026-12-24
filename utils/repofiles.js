@@ -9,7 +9,7 @@ const BRANCH = process.env.GITHUB_BRANCH || 'main';
 const TIMEOUT_MS = 20000;
 const MAX_READ = 1024 * 1024;
 const MAX_SEND = 6 * 1024 * 1024;
-const MAX_FILES = 50;
+const MAX_FILES = 200;
 const IMAGES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
 // Sans ces fichiers le manager ne démarre plus.
 const VITAL = new Set(['index.js', 'package.json', 'config.js', 'utils/webpanel.js', 'utils/repofiles.js']);
@@ -96,7 +96,7 @@ function checkText(path, text) {
 }
 
 // changes : { op: 'write', path, sha?, text | base64 } (sans sha, le fichier doit être nouveau, sauf replace),
-//           { op: 'delete', path } (fichier ou dossier), { op: 'move', path, to }.
+//           { op: 'delete', path } (fichier ou dossier), { op: 'move' | 'copy', path, to }.
 async function commit(changes, message) {
   if (!Array.isArray(changes) || !changes.length) throw fail(400, 'Aucun changement.');
   if (changes.length > MAX_FILES) throw fail(400, `${MAX_FILES} fichiers maximum à la fois.`);
@@ -128,30 +128,77 @@ async function commit(changes, message) {
         put(path, { sha: blob.sha });
       }
       auto = `${now ? 'Modifie' : 'Ajoute'} ${path}`;
-    } else if (c.op === 'delete' || c.op === 'move') {
+    } else if (c.op === 'delete' || c.op === 'move' || c.op === 'copy') {
       const files = under(path);
       if (!files.length) throw fail(404, `${path} n’existe plus sur GitHub.`);
-      if (files.some(p => VITAL.has(p))) throw fail(400, 'Impossible : le manager a besoin de ce fichier pour démarrer.');
-      const to = c.op === 'move' ? cleanPath(c.to) : null;
+      if (c.op !== 'copy' && files.some(p => VITAL.has(p))) throw fail(400, 'Impossible : le manager a besoin de ce fichier pour démarrer.');
+      const to = c.op === 'delete' ? null : cleanPath(c.to);
       if (to) {
-        unlocked(path);
-        unlocked(to);
+        // Chaque fichier compte : déplacer « bots » entier emporterait les fichiers verrouillés.
+        for (const p of files) { unlocked(p); unlocked(to + p.slice(path.length)); }
         if (to === path || to.startsWith(`${path}/`)) throw fail(400, 'Choisis un autre nom.');
         if (taken(to)) throw fail(409, `${to} existe déjà.`);
-        for (const p of files) put(to + p.slice(path.length), { sha: h.files.get(p).sha, mode: h.files.get(p).mode });
+        for (const p of files) {
+          const dest = to + p.slice(path.length);
+          if (tree.get(dest)?.sha) throw fail(409, `Deux fichiers iraient au même endroit : ${dest}.`);
+          const ext = dest.split('.').pop();
+          if ((ext === 'js' || ext === 'json') && !p.endsWith(`.${ext}`)) {
+            // Devient du code : même contrôle que pour un fichier écrit.
+            const blob = await gh('GET', `/git/blobs/${h.files.get(p).sha}`);
+            checkText(dest, Buffer.from(blob.content, 'base64').toString('utf8'));
+          }
+          put(dest, { sha: h.files.get(p).sha, mode: h.files.get(p).mode });
+        }
       }
-      for (const p of files) put(p, { sha: null });
-      auto = to ? `Renomme ${path} en ${to}` : `Supprime ${path}`;
+      if (c.op !== 'copy') for (const p of files) put(p, { sha: null });
+      auto = c.op === 'delete' ? `Supprime ${path}` : `${c.op === 'copy' ? 'Copie' : 'Renomme'} ${path} en ${to}`;
     } else throw fail(400, 'Action inconnue.');
   }
 
-  const title = String(message || '').replace(/\s+/g, ' ').trim().slice(0, 150) || (changes.length > 1 ? `Envoie ${changes.length} fichiers depuis le site` : auto);
+  const title = String(message || '').replace(/\s+/g, ' ').trim().slice(0, 150) || (changes.length > 1 ? `${{ write: 'Envoie', delete: 'Supprime', move: 'Déplace', copy: 'Copie' }[changes[0].op]} ${changes.length} éléments : ${changes.map(c => c.path.split('/').pop()).join(', ')}`.slice(0, 150) : auto);
+  return push(h, tree, title);
+}
+
+async function push(h, tree, title) {
   const next = await gh('POST', '/git/trees', { base_tree: h.tree, tree: [...tree.values()] });
   if (next.sha === h.tree) return { ok: true, message: 'Rien n’a changé.', unchanged: true };
   const made = await gh('POST', '/git/commits', { message: title, tree: next.sha, parents: [h.commit] });
   // force: false : si quelqu'un a poussé entre-temps, GitHub refuse et rien n'est écrasé.
   await gh('PATCH', `/git/refs/heads/${encodeURIComponent(BRANCH)}`, { sha: made.sha, force: false });
-  return { ok: true, title, message: 'Enregistré sur GitHub. Fais /sync pour mettre les bots à jour.' };
+  return { ok: true, title, commit: made.sha, message: 'Enregistré sur GitHub. Fais /sync pour mettre les bots à jour.' };
 }
 
-module.exports = { list, read, commit, MAX_SEND };
+const SHA = /^[0-9a-f]{40}$/i;
+
+async function history() {
+  const commits = await gh('GET', `/commits?sha=${encodeURIComponent(BRANCH)}&per_page=30`);
+  return { commits: commits.map(c => ({ sha: c.sha, title: String(c.commit.message || '').split('\n')[0].slice(0, 150), by: c.commit.author?.name || '', at: Date.parse(c.commit.author?.date) || 0, undo: c.parents.length === 1 })) };
+}
+
+// Remet les fichiers d'un commit comme ils étaient juste avant lui, avec un nouveau commit.
+// Si un de ces fichiers a encore changé depuis, on refuse au lieu d'écraser le changement plus récent.
+async function undo(value) {
+  const sha = String(value || '');
+  if (!SHA.test(sha)) throw fail(400, 'Changement inconnu.');
+  const info = await gh('GET', `/git/commits/${sha}`);
+  if (info.parents.length !== 1) throw fail(400, 'Ce changement regroupe plusieurs mises à jour : il ne s’annule pas d’ici.');
+  const treeOf = async id => {
+    const t = await gh('GET', `/git/trees/${id}?recursive=1`);
+    if (t.truncated) throw fail(502, 'Le dépôt est trop gros pour annuler d’ici.');
+    return new Map(t.tree.filter(e => e.type === 'blob').map(e => [e.path, e]));
+  };
+  const [h, after, before] = await Promise.all([head(), treeOf(sha), treeOf(info.parents[0].sha)]);
+  const tree = new Map();
+  for (const path of new Set([...before.keys(), ...after.keys()])) {
+    const old = before.get(path), now = h.files.get(path);
+    if (old?.sha === after.get(path)?.sha || old?.sha === now?.sha) continue;
+    if (now?.sha !== after.get(path)?.sha) throw fail(409, `${path} a encore changé depuis. Annule d’abord le changement plus récent.`);
+    if (!old && VITAL.has(path)) throw fail(400, 'Impossible : le manager a besoin de ce fichier pour démarrer.');
+    tree.set(path, { path, mode: (old || now).mode, type: 'blob', sha: old ? old.sha : null });
+  }
+  if (!tree.size) return { ok: true, message: 'C’est déjà annulé.', unchanged: true };
+  const res = await push(h, tree, `Annule : ${String(info.message || '').split('\n')[0]}`.slice(0, 150));
+  return res.unchanged ? res : { ...res, message: 'Changement annulé sur GitHub. Fais /sync pour mettre les bots à jour.' };
+}
+
+module.exports = { list, read, commit, history, undo, MAX_SEND };
