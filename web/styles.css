@@ -602,3 +602,32 @@ body::before {
 @media (prefers-reduced-motion: reduce) { body::before { animation: none; } }
 @media (prefers-reduced-transparency: reduce) { body::before { display: none; } }
 @media (forced-colors: active) { body::before { display: none; } .brand-name { color: CanvasText; background: none; } }
+
+/* ================= Effets (cartes qui bougent, titres animés, boutons en dégradé) =================
+ * Repris du style à effets à la demande de Mélanie. Tout ce qui bouge est coupé
+ * si le système demande moins d'animations. Boutons principaux : texte #14122b
+ * sur dégradé #a99cff → #67e8f9, contraste 7,9:1 au plus clair. */
+.card, .stat-card, .bot-card, .hero-card, .login-card {
+  background-image: radial-gradient(260px circle at var(--x, -300px) var(--y, -300px), color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%);
+}
+.btn.primary { background: linear-gradient(100deg, #a99cff, #67e8f9); border-color: transparent; color: #14122b; font-weight: 600; }
+.btn.primary:hover { background: linear-gradient(100deg, #b6abff, #7aeefb); }
+.topbar h1 { --title-mid: #0b7fa0; background: linear-gradient(90deg, var(--text), var(--accent), var(--title-mid), var(--text)); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  .card, .stat-card, .bot-card, .hero-card { transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease; }
+  .stat-card:hover, .bot-card:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: 0 14px 36px -12px color-mix(in srgb, var(--accent) 55%, transparent); }
+  .btn { transition: transform 0.15s ease, box-shadow 0.2s ease, background-color 0.2s ease; }
+  .btn:not(:disabled):hover { transform: translateY(-2px); box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--accent) 70%, transparent); }
+  .btn:not(:disabled):active { transform: scale(0.96); }
+  .topbar h1 { animation: shine 8s linear infinite; }
+  .pill.ok .dot { animation: okPulse 1.8s ease-out infinite; }
+  .content.enter > * { animation: rise 0.45s ease backwards; }
+  .content.enter > :nth-child(2) { animation-delay: 0.08s; }
+  .content.enter > :nth-child(n+3) { animation-delay: 0.16s; }
+  .login-card, .home-hero { animation: rise 0.6s ease both; }
+}
+@keyframes shine { to { background-position: -300% 0; } }
+@media (prefers-color-scheme: dark) { .topbar h1 { --title-mid: #22d3ee; } }
+@keyframes okPulse { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 70%, transparent); } to { box-shadow: 0 0 0 8px transparent; } }
+@keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+@media (forced-colors: active) { .topbar h1 { color: CanvasText; background: none; } }
