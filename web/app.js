@@ -1018,6 +1018,8 @@
     S.filter = 'all';
     S.errorBot = '';
     render();
+    const c = document.getElementById('content');
+    if (c) { c.classList.add('enter'); setTimeout(() => c.classList.remove('enter'), 900); }
     if (!S.overview) loadAll();
   }
 
@@ -1370,4 +1372,12 @@
   }, 20000);
 
   boot();
+  // Halo qui suit la souris sur les cartes
+  document.addEventListener('pointermove', (e) => {
+    const card = e.target.closest && e.target.closest('.bot-card, .stat-card, .card, .hero-card, .login-card');
+    if (!card) return;
+    const r = card.getBoundingClientRect();
+    card.style.setProperty('--x', `${e.clientX - r.left}px`);
+    card.style.setProperty('--y', `${e.clientY - r.top}px`);
+  }, { passive: true });
 })();
