@@ -44,6 +44,7 @@ module.exports = {
         const parts = raw.split(/\s+/);
         const rawCmd = (parts[0] || '').toLowerCase();
         const cmd = aliases.resolve(rawCmd);
+        if (aliases.known().has(cmd) && typeof message.client?.commandGate === 'function' && !(await message.client.commandGate(message, cmd))) return;
         if (cmd === 'ticket' || cmd === 'tickets') {
           const allowed = !!message.member?.permissions?.has(P.Administrator) || !!message.member?.permissions?.has(P.ManageChannels);
           if (allowed) {

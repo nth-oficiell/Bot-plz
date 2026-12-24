@@ -149,6 +149,8 @@ const handlers = {
 async function run(action, i, client) {
   const handler = handlers[action];
   if (!handler) return;
+  const refused = music.djRefusal(i, action);
+  if (refused) return ack(i, null, refused, RED);
   try {
     await handler(i, client);
   } catch (e) {

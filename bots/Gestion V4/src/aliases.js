@@ -151,6 +151,8 @@ const get = () => (table ||= build());
 const resolve = (name) => get().get(String(name || '').toLowerCase()) || String(name || '').toLowerCase();
 const isAlias = (name) => get().has(String(name || '').toLowerCase());
 const of = (command) => [...get()].filter(([, c]) => c === command).map(([a]) => a);
+let known = null;
+const knownNames = () => (known ||= knownCommands());
 const clearCache = () => { table = null; };
 
-module.exports = { ALIASES, resolve, isAlias, of, clearCache };
+module.exports = { ALIASES, resolve, isAlias, of, clearCache, known: knownNames };

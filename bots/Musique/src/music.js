@@ -1,8 +1,35 @@
+const { PermissionFlagsBits } = require('discord.js');
 const lavalink = require('./lavalink');
 const botconfig = require('./botconfig');
 const { card, RED } = require('./v2');
 
 const MAX_QUEUE = 100;
+
+// Réglages du serveur faits depuis le site (volume, file, annonces, DJ).
+const confOf = (guildId) => boundClient?.panelConf?.(guildId)?.mu || {};
+const maxQueue = (guildId) => confOf(guildId).maxQueue || MAX_QUEUE;
+
+// Raison du refus d'une piste ou d'un salon vocal, null si c'est autorisé.
+function refuse(guild, voiceChannel, track) {
+  const c = confOf(guild.id);
+  const rooms = (c.voice || []).filter((id) => guild.channels.cache.has(id));
+  if (rooms.length && !rooms.includes(voiceChannel.id)) return `La musique est réservée à ${rooms.slice(0, 5).map((id) => `<#${id}>`).join(', ')}.`;
+  const t = lavalink.toDisplay(track);
+  if (c.maxMinutes && t && !t.isLive && t.duration > c.maxMinutes * 60) return `Cette musique est trop longue (**${c.maxMinutes} min** maximum sur ce serveur).`;
+  return null;
+}
+
+// Commandes réservées aux DJ quand des rôles DJ sont choisis. Seul avec le bot, chacun reste libre.
+const DJ_ONLY = new Set(['pause', 'resume', 'toggle', 'skip', 'back', 'jump', 'seek', 'stop', 'loop', 'shuffle', 'filter', 'volume', 'volup', 'voldown', 'remove', 'clear']);
+function djRefusal(i, action) {
+  if (!DJ_ONLY.has(action) || !i.guild) return null;
+  const roles = (confOf(i.guildId).dj || []).filter((id) => i.guild.roles.cache.has(id));
+  if (!roles.length || roles.some((id) => i.member?.roles?.cache?.has(id))) return null;
+  if (i.member?.permissions?.has?.(PermissionFlagsBits.ManageGuild)) return null;
+  const humans = i.member?.voice?.channel?.members?.filter?.((m) => !m.user.bot).size;
+  if (humans === 1) return null;
+  return `Réservé aux DJ : ${roles.slice(0, 5).map((id) => `<@&${id}>`).join(', ')}.`;
+}
 
 // guildId -> etat local (le player Lavalink garde la file, la piste en cours et la boucle).
 const states = new Map();
@@ -60,7 +87,7 @@ function makeState(guildId, voiceChannelId, textChannel) {
     voiceChannelId,
     textChannel,
     player: null,
-    volume: botconfig.get().defaultVolume,
+    volume: confOf(guildId).volume || botconfig.get().defaultVolume,
     loop: 'off',
     skipStartAnnounce: false,
     lastAnnouncedId: null,
@@ -101,7 +128,7 @@ function onTrackStart(player, track) {
   // Une deuxieme copie de la meme musique dans la file doit etre annoncee.
   if (t && t.id && t.id === s.lastAnnouncedId && (s.loop === 'track' || player.repeatMode === 'track')) return;
   s.lastAnnouncedId = t?.id || null;
-  if (t) send(s, 'Lecture en cours', trackLine(t), { thumb: trackArt(t) });
+  if (t && confOf(player.guildId).announce !== false) send(s, 'Lecture en cours', trackLine(t), { thumb: trackArt(t) });
 }
 
 function onQueueEnd(player) {
@@ -205,6 +232,8 @@ async function addTrack({ guild, voiceChannel, textChannel, track }) {
   const manager = ensureManager();
   const raw = track?.__raw;
   if (!raw) throw new Error('Musique invalide.');
+  const refused = refuse(guild, voiceChannel, track);
+  if (refused) throw new Error(refused);
   let s = states.get(guild.id);
   let created = false;
   if (!s) {
@@ -212,7 +241,7 @@ async function addTrack({ guild, voiceChannel, textChannel, track }) {
     states.set(guild.id, s);
     created = true;
   }
-  if ((s.player?.queue?.tracks?.length || 0) >= MAX_QUEUE) {
+  if ((s.player?.queue?.tracks?.length || 0) >= maxQueue(guild.id)) {
     if (created) {
       s.destroyed = true;
       states.delete(guild.id);
@@ -247,7 +276,7 @@ async function addTrack({ guild, voiceChannel, textChannel, track }) {
       throw new Error(lavalink.explainError(e));
     }
   }
-  s.textChannel = textChannel;
+  s.textChannel = guild.channels?.cache?.get(confOf(guild.id).channel) || textChannel;
   s.voiceChannelId = voiceChannel.id;
   const player = s.player;
   const first = !player.queue?.current && !player.playing && !player.paused;
@@ -412,6 +441,8 @@ function cleanupAll() {
 
 module.exports = {
   MAX_QUEUE,
+  maxQueue,
+  djRefusal,
   states,
   fmtDuration,
   fmtLong,

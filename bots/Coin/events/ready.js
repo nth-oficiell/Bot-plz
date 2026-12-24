@@ -23,6 +23,7 @@ module.exports = {
     db.owners ??= [];
     db.perms ??= {};
     db.users ??= {};
+    require('../src/rp/base').apply(db.base);
     client.db = db;
     client.saveDB = () => {
       try { fs.writeFileSync(file, JSON.stringify(client.db, null, 2)); }

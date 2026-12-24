@@ -31,6 +31,7 @@ function get() {
     clientSecret: c.clientSecret || process.env.CLIENT_SECRET || '',
     redirectUri: c.redirectUri || process.env.REDIRECT_URI || '',
     relayUrl: c.relayUrl || process.env.RELAY_URL || '',
+    verifyRoleId: String(c.verifyRoleId || ''),
     publicUrl: c.publicUrl || process.env.PUBLIC_URL || '',
     port: Number(c.port || envPort || 20280),
     platformPort: envPort > 0 && envPort <= 65535 ? Math.floor(envPort) : 0,

@@ -8,6 +8,7 @@ const config = require('../config');
 const op = require('./op');
 const blacklist = require('./blacklist');
 const guildstats = require('./guildstats');
+const guildconf = require('./guildconf');
 
 const root = path.join(__dirname, '..');
 const botsDir = path.join(root, config.botsFolder);
@@ -189,10 +190,24 @@ function loadFrom(dir) {
 function applyStatus(client, sub) {
   if (!client?.user) return;
   const st = sub.status || { type: 'Playing', text: '', presence: 'online' };
-  client.user.setPresence({
+  clearInterval(client.statusTimer);
+  const type = ActivityType[st.type] ?? ActivityType.Playing;
+  const show = text => client.user.setPresence({
     status: st.presence || 'online',
-    activities: st.text ? [{ name: st.text, type: ActivityType[st.type] ?? ActivityType.Playing }] : []
+    activities: !text ? [] : type === ActivityType.Custom
+      ? [{ name: 'Custom Status', state: text, type }]
+      : [{ name: text, type, ...(type === ActivityType.Streaming && st.url ? { url: st.url } : {}) }]
   });
+  // Plusieurs textes : ils s'affichent chacun leur tour.
+  const texts = [st.text, ...(st.rotate || [])].filter(Boolean);
+  show(texts[0]);
+  if (texts.length < 2) return;
+  let n = 0;
+  client.statusTimer = setInterval(() => {
+    if (!client.isReady()) return clearInterval(client.statusTimer);
+    show(texts[++n % texts.length]);
+  }, Math.max(1, Number(st.minutes) || 5) * 60000);
+  client.statusTimer.unref?.();
 }
 
 async function start(sub) {
@@ -227,6 +242,8 @@ async function start(sub) {
     blacklist.attach(client);
     client.commands = commands;
     if (!require('./botsettings').BLOCKED.has(sub.product)) guildstats.attach(sub, client);
+    guildconf.attach(client, sub, dir);
+    client.slashNames = [...commands.keys()];
     client.supportNotice = (user, channel) => sendSupportOnce(sub, user, channel);
     client.on(Events.Error, e => {
       console.error(`[bot ${sub.id}] erreur client :`, e);
@@ -237,7 +254,7 @@ async function start(sub) {
       try {
         if (i.isChatInputCommand()) {
           const c = commands.get(i.commandName);
-          if (c) {
+          if (c && await client.commandGate(i, i.commandName)) {
             await sendSupportOnce(sub, i.user, i.channel, i);
             await c.execute(i, client, sub);
           }

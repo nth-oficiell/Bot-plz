@@ -1,6 +1,7 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { getUserPerm, getDb, saveDb } = require('../utils/db.js');
 const { GREEN, card, error, imageOf } = require('../utils/ui.js');
+const panel = require('../utils/panel.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -49,5 +50,6 @@ module.exports = {
       color: GREEN,
       body: `**Utilisateur :** <@${target.id}>\n**Modérateur :** <@${interaction.user.id}>`,
     }, { notify: target.id }));
+    await panel.after(interaction, target, { type: 'Mute retiré', reason: 'levé par un modérateur', quiet: true });
   }
 };

@@ -1,8 +1,12 @@
 // Role de verification (optionnel, config.verifyRoleId) : attribue automatiquement
 // un role aux membres verifies via /verify et ajoutes par /restore.
 
+// Rôle choisi pour ce serveur sur le site, sinon celui de config.js.
+const roleFor = (client, cfg, guildId) => client?.panelConf?.(guildId)?.oa?.role || cfg?.verifyRoleId || '';
+const hasRole = (client, cfg) => Boolean(cfg?.verifyRoleId || client?.guilds?.cache?.some?.(g => roleFor(client, cfg, g.id)));
+
 async function giveVerifyRole(client, cfg, guild, userId) {
-  const roleId = cfg?.verifyRoleId;
+  const roleId = roleFor(client, cfg, guild?.id);
   if (!roleId) return { ok: false, skipped: true };
   if (!guild || !userId) return { ok: false, reason: 'serveur introuvable' };
 
@@ -29,7 +33,7 @@ async function giveVerifyRole(client, cfg, guild, userId) {
 // ou il existe et ou l'utilisateur est membre. Ne bloque jamais l'appelant.
 async function giveVerifyRoleAll(client, cfg, userId) {
   const out = { ok: false, skipped: true, given: 0, already: 0, failed: 0, results: [] };
-  if (!cfg?.verifyRoleId || !client) return out;
+  if (!client || !hasRole(client, cfg)) return out;
   out.skipped = false;
 
   const guilds = client.guilds?.cache ? [...client.guilds.cache.values()] : [];
@@ -54,4 +58,4 @@ async function giveVerifyRoleAll(client, cfg, userId) {
   return out;
 }
 
-module.exports = { giveVerifyRole, giveVerifyRoleAll };
+module.exports = { roleFor, hasRole, giveVerifyRole, giveVerifyRoleAll };

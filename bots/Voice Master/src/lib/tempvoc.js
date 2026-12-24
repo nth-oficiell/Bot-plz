@@ -71,10 +71,26 @@ function panelPayload() {
     return { components: [container], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
 }
 
+// Réglages du serveur faits depuis le site.
+const confOf = (client, guildId) => client.panelConf?.(guildId)?.tv || {};
+
+function nameFor(conf, member) {
+    const name = String(conf.name || "Salon de {pseudo}")
+        .replace(/\{pseudo\}/gi, member.displayName)
+        .replace(/\{utilisateur\}/gi, member.user.username)
+        .replace(/\{serveur\}/gi, member.guild.name);
+    return name.trim().slice(0, 100) || `Salon de ${member.displayName}`.slice(0, 100);
+}
+
 async function createFor(client, state) {
     const { guild, member } = state;
     if (!member || member.user.bot) return;
     const data = db.get();
+    const conf = confOf(client, guild.id);
+    const roles = (conf.roles || []).filter(id => guild.roles.cache.has(id));
+    if (roles.length && !roles.some(id => member.roles.cache.has(id))) {
+        return notify(state.channel, `${member}, tu n'as pas le rôle demandé pour créer un salon.`);
+    }
 
     const existing = Object.entries(data.temp).find(([id, t]) => t.ownerId === member.id && t.guildId === guild.id && guild.channels.cache.has(id));
     if (existing) return member.voice.setChannel(existing[0]).catch(() => {});
@@ -96,16 +112,30 @@ async function createFor(client, state) {
             return notify(generator, `Je ne peux pas créer votre salon : il me manque la permission **${missing.map(f => names[f]).join(", ")}** (sur le générateur ou sa catégorie).`);
         }
 
-        const overwrites = generator.parent?.permissionOverwrites.cache ?? new Map();
+        const category = guild.channels.cache.get(conf.category) || generator.parent;
+        const overwrites = category?.permissionOverwrites.cache ?? new Map();
         const permissionOverwrites = [...overwrites.values()]
             .filter(o => o.id !== member.id)
             .map(o => ({ id: o.id, type: o.type, allow: o.allow, deny: o.deny }));
+        const over = PRIVACY[conf.privacy]?.over;
+        if (over && conf.privacy !== "public") {
+            const flags = { Connect: P.Connect, ViewChannel: P.ViewChannel };
+            const closed = Object.keys(over).filter(k => over[k] === false).reduce((bits, k) => bits | flags[k], 0n);
+            const every = permissionOverwrites.find(o => o.id === guild.id);
+            const allow = BigInt(every?.allow?.bitfield ?? 0n) & ~closed;
+            const deny = BigInt(every?.deny?.bitfield ?? 0n) | closed;
+            if (every) Object.assign(every, { allow, deny });
+            else permissionOverwrites.push({ id: guild.id, type: OverwriteType.Role, allow, deny });
+            // Le bot doit toujours pouvoir gérer un salon fermé.
+            permissionOverwrites.push({ id: client.user.id, type: OverwriteType.Member, allow: [P.ViewChannel, P.Connect, P.MoveMembers, P.ManageChannels] });
+        }
         permissionOverwrites.push({ id: member.id, type: OverwriteType.Member, allow: [P.ViewChannel, P.Connect, P.Speak] });
 
         const channel = await guild.channels.create({
-            name: `Salon de ${member.displayName}`.slice(0, 100),
+            name: nameFor(conf, member),
             type: ChannelType.GuildVoice,
-            parent: generator.parentId,
+            parent: category?.id ?? null,
+            userLimit: conf.limit || 0,
             bitrate: generator.bitrate,
             permissionOverwrites
         });
@@ -124,7 +154,7 @@ async function createFor(client, state) {
             return notify(generator, `Je n'ai pas pu vous déplacer dans votre salon (${moveError.code === 50013 ? "permission manquante : Déplacer des membres / Se connecter" : moveError.message}).`);
         }
 
-        await channel.send(panelPayload()).catch(e => console.log("[TEMPVOC] envoi du panneau impossible :", e.message));
+        if (conf.panel !== false) await channel.send(panelPayload()).catch(e => console.log("[TEMPVOC] envoi du panneau impossible :", e.message));
     } catch (e) {
         console.log("[TEMPVOC] creation impossible :", e.message);
     } finally {
@@ -376,4 +406,4 @@ async function handle(client, interaction) {
     }
 }
 
-module.exports = { onVoiceState, sweep, handle, panelPayload };
+module.exports = { PRIVACY, onVoiceState, sweep, handle, panelPayload };

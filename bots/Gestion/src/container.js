@@ -599,6 +599,7 @@ async function onMessage(message) {
   // Un alias est remplacé par le nom d'origine de la commande avant tout contrôle (permissions, cooldown, logs)
   const cmd = aliases.resolve(parts[0].toLowerCase());
   parts[0] = cmd;
+  if (permissions.isKnownCommand(cmd) && typeof message.client?.commandGate === 'function' && !(await message.client.commandGate(message, cmd))) return;
   if (typeof message.client?.supportNotice === 'function') await message.client.supportNotice(message.author, message.channel);
   if (cmd === 'owner' || cmd === 'owners') return ownerCommand.handle(message, parts.slice(1));
   if (['buyer', 'buyers', 'buyeradd', 'buyerremove', 'buyerinfo', 'buyerclear'].includes(cmd)) {

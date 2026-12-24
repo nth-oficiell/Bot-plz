@@ -54,6 +54,16 @@ function save() {
   fs.renameSync(`${FILE}.tmp`, FILE);
 }
 const guild = id => (state.guilds[id] ??= { points: {} });
+// Réglages du serveur (site), avec les valeurs d'origine par défaut.
+const conf = id => ({ cost: COST, dropMin: 1, dropMax: 2, quizHours: QUIZ_HOURS, quizPoints: 1, pingRole: PING_ROLE, prizes: PRIZES, bots: [], ...(guild(id).conf || {}) });
+const plural = n => `**${n} point${n > 1 ? 's' : ''}**`;
+// Bots que la roue de ce serveur peut donner (aucun choix = tous).
+function botsFor(guildId) {
+  const chosen = conf(guildId).bots;
+  const list = wheelBots();
+  const kept = list.filter(p => chosen.includes(p));
+  return kept.length ? kept : list;
+}
 
 const text = c => new TextDisplayBuilder().setContent(c);
 function box(lines, component) {
@@ -75,7 +85,8 @@ const isOwner = (userId, sub) => userId === sub?.ownerId || fromRoot('config').o
 // La roue ne donne des bots que si ce bot Event appartient a un owner du manager.
 const canGrant = sub => fromRoot('config').ownerIds.includes(sub?.ownerId);
 
-function dropView(dropId, amount, winnerId) {
+function dropView(guildId, dropId, amount, winnerId) {
+  const { cost, pingRole } = conf(guildId);
   const button = new ButtonBuilder().setCustomId(`ev_claim:${dropId}`)
     .setLabel(winnerId ? 'Déjà récupéré' : 'Récupérer')
     .setStyle(winnerId ? ButtonStyle.Secondary : ButtonStyle.Success)
@@ -84,19 +95,20 @@ function dropView(dropId, amount, winnerId) {
   const pts = `**${amount} point${amount > 1 ? 's' : ''}**`;
   const view = box([
     `## ${EMO.point} Points à récupérer`,
-    `<@&${PING_ROLE}>`,
+    ...(pingRole ? [`<@&${pingRole}>`] : []),
     winnerId ? `<@${winnerId}> a remporté ${pts}.` : `Le premier qui clique gagne ${pts}.`,
-    `-# ${COST} points = 1 tour de roue pour gagner un bot`
+    `-# ${cost} points = 1 tour de roue pour gagner un bot`
   ], button);
-  view.allowedMentions = { roles: [PING_ROLE] };
+  view.allowedMentions = { roles: pingRole ? [pingRole] : [] };
   return view;
 }
 
-function wheelView() {
+function wheelView(guildId) {
+  const { cost, prizes } = conf(guildId);
   const c = new ContainerBuilder()
     .addTextDisplayComponents(text(`## ${EMO.roue} La roue`))
     .addMediaGalleryComponents(new MediaGalleryBuilder().addItems({ media: { url: 'attachment://roue.jpg' } }))
-    .addTextDisplayComponents(text(`Un tour coûte **${COST} points**.\nBot et durée (1 à 5 jours) tirés au hasard : ${wheelBots().join(', ')}.`))
+    .addTextDisplayComponents(text(`Un tour coûte **${cost} points**.\nBot et durée (${prizes.join(', ')}) tirés au hasard : ${botsFor(guildId).join(', ')}.`))
     .addActionRowComponents(new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('ev_spin').setLabel('Lancer la roue')
         .setStyle(ButtonStyle.Primary).setEmoji(EMO.roue)));
@@ -107,14 +119,16 @@ async function sendDrop(client, guildId) {
   const g = guild(guildId);
   const channel = await client.channels.fetch(g.channelId);
   const id = Date.now().toString(36);
-  const amount = pick([1, 2]);
-  await channel.send(dropView(id, amount));
+  const { dropMin, dropMax } = conf(guildId);
+  const amount = dropMin + Math.floor(Math.random() * (Math.max(dropMin, dropMax) - dropMin + 1));
+  await channel.send(dropView(guildId, id, amount));
   g.dropId = id;
   g.amount = amount;
   save();
 }
 
-function quizView(current, winnerId) {
+function quizView(guildId, current, winnerId) {
+  const { quizPoints, pingRole } = conf(guildId);
   const q = QUIZ[current.index];
   const buttons = current.options.map((option, n) => new ButtonBuilder()
     .setCustomId(`ev_quiz:${current.id}:${n}`)
@@ -122,15 +136,15 @@ function quizView(current, winnerId) {
     .setStyle(winnerId && option === q.correct_answer ? ButtonStyle.Success : ButtonStyle.Secondary)
     .setDisabled(!!winnerId));
   const lines = winnerId
-    ? [`<@${winnerId}> a trouvé et gagne **1 point**.`, `**Réponse :** ${q.correct_answer}`, q.explanation]
-    : ['Le premier qui trouve la réponse gagne **1 point**.', '-# Un seul essai par personne.'];
+    ? [`<@${winnerId}> a trouvé et gagne ${plural(quizPoints)}.`, `**Réponse :** ${q.correct_answer}`, q.explanation]
+    : [`Le premier qui trouve la réponse gagne ${plural(quizPoints)}.`, '-# Un seul essai par personne.'];
   const c = new ContainerBuilder()
-    .addTextDisplayComponents(text(`## ${EMO.point} Quiz\n<@&${PING_ROLE}>`))
+    .addTextDisplayComponents(text(`## ${EMO.point} Quiz${pingRole ? `\n<@&${pingRole}>` : ''}`))
     .addSeparatorComponents(new SeparatorBuilder())
     .addTextDisplayComponents(text(`**${q.question}**\n${lines.join('\n')}`));
   // Un bouton par ligne : les réponses longues restent lisibles sur mobile.
   for (const b of buttons) c.addActionRowComponents(new ActionRowBuilder().addComponents(b));
-  return { components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { roles: [PING_ROLE] } };
+  return { components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { roles: pingRole ? [pingRole] : [] } };
 }
 
 async function sendQuiz(client, guildId) {
@@ -144,7 +158,7 @@ async function sendQuiz(client, guildId) {
   const previous = quiz.current;
   quiz.current = current;
   try {
-    await channel.send(quizView(current));
+    await channel.send(quizView(guildId, current));
   } catch (e) {
     quiz.current = previous;
     throw e;
@@ -167,10 +181,10 @@ async function answerQuiz(i) {
   }
   quiz.current = null;
   const g = guild(i.guildId);
-  const total = (g.points[i.user.id] || 0) + 1;
+  const total = (g.points[i.user.id] || 0) + conf(i.guildId).quizPoints;
   g.points[i.user.id] = total;
   save();
-  await i.update(quizView(current, i.user.id));
+  await i.update(quizView(i.guildId, current, i.user.id));
   await i.followUp(secret([`## ${EMO.succes} Bonne réponse`, `Tu as **${total} point(s)**.`]));
 }
 
@@ -211,7 +225,7 @@ async function tick(client) {
     }
     const quiz = g.quiz;
     if (quiz?.enabled && Date.now() >= quiz.nextAt && client.guilds.cache.has(id)) {
-      quiz.nextAt = Date.now() + QUIZ_HOURS * HOUR;
+      quiz.nextAt = Date.now() + conf(id).quizHours * HOUR;
       save();
       await sendQuiz(client, id).catch(e => console.error('[event] quiz', e.message));
     }
@@ -232,7 +246,7 @@ async function claim(i) {
   const total = (g.points[i.user.id] || 0) + amount;
   g.points[i.user.id] = total;
   save();
-  await i.update(dropView(dropId, amount, i.user.id));
+  await i.update(dropView(i.guildId, dropId, amount, i.user.id));
   await i.followUp(secret([`## ${EMO.succes} Points gagnés`, `Tu as **${total} point(s)**.`]));
 }
 
@@ -240,15 +254,16 @@ async function spin(i, sub) {
   const answer = lines => i.reply(secret(lines));
   if (!canGrant(sub)) return answer([`## ${EMO.erreur} Roue désactivée`, 'Ce bot doit appartenir à un owner du manager.']);
   const G = fromRoot('utils/gifts');
-  const bots = wheelBots();
+  const { cost, prizes } = conf(i.guildId);
+  const bots = botsFor(i.guildId);
   if (!bots.length) return answer([`## ${EMO.erreur} Indisponible`, 'Aucun bot à gagner pour le moment.']);
   const g = guild(i.guildId);
   const points = g.points[i.user.id] || 0;
-  if (points < COST) return answer([`## ${EMO.erreur} Pas assez de points`, `Tu as **${points}/${COST}** points.`]);
-  g.points[i.user.id] = points - COST;
+  if (points < cost) return answer([`## ${EMO.erreur} Pas assez de points`, `Tu as **${points}/${cost}** points.`]);
+  g.points[i.user.id] = points - cost;
   save();
   const product = pick(bots);
-  const prize = pick(PRIZES);
+  const prize = pick(prizes);
   let won;
   let extended = false;
   try {
@@ -268,7 +283,7 @@ async function spin(i, sub) {
       won = G.grantBot(i.user.id, product, dur, 'roue');
     }
   } catch (e) {
-    g.points[i.user.id] += COST;
+    g.points[i.user.id] += cost;
     save();
     throw e;
   }
@@ -288,4 +303,4 @@ async function spin(i, sub) {
   await answer(lines);
 }
 
-module.exports = { EMO, box, secret, guild, save, isOwner, dropView, wheelView, sendDrop, tick, claim, spin, sendQuiz, answerQuiz, topView, COST, HOUR, QUIZ_HOURS };
+module.exports = { PRIZES, conf, wheelBots, PING_ROLE, EMO, box, secret, guild, save, isOwner, dropView, wheelView, sendDrop, tick, claim, spin, sendQuiz, answerQuiz, topView, COST, HOUR, QUIZ_HOURS };

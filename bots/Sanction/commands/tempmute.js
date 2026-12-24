@@ -18,6 +18,7 @@ function formatDuration(str) {
   const labels = { s: 'seconde(s)', m: 'minute(s)', h: 'heure(s)', d: 'jour(s)' };
   return `${val} ${labels[match[2].toLowerCase()]}`;
 }
+const panel = require('../utils/panel.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -111,5 +112,6 @@ module.exports = {
       color: GREEN,
       body: [`**Utilisateur :** <@${target.id}>\n**Raison :** ${raison}\n**Durée :** ${formatDuration(dureeStr)}`, `**Modérateur :** <@${interaction.user.id}>`],
     }, { notify: target.id }));
+    await panel.after(interaction, target, { type: 'TempMute', reason: raison, duration: formatDuration(dureeStr) });
   }
 };

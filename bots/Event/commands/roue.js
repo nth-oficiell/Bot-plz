@@ -11,7 +11,7 @@ module.exports = {
     const id = i.options.getChannel('salon').id;
     try {
       const channel = await client.channels.fetch(id);
-      await channel.send(E.wheelView());
+      await channel.send(E.wheelView(i.guildId));
     } catch (e) {
       console.error('[event] roue', e.message);
       return i.editReply(E.box([`## ${E.EMO.erreur} Envoi impossible`, 'Vérifie mes permissions dans ce salon.']));
