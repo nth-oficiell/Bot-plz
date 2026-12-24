@@ -3,9 +3,11 @@ const path = require('path');
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const FILE = path.join(DATA_DIR, 'backups.json');
-const MAX_BACKUPS = 10;
+const botconfig = require('./botconfig');
+// Réglables depuis le panel web (config.js).
+const maxBackups = () => Number(botconfig.get().backupMax) || 10;
+const cooldownMs = () => (Number(botconfig.get().backupCooldown) || 25) * 60 * 1000;
 const MAX_NAME = 60;
-const COOLDOWN_MS = 25 * 60 * 1000;
 
 let cache = null;
 
@@ -108,8 +110,8 @@ function get(ownerId, id) {
 function create(ownerId, { name, createdBy, data, guildName, cooldown = false }) {
   const d = load();
   const g = guildEntry(d, ownerId, true);
-  if (g.backups.length >= MAX_BACKUPS) {
-    throw new Error(`Limite de ${MAX_BACKUPS} sauvegardes atteinte. Supprime une sauvegarde avant d'en créer une nouvelle.`);
+  if (g.backups.length >= maxBackups()) {
+    throw new Error(`Limite de ${maxBackups()} sauvegardes atteinte. Supprime une sauvegarde avant d'en créer une nouvelle.`);
   }
   const rec = {
     id: String(g.nextId++),
@@ -129,7 +131,7 @@ function create(ownerId, { name, createdBy, data, guildName, cooldown = false })
 function cooldownLeft(ownerId) {
   const g = guildEntry(load(), ownerId);
   const last = Number(g?.lastCreatedAt) || 0;
-  return Math.max(0, last + COOLDOWN_MS - Date.now());
+  return Math.max(0, last + cooldownMs() - Date.now());
 }
 
 function remove(ownerId, id) {
@@ -143,4 +145,4 @@ function remove(ownerId, id) {
   return removed;
 }
 
-module.exports = { DATA_DIR, FILE, MAX_BACKUPS, COOLDOWN_MS, cooldownLeft, cleanName, list, get, create, remove, summarize };
+module.exports = { DATA_DIR, FILE, get MAX_BACKUPS() { return maxBackups(); }, get COOLDOWN_MS() { return cooldownMs(); }, cooldownLeft, cleanName, list, get, create, remove, summarize };

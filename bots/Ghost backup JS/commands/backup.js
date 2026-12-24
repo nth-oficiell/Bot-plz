@@ -3,6 +3,7 @@ const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle
 } = require('discord.js');
 const store = require('../src/store');
+const botconfig = require('../src/botconfig');
 const backupLib = require('../src/backup');
 const ui = require('../src/ui');
 const panel = require('../src/panel');
@@ -91,7 +92,8 @@ const backupCommand = {
 
     if (sub === 'creer') {
       const name = store.cleanName(i.options.getString('nom'), defaultName());
-      let selected = [...ALL_KEYS];
+      const preset = botconfig.get().backupModules;
+      let selected = Array.isArray(preset) ? ALL_KEYS.filter(k => preset.includes(k)) : [...ALL_KEYS];
       const cooldownMin = Math.round(store.COOLDOWN_MS / 60000);
       await i.reply(panel.panelPayload(selected, { ephemeral: true, cooldownMin }));
       let msg;

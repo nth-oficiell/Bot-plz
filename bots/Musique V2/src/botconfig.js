@@ -27,6 +27,8 @@ function get() {
     lavalinkPort: Number(c.lavalinkPort) || 2333,
     lavalinkPassword: typeof c.lavalinkPassword === 'string' ? c.lavalinkPassword : '',
     lavalinkSecure: c.lavalinkSecure === true || c.lavalinkSecure === 'true',
+    defaultVolume: Math.min(100, Math.max(1, Number(c.defaultVolume) || 100)),
+    idleMinutes: Math.min(120, Math.max(1, Number(c.idleMinutes) || 2)),
     ownerId: c.ownerId || '',
     subId: c.subId || '',
     product: c.product || 'Musique',

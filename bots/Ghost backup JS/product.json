@@ -1,6 +1,6 @@
 {
   "intents": ["Guilds", "GuildMembers", "GuildMessages", "MessageContent"],
   "partials": [],
-  "defaults": {},
+  "defaults": { "backupMax": 10, "backupCooldown": 25, "backupModules": ["channels", "settings", "categories", "roles", "members", "bans", "emojis", "stickers", "messages"] },
   "defaultStatus": { "type": "Watching", "text": "/backup", "presence": "online" }
 }

@@ -37,6 +37,7 @@ const STATIC_FILES = new Map([
   ['/styles.css', 'styles.css'],
   ['/app.js', 'app.js'],
   ['/favicon.svg', 'favicon.svg'],
+  ['/fredoka.woff2', 'fredoka.woff2'],
 ]);
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -45,6 +46,7 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
 };
 
 const STATUS_TYPES = ['Playing', 'Watching', 'Listening', 'Competing', 'Streaming', 'Custom'];
@@ -281,7 +283,7 @@ function serveStatic(res, pathname) {
   try {
     const buf = fs.readFileSync(path.join(WEB_DIR, name));
     const type = MIME[path.extname(name)] || 'application/octet-stream';
-    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': name.endsWith('.woff2') ? 'public, max-age=604800' : 'no-store' });
     res.end(buf);
   } catch {
     json(res, 404, { error: 'Fichier introuvable.' });
@@ -993,17 +995,41 @@ async function botDetail(s, isOwnerView) {
     : null;
   const owner = await publicUser(s.ownerId);
   if (owner) view.owner = owner;
-  return { ...view, servers, errors, invite, ownerView: Boolean(isOwnerView), guildSettings: botsettings.hasGuildSettings(s), stats: !botsettings.BLOCKED.has(s.product), botSettings: botsettings.hasBotSettings(s, runner) };
+  return { ...view, servers, errors, invite, ownerView: Boolean(isOwnerView), guildSettings: botsettings.hasGuildSettings(s), stats: !botsettings.BLOCKED.has(s.product), botSettings: botsettings.hasBotSettings(s) };
+}
+
+const pictureOf = user => (typeof user?.displayAvatarURL === 'function' ? user.displayAvatarURL({ extension: 'png', size: 128 }) : null);
+const guildIcon = g => (typeof g?.iconURL === 'function' ? g.iconURL({ size: 64 }) : null);
+const FACES = 5; // photos de bots montrées par serveur
+
+// Photos des produits sur la page d'accueil publique : seulement celles des bots des owners,
+// jamais celle du bot d'un client.
+function productPictures() {
+  const out = {};
+  for (const s of data.subs || []) {
+    if (out[s.product] || !isOwnerId(String(s.ownerId))) continue;
+    const url = pictureOf(runner.get(s.id)?.user) || s.avatar;
+    if (url) out[s.product] = url;
+  }
+  return out;
 }
 
 function serversPayload(uid, isOwner) {
   if (isOwner) {
     const { botCount, personalBots, items } = blacklist.guildGroups({ extraClients: clientRef ? [clientRef] : [] });
+    const subOf = new Map((data.subs || []).map(s => [runner.get(s.id), s]).filter(([c]) => c));
+    const face = g => {
+      const s = subOf.get(g.client);
+      return { id: s?.id || null, product: s?.product || 'Manager', avatar: pictureOf(g.client?.user) };
+    };
     const servers = items.map(entry => ({
       id: entry.id,
       name: entry.name,
       members: entry.copies.reduce((m, g) => Math.max(m, Number(g.memberCount) || 0), 0),
       bots: entry.copies.length,
+      icon: guildIcon(entry.copies[0]),
+      who: entry.copies.slice(0, FACES).map(face),
+      whoTotal: entry.copies.length,
       vanity: (entry.copies.find(g => g.vanityURLCode) || {}).vanityURLCode || null,
     })).sort((a, b) => b.members - a.members || String(a.name).localeCompare(String(b.name), 'fr'));
     return { scope: 'owner', botCount, personalBots, servers };
@@ -1017,11 +1043,13 @@ function serversPayload(uid, isOwner) {
     for (const g of c.guilds.cache.values()) {
       let entry = map.get(g.id);
       if (!entry) {
-        entry = { id: g.id, name: g.name || String(g.id), members: 0, bots: [] };
+        entry = { id: g.id, name: g.name || String(g.id), members: 0, icon: guildIcon(g), bots: [], who: [], whoTotal: 0 };
         map.set(g.id, entry);
       }
       entry.members = Math.max(entry.members, Number(g.memberCount) || 0);
       entry.bots.push({ id: s.id, name: s.name || s.product || `Bot n°${s.id}`, product: s.product });
+      entry.whoTotal++;
+      if (entry.who.length < FACES) entry.who.push({ id: s.id, product: s.product, avatar: pictureOf(c.user) });
     }
   }
   const servers = [...map.values()].sort((a, b) => b.members - a.members || String(a.name).localeCompare(String(b.name), 'fr'));
@@ -1114,7 +1142,8 @@ async function statePayload(req) {
   }
   return {
     brand: s.brand,
-    shop: require('./shop').shopCatalog(),
+    shop: { ...require('./shop').shopCatalog(), avatars: productPictures() },
+    brandAvatar: pictureOf(clientRef?.user),
     banner: await require('./banner').url(clientRef),
     configured: info.ok,
     info: { appId: info.appId, mode: info.mode, auth: info.auth, redirectUri: info.redirectUri, missing: info.missing },
@@ -1124,13 +1153,16 @@ async function statePayload(req) {
 
 // ------------------------------- lecture du corps / routage -------------------------------
 
-function readJson(req) {
+const BODY_MAX = 131072;
+const BODY_MAX_IMAGES = 6 * 1024 * 1024; // photo et bannière d'un bot, envoyées par le navigateur
+
+function readJson(req, max = BODY_MAX) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
     req.on('data', chunk => {
       size += chunk.length;
-      if (size > 131072) {
+      if (size > max) {
         reject(httpError(413, 'Corps trop volumineux.'));
         try { req.destroy(); } catch {}
         return;
@@ -1187,9 +1219,9 @@ async function handle(req, res) {
     return json(res, 200, blacklistPayload());
   }
 
-  const readBody = async () => {
+  const readBody = async (max) => {
     try {
-      return { body: await readJson(req) };
+      return { body: await readJson(req, max) };
     } catch (e) {
       json(res, e.status || 400, { ok: false, error: e.message });
       return null;
@@ -1296,9 +1328,9 @@ async function handle(req, res) {
     const gid = sm[2];
     const read = () => (gid ? botsettings.getGuildSettings(sub, runner, gid) : botsettings.getBotSettings(sub, runner, isOwner));
     try {
-      if (method === 'GET') return json(res, 200, read());
+      if (method === 'GET') return json(res, 200, await read());
       if (method !== 'POST') return json(res, 405, { error: 'Méthode non autorisée.' });
-      const parsed = await readBody();
+      const parsed = await readBody(gid ? undefined : BODY_MAX_IMAGES);
       if (!parsed) return;
       let message = 'Réglages enregistrés.';
       if (gid) {
@@ -1306,14 +1338,14 @@ async function handle(req, res) {
         if (!changed.length) message = 'Aucun changement.';
         else logAudit(await actorOf(uid), 'bot_settings', `${sub.product} · ${guild.name} : ${changed.slice(0, 6).join(', ')}${changed.length > 6 ? '…' : ''}`, targetOf(sub));
       } else {
-        const { changed, restart } = botsettings.applyBotSettings(sub, runner, isOwner, parsed.body);
+        const { changed, restart } = await botsettings.applyBotSettings(sub, runner, isOwner, parsed.body);
         if (!changed.length) message = 'Aucun changement.';
         else {
           logAudit(await actorOf(uid), 'bot_settings', `${sub.product} : ${changed.slice(0, 6).join(', ')}${changed.length > 6 ? '…' : ''}`, targetOf(sub));
-          if (restart && runner.isRunning(sub.id)) message = 'Réglages enregistrés. Redémarre le bot pour appliquer les réglages Lavalink ou serveur web.';
+          if (restart && runner.isRunning(sub.id)) message = 'Réglages enregistrés. Redémarre le bot pour tout appliquer.';
         }
       }
-      return json(res, 200, { ok: true, message, settings: read() });
+      return json(res, 200, { ok: true, message, settings: await read() });
     } catch (e) {
       if (!e.status) console.error('[panel] réglages :', e);
       return json(res, e.status || 500, { ok: false, error: e.status ? e.message : 'Erreur interne.' });
