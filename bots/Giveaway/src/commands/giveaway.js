@@ -73,9 +73,9 @@ function buildPanel(guild, customId, disabled = false) {
         : `Réagis avec ${reaction} pour participer au giveaway`;
 
     const message = [
-        `**Titre du message** : \`${s.title ?? DEFAULT_TITLE}\``,
+        `**Titre du message** : ${s.title ?? DEFAULT_TITLE}`,
         `**Description du message** : \`${s.description ?? defaultDescription}\``,
-        `**Réaction** : ${reaction.startsWith("<") ? reaction : `\`${reaction}\``}`,
+        `**Réaction** : ${reaction}`,
         `**Mode de participation** : \`${mode === "button" ? "Bouton Participer" : "Réaction"}\``
     ];
     const rules = [
