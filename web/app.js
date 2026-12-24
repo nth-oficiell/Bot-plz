@@ -631,6 +631,7 @@
               <img class="avatar" src="${esc(me.avatar)}" alt="">
               <div class="user-meta"><div class="user-name">${esc(me.globalName || me.username)}</div><div class="user-role ${me.isOwner ? 'owner' : ''}">${me.isOwner ? 'Owner' : (me.clientMode ? 'Mode client' : 'Client')}</div></div>
             </div>
+            ${themeSwitchHtml()}
             ${viewSwitchBtn(true)}
             <button class="btn ghost small" data-action="logout">Se déconnecter</button>
           </div>
@@ -1001,6 +1002,15 @@
           <p class="muted small" style="margin:10px 0 0">Comptés depuis le ${esc(c.since.split('-').reverse().join('/'))}. Gardés 30 jours. Les bans et kicks ne sont comptés que si le bot voit le journal de modération.</p>`}
         </div>
       </div>`;
+  }
+
+  // Thème du site : « Aurore » (sombre violet) par défaut, « Clair » au choix, retenu sur cet appareil.
+  function themeSwitchHtml() {
+    const t = document.documentElement.dataset.theme === 'clair' ? 'clair' : 'aurore';
+    return `<div class="theme-switch" role="group" aria-label="Thème du site">
+      <button type="button" data-action="theme" data-theme="aurore" aria-pressed="${t === 'aurore'}">Aurore</button>
+      <button type="button" data-action="theme" data-theme="clair" aria-pressed="${t === 'clair'}">Clair</button>
+    </div>`;
   }
 
   async function openBs(gid) {
@@ -1406,6 +1416,11 @@
           await boot();
           toast(r.message, 'success');
         }
+      } else if (action === 'theme') {
+        const t = actionBtn.dataset.theme === 'clair' ? 'clair' : 'aurore';
+        try { localStorage.setItem('gp_theme', t); } catch {}
+        document.documentElement.dataset.theme = t;
+        render();
       } else if (action === 'logout') {
         window.location.href = '/auth/logout';
       } else if (action === 'refresh') {
