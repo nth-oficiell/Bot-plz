@@ -97,14 +97,18 @@ async function start(interaction) {
   const ch = interaction.channel;
   if (!ch?.isTextBased?.() || !interaction.guild) return interaction.reply(secret('Lance la partie dans un salon du serveur.'));
   if (games.has(ch.id)) return interaction.reply(secret('Une partie est déjà en cours dans ce salon. Pour l’arrêter : `loupgarou arreter`.'));
-  const g = { host: interaction.user.id, players: new Map(), phase: 'lobby', stopped: false, halt: null };
+  const o = interaction.options || {};
+  const num = (k, lo, hi, d) => { const v = Number(o.getInteger?.(k)); return Number.isFinite(v) && v ? Math.min(hi, Math.max(lo, Math.round(v))) : d; };
+  const cfg = { night: num('nuit', 20, 300, NIGHT / 1000) * 1000, day: num('jour', 30, 600, DAY / 1000) * 1000,
+    wolves: num('loups', 1, 5, 0), seer: o.getBoolean?.('voyante') !== false && String(o.getBoolean?.('voyante')) !== 'false', max: num('joueurs', MIN, MAX, MAX) };
+  const g = { cfg, host: interaction.user.id, players: new Map(), phase: 'lobby', stopped: false, halt: null };
   games.set(ch.id, g);
   const join = (u, m) => g.players.set(u.id, { id: u.id, name: m?.displayName || u.globalName || u.username, alive: true });
   join(interaction.user, interaction.member);
   const lobby = (closed = '') => view(COLOR.lobby,
-    `## 🐺 Loup-garou\nRejoins la partie ! Il faut de ${MIN} à ${MAX} joueurs.`,
+    `## 🐺 Loup-garou\nRejoins la partie ! Il faut de ${MIN} à ${g.cfg.max} joueurs.\n-# Nuit ${g.cfg.night / 1000} s · jour ${g.cfg.day / 1000} s · ${g.cfg.wolves ? g.cfg.wolves + ' loup(s)' : 'loups selon le nombre'} · voyante ${g.cfg.seer ? 'oui' : 'non'}`,
     '-',
-    `**Joueurs (${g.players.size}/${MAX})**\n${[...g.players.values()].map(p => `- ${clean(p.name)}`).join('\n')}`,
+    `**Joueurs (${g.players.size}/${g.cfg.max})**\n${[...g.players.values()].map(p => `- ${clean(p.name)}`).join('\n')}`,
     '-',
     closed || `-# <@${g.host}> lance la partie quand tout le monde est là. Sans lancement, elle s’annule dans ${LOBBY / 60000} minutes.`,
     closed ? null : row(btn('lg_join', 'Rejoindre', ButtonStyle.Primary), btn('lg_leave', 'Quitter'), btn('lg_go', 'Lancer', ButtonStyle.Success), btn('lg_stop', 'Annuler', ButtonStyle.Danger)),
@@ -120,7 +124,7 @@ async function start(interaction) {
     try {
       if (i.customId === 'lg_join') {
         if (g.players.has(i.user.id)) return i.reply(secret('Tu es déjà dans la partie.'));
-        if (g.players.size >= MAX) return i.reply(secret('La partie est pleine.'));
+        if (g.players.size >= g.cfg.max) return i.reply(secret('La partie est pleine.'));
         join(i.user, i.member);
         return i.update(lobby());
       }
@@ -166,11 +170,11 @@ async function stop(i) {
 
 async function play(ch, g) {
   const ids = shuffle([...g.players.keys()]);
-  const wolves = Math.max(1, Math.floor(ids.length / 4));
-  ids.forEach((id, k) => { g.players.get(id).role = k < wolves ? 'loup' : k === wolves ? 'voyante' : 'villageois'; });
+  const wolves = Math.min(g.cfg.wolves || Math.max(1, Math.floor(ids.length / 4)), Math.ceil(ids.length / 2) - 1);
+  ids.forEach((id, k) => { g.players.get(id).role = k < wolves ? 'loup' : k === wolves && g.cfg.seer ? 'voyante' : 'villageois'; });
   const stopRow = btn('lg_stop', 'Arrêter la partie', ButtonStyle.Danger);
   const card = await ch.send(view(COLOR.lobby,
-    `## 🌕 La partie commence !\n${ids.length} joueurs, dont **${wolves} loup${wolves > 1 ? 's' : ''}** et **1 voyante**.`,
+    `## 🌕 La partie commence !\n${ids.length} joueurs, dont **${wolves} loup${wolves > 1 ? 's' : ''}** ${g.cfg.seer ? ' et **1 voyante**' : ''}.`,
     '-',
     'Clique pour découvrir ton rôle en secret. Tu peux le revoir à tout moment pendant la partie.',
     row(btn('lg_role', 'Voir mon rôle', ButtonStyle.Primary)),
@@ -189,14 +193,14 @@ async function play(ch, g) {
       // ---- Nuit : les loups choisissent une victime, la voyante regarde un rôle.
       const wolfVotes = new Map();
       let seen = false;
-      const until = Date.now() + NIGHT;
+      const until = Date.now() + g.cfg.night;
       const nightDone = () => alive(g).filter(p => p.role === 'loup').every(p => wolfVotes.has(p.id)) && (seen || !alive(g).some(p => p.role === 'voyante'));
       const night = await ch.send(view(COLOR.night,
         `## 🌙 Nuit ${turn}`,
-        `Le village s’endort. Loups et voyante, cliquez sur **Agir** (${NIGHT / 1000} s).\nLa nuit finit dès que tout le monde a agi.`,
+        `Le village s’endort. Loups et voyante, cliquez sur **Agir** (${g.cfg.night / 1000} s).\nLa nuit finit dès que tout le monde a agi.`,
         row(btn('lg_act', 'Agir', ButtonStyle.Primary), stopRow),
       ));
-      await phase(g, night, NIGHT, async (i, c) => {
+      await phase(g, night, g.cfg.night, async (i, c) => {
         const p = g.players.get(i.user.id);
         if (!p) return i.reply(secret('Tu ne joues pas dans cette partie.'));
         if (!p.alive) return i.reply(secret('Tu es mort(e) : tu regardes la suite sans agir.'));
@@ -249,14 +253,14 @@ async function play(ch, g) {
       const votes = new Map();
       const dayView = () => view(COLOR.day,
         `## ⚖️ Vote du jour ${turn}`,
-        `Débattez, puis votez contre la personne que vous pensez loup (${DAY / 1000} s).\nTu peux changer ton vote jusqu’à la fin.`,
+        `Débattez, puis votez contre la personne que vous pensez loup (${g.cfg.day / 1000} s).\nTu peux changer ton vote jusqu’à la fin.`,
         '-',
         `**En vie (${alive(g).length}) :** ${alive(g).map(x => clean(x.name)).join(', ')}\n**Votes :** ${votes.size}/${alive(g).length}`,
         row(new StringSelectMenuBuilder().setCustomId('lg_vote').setPlaceholder('Contre qui votes-tu ?').addOptions(alive(g).slice(0, 25).map(x => ({ label: label(x.name), value: x.id })))),
         row(stopRow),
       );
       const day = await ch.send(dayView());
-      await phase(g, day, DAY, async (i, c) => {
+      await phase(g, day, g.cfg.day, async (i, c) => {
         const p = g.players.get(i.user.id);
         if (!i.isStringSelectMenu?.()) return i.reply(secret('Choisis un nom dans la liste.'));
         if (!p) return i.reply(secret('Tu ne joues pas dans cette partie.'));

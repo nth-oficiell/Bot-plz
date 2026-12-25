@@ -175,7 +175,12 @@ defs.loupgarou = {
   category: 'fun',
   options: b => b.addStringOption(o => o.setName('action').setDescription('Lancer par défaut').addChoices(
     { name: 'Lancer une partie', value: 'lancer' }, { name: 'Arrêter la partie', value: 'arreter' },
-  )),
+  ))
+    .addIntegerOption(o => o.setName('nuit').setDescription('Durée de la nuit en secondes (60 par défaut)').setMinValue(20).setMaxValue(300))
+    .addIntegerOption(o => o.setName('jour').setDescription('Durée du vote en secondes (90 par défaut)').setMinValue(30).setMaxValue(600))
+    .addIntegerOption(o => o.setName('loups').setDescription('Nombre de loups (auto par défaut)').setMinValue(1).setMaxValue(5))
+    .addIntegerOption(o => o.setName('joueurs').setDescription('Joueurs maximum (16 par défaut)').setMinValue(4).setMaxValue(16))
+    .addBooleanOption(o => o.setName('voyante').setDescription('Avec une voyante (oui par défaut)')),
   execute: i => {
     const lg = require('../loupgarou');
     return i.options.getString('action') === 'arreter' ? lg.stop(i) : lg.start(i);
