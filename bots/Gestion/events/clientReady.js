@@ -11,6 +11,7 @@ module.exports = {
     try { require('../src/compteur').start(client); } catch (e) { console.error('[compteur]', e); }
     try { require('../src/owner').start(client); } catch (e) { console.error('[status]', e); }
     try { await tempvoice.sweep(client); } catch (e) { console.error('[tempvoice sweep]', e); }
+    try { require('../src/programmes').restore(client); } catch (e) { console.error('[programmes]', e); }
     try { require('../src/social').restore(client); } catch (e) { console.error('[rappels]', e); }
     try { require('../src/tempbans').restore(client); } catch (e) { console.error('[tempban]', e); }
   },

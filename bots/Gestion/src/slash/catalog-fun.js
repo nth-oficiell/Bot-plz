@@ -237,6 +237,16 @@ defs.rappels = { name: 'rappels', description: 'Voir ou effacer tes rappels', ca
   options: b => b.addStringOption(o => o.setName('action').setDescription('Que faire').addChoices({ name: 'voir', value: 'voir' }, { name: 'effacer', value: 'effacer' })),
   execute: i => soc().rappels(i) };
 
+const prg = () => require('../programmes');
+defs.programmer = { name: 'programmer', description: 'Programmer un message pour plus tard', category: 'fun',
+  options: b => b.addStringOption(o => o.setName('quand').setDescription('Ex. 2h, 3j, 31/12 23:59').setRequired(true)).addStringOption(o => o.setName('texte').setDescription('Le message').setRequired(true)).addChannelOption(o => o.setName('salon').setDescription('Le salon (sinon ici)')),
+  execute: i => prg().programmer(i) };
+defs.programmes = { name: 'programmes', description: 'Voir ou annuler les messages programmés', category: 'fun',
+  options: b => b.addIntegerOption(o => o.setName('annuler').setDescription('Numéro à annuler').setMinValue(1)), execute: i => prg().programmes(i) };
+defs.rebours = { name: 'rebours', description: 'Lancer un compte à rebours', category: 'fun',
+  options: b => b.addStringOption(o => o.setName('quand').setDescription('Ex. 31/12 23:59 ou 5j').setRequired(true)).addStringOption(o => o.setName('titre').setDescription('Le titre')).addBooleanOption(o => o.setName('everyone').setDescription('Mentionner tout le monde à la fin')),
+  execute: i => prg().rebours(i) };
+
 defs.stats = {
   name: 'stats',
   description: 'Tes statistiques vocales (ou celles d’un membre)',
