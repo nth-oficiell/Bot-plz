@@ -873,7 +873,24 @@
     return d ? `${d} j ${h} h` : h ? `${h} h ${min} min` : `${min} min`;
   };
 
+  // Recherche globale : sur les pages sans recherche à elles, on cherche partout (pages, bots, serveurs).
+  function globalSearchHtml(q) {
+    const low = q.toLowerCase();
+    const pages = [['overview', 'Accueil'], ['bots', 'Bots'], ['servers', 'Serveurs'], ['errors', 'Erreurs'], ['monitor', 'Performances'], ['audit', 'Historique'], ['account', 'Mon compte'],
+      ...(S.me.isOwner || can('tickets') ? [['tickets', 'Tickets']] : []), ...(S.me.isOwner || can('blacklist') ? [['blacklist', 'Blacklist']] : []), ...(S.me.isOwner || can('sales') ? [['sales', 'Ventes']] : []),
+      ...(S.me.isOwner ? [['manager', 'Manager'], ['live', 'En direct']] : [])].filter(([, l]) => l.toLowerCase().includes(low));
+    const bots = (S.bots || []).filter(b => [b.name, b.product, b.id, b.tag, b.owner && b.owner.username].filter(Boolean).join(' ').toLowerCase().includes(low)).slice(0, 12);
+    const servers = ((S.servers && S.servers.servers) || []).filter(s => String(s.name || '').toLowerCase().includes(low)).slice(0, 12);
+    const row = (href, title, sub) => `<a class="card" style="display:block;padding:12px 16px;margin-bottom:8px;text-decoration:none;color:inherit" href="${esc(href)}"><b>${esc(title)}</b>${sub ? `<div class="muted" style="font-size:13px">${esc(sub)}</div>` : ''}</a>`;
+    const block = (title, items) => items.length ? `<h2 style="margin:18px 0 10px">${esc(title)}</h2>${items.join('')}` : '';
+    const html = block('Pages', pages.map(([id, l]) => row(`#/${id}`, l, ''))) +
+      block('Bots', bots.map(b => row(`#/bot/${b.id}/apercu`, b.name || b.product, [b.product, b.owner && b.owner.username].filter(Boolean).join(', ')))) +
+      block('Serveurs', servers.map(s => row('#/servers', s.name, Array.isArray(s.bots) ? s.bots.map(b => (typeof b === 'object' ? b.name : b)).filter(Boolean).join(', ') : '')));
+    return `<div class="global-search">${html || `<p class="muted">Rien ne correspond à « ${esc(q)} ».</p>`}</div>`;
+  }
+
   function contentHtml() {
+    if (S.search.trim() && !['bots', 'servers', 'errors', 'blacklist', 'audit', 'files'].includes(S.view)) return globalSearchHtml(S.search.trim());
     if (APP && APP.views[S.view]) return APP.views[S.view]();
     if (S.view === 'overview') return overviewHtml();
     if (S.view === 'live') return liveHtml();
@@ -937,7 +954,7 @@
           <header class="topbar">
             <div class="topbar-title">${S.view === 'bot' && S.detail ? productBadge(S.detail.product, S.detail.avatar, S.detail.state) : ''}<h1>${esc(viewTitle())}</h1></div>
             <div class="topbar-tools">
-              <div class="search" ${['bots', 'servers', 'errors', 'blacklist', 'audit', 'files'].includes(S.view) ? '' : 'hidden'}><span>${ICONS.search}</span><input id="search" type="search" placeholder="Rechercher…" aria-label="Rechercher" value="${esc(S.search)}" autocomplete="off"></div>
+              <div class="search"><span>${ICONS.search}</span><input id="search" type="search" placeholder="Rechercher…" aria-label="Rechercher" value="${esc(S.search)}" autocomplete="off"></div>
               <button class="btn ghost" data-action="refresh">${ICONS.refresh}Actualiser</button>
             </div>
           </header>
