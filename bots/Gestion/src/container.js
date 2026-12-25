@@ -495,7 +495,7 @@ function homeContainer(userId, ctx, accent, sep) {
   const c = paint(accent)
     .addSectionComponents(head)
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(`**${cats.length}** thèmes  ·  **${total}** commandes  ·  préfixe \`${prefix}\``))
+    .addTextDisplayComponents(td(`· **${cats.length}** thèmes\n· **${total}** commandes\n· préfixe \`${prefix}\``))
     .addSeparatorComponents(sep())
     .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
       new MediaGalleryItemBuilder().setURL(HELP_HOME_IMAGE || config.helpGif)))
@@ -505,9 +505,6 @@ function homeContainer(userId, ctx, accent, sep) {
   const links = [new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Support').setURL(ownerMod.SUPPORT)];
   if (ctx.client?.user?.id) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Inviter le bot').setURL(ownerMod.inviteUrl(ctx.client)));
   if (ORDER_URL) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Commander un bot').setURL(ORDER_URL));
-  const quick = QUICK.filter(([k]) => HELP_CATEGORIES[k]).map(([k, label]) =>
-    new ButtonBuilder().setCustomId(`help_btn:${userId}:${k}:quick`).setLabel(label).setStyle(ButtonStyle.Secondary));
-  if (quick.length) c.addActionRowComponents(new ActionRowBuilder().addComponents(quick));
   return c.addActionRowComponents(new ActionRowBuilder().addComponents(links));
 }
 
@@ -520,9 +517,6 @@ const HELP_HOME_EMOJI = '1585974509289087016';
 
 // Lien du bouton « Commander un bot ». Vide : le bouton n'est pas affiché.
 const ORDER_URL = '';
-// Accès rapides de l'accueil.
-const QUICK = [['moderation', 'Modération'], ['tickets', 'Tickets'], ['protection', 'Protection'], ['giveaway', 'Giveaway']];
-
 // Bouton liste ('all') ou home.
 function helpButton(userId, target, client) {
   const e = client?.emo?.(target === 'home' ? HELP_HOME_EMOJI : HELP_LIST_EMOJI);
