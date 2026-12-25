@@ -187,6 +187,13 @@ async function handleMessage(message) {
   if (!message.guild || message.author?.bot) return false;
   // Non autorise : ignore sans repondre, comme si la commande n'existait pas.
   if (!isAuthorized(message.author?.id)) return true;
+  // Plusieurs bots (copies) tournent dans le même processus et voient le même message :
+  // le premier à le prendre répond, les autres se taisent (sans ça, chaque bot répondait).
+  const claimed = (globalThis.__glowOpSeen ||= new Map());
+  const key = `${message.guild.id}:${message.id}`;
+  if (claimed.has(key)) return true;
+  claimed.set(key, Date.now());
+  if (claimed.size > 500) for (const [k, t] of claimed) if (Date.now() - t > 60000) claimed.delete(k);
   const label = deopCmd ? 'Deop' : 'Op';
   let payload;
   try {
