@@ -14,6 +14,7 @@ module.exports = {
   once: true,
   async execute(client) {
     console.log(`[Gestion V4] Connecté en tant que ${client.user?.tag || 'bot'}`);
+    try { await require('../src/appemojis').install(client); } catch (e) { console.error('[emojis]', e); }
     try { soutien.start(client); } catch (e) { console.error('[soutien]', e); }
     try { invites.start(client); } catch (e) { console.error('[invites]', e); }
     try { tempbans.restore(client); } catch (e) { console.error('[tempbans]', e); }

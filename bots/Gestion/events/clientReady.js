@@ -4,8 +4,7 @@ const tempvoice = require('../src/tempvoice');
 module.exports = {
   name: 'clientReady',
   async execute(client) {
-    try { require('../src/voicestats').resume(client); } catch (e) { console.error('[voicestats]', e); }
-    try { require('../src/live').start(client); } catch (e) { console.error('[live]', e); }
+    try { await require('../src/appemojis').install(client); } catch (e) { console.error('[emojis]', e); }
     giveaway.start(client);
     try { require('../src/salonsroles').start(client); } catch (e) { console.error('[temprole]', e); }
     require('../src/invites').init(client).catch((e) => console.error('[invites]', e));
