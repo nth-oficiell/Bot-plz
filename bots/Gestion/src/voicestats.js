@@ -64,6 +64,7 @@ function onVoiceState(oldState, newState) {
 // Au démarrage : reprendre les membres déjà en vocal.
 function resume(client) {
   const now = Date.now();
+  live.clear(); chMembers.clear(); pairLive.clear();
   for (const g of client.guilds.cache.values()) {
     for (const vs of g.voiceStates.cache.values()) {
       const ch = realChannel(g, vs.channelId);
@@ -72,6 +73,13 @@ function resume(client) {
       enter(g, vs.id, ch, now);
     }
   }
+}
+
+// Range le temps en cours, pour qu'un redémarrage ne fasse pas perdre une longue session.
+function flush() {
+  const now = Date.now();
+  for (const [k, start] of live) { const [g, u] = k.split(':'); add(g, u, now - start); live.set(k, now); }
+  for (const [k, start] of pairLive) { const i = k.indexOf(':'); addDuo(k.slice(0, i), k.slice(i + 1), now - start); pairLive.set(k, now); }
 }
 
 function totals(guildId) {
@@ -97,4 +105,4 @@ function fmt(ms) {
   return `${m} min`;
 }
 
-module.exports = { onVoiceState, resume, totals, duoTotals, fmt, live };
+module.exports = { onVoiceState, resume, flush, totals, duoTotals, fmt, live };

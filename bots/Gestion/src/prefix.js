@@ -141,7 +141,7 @@ function makeInteraction(message, name, values, subcommand) {
       getInteger: get, getNumber: get, getBoolean: get,
       getUser: get, getChannel: get, getRole: get,
       getMember: (n) => (values[n] ? message.guild.members.cache.get(values[n].id) || null : null),
-      getAttachment: () => null,
+      getAttachment: () => message.attachments?.first() || null,
     },
     async deferReply() { i.deferred = true; await message.channel.sendTyping().catch(() => {}); },
     async reply(p) { i.replied = true; return send(p); },
