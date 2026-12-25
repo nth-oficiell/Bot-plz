@@ -26,7 +26,8 @@ struct Gui {
 
 thread_local! { static G: RefCell<Option<Gui>> = const { RefCell::new(None) }; }
 
-fn with<R>(f: impl FnOnce(&mut Gui) -> R) -> Option<R> { G.with(|g| g.borrow_mut().as_mut().map(f)) }
+/// Si Windows rappelle la fenêtre pendant qu'elle se dessine, on passe au lieu de planter.
+fn with<R>(f: impl FnOnce(&mut Gui) -> R) -> Option<R> { G.with(|g| g.try_borrow_mut().ok()?.as_mut().map(f)) }
 
 /// Les polices viennent de Windows ; Fredoka est dans l'appli.
 fn fonts() -> kit::Fonts {
@@ -197,7 +198,9 @@ pub fn frame(h: HWND) -> Vec<Out> {
         let copy: Vec<String> = out.platform_output.commands.iter().filter_map(|c| match c { egui::OutputCommand::CopyText(t) => Some(t.clone()), _ => None }).collect();
         if g.shown {
             let list = g.ctx.tessellate(out.shapes, out.pixels_per_point);
-            g.px = bgra(g.paint.draw(z, w as usize, hh as usize, &list));
+            let mut px = std::mem::take(&mut g.px);
+            bgra(g.paint.draw(z, w as usize, hh as usize, &list), &mut px);
+            g.px = px;
             (g.pw, g.ph) = (w, hh);
         }
         let delay = out.viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.repaint_delay).unwrap_or(std::time::Duration::MAX);
@@ -205,7 +208,7 @@ pub fn frame(h: HWND) -> Vec<Out> {
     }) else { return vec![] };
     for t in copy { clip_set(h, &t); }
     unsafe { let _ = InvalidateRect(Some(h), None, false); }
-    if delay < std::time::Duration::from_secs(60) { soon(h, (delay.as_millis() as u32).max(16)); }
+    if delay < std::time::Duration::from_secs(60) { soon(h, (delay.as_millis() as u32).max(33)); }
     outs
 }
 

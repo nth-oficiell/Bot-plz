@@ -315,7 +315,7 @@ mod desk {
             WM_PAINT => { gui::paint(h); LRESULT(0) }
             WM_ERASEBKGND => LRESULT(1),
             WM_EVENT => { while let Some(e) = win::next() { event(e); } LRESULT(0) }
-            WM_SHOW => { show(); LRESULT(0) }
+            WM_SHOW => { show(); if wp.0 == 1 { ui(|u| u.go(glow::ui::Route::read("#/app"))); } LRESULT(0) }
             WM_QUITTER => { let _ = DestroyWindow(h); LRESULT(0) }
             WM_TRAY => {
                 match lp.0 as u32 & 0xffff {
@@ -376,6 +376,13 @@ mod desk {
     }
 
     pub fn main() {
+        // Un plantage laisse une trace et une fenêtre avec l'erreur, au lieu de disparaître sans rien dire.
+        std::panic::set_hook(Box::new(|i| {
+            let msg = format!("Glow Bots {VERSION}\n{i}");
+            let _ = std::fs::write(win::data().join("plantage.txt"), &msg);
+            let t: Vec<u16> = format!("L'appli a planté. Envoie une capture de ce message :\n\n{msg}").encode_utf16().chain([0]).collect();
+            unsafe { windows::Win32::UI::WindowsAndMessaging::MessageBoxW(None, windows::core::PCWSTR(t.as_ptr()), w!("Glow Bots"), windows::Win32::UI::WindowsAndMessaging::MB_ICONERROR); }
+        }));
         let args: Vec<String> = std::env::args().skip(1).collect();
         let discreet = args.iter().any(|a| a == "--discret" || a == "--ile");
         unsafe {
@@ -421,7 +428,7 @@ mod desk {
             presence::run();
             find_app_id();
             tune();
-            island::start(isle, || { win::send_show(); });
+            island::start(isle, || { win::send_show(); }, || { win::send_settings(); });
 
             let (set, known, fresh, failed, zoom) = with(|a| { let v = (a.s.clone(), !a.token.is_empty(), a.fresh, a.failed, a.s.num("taille")); (a.failed, a.fresh) = (false, false); v });
             let mut app = glow::ui::App::new(set, known, fresh, failed);
