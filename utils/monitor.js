@@ -91,9 +91,7 @@ const push = (list, item) => { list.push(item); if (list.length > KEEP) list.shi
 
 // Limite de mémoire de l'hébergement si elle existe (conteneur), sinon la RAM de la machine.
 function ramLimit() {
-  const total = os.totalmem();
-  const limit = typeof process.constrainedMemory === 'function' ? process.constrainedMemory() : 0;
-  return limit && limit < total ? limit : total;
+  return require('./memory').limit() || os.totalmem();
 }
 
 function sample() {

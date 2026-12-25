@@ -11,18 +11,18 @@ const warned = { disk: false, mem: false };
 
 function usage() {
   let disk = null;
-  try { const s = fs.statfsSync('/'); disk = Math.round(100 * (1 - s.bavail / s.blocks)); } catch {}
-  const mem = memory.used();
+  try { const s = fs.statfsSync(__dirname); disk = Math.round(100 * (1 - s.bavail / s.blocks)); } catch {}
+  const mem = memory.state().percent; // null si l'hébergeur ne dit pas à combien on a droit
   return { disk, mem };
 }
 
 async function check(client) {
   let u = usage();
   // Mémoire haute : un ménage d'abord, et un message seulement si ça ne suffit pas.
-  if (u.mem >= CLEAN) {
+  if (u.mem !== null && u.mem >= CLEAN) {
     const freed = memory.clean();
     console.log(`[vps] mémoire à ${u.mem} %, ménage : ${memory.mo(freed)} libérés`);
-    u = { ...u, mem: memory.used() };
+    u = { ...u, mem: memory.state().percent };
   }
   const say = {
     disk: v => `⚠️ Le disque du VPS est presque plein : ${v} %. Pense à faire de la place (vieux logs, sauvegardes) ou à prendre un VPS plus grand.`,
@@ -31,7 +31,8 @@ async function check(client) {
   for (const k of ['disk', 'mem']) {
     const v = u[k];
     if (v === null) continue;
-    if (v >= FULL && !warned[k]) { warned[k] = true; await alerts.owners(client, say[k](v)); }
+    // Dans un conteneur, le disque est celui de la machine, partagé avec d'autres : on attend qu'il soit vraiment plein.
+    if (v >= (k === 'disk' && memory.boxed() ? 97 : FULL) && !warned[k]) { warned[k] = true; await alerts.owners(client, say[k](v)); }
     if (v < OK) warned[k] = false;
   }
 }
@@ -51,7 +52,7 @@ function weekly() {
     `**Ventes :** ${sold.length} commande${sold.length > 1 ? 's' : ''}, ${eur(money)}`,
     `**Nouveaux bots :** ${fresh}`,
     `**Bots actifs :** ${live.length}, dont ${soon} qui finissent dans les 7 jours`,
-    `**VPS :** disque ${u.disk ?? '?'} %, mémoire ${u.mem} %`
+    `**VPS :** disque ${u.disk ?? '?'} %, mémoire ${u.mem === null ? memory.mo(memory.state().used) : `${u.mem} %`}`
   ].join('\n');
 }
 
