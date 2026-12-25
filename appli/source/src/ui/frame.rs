@@ -4,7 +4,10 @@ use egui::{pos2, vec2, Align2, Color32, Key, Margin, Modifiers, Rect, Sense, Ui,
 
 const GAP: f32 = 12.0;
 /// La plus récente en premier. À compléter à chaque version.
-const NEWS: [(&str, &[(&str, &str, &str)]); 3] = [
+const NEWS: [(&str, &[(&str, &str, &str)]); 4] = [
+    ("3.0.1", &[
+        (ico::STAR, "Rembourser une vente", "Sur la page Ventes, un bouton rembourse une commande : ses bots s’arrêtent et le client est prévenu."),
+    ]),
     ("3.0", &[
         (ico::PULSE, "Toute l’appli en Rust", "Plus de moteur web dedans : elle s’ouvre plus vite, prend moins de mémoire, et ne se sert que de l’API du manager."),
         (ico::PICTURE, "Ta bannière en fond", "La bannière du serveur s’affiche derrière l’appli, comme sur le site."),
