@@ -58,7 +58,7 @@ function refusal(conf, sub, { guild, channel, channelId, member, userId }, name)
   if ((conf.cmdOff || []).includes(name)) return 'Cette commande est désactivée sur ce serveur.';
   const mod = /^Gestion/.test(sub?.product || '') && moduleOf(name);
   if (mod && (conf.cmdModsOff || []).includes(mod[0])) return `Le module ${mod[1].label} est désactivé sur ce serveur.`;
-  const boss = String(userId) === String(sub.ownerId) || String(userId) === String(guild.ownerId)
+  const boss = String(userId) === String(sub.ownerId) || String(userId) === String(guild.ownerId) || Boolean(sub?.__dir && require('./botowners').list(sub.__dir).includes(String(userId)))
     || Boolean(member?.permissions?.has?.(PermissionFlagsBits.Administrator));
   if (boss) return null;
   const has = id => member?.roles?.cache?.has(id);
@@ -111,6 +111,7 @@ function customReply(conf, message) {
 }
 
 function attach(client, sub, dir) {
+  Object.defineProperty(sub, '__dir', { value: dir, enumerable: false, configurable: true, writable: true });
   client.panelConf = gid => get(dir, gid);
   if (!client.__glowCustom) {
     client.__glowCustom = true;

@@ -73,8 +73,16 @@ function parseTargets(guild, text) {
 const mention = (t) => (t.type === 'role' ? `<@&${t.id}>` : `<@${t.id}>`);
 const mentionId = (guild, id) => (guild.roles.cache.has(id) ? `<@&${id}>` : `<@${id}>`);
 
+// Le propriétaire du serveur, et les owners du bot (config.js et /owner add).
+function botOwners() {
+  const fs = require('fs'); const path = require('path');
+  let out = [];
+  try { const r = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'owners.json'), 'utf8')); out = (Array.isArray(r) ? r : r.owners || []).map(String); } catch {}
+  try { const c = require(path.join(__dirname, '..', 'config.js')); if (c.ownerId) out.push(String(c.ownerId)); } catch {}
+  return out;
+}
 function isOwnerLike(guild, userId) {
-  return !!guild && userId === guild.ownerId;
+  return !!guild && (userId === guild.ownerId || botOwners().includes(String(userId)));
 }
 
 function memberLevel(guild, member, userId) {

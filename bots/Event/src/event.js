@@ -81,7 +81,9 @@ const secret = lines => {
 
 // Reserve au proprietaire du bot et aux owners du manager : sinon n'importe qui
 // pourrait inviter le bot sur son serveur et se fabriquer des bots gratuits.
-const isOwner = (userId, sub) => userId === sub?.ownerId || fromRoot('config').ownerIds.includes(userId);
+// Les owners ajoutés avec /owner add (data/owners.json) comptent aussi.
+const extraOwners = () => { try { const r = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'data', 'owners.json'), 'utf8')); return (Array.isArray(r) ? r : r.owners || []).map(String); } catch { return []; } };
+const isOwner = (userId, sub) => userId === sub?.ownerId || fromRoot('config').ownerIds.includes(userId) || extraOwners().includes(String(userId));
 // La roue ne donne des bots que si ce bot Event appartient a un owner du manager.
 const canGrant = sub => fromRoot('config').ownerIds.includes(sub?.ownerId);
 
