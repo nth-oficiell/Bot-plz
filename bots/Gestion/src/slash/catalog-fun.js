@@ -210,6 +210,21 @@ defs.puissance4 = {
   execute: i => require('../jeux').puissance4(i)
 };
 
+defs.daily = { name: 'daily', description: 'Prendre tes pièces du jour', category: 'fun', execute: i => require('../economie').daily(i) };
+defs.solde = { name: 'solde', description: 'Voir tes pièces (ou celles d’un membre)', category: 'fun',
+  options: b => b.addUserOption(o => o.setName('membre').setDescription('Le membre')), execute: i => require('../economie').solde(i) };
+defs.pay = { name: 'pay', description: 'Donner des pièces à un membre', category: 'fun',
+  options: b => b.addUserOption(o => o.setName('membre').setDescription('Le membre').setRequired(true)).addIntegerOption(o => o.setName('montant').setDescription('Combien').setRequired(true).setMinValue(1)),
+  execute: i => require('../economie').pay(i) };
+defs.riches = { name: 'riches', description: 'Classement des plus riches du serveur', category: 'fun', execute: i => require('../economie').riches(i) };
+defs.ecodonner = { name: 'ecodonner', description: 'Ajouter ou retirer des pièces à un membre (admins)', category: 'fun',
+  options: b => b.addUserOption(o => o.setName('membre').setDescription('Le membre').setRequired(true)).addIntegerOption(o => o.setName('montant').setDescription('Négatif pour retirer').setRequired(true)),
+  execute: i => require('../economie').donner(i) };
+defs.boutique = { name: 'boutique', description: 'Boutique de rôles à acheter avec des pièces', category: 'fun',
+  options: b => b.addStringOption(o => o.setName('action').setDescription('Que faire').addChoices({ name: 'voir', value: 'voir' }, { name: 'acheter', value: 'acheter' }, { name: 'ajouter', value: 'ajouter' }, { name: 'retirer', value: 'retirer' }))
+    .addRoleOption(o => o.setName('role').setDescription('Le rôle')).addIntegerOption(o => o.setName('prix').setDescription('Prix (pour ajouter)').setMinValue(1)),
+  execute: i => require('../economie').boutique(i) };
+
 defs.stats = {
   name: 'stats',
   description: 'Tes statistiques vocales (ou celles d’un membre)',
