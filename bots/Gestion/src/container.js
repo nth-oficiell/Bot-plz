@@ -497,6 +497,13 @@ function homeContainer(userId, ctx, accent, sep) {
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(`· **${cats.length}** thèmes\n· **${total}** commandes\n· préfixe \`${prefix}\``))
     .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td([
+      '### ・Commandes utiles',
+      `> - \`${prefix}set <property>\``,
+      `> - \`${prefix}search <mots>\``,
+      `> - \`${prefix}help <commande>\``,
+    ].join('\n')))
+    .addSeparatorComponents(sep())
     .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
       new MediaGalleryItemBuilder().setURL(HELP_HOME_IMAGE || config.helpGif)))
     .addSeparatorComponents(sep())
