@@ -928,6 +928,7 @@
             </div>
             ${themeSwitchHtml()}
             ${motionSwitchHtml()}
+            ${langSwitchHtml()}
             ${viewSwitchBtn(true)}
             <button class="btn ghost small" data-action="logout">Se déconnecter</button>
           </div>
@@ -2067,6 +2068,15 @@
     </div>`;
   }
 
+  const lang = () => { try { return localStorage.getItem('gp_lang') === 'en' ? 'en' : 'fr'; } catch { return 'fr'; } };
+  function langSwitchHtml() {
+    const l = lang();
+    return `<div class="theme-switch" role="group" aria-label="Langue">
+      <button type="button" data-action="lang" data-lang="fr" aria-pressed="${l === 'fr'}">Français</button>
+      <button type="button" data-action="lang" data-lang="en" aria-pressed="${l === 'en'}">English</button>
+    </div>`;
+  }
+
   function motionSwitchHtml() {
     return `<div class="theme-switch" role="group" aria-label="Animations du site">
       <button type="button" data-action="motion" data-motion="on" aria-pressed="${!calm()}">Animations</button>
@@ -2597,6 +2607,10 @@
         document.querySelectorAll('button[data-motion]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.motion === m)));
         document.querySelectorAll('ink-code').forEach(el => el.run());
         if (m === 'on') party();
+      } else if (action === 'lang') {
+        try { localStorage.setItem('gp_lang', actionBtn.dataset.lang === 'en' ? 'en' : 'fr'); } catch {}
+        window.glowLang?.(lang());
+        render();
       } else if (action === 'theme') {
         const t = actionBtn.dataset.theme === 'clair' ? 'clair' : 'aurore';
         try { localStorage.setItem('gp_theme', t); } catch {}
@@ -2840,6 +2854,7 @@
       fmtNum, fmtCount, fmtRemaining, fmtDate, fmtAgo, duration, mo, lineChart, viewSwitchBtn, themeSwitchHtml, ICONS, STATE_META, foldMaintenance, isDirty,
     });
   } else boot();
+  window.glowLang?.(lang());
   setTimeout(ping, 1500);
   // Halo qui suit la souris sur les cartes
   document.addEventListener('pointermove', (e) => {

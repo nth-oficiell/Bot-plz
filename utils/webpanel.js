@@ -40,6 +40,7 @@ const STATIC_FILES = new Map([
   ['/index.html', 'index.html'],
   ['/styles.css', 'styles.css'],
   ['/app.js', 'app.js'],
+  ['/i18n-en.js', 'i18n-en.js'],
   ['/favicon.svg', 'favicon.svg'],
   ['/fredoka.woff2', 'fredoka.woff2'],
   ['/manifest.webmanifest', 'manifest.webmanifest'],
