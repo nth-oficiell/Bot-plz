@@ -3,6 +3,8 @@ const path = require('path');
 const https = require('https');
 const crypto = require('crypto');
 const vm = require('vm');
+// Une sauvegarde à remettre s'applique ici, avant la lecture de config.js et de la base.
+if (require.main === module) require('./utils/backups').applyPending();
 const config = require('./config');
 const errorlog = require('./utils/errorlog');
 

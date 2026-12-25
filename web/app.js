@@ -763,7 +763,25 @@
           <div class="mini"><span>Connexion</span><b>Via Discord</b></div>
         </div>
         <p class="hint" style="margin:12px 0 0">Pour renouveler un bot : <code>/renewbot</code> sur Discord${me.isOwner ? ' ou « Prolonger l’abonnement » dans « Gérer »' : ''}. Ne partage jamais le token d’un bot.</p>
-      </div>`;
+      </div>
+      ${alertsHtml()}`;
+  }
+
+  // Alertes en message privé Discord, pour le téléphone.
+  function alertsHtml() {
+    const p = S.alerts;
+    if (!p) { loadAlerts(); return '<div class="card muted" id="alerts-card">Chargement des alertes…</div>'; }
+    const line = (key, label) => `<label class="field switch-row"><span class="f-label">${label}</span><input type="checkbox" class="switch" data-alert="${key}" ${p[key] ? 'checked' : ''}></label>`;
+    return `<div class="card" id="alerts-card"><h3 class="card-title">Alertes sur ton téléphone</h3>
+      <p class="hint">Le bot t’écrit en message privé sur Discord. Ça marche même quand ton ordinateur est éteint.</p>
+      <div class="stack">${line('down', 'Un bot est tombé et ne redémarre pas tout seul')}${line('back', 'Il est revenu en ligne')}</div>
+      <div class="form-actions"><button class="btn small" type="button" data-action="alert-test">M’envoyer un essai</button></div>
+      <p class="hint">Si Discord est ouvert sur ton ordinateur, le téléphone peut rester muet : règle-le dans Discord, Notifications, « Délai d’inactivité ».</p></div>`;
+  }
+  async function loadAlerts() {
+    try { S.alerts = await api('/api/alerts'); } catch { return; }
+    const el = document.getElementById('alerts-card');
+    if (el) el.outerHTML = alertsHtml();
   }
 
   // Durée courte : « 3 j 4 h », « 2 h 10 min », « 5 min ».
@@ -1723,8 +1741,40 @@
       <div class="hero-card bot-hero"><div class="bot-head">${productBadge('Manager', a.avatar, 'online')}
         <div class="bot-title"><h2>${esc(a.tag || S.brand)}</h2><div class="sub">En marche depuis ${esc(duration(a.uptime))}${a.sha ? `, version ${esc(a.sha)}` : ''}, Node ${esc(a.node)}</div></div></div>
         <div class="hero-actions"><button class="btn" type="button" data-action="manager-restart" ${a.canRestart ? '' : 'disabled title="Redémarre le serveur depuis l’hébergeur"'}>Redémarrer le manager</button><a class="btn ghost" href="#/monitor">Voir la console</a></div></div>` : '';
-    return `${head}<div id="bot-body">${settingsHtml()}</div>
+    return `${head}${backupsHtml()}<div id="bot-body">${settingsHtml()}</div>
       <p class="hint">Le code du manager et des bots se met à jour avec <code>/sync</code>. Son token se change seulement dans <code>config.js</code>, sur l’hébergeur.</p>`;
+  }
+
+  // Sauvegardes : la liste, les réglages, et remettre tout ou un seul bot.
+  function backupsHtml() {
+    const b = S.backups;
+    if (!b) { loadBackups(); return '<div class="card muted" id="backups-card">Chargement des sauvegardes…</div>'; }
+    const last = b.list.find(x => !x.before);
+    const when = at => new Date(at).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+    const open = S.backupOpen;
+    const row = x => `<div class="list-row"><div class="list-main"><div class="list-name">${esc(when(x.at))}</div><div class="list-sub">${fileSize(x.size)}${x.before ? ', faite juste avant une restauration' : ''}</div>
+        ${open && open.name === x.name ? `<form class="backup-form" data-form="backup-restore"><div class="field"><label for="bk-bot">Que veux-tu remettre ?</label><select id="bk-bot" name="bot"><option value="">Tout : manager et bots</option>${open.bots.map(s => `<option value="${esc(s.id)}">Seulement ${esc(s.name)} (n°${esc(s.id)})</option>`).join('')}</select></div><div class="form-actions"><button class="btn small ghost" type="button" data-action="backup-close">Annuler</button><button class="btn small primary" type="submit">Remettre</button></div></form>` : ''}</div>
+        ${open && open.name === x.name ? '' : `<div class="backup-acts"><button class="btn small" type="button" data-action="backup-open" data-name="${esc(x.name)}" ${b.canRestore ? '' : 'disabled title="Redémarre le serveur depuis l’hébergeur"'}>Restaurer</button><button class="btn small ghost" type="button" data-action="backup-send" data-name="${esc(x.name)}">Envoyer en MP</button><button class="btn small ghost danger" type="button" data-action="backup-delete" data-name="${esc(x.name)}">Supprimer</button></div>`}</div>`;
+    return `<div class="card" id="backups-card"><div class="toolbar"><h3 class="card-title">Sauvegardes</h3><button class="btn small primary" type="button" data-action="backup-make">Sauvegarder maintenant</button></div>
+      <p class="hint">${last ? `Dernière : ${esc(fmtAgo(last.at))}.` : 'Aucune sauvegarde pour l’instant.'} Elles contiennent les ventes, les réglages et les données des bots, sauf Raid, Dmall, Everyone et Boost.${b.left ? ` ${plural(b.left, 'fichier')} laissé${b.left > 1 ? 's' : ''} de côté : trop gros ou illisible${b.left > 1 ? 's' : ''}.` : ''}</p>
+      <form data-form="backup-settings"><div class="stack">
+        <label class="field switch-row"><span class="f-label">Sauvegarder tous les jours</span><input type="checkbox" class="switch" name="on" ${b.on ? 'checked' : ''}></label>
+        <label class="field switch-row"><span class="f-label">M’en envoyer une copie en MP chaque semaine<small class="muted"> (à tous les owners, avec les tokens dedans)</small></span><input type="checkbox" class="switch" name="copy" ${b.copy ? 'checked' : ''}></label>
+        <div class="field"><label for="bk-keep">Nombre de sauvegardes gardées</label><input id="bk-keep" name="keep" type="number" min="3" max="60" value="${esc(b.keep)}" required></div></div>
+        <div class="form-actions"><button class="btn small" type="submit">Enregistrer</button></div></form>
+      ${b.list.length ? `<details class="st-table" ${open || S.backupList ? 'open' : ''} data-backup-list><summary>Voir les ${plural(b.list.length, 'sauvegarde')}</summary><div class="list">${b.list.map(row).join('')}</div></details>` : ''}
+      <p class="hint">Elles sont gardées sur l’hébergeur. S’il disparaît, elles disparaissent avec : garde une copie ailleurs de temps en temps.</p></div>`;
+  }
+  function drawBackups() { const el = document.getElementById('backups-card'); if (el) el.outerHTML = backupsHtml(); }
+  async function loadBackups() { try { S.backups = await api('/api/manager/backups'); drawBackups(); } catch (e) { const el = document.getElementById('backups-card'); if (el) el.textContent = e.message; } }
+  async function backupAct(body) {
+    const d = document.querySelector('[data-backup-list]');
+    S.backupList = Boolean(d && d.open);
+    const res = await api('/api/manager/backups', { method: 'POST', body });
+    S.backups = res.backups;
+    S.backupOpen = null;
+    drawBackups();
+    toast(res.message, 'success');
   }
 
   // Après un redémarrage : attend que le manager réponde, puis recharge la page.
@@ -2118,6 +2168,9 @@
         const res = await api('/api/manager/restart', { method: 'POST', body: { confirm: true } });
         toast(res.message, 'success');
         await comeBack();
+      } else if (c.kind === 'backup') {
+        await backupAct(c.body);
+        if (c.body.action === 'restore') { S.backups = null; await comeBack(); }
       } else if (c.kind === 'debug') {
         await debugAct(c.body);
       } else if (c.kind === 'file-delete') {
@@ -2151,6 +2204,14 @@
     const id = Number(form.dataset.id);
     try {
       if (kind === 'debug-sheet') return await debugAct({ action: 'sheet', ownerId: form.ownerId.value.trim(), until: form.until.value });
+      if (kind === 'backup-settings') return await backupAct({ action: 'settings', on: form.on.checked, copy: form.copy.checked, keep: Number(form.keep.value) });
+      if (kind === 'backup-restore') {
+        if (isDirty()) return toast('Enregistre ou annule d’abord tes changements.', 'error');
+        const bot = form.bot.value;
+        S.confirm = { kind: 'backup', body: { action: 'restore', name: S.backupOpen.name, bot: bot ? Number(bot) : null, confirm: true }, title: bot ? 'Remettre les données de ce bot ?' : 'Tout remettre comme avant ?', text: `${bot ? 'Ses réglages et ses listes reviennent à cette date.' : 'Les ventes, clients, tokens et réglages ajoutés depuis cette date seront perdus.'} L’état actuel est sauvegardé juste avant. Tous les bots s’arrêtent pendant une minute environ.`, label: 'Remettre', danger: !bot };
+        renderModal();
+        return;
+      }
       if (kind === 'debug-file') {
         try { JSON.parse(S.dbgFile.draft); } catch (e) { return toast(`Le JSON a une erreur : ${e.message}`, 'error'); }
         S.confirm = { kind: 'debug', body: { action: 'file', name: S.dbgFile.name, text: S.dbgFile.draft }, title: 'Enregistrer ce fichier ?', text: 'Le bot s’arrête, le fichier change, puis le bot revient. Une donnée mal écrite peut bloquer une commande : l’ancienne version est gardée à côté.', label: 'Enregistrer et relancer' };
@@ -2290,6 +2351,20 @@
       } else if (action === 'manager-restart') {
         if (isDirty()) return toast('Enregistre ou annule d’abord tes changements.', 'error');
         S.confirm = { kind: 'manager-restart', title: 'Redémarrer le manager ?', text: 'Tous les bots s’arrêtent puis reviennent tout seuls, en une minute environ.', label: 'Redémarrer' };
+        renderModal();
+      } else if (action === 'alert-test') {
+        toast((await api('/api/alerts', { method: 'POST', body: { test: true } })).message, 'success');
+      } else if (action === 'backup-make' || action === 'backup-send') {
+        actionBtn.disabled = true;
+        try { await backupAct({ action: action.slice(7), name: actionBtn.dataset.name }); } finally { actionBtn.disabled = false; }
+      } else if (action === 'backup-open') {
+        S.backupOpen = { name: actionBtn.dataset.name, bots: (await api(`/api/manager/backups?name=${encodeURIComponent(actionBtn.dataset.name)}`)).bots };
+        drawBackups();
+      } else if (action === 'backup-close') {
+        S.backupOpen = null; S.backupList = true;
+        drawBackups();
+      } else if (action === 'backup-delete') {
+        S.confirm = { kind: 'backup', body: { action: 'delete', name: actionBtn.dataset.name, confirm: true }, title: 'Supprimer cette sauvegarde ?', text: 'Elle ne pourra pas être récupérée.', label: 'Supprimer', danger: true };
         renderModal();
       } else if (action === 'debug') {
         const act = actionBtn.dataset.do;
@@ -2459,6 +2534,12 @@
     const target = e.target;
     if (!target || !target.dataset) return;
     const ds = target.dataset;
+    if (ds.alert) {
+      const next = { ...S.alerts, [ds.alert]: target.checked };
+      try { S.alerts = (await api('/api/alerts', { method: 'POST', body: next })).prefs; toast('Alertes enregistrées.', 'success'); }
+      catch (err) { target.checked = !target.checked; toast(err.message, 'error'); }
+      return;
+    }
     if (ds.filePick !== undefined || ds.fileAll !== undefined) {
       const boxes = [...document.querySelectorAll('[data-file-pick]')];
       const i = boxes.indexOf(target);

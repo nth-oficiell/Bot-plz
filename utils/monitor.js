@@ -5,6 +5,7 @@ const util = require('util');
 const { data } = require('./db');
 const config = require('../config');
 const runner = require('./runner');
+const alerts = require('./alerts');
 
 const lines = [];
 const redact = s => s.replace(/[\w-]{23,28}\.[\w-]{6}\.[\w-]{27,}/g, '[token masqué]')
@@ -34,30 +35,45 @@ for (const level of ['log', 'warn', 'error']) {
 const watch = new Map(); // id -> { strikes, fails, gen }
 const eligible = s => s && s.token && !s.expired && !s.suspended && !s.disabled;
 
-async function alert(manager, sub, message) {
-  for (const id of new Set([sub.ownerId, ...(config.ownerIds || [])])) {
-    try { await (await manager.users.fetch(String(id))).send({ content: message, allowedMentions: { parse: [] } }); } catch {}
-  }
+const down = new Set(); // bots dont la chute a été annoncée
+// Le site écarte aussi ces bots : pour eux, seulement le message après trois essais, comme avant.
+const { BLOCKED } = require('./botsettings');
+
+async function revive(sub, w) {
+  console.warn(`[surveillance] redémarrage du bot ${sub.id} (essai ${w.fails + 1}/3)`);
+  const result = await runner.start(sub);
+  w.gen = runner.generation(sub.id);
+  if (result.ok) { watch.delete(sub.id); return false; }
+  w.fails++;
+  if (w.fails < 3) w.strikes = 2; // nouvel essai à la prochaine minute
+  if (down.has(sub.id) || w.fails < (BLOCKED.has(sub.product) ? 3 : 1)) return false;
+  down.add(sub.id);
+  return true;
 }
 
 async function check(manager) {
+  const back = [], late = [];
   for (const sub of data.subs) {
     const client = runner.get(sub.id);
     let w = watch.get(sub.id);
-    if (!eligible(sub) || client?.isReady()) { watch.delete(sub.id); continue; }
+    if (client?.isReady()) { watch.delete(sub.id); if (down.delete(sub.id) && !BLOCKED.has(sub.product)) back.push(sub); continue; }
+    if (!eligible(sub)) { watch.delete(sub.id); down.delete(sub.id); continue; }
     // Un arrêt ou un démarrage fait ailleurs annule la surveillance.
     if (w?.gen !== undefined && w.gen !== runner.generation(sub.id)) { watch.delete(sub.id); w = null; }
-    if (!client && !w?.fails) continue; // arrêté volontairement
+    if (!client && !runner.generation(sub.id)) continue; // le manager vient de démarrer : son tour n'est pas encore venu
     if (!w) watch.set(sub.id, (w = { strikes: 0, fails: 0 }));
     if (++w.strikes < 3 || w.fails >= 3) continue; // 3 minutes hors ligne, 3 essais maximum
     w.strikes = 0;
-    console.warn(`[surveillance] redémarrage du bot ${sub.id} (essai ${w.fails + 1}/3)`);
-    const result = await runner.start(sub);
-    w.gen = runner.generation(sub.id);
-    if (result.ok) watch.delete(sub.id);
-    else if (++w.fails === 3) await alert(manager, sub, `Le bot n°${sub.id} (**${sub.product}**) est hors ligne après 3 redémarrages automatiques. Vérifie-le sur le panneau.`);
-    else w.strikes = 2; // nouvel essai à la prochaine minute
+    late.push([sub, w]);
   }
+  for (const id of down) if (!data.subs.some(s => s.id === id)) down.delete(id);
+  // Plusieurs à la fois : si tout tombe, l'alerte part quand même vite.
+  const fallen = [];
+  await Promise.all(Array.from({ length: Math.min(6, late.length) }, async () => {
+    while (late.length) { const [sub, w] = late.shift(); if (await revive(sub, w)) fallen.push(sub); }
+  }));
+  await alerts.notify(manager, 'back', back);
+  await alerts.notify(manager, 'down', fallen);
 }
 
 // ------------------------------- mesures en direct -------------------------------
@@ -140,7 +156,10 @@ let sampler = null;
 let busy = false;
 function start(manager) {
   if (timer) return;
+  alerts.wakeUp(manager).catch(e => console.error('[alertes]', e.message));
+  require('./backups').start(manager);
   timer = setInterval(async () => {
+    alerts.beat();
     if (busy) return;
     busy = true;
     try { await check(manager); } catch (e) { console.error('[surveillance]', e); } finally { busy = false; }
@@ -179,4 +198,4 @@ function payload(uid, isOwner) {
 
 const linesOf = id => lines.filter(l => l.bot === Number(id)).slice(-200).map(({ bot, ...l }) => l);
 
-module.exports = { start, payload, botPerf, sample, linesOf, redact };
+module.exports = { start, check, payload, botPerf, sample, linesOf, redact };
