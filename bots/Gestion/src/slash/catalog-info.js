@@ -239,6 +239,38 @@ defs.serverinfo = {
   }
 };
 
+// +vc : statistiques du serveur en container. L'emoji choisi est gardé pour ce serveur.
+defs.vc = {
+  name: 'vc',
+  description: 'Statistiques du serveur : membres, en ligne, en vocal…',
+  category: 'info',
+  options: b => b.addStringOption(o => o.setName('emoji').setDescription('Emoji à côté du titre, gardé pour la suite (« off » pour l’enlever)')),
+  execute: async i => {
+    const { ContainerBuilder } = require('discord.js');
+    const { td, V2 } = require('../ui');
+    const store = require('../store');
+    const g = i.guild;
+    const pick = (i.options.getString('emoji') || '').trim();
+    if (pick) store.set(g.id, 'vcEmoji', { value: /^off$/i.test(pick) ? '' : pick.slice(0, 80) });
+    const emoji = store.peek(g.id, 'vcEmoji')?.value || '';
+    const members = [...g.members.cache.values()];
+    const voice = [...g.voiceStates.cache.values()].filter(v => v.channelId && !v.member?.user?.bot);
+    const muted = voice.filter(v => v.mute || v.deaf).length;
+    const stats = {
+      Membres: g.memberCount,
+      'En Ligne': members.filter(m => m.presence && m.presence.status !== 'offline').length,
+      'En Vocal': voice.length,
+      Actif: voice.filter(v => !v.mute && !v.deaf).length,
+      'En Stream': voice.filter(v => v.streaming).length,
+      Mute: muted,
+    };
+    const lines = Object.entries(stats).map(([k, v]) => `${k} : **${v}**`).join('\n');
+    const box = new ContainerBuilder().setAccentColor(COLORS.brand ?? 0x8b7cff)
+      .addTextDisplayComponents(td(`## Statistiques de ${g.name.replace(/[*_~`|]/g, '')}${emoji ? ' ' + emoji : ''}\n${lines}`));
+    return i.reply({ components: [box], flags: V2, allowedMentions: { parse: [] } });
+  }
+};
+
 defs.membercount = {
   name: 'membercount',
   description: 'Afficher le nombre de membres du serveur',
