@@ -14,6 +14,7 @@ const errorlog = require('./errorlog');
 const blacklist = require('./blacklist');
 const botsettings = require('./botsettings');
 const guildstats = require('./guildstats');
+const live = require('./live');
 
 const ROOT = path.join(__dirname, '..');
 const WEB_DIR = path.join(ROOT, 'web');
@@ -26,6 +27,7 @@ const SYNC_FILE = path.join(ROOT, '.github-sync.json');
 const API = 'https://discord.com/api/v10';
 const RELAY_URL = 'https://nth-oficiell.github.io/glow-oauth/oauth.html';
 const SESSION_DAYS = 7;
+const APP_SESSION_DAYS = 30; // appli Windows
 const STATE_TTL_MS = 10 * 60 * 1000;
 const USER_TTL_MS = 5 * 60 * 1000;
 const DEFAULT_PORT = 3000;
@@ -181,8 +183,8 @@ function sign(payload) {
   return crypto.createHmac('sha256', webSecret()).update(payload).digest('base64url');
 }
 
-function signSession(uid) {
-  const payload = Buffer.from(JSON.stringify({ uid: String(uid), exp: Date.now() + SESSION_DAYS * 86400000 })).toString('base64url');
+function signSession(uid, days = SESSION_DAYS) {
+  const payload = Buffer.from(JSON.stringify({ uid: String(uid), exp: Date.now() + days * 86400000 })).toString('base64url');
   return `${payload}.${sign(payload)}`;
 }
 
@@ -231,8 +233,14 @@ function clearCookie(res, name) {
   setCookie(res, name, '', 0);
 }
 
+// L'appli Windows n'a pas de cookies : elle envoie sa session dans « Authorization ».
+function appToken(req) {
+  const m = /^Bearer ([\w\-.]{20,600})$/.exec(String(req.headers.authorization || ''));
+  return m ? m[1] : '';
+}
+
 function currentUid(req) {
-  return verifySession(parseCookies(req).gp_session);
+  return verifySession(appToken(req) || parseCookies(req).gp_session);
 }
 
 // ------------------------------- réponses HTTP -------------------------------
@@ -322,8 +330,39 @@ function explainOAuth(jsonBody) {
   return [jsonBody?.error, jsonBody?.error_description].filter(Boolean).join(' : ') || 'Connexion refusée par Discord.';
 }
 
-function handleLogin(req, res) {
+// Connexion depuis l'appli Windows : Discord s'ouvre dans le navigateur, puis on renvoie un code à l'appli,
+// sur ce même PC (127.0.0.1) et nulle part ailleurs. Le code sert une fois, avec le secret que seule l'appli connaît.
+const APP_CODE_MS = 2 * 60 * 1000;
+const appCodes = new Map();
+
+function appLogin(params) {
+  const port = Number(params.get('app'));
+  const state = params.get('state') || '';
+  const challenge = params.get('challenge') || '';
+  if (!Number.isInteger(port) || port < 1024 || port > 65535 || !/^[\w-]{20,128}$/.test(state) || !/^[\w-]{43}$/.test(challenge)) return null;
+  return { port, state, challenge };
+}
+
+function appCode(uid, app) {
+  const now = Date.now();
+  for (const [k, v] of appCodes) if (v.exp <= now) appCodes.delete(k);
+  const code = rand(24);
+  appCodes.set(code, { uid: String(uid), challenge: app.challenge, exp: now + APP_CODE_MS });
+  return `http://127.0.0.1:${app.port}/?code=${code}&state=${app.state}`;
+}
+
+function appSession(body) {
+  const entry = appCodes.get(String(body.code || ''));
+  appCodes.delete(String(body.code || ''));
+  const proof = crypto.createHash('sha256').update(String(body.verifier || '')).digest('base64url');
+  if (!entry || entry.exp <= Date.now() || !safeEqual(entry.challenge, proof)) return null;
+  return { token: signSession(entry.uid, APP_SESSION_DAYS) };
+}
+
+function handleLogin(req, res, url) {
   const s = settings();
+  const app = url.searchParams.has('app') ? appLogin(url.searchParams) : undefined;
+  if (app === null) return errorPage(res, 400, s.brand, 'Lien incomplet', "Relance la connexion depuis l'appli.");
   const info = configInfo(s);
   if (!info.ok) return setupPage(res, s.brand, info);
   const origin = requestOrigin(req, s);
@@ -342,7 +381,7 @@ function handleLogin(req, res) {
   // PKCE (S256) : l'échange du code se fait sans Client Secret (auth 'none' + code_verifier).
   const verifier = rand(32);
   const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
-  states.set(token, { exp: now + STATE_TTL_MS, callback, redirectUri: info.redirectUri, mode, verifier });
+  states.set(token, { exp: now + STATE_TTL_MS, callback, redirectUri: info.redirectUri, mode, verifier, app });
   const stateParam = mode === 'relay' ? encodeState({ u: callback, n: token }) : token;
   const params = new URLSearchParams({
     client_id: info.appId,
@@ -416,8 +455,9 @@ async function handleCallback(req, res, url) {
   if (!me.id) return errorPage(res, 400, brand, 'Profil illisible', 'Impossible de lire le profil Discord.');
   const pubMe = toPublicUser(me);
   knownUsers.set(String(me.id), { at: Date.now(), user: pubMe });
-  logAudit({ id: pubMe.id, name: pubMe.globalName || pubMe.username || pubMe.id }, 'login', 'Connexion au panneau via Discord');
+  logAudit({ id: pubMe.id, name: pubMe.globalName || pubMe.username || pubMe.id }, 'login', entry.app ? "Connexion à l'appli via Discord" : 'Connexion au panneau via Discord');
   clearCookie(res, 'gp_oauth');
+  if (entry.app) return redirect(res, appCode(me.id, entry.app));
   setCookie(res, 'gp_session', signSession(me.id), SESSION_DAYS * 86400);
   redirect(res, '/');
 }
@@ -479,7 +519,7 @@ function isOwnerId(uid) {
 // Un owner peut passer en « mode client » : il garde alors uniquement les droits
 // d'un client (ses propres bots, aucune action owner) jusqu'a ce qu'il revienne.
 function clientView(req) {
-  return parseCookies(req).gp_view === 'client';
+  return (appToken(req) ? req.headers['x-glow-view'] : parseCookies(req).gp_view) === 'client';
 }
 
 function filesEnabled() {
@@ -1138,6 +1178,19 @@ function overviewPayload(uid, isOwner) {
   return out;
 }
 
+// Qui est sur le site ou l'appli en ce moment. Le nom d'un bot n'apparaît que si la personne peut le gérer.
+async function livePayload() {
+  const out = live.payload((id, uid) => {
+    const sub = findBot(id);
+    return sub && (isOwnerId(uid) || String(sub.ownerId) === uid) ? sub.name || sub.product : null;
+  });
+  const fill = async p => {
+    const u = await publicUser(p.id);
+    return { ...p, name: u.globalName || u.username || p.id, username: u.username, avatar: u.avatar, owner: isOwnerId(p.id), bots: (data.subs || []).filter(s => String(s.ownerId) === p.id).length };
+  };
+  return { ...out, online: await Promise.all(out.online.map(fill)), gone: await Promise.all(out.gone.map(fill)) };
+}
+
 async function statePayload(req) {
   const s = settings();
   const info = configInfo(s);
@@ -1155,6 +1208,7 @@ async function statePayload(req) {
     brandAvatar: pictureOf(clientRef?.user),
     banner: await require('./banner').url(clientRef),
     configured: info.ok,
+    app: 1, // version de l'API que lit l'appli Windows
     info: { appId: info.appId, mode: info.mode, auth: info.auth, redirectUri: info.redirectUri, missing: info.missing },
     user,
   };
@@ -1197,7 +1251,7 @@ async function handle(req, res) {
   const url = new URL(req.url || '/', 'http://localhost');
   const pathname = url.pathname;
 
-  if (method === 'GET' && pathname === '/auth/login') return handleLogin(req, res);
+  if (method === 'GET' && pathname === '/auth/login') return handleLogin(req, res, url);
   if (method === 'GET' && pathname === '/auth/callback') return await handleCallback(req, res, url);
   if (method === 'GET' && pathname === '/auth/logout') {
     clearCookie(res, 'gp_session');
@@ -1209,8 +1263,16 @@ async function handle(req, res) {
     return json(res, 405, { error: 'Méthode non autorisée.' });
   }
   if (method === 'GET' && pathname === '/api/state') return json(res, 200, await statePayload(req));
+  if (method === 'POST' && pathname === '/api/app/session') {
+    const session = appSession(await readJson(req, 4096));
+    return session ? json(res, 200, session) : json(res, 400, { error: 'Connexion expirée, recommence.' });
+  }
 
   const uid = currentUid(req);
+  if (method === 'POST' && pathname === '/api/ping') {
+    live.ping(uid, Boolean(appToken(req)), await readJson(req, 1024));
+    return json(res, 200, { ok: true });
+  }
   if (!uid) return json(res, 401, { error: 'Connexion requise.' });
   const isOwner = effectiveOwner(req, uid);
 
@@ -1222,6 +1284,10 @@ async function handle(req, res) {
   if (method === 'GET' && pathname === '/api/servers') return json(res, 200, serversPayload(uid, isOwner));
   if (method === 'GET' && pathname === '/api/errors') return json(res, 200, errorsPayload(uid, isOwner, url.searchParams.get('bot') || ''));
   if (method === 'GET' && pathname === '/api/monitor') return json(res, 200, require('./monitor').payload(uid, isOwner));
+  if (method === 'GET' && pathname === '/api/live') {
+    if (!isOwner) return json(res, 403, { error: 'Réservé aux owners.' });
+    return json(res, 200, await livePayload());
+  }
   if (method === 'GET' && pathname === '/api/audit') return json(res, 200, auditPayload(uid, isOwner));
   if (method === 'GET' && pathname === '/api/blacklist') {
     if (!isOwner) return json(res, 403, { error: 'Réservé aux owners.' });
