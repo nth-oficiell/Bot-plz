@@ -247,6 +247,9 @@ defs.rebours = { name: 'rebours', description: 'Lancer un compte à rebours', ca
   options: b => b.addStringOption(o => o.setName('quand').setDescription('Ex. 31/12 23:59 ou 5j').setRequired(true)).addStringOption(o => o.setName('titre').setDescription('Le titre')).addBooleanOption(o => o.setName('everyone').setDescription('Mentionner tout le monde à la fin')),
   execute: i => prg().rebours(i) };
 
+defs.profil = { name: 'profil', description: 'Ta carte de profil en image', category: 'fun',
+  options: b => b.addUserOption(o => o.setName('membre').setDescription('Le membre')), execute: i => require('../profil').profil(i) };
+
 defs.stats = {
   name: 'stats',
   description: 'Tes statistiques vocales (ou celles d’un membre)',
