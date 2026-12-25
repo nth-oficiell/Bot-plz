@@ -59,7 +59,7 @@ async function filterWords(message, words) {
   const level = Math.min(list.length, TIERS.length) - 1;
   if (TIERS[level]) await message.member?.timeout(TIERS[level], `Filtre de mots (${list.length}e fois)`).catch(() => {});
   await punish(message, `Mot interdit (${list.length}e fois en 24 h : ${tierText[level]})`);
-  const c = new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(`<@${message.author.id}> ce mot est interdit ici. ${level ? `Tu es ${tierText[level]}.` : 'La prochaine fois, ce sera une exclusion.'}`));
+  const c = require('./ui').card(0xED4245, ['## Mot interdit', `<@${message.author.id}> ce mot est interdit ici. ${level ? `Tu es ${tierText[level]}.` : 'La prochaine fois, ce sera une exclusion.'}`]);
   const warn = await message.channel.send({ components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { users: [message.author.id] } }).catch(() => null);
   if (warn) setTimeout(() => warn.delete().catch(() => {}), 8000).unref?.();
   return true;

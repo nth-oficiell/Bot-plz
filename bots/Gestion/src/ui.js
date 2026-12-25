@@ -1,3 +1,4 @@
+const { MediaGalleryBuilder, MediaGalleryItemBuilder } = require('discord.js');
 const {
   ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags,
   ModalBuilder, TextInputBuilder, TextInputStyle, LabelBuilder, RadioGroupBuilder, RadioGroupOptionBuilder, StringSelectMenuBuilder,
@@ -52,4 +53,33 @@ function parseColor(str) {
   return /^[0-9a-f]{6}$/i.test(m) ? parseInt(m, 16) : null;
 }
 
-module.exports = { td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, parseColor, ContainerBuilder };
+// Même présentation que le reste du bot : titre, trait, texte, (boutons), puis trait et note en bas. Couleurs du bot.
+const PALETTE = [0x5865F2, 0x57F287, 0xED4245, 0xFEE75C, 0x99AAB5];
+function snap(c) {
+  if (c == null) return PALETTE[0];
+  const d = p => ((p >> 16) - (c >> 16)) ** 2 + (((p >> 8) & 255) - ((c >> 8) & 255)) ** 2 + ((p & 255) - (c & 255)) ** 2;
+  return PALETTE.reduce((a, b) => (d(b) < d(a) ? b : a));
+}
+function card(color, parts, extraRows = []) {
+  const c = new ContainerBuilder().setAccentColor(snap(color));
+  const list = parts.filter(p => p !== null && p !== undefined && p !== false && p !== '');
+  let title = null;
+  if (typeof list[0] === 'string' && list[0].startsWith('## ')) {
+    const [head, ...rest] = list[0].split('\n');
+    title = head; if (rest.join('\n').trim()) list[0] = rest.join('\n'); else list.shift();
+  }
+  if (title) { c.addTextDisplayComponents(td(title)); if (list.length || extraRows.length) c.addSeparatorComponents(sep()); }
+  if (list[0] === '-') list.shift();
+  let text = [];
+  const flush = () => { if (text.length) c.addTextDisplayComponents(td(text.join('\n'))); text = []; };
+  for (const p of [...list, ...extraRows]) {
+    if (p === '-') { flush(); c.addSeparatorComponents(sep()); }
+    else if (typeof p === 'string') text.push(p);
+    else if (p.gallery) { flush(); c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(p.gallery))); }
+    else { flush(); c.addActionRowComponents(p); }
+  }
+  flush();
+  return c;
+}
+
+module.exports = { card, snap, td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, parseColor, ContainerBuilder };

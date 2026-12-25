@@ -78,7 +78,8 @@ defs.recompenses = {
     const d = invites.data(i.guildId); d.rewards ||= [];
     const a = i.options.getString('action'), n = i.options.getInteger('invitations'), role = i.options.getRole('role');
     const { ContainerBuilder, TextDisplayBuilder, MessageFlags } = require('discord.js');
-    const say = (t, eph) => i.reply({ components: [new ContainerBuilder().setAccentColor(0x8b5cf6).addTextDisplayComponents(new TextDisplayBuilder().setContent(t))], flags: MessageFlags.IsComponentsV2 | (eph ? MessageFlags.Ephemeral : 0), allowedMentions: { parse: [] } });
+    const { card } = require('../ui');
+    const say = (t, eph) => i.reply({ components: [card(eph ? 0xED4245 : 0x5865F2, t.split('\n'))], flags: MessageFlags.IsComponentsV2 | (eph ? MessageFlags.Ephemeral : 0), allowedMentions: { parse: [] } });
     if (a !== 'voir') {
       if (!manage(i)) return deny(i);
       if (a === 'ajouter') {
@@ -89,7 +90,7 @@ defs.recompenses = {
       require('../store').save();
     }
     const list = d.rewards.slice().sort((x, y) => x.n - y.n);
-    return say(`## Récompenses d’invitations\n${list.length ? list.map(r => `**${r.n}** invitation${r.n > 1 ? 's' : ''} : <@&${r.role}>`).join('\n') : 'Aucune récompense pour l’instant.'}\n-# Admins : \`+recompenses ajouter 5 @rôle\`, \`+recompenses retirer 5\``);
+    return say(`## Récompenses d’invitations\n${list.length ? list.map(r => `**${r.n}** invitation${r.n > 1 ? 's' : ''} : <@&${r.role}>`).join('\n') : 'Aucune récompense pour l’instant.'}\n-\n-# Admins : \`+recompenses ajouter 5 @rôle\`, \`+recompenses retirer 5\``);
   }
 };
 

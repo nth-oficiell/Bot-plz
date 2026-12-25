@@ -196,7 +196,7 @@ const render = (guild, uid, s) => (s.view === 'option' ? renderOption(uid, s) : 
 
 // +msgrole : demande d'abord l'image (fichier joint ou lien), puis ouvre le même panneau que +rolemenu.
 async function openWithImage(message) {
-  const ask = await message.channel.send({ components: [new ContainerBuilder().setAccentColor(0x5865f2).addTextDisplayComponents(td('## Rolemenu avec image\nEnvoie l’image ou le GIF dans ce salon (fichier joint ou lien https). Tu as 2 minutes.\n-# Écris « non » pour continuer sans image.'))], flags: V2, allowedMentions: NONE }).catch(() => null);
+  const ask = await message.channel.send({ components: [require('./ui').card(0x5865F2, ['## Rolemenu avec image', 'Envoie l’image ou le GIF dans ce salon (fichier joint ou lien https). Tu as 2 minutes.', '-', '-# Écris « non » pour continuer sans image.'])], flags: V2, allowedMentions: NONE }).catch(() => null);
   const got = await message.channel.awaitMessages({ filter: (x) => x.author.id === message.author.id, max: 1, time: 120_000 }).catch(() => null);
   const reply = got?.first();
   const d = data(message.guild.id);

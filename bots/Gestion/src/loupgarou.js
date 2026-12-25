@@ -2,7 +2,7 @@
 // Tout passe par des containers et des réponses visibles seulement par la personne : aucun MP nécessaire.
 const crypto = require('crypto');
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, MessageFlags, PermissionFlagsBits, escapeMarkdown } = require('discord.js');
-const { td, sep, V2, ContainerBuilder } = require('./ui');
+const { card, td, sep, V2, ContainerBuilder } = require('./ui');
 
 const games = new Map(); // salon -> partie
 const MIN = 4, MAX = 16;
@@ -26,14 +26,7 @@ const label = t => String(t || '?').slice(0, 100);
 
 // Un container : des textes, des séparateurs (« - ») et des rangées de boutons.
 function box(color, parts) {
-  const c = new ContainerBuilder().setAccentColor(color);
-  for (const p of parts) {
-    if (!p) continue;
-    if (p === '-') c.addSeparatorComponents(sep());
-    else if (typeof p === 'string') c.addTextDisplayComponents(td(p));
-    else c.addActionRowComponents(p);
-  }
-  return c;
+  return card(color, parts);
 }
 const view = (color, ...parts) => ({ components: [box(color, parts)], flags: V2, allowedMentions: { parse: [] } });
 const secret = (text, ...rows) => ({ components: [box(COLOR.info, [text, ...rows])], flags: V2 | MessageFlags.Ephemeral });

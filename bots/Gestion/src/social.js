@@ -1,13 +1,10 @@
 // Mariages (+marier, +divorcer, +couple) et rappels (+rappel 10m texte, +rappels).
 const store = require('./store');
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
-const { td, sep, V2, ContainerBuilder } = require('./ui');
+const { card, td, V2, ContainerBuilder } = require('./ui');
 
 function box(color, parts, rows = []) {
-  const c = new ContainerBuilder().setAccentColor(color);
-  for (const p of parts) p === '-' ? c.addSeparatorComponents(sep()) : c.addTextDisplayComponents(td(p));
-  for (const r of rows) c.addActionRowComponents(r);
-  return { components: [c], flags: V2, allowedMentions: { parse: [] } };
+  return { components: [card(color, parts, rows)], flags: V2, allowedMentions: { parse: [] } };
 }
 const bad = t => ({ ...box(0xef4444, [t]), flags: V2 | MessageFlags.Ephemeral });
 async function post(i, p) { if (i.viaPrefix) return i.reply(p); const r = await i.reply({ ...p, withResponse: true }); return r?.resource?.message || i.fetchReply(); }
@@ -64,8 +61,7 @@ async function fire(client, gid, r) {
   timers.delete(r.id);
   store.set(gid, KEY, list(gid).filter(x => x.id !== r.id));
   const ch = await client.channels.fetch(r.channel).catch(() => null);
-  const p = { ...box(0xf59e0b, ['## Rappel', r.text, `-# Demandé ${`<t:${Math.floor(r.at / 1000)}:R>`}`]), allowedMentions: { users: [r.user] } };
-  p.components.unshift(new ContainerBuilder().addTextDisplayComponents(td(`<@${r.user}>`)));
+  const p = { ...box(0xf59e0b, ['## Rappel', `<@${r.user}>`, r.text, '-', `-# Demandé ${`<t:${Math.floor(r.at / 1000)}:R>`}`]), allowedMentions: { users: [r.user] } };
   if (ch?.isTextBased?.()) await ch.send(p).catch(() => {});
 }
 function arm(client, gid, r) {
