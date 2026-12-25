@@ -36,7 +36,7 @@ impl App {
                 }
             });
         });
-        self.facts(ui, &[("Identifiant Discord".into(), s(&me["id"])), ("Rôle".into(), if owner { "Owner : tous les bots".into() } else { "Client : ses bots".into() }), ("Connexion".into(), "Via Discord".into())]);
+        self.facts(ui, &[("Identifiant Discord".into(), s(&me["id"])), ("Rôle".into(), if owner { "Owner : tous les bots".into() } else if !list(&me["team"]).is_empty() { format!("Équipe : {} droit(s)", list(&me["team"]).len()) } else { "Client : ses bots".into() }), ("Connexion".into(), "Via Discord".into())]);
         let p = self.alerts.clone();
         if p.is_object() {
             card(ui, "Alertes sur ton téléphone", |ui| {
@@ -50,6 +50,7 @@ impl App {
                 hint(ui, "Si Discord est ouvert sur ton ordinateur, le téléphone peut rester muet : règle-le dans Discord, Notifications, « Délai d’inactivité ».");
             });
         }
+        if owner && !b(&me["clientMode"]) { self.team_card(ui); }
         hint(ui, format!("Pour renouveler un bot : /renewbot sur Discord{}. Ne partage jamais le token d’un bot.", if owner { " ou « Prolonger l’abonnement » sur sa page" } else { "" }));
     }
 

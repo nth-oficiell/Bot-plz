@@ -107,6 +107,7 @@ impl App {
                 }
             });
         } else { self.identity(ui, d); });
+        self.share_card(ui, d);
         if self.owner() { self.owner_tools(ui, d); } else { hint(ui, "Pour renouveler ce bot, utilise /renewbot sur Discord."); }
         let code = s(&d["code"]);
         if !code.is_empty() {
