@@ -4,7 +4,12 @@ use egui::{pos2, vec2, Align2, Color32, Key, Margin, Modifiers, Rect, Sense, Ui,
 
 const GAP: f32 = 12.0;
 /// La plus récente en premier. À compléter à chaque version.
-const NEWS: [(&str, &[(&str, &str, &str)]); 8] = [
+const NEWS: [(&str, &[(&str, &str, &str)]); 9] = [
+    ("3.4.0", &[
+        (ico::PEN, "Messages plus complets", "Message classique sans container, modèles à réutiliser, et envoi programmé à la date choisie (annulable)."),
+        (ico::SLIDERS, "Recherche plus large", "Ctrl K trouve aussi les serveurs et le client de chaque bot."),
+        (ico::SLIDERS, "Modules par serveur", "Dans les réglages d’un serveur : coupe l’économie, les mariages, les jeux, le captcha… d’un coup."),
+    ]),
     ("3.3.1", &[
         (ico::SLIDERS, "Plus fluide", "Le fond et son flou ne sont plus redessinés à chaque image : l’appli rame beaucoup moins."),
         (ico::SLIDERS, "Clic droit sur l’île", "Il ouvre directement les réglages de l’île."),
@@ -414,13 +419,19 @@ impl App {
         let words: Vec<String> = plain(q).split_whitespace().map(String::from).collect();
         for x in self.bots.iter() {
             let (id, name) = (i(&x["id"]), name_of(x));
-            all.push((name.clone(), format!("{}, n°{id}", s(&x["product"])), None, x.clone(), Jump::Go(Route::bot(id, "apercu"))));
+            let o = s(&x["owner"]["username"]);
+            all.push((name.clone(), if o.is_empty() { format!("{}, n°{id}", s(&x["product"])) } else { format!("{}, n°{id}, {o}", s(&x["product"])) }, None, x.clone(), Jump::Go(Route::bot(id, "apercu"))));
             if words.is_empty() { continue; }
             let no = format!("n°{id}");
             all.push((format!("Régler {name}"), no.clone(), None, x.clone(), Jump::Go(Route::bot(id, "reglages"))));
             if awake(x) { all.push((format!("Arrêter {name}"), no.clone(), None, x.clone(), Jump::Act("stop", id))); }
             if !blocked(x) { let on = awake(x); all.push((format!("{} {name}", if on { "Redémarrer" } else { "Démarrer" }), no, None, x.clone(), Jump::Act(if on { "restart" } else { "start" }, id))); }
         }
+        // Les serveurs aussi, comme la recherche du site.
+        if !words.is_empty() { for g in list(&self.servers["servers"]).iter() {
+            let bots: Vec<String> = list(&g["bots"]).iter().map(|b| if b.is_object() { s(&b["name"]) } else { s(b) }).filter(|n| !n.is_empty()).collect();
+            all.push((s(&g["name"]), if bots.is_empty() { "Serveur".into() } else { format!("Serveur, {}", bots.join(", ")) }, None, Value::Null, Jump::Go(Route::page("servers"))));
+        } }
         all.retain(|x| { let t = plain(&format!("{} {}", x.0, x.1)); words.iter().all(|w| t.contains(w.as_str())) });
         if let Some(w) = words.first() { all.sort_by_key(|x| !plain(&x.0).starts_with(w.as_str())); }
         all.truncate(9);
