@@ -4,7 +4,12 @@ use egui::{pos2, vec2, Align2, Color32, Key, Margin, Modifiers, Rect, Sense, Ui,
 
 const GAP: f32 = 12.0;
 /// La plus récente en premier. À compléter à chaque version.
-const NEWS: [(&str, &[(&str, &str, &str)]); 5] = [
+const NEWS: [(&str, &[(&str, &str, &str)]); 6] = [
+    ("3.2.0", &[
+        (ico::CLOCK, "Tickets", "Lis les tickets du support, réponds avec ton nom et ferme-les, sans ouvrir Discord."),
+        (ico::USER, "Équipe", "Dans « Mon compte », donne à quelqu’un une partie de tes droits : tickets, erreurs, blacklist…"),
+        (ico::BOT, "Partager un bot", "Sur la page d’un bot, un client peut donner l’accès à 5 amis au plus."),
+    ]),
     ("3.1.0", &[
         (ico::PICTURE, "Du vrai verre", "Les volets floutent ta bannière, la courbent au bord et brillent dans les coins, comme sur un iPhone. Les menus floutent aussi ce qu’il y a dessous."),
         (ico::STAR, "Bots favoris", "L’étoile sur la ligne d’un bot l’épingle en haut de la liste."),
@@ -41,9 +46,16 @@ impl App {
         look.extend([("monitor", "Performances", ico::PULSE, rgb(217, 119, 6)), ("errors", "Erreurs", ico::ERROR, rgb(229, 72, 77)), ("audit", "Historique", ico::CLOCK, rgb(107, 114, 128))]);
         let mut g = vec![("Gérer", vec![("overview", "Accueil", ico::HOME, rgb(123, 97, 255)), ("bots", if own { "Tous les bots" } else { "Mes bots" }, ico::BOT, rgb(47, 125, 246)), ("servers", "Serveurs", ico::SERVER, rgb(26, 156, 140))]), ("Surveiller", look)];
         if own {
-            let mut o: Vec<Page> = vec![("sales", "Ventes", ico::SALES, rgb(21, 147, 90)), ("manager", "Manager", ico::CUBE, rgb(154, 75, 220)), ("blacklist", "Blacklist", ico::BLOCK, rgb(75, 85, 99))];
+            let mut o: Vec<Page> = vec![("sales", "Ventes", ico::SALES, rgb(21, 147, 90)), ("manager", "Manager", ico::CUBE, rgb(154, 75, 220)), ("blacklist", "Blacklist", ico::BLOCK, rgb(75, 85, 99)), ("tickets", "Tickets", ico::CLOCK, rgb(47, 125, 246))];
             if self.me.as_ref().is_some_and(|m| b(&m["files"])) { o.push(("files", "Fichiers", ico::FOLDER, rgb(11, 132, 198))); }
             g.push(("Owner", o));
+        } else {
+            // Équipe : seulement les pages des droits donnés.
+            let mut o: Vec<Page> = vec![];
+            if self.can("sales") { o.push(("sales", "Ventes", ico::SALES, rgb(21, 147, 90))); }
+            if self.can("blacklist") { o.push(("blacklist", "Blacklist", ico::BLOCK, rgb(75, 85, 99))); }
+            if self.can("tickets") { o.push(("tickets", "Tickets", ico::CLOCK, rgb(47, 125, 246))); }
+            if !o.is_empty() { g.push(("Équipe", o)); }
         }
         g
     }
