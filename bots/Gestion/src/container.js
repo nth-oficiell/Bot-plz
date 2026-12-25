@@ -507,13 +507,35 @@ function homeContainer(userId, ctx, accent, sep) {
   return c.addActionRowComponents(new ActionRowBuilder().addComponents(links));
 }
 
+// Boutons du haut : emojis du bot racine (copiés sur ce bot), sinon emoji classique.
+const HELP_LIST_EMOJI = '1585976947056574605';
+const HELP_HOME_EMOJI = '1585974509289087016';
+
+function topRow(userId, key, client) {
+  const btn = (target, rootId, fallback) => {
+    const e = client?.emo?.(rootId);
+    return new ButtonBuilder().setCustomId(`help_btn:${userId}:${target}:top`)
+      .setEmoji(e ? { id: e.id, name: e.name, animated: e.animated } : fallback)
+      .setStyle(ButtonStyle.Secondary).setDisabled(key === target);
+  };
+  return new ActionRowBuilder().addComponents(btn('all', HELP_LIST_EMOJI, '📋'), btn('home', HELP_HOME_EMOJI, '🏠'));
+}
+
+// Toutes les commandes sur une seule page : noms seuls, groupés par thème.
+function allCommandsText(prefix) {
+  return Object.values(HELP_CATEGORIES).filter((c) => !c.home && c.commands.length).map((c) => {
+    const names = [...new Set(c.commands.map((x) => String(x.name).replace(/^\+/, '').split(' ')[0]))];
+    return `**${c.label}**\n${names.map((n) => (n.startsWith('/') ? n : prefix + n)).join(' · ')}`;
+  }).join('\n');
+}
+
 function renderHelp(userId, key = 'home', ctx = {}) {
   fillHelp();
   const gc = globalcfg.get();
   if (key === 'home' && gc.homePage === false) key = Object.keys(HELP_CATEGORIES).find((k) => !HELP_CATEGORIES[k].home) || 'home';
-  const cat = HELP_CATEGORIES[key] || HELP_CATEGORIES.home;
+  const cat = key === 'all' ? { label: 'Toutes les commandes', commands: [] } : HELP_CATEGORIES[key] || HELP_CATEGORIES.home;
   const prefix = ownerMod.guildPrefix(ctx.guild?.id) || config.prefix;
-  const list = cat.home ? '' : cat.commands.length
+  const list = key === 'all' ? allCommandsText(prefix) : cat.home ? '' : cat.commands.length
     ? cat.commands.map((c) => `· **\`${String(c.name).startsWith('+') ? prefix + String(c.name).slice(1) : c.name}\`**\n-# └ **${c.desc}**`).join('\n')
     : 'Aucune commande pour le moment.';
 
@@ -554,7 +576,7 @@ function renderHelp(userId, key = 'home', ctx = {}) {
   }
 
   return {
-    components: [banner, container, ...rows],
+    components: [topRow(userId, key, ctx.client), banner, container, ...rows],
     flags: MessageFlags.IsComponentsV2,
     allowedMentions: { parse: [] },
   };
