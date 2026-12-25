@@ -797,6 +797,36 @@
     return me.isOwner ? 'Owner' : (me.clientMode ? 'Client (mode owner en pause)' : 'Client');
   }
 
+  function can(right) { return Boolean(S.me?.team?.includes(right)); }
+
+  function teamHtml() {
+    if (!S.me?.isOwner || S.me.clientMode) return '';
+    const d = S.team;
+    if (!d) return `<div class="card"><h3 class="card-title">Équipe</h3><div class="empty">Chargement…</div></div>`;
+    const R = d.rights || {};
+    const rows = (d.members || []).map(m => `
+      <div class="list-row"><div class="list-main">
+        <div class="list-name">${esc(m.name)} <span class="muted small">${esc(m.id)}</span></div>
+        <div class="list-sub">${m.rights.map(r => esc(R[r] || r)).join(', ')}</div>
+      </div><div class="list-side"><button class="btn small" data-action="team-edit" data-id="${esc(m.id)}">Modifier</button><button class="btn small danger" data-action="team-remove" data-id="${esc(m.id)}">Retirer</button></div></div>`).join('');
+    const edit = (d.members || []).find(m => m.id === S.teamEdit);
+    return `
+      <div class="card">
+        <h3 class="card-title">Équipe</h3>
+        <p class="hint">Donne à quelqu’un une partie des droits d’owner. Jamais le manager, les fichiers, la maintenance, la suppression ou la prolongation des bots.</p>
+        ${rows ? `<div class="list">${rows}</div>` : '<div class="empty">Personne dans l’équipe pour l’instant.</div>'}
+        <form data-form="team" style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
+          <label class="field"><span>Identifiant Discord</span><input name="userId" inputmode="numeric" maxlength="20" value="${esc(edit?.id || '')}" placeholder="Ex. 123456789012345678"></label>
+          ${Object.entries(R).map(([k, label]) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="r" value="${esc(k)}" ${edit?.rights.includes(k) ? 'checked' : ''}> ${esc(label)}</label>`).join('')}
+          <div><button class="btn primary">${edit ? 'Enregistrer' : 'Ajouter à l’équipe'}</button></div>
+        </form>
+      </div>`;
+  }
+
+  async function loadTeam() {
+    try { S.team = await api('/api/team'); if (S.view === 'account') renderContent(); } catch (e) { toast(e.message, 'error'); }
+  }
+
   function accountHtml() {
     const me = S.me;
     return `
@@ -811,12 +841,13 @@
         </div>
         <div class="kv" style="margin-top:16px">
           <div class="mini"><span>ID Discord</span><b>${esc(me.id)}</b></div>
-          <div class="mini"><span>Rôle</span><b>${me.isOwner ? 'Owner : voit et gère tous les bots' : 'Client : voit et gère ses bots'}</b></div>
+          <div class="mini"><span>Rôle</span><b>${me.isOwner ? 'Owner : voit et gère tous les bots' : me.team?.length ? 'Équipe : ' + me.team.length + ' droit(s) donné(s) par un owner' : 'Client : voit et gère ses bots'}</b></div>
           <div class="mini"><span>Connexion</span><b>Via Discord</b></div>
         </div>
         <p class="hint" style="margin:12px 0 0">Pour renouveler un bot : <code>/renewbot</code> sur Discord${me.isOwner ? ' ou « Prolonger l’abonnement » dans « Gérer »' : ''}. Ne partage jamais le token d’un bot.</p>
       </div>
-      ${alertsHtml()}`;
+      ${alertsHtml()}
+      ${teamHtml()}`;
   }
 
   // Alertes en message privé Discord, pour le téléphone.
@@ -869,9 +900,11 @@
       ['bots', me.isOwner ? 'Tous les bots' : 'Mes bots'],
       ['servers', 'Serveurs'],
       ['errors', 'Erreurs'],
-      ...(me.isOwner ? [['blacklist', 'Blacklist'], ['tickets', 'Tickets']] : []),
+      ...(me.isOwner || can('blacklist') ? [['blacklist', 'Blacklist']] : []),
+      ...(me.isOwner || can('tickets') ? [['tickets', 'Tickets']] : []),
       ...(me.files ? [['files', 'Fichiers']] : []),
-      ...(me.isOwner ? [['sales', 'Ventes'], ['manager', 'Manager'], ['live', 'En direct']] : []),
+      ...(me.isOwner || can('sales') ? [['sales', 'Ventes']] : []),
+      ...(me.isOwner ? [['manager', 'Manager'], ['live', 'En direct']] : []),
       ['monitor', 'Performances'],
       ['audit', 'Historique'],
       ['account', 'Mon compte'],
@@ -2124,6 +2157,7 @@
     if (!S.me || !id) return;
     const views = ['overview', 'bots', 'servers', 'errors', 'audit', 'account', 'monitor'];
     if (S.me.isOwner) views.push('blacklist', 'live', 'sales', 'tickets');
+    for (const r of ['blacklist', 'sales', 'tickets']) if (can(r)) views.push(r);
     if (APP) views.push('app');
     if (S.me.files) views.push('files');
     if (!views.includes(id)) id = 'overview';
@@ -2137,6 +2171,7 @@
     if (c) { c.classList.add('enter'); setTimeout(() => c.classList.remove('enter'), 900); }
     if (!S.overview) loadAll();
     if (id === 'tickets') loadTickets();
+    if (id === 'account' && S.me.isOwner) loadTeam();
     loadMonitor();
   }
 
@@ -2145,14 +2180,14 @@
     try {
       const errUrl = S.errorBot ? `/api/errors?bot=${encodeURIComponent(S.errorBot)}` : '/api/errors';
       const reqs = [api('/api/overview'), api('/api/bots'), api('/api/servers'), api(errUrl), api('/api/audit')];
-      if (S.me.isOwner) reqs.push(api('/api/blacklist'));
+      if (S.me.isOwner || can('blacklist')) reqs.push(api('/api/blacklist'));
       const [overview, botsData, serversData, errorsData, auditData, blData] = await Promise.all(reqs);
       S.overview = overview;
       S.bots = botsData.bots || [];
       S.servers = serversData;
       S.errors = errorsData;
       S.audit = auditData;
-      if (S.me.isOwner) S.blacklist = blData || { items: [] };
+      if (S.me.isOwner || can('blacklist')) S.blacklist = blData || { items: [] };
       if (S.view !== 'bot' && S.view !== 'files' && S.view !== 'app' && S.view !== 'manager' && S.view !== 'sales') renderContent();
       else if (APP) APP.drawn();
     } catch (e) {
@@ -2305,6 +2340,14 @@
         const res = await api('/api/maintenance', { method: 'POST', body: { enabled: true, message } });
         toast(res.message || 'Maintenance activée.', 'success');
         await loadAll();
+        return;
+      }
+      if (kind === 'team') {
+        const userId = String(form.querySelector('[name=userId]')?.value || '').trim();
+        const rights = [...form.querySelectorAll('[name=r]:checked')].map(x => x.value);
+        if (!rights.length) return toast('Coche au moins un droit.', 'error');
+        const res = await api('/api/team', { method: 'POST', body: { userId, rights } });
+        toast(res.message || 'Équipe mise à jour.', 'success'); S.teamEdit = null; await loadTeam();
         return;
       }
       if (kind === 'ticket-reply') {
@@ -2576,6 +2619,11 @@
       } else if (action === 'maintenance-off') {
         S.confirm = { kind: 'maintenance-off', title: 'Désactiver la maintenance', text: 'Les achats et renouvellements seront de nouveau disponibles.', label: 'Désactiver', danger: false };
         renderModal();
+      } else if (action === 'team-edit') {
+        S.teamEdit = actionBtn.dataset.id; renderContent();
+      } else if (action === 'team-remove') {
+        const res = await api('/api/team', { method: 'POST', body: { userId: actionBtn.dataset.id, rights: [] } });
+        toast(res.message || 'Retiré.', 'success'); S.teamEdit = null; await loadTeam();
       } else if (action === 'ticket-open') {
         await loadTickets(actionBtn.dataset.id);
       } else if (action === 'ticket-close') {

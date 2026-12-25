@@ -16,6 +16,7 @@ const botsettings = require('./botsettings');
 const guildstats = require('./guildstats');
 const live = require('./live');
 const ptickets = require('./paneltickets');
+const team = require('./team');
 
 const ROOT = path.join(__dirname, '..');
 const WEB_DIR = path.join(ROOT, 'web');
@@ -1303,7 +1304,7 @@ async function statePayload(req) {
     const pub = await publicUser(uid);
     const realOwner = isOwnerId(uid);
     const owner = realOwner && !clientView(req);
-    user = { ...pub, isOwner: owner, realOwner, clientMode: realOwner && !owner, role: owner ? 'owner' : 'client', files: owner && filesEnabled() };
+    user = { ...pub, isOwner: owner, realOwner, clientMode: realOwner && !owner, role: owner ? 'owner' : 'client', files: owner && filesEnabled(), team: realOwner ? [] : team.rightsOf(uid) };
   }
   return {
     brand: s.brand,
@@ -1387,7 +1388,15 @@ async function handle(req, res) {
     return json(res, 200, { ok: true });
   }
   if (!uid) return json(res, 401, { error: 'Connexion requise.' });
-  const isOwner = effectiveOwner(req, uid);
+  let isOwner = effectiveOwner(req, uid);
+  // Un membre de l'équipe agit comme un owner, seulement sur les pages de ses droits.
+  const asTeam = !isOwner && !isOwnerId(uid) && team.rightsOf(uid).includes(team.rightFor(pathname));
+  if (asTeam) isOwner = true;
+  if (method === 'GET' && pathname === '/api/team') {
+    if (!isOwner || asTeam) return json(res, 403, { error: 'Réservé aux owners.' });
+    const members = await Promise.all(team.list().map(async m => { const p = await publicUser(m.id); return { ...m, name: p?.globalName || p?.username || m.name }; }));
+    return json(res, 200, { rights: team.RIGHTS, members });
+  }
 
   if (method === 'GET' && pathname === '/api/bots') {
     const list = sortViews(visibleSubs(uid, isOwner).map(s => botView(s, { owner: isOwner })));
@@ -1449,6 +1458,19 @@ async function handle(req, res) {
   const OWNER_ONLY = new Set(['/api/tickets/reply', '/api/tickets/close', '/api/refund', '/api/maintenance', '/api/errors/clear', '/api/blacklist', '/api/blacklist/remove']);
   if (method === 'POST' && OWNER_ONLY.has(pathname) && !isOwner) return json(res, 403, { ok: false, error: 'Action réservée aux owners.' });
 
+  if (method === 'POST' && pathname === '/api/team') {
+    if (!isOwner || asTeam) return json(res, 403, { ok: false, error: 'Réservé aux owners.' });
+    const parsed = await readBody();
+    if (!parsed) return;
+    const body = parsed.body;
+    const id = String(body?.userId || '').trim();
+    if (isOwnerId(id)) return json(res, 400, { ok: false, error: 'Cette personne est déjà owner.' });
+    const pub = /^\d{17,20}$/.test(id) ? await publicUser(id) : null;
+    const actor = await actorOf(uid);
+    const r = team.setMember(id, body?.rights, pub?.globalName || pub?.username, actor);
+    if (r.ok) logAudit(actor, 'team', `Équipe : ${pub?.username || id} → ${(body?.rights || []).join(', ') || 'retiré'}`);
+    return json(res, r.ok ? 200 : 400, r);
+  }
   if (method === 'POST' && pathname === '/api/bulk') {
     const parsed = await readBody();
     if (!parsed) return;
@@ -1694,7 +1716,7 @@ async function handle(req, res) {
       const parsed = await readBody();
       if (!parsed) return;
       const body = parsed.body;
-      if (['extend', 'suspend', 'unsuspend', 'delete'].includes(m[2]) && !isOwner) {
+      if ((['extend', 'suspend', 'unsuspend', 'delete'].includes(m[2]) && !isOwner) || (asTeam && ['extend', 'suspend', 'unsuspend', 'delete', 'token'].includes(m[2]))) {
         return json(res, 403, { ok: false, error: 'Action réservée aux owners.' });
       }
       const actor = await actorOf(uid);
