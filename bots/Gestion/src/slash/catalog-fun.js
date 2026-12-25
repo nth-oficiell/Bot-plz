@@ -225,6 +225,18 @@ defs.boutique = { name: 'boutique', description: 'Boutique de rôles à acheter 
     .addRoleOption(o => o.setName('role').setDescription('Le rôle')).addIntegerOption(o => o.setName('prix').setDescription('Prix (pour ajouter)').setMinValue(1)),
   execute: i => require('../economie').boutique(i) };
 
+const soc = () => require('../social');
+const who = (req) => b => b.addUserOption(o => o.setName('membre').setDescription('Le membre').setRequired(req));
+defs.marier = { name: 'marier', description: 'Demander un membre en mariage', category: 'fun', options: who(true), execute: i => soc().marier(i) };
+defs.divorcer = { name: 'divorcer', description: 'Divorcer', category: 'fun', execute: i => soc().divorcer(i) };
+defs.couple = { name: 'couple', description: 'Voir avec qui un membre est marié', category: 'fun', options: who(false), execute: i => soc().couple(i) };
+defs.rappel = { name: 'rappel', description: 'Te rappeler quelque chose plus tard', category: 'fun',
+  options: b => b.addStringOption(o => o.setName('duree').setDescription('Ex. 10m, 2h, 3j').setRequired(true)).addStringOption(o => o.setName('texte').setDescription('De quoi te rappeler').setRequired(true)),
+  execute: i => soc().rappel(i) };
+defs.rappels = { name: 'rappels', description: 'Voir ou effacer tes rappels', category: 'fun',
+  options: b => b.addStringOption(o => o.setName('action').setDescription('Que faire').addChoices({ name: 'voir', value: 'voir' }, { name: 'effacer', value: 'effacer' })),
+  execute: i => soc().rappels(i) };
+
 defs.stats = {
   name: 'stats',
   description: 'Tes statistiques vocales (ou celles d’un membre)',
