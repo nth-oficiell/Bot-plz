@@ -33,11 +33,6 @@ async function pendu(i) {
   const won = () => [...word].every(c => found.has(c));
   const menus = () => ['abcdefghijklm', 'nopqrstuvwxyz'].map((set, k) => row(new StringSelectMenuBuilder().setCustomId(`pd_${k}`).setPlaceholder(k ? 'Lettres N à Z' : 'Lettres A à M')
     .addOptions([...set].filter(c => !found.has(c) && !wrong.has(c)).map(c => ({ label: c.toUpperCase(), value: c }))).setDisabled(![...set].some(c => !found.has(c) && !wrong.has(c)))));
-  const draw = async (end) => {
-    const v = screen(end);
-    if (!game.image) return v;
-    return { ...v, files: [new AttachmentBuilder(await game.image(g), { name: 'plateau.png' })], attachments: [] };
-  };
   const screen = (end) => view(end === 'win' ? 0x2fa36b : end === 'lose' ? 0xd94a4a : 0x8b7cff, [
     `## Pendu\n${end ? '' : 'Tout le salon peut jouer : choisis une lettre.'}`, '-', STEPS[wrong.size], `# ${shown()}`,
     wrong.size ? `-# Lettres fausses : ${[...wrong].join(' ').toUpperCase()} (${wrong.size}/6)` : '-# Aucune erreur pour l’instant.',
@@ -62,6 +57,11 @@ async function duel(i, game) {
   if (!p2 || p2.bot || p2.id === p1.id) return i.reply(secret('Choisis un autre membre comme adversaire (pas toi ni un bot).'));
   const g = game.make();
   let turn = 0; const P = [p1, p2];
+  const draw = async (end) => {
+    const v = screen(end);
+    if (!game.image) return v;
+    return { ...v, files: [new AttachmentBuilder(await game.image(g), { name: 'plateau.png' })], attachments: [] };
+  };
   const screen = (end) => view(end ? (end === 'nul' ? 0x6b7280 : 0x2fa36b) : 0x8b7cff, [
     `## ${game.title}\n${nameOf(p1)} ${game.marks[0]}  contre  ${game.marks[1]} ${nameOf(p2)}`, '-',
     ...game.render(g, end),
