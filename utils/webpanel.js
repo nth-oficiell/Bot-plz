@@ -1333,12 +1333,12 @@ async function handle(req, res) {
     clearCookie(res, 'gp_view');
     return redirect(res, '/');
   }
+  if (method === 'GET' && (pathname === '/statut' || pathname === '/status')) return html(res, 200, statusPage());
   if (!pathname.startsWith('/api/')) {
     if (method === 'GET') return serveStatic(res, pathname);
     return json(res, 405, { error: 'Méthode non autorisée.' });
   }
   if (method === 'GET' && pathname === '/api/state') return json(res, 200, await statePayload(req));
-  if (method === 'GET' && (pathname === '/statut' || pathname === '/status')) return html(res, 200, statusPage());
   if (method === 'POST' && pathname === '/api/app/session') {
     const session = appSession(await readJson(req, 4096));
     return session ? json(res, 200, session) : json(res, 400, { error: 'Connexion expirée, recommence.' });
