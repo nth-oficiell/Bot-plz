@@ -34,7 +34,7 @@ function left(ms) {
   const d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60;
   return [d && `**${d}** j`, (d || h) && `**${h}** h`, `**${m}** min`].filter(Boolean).join(' ');
 }
-const reboursView = r => { const l = left(r.when - Date.now()); return box(l ? 0x8b5cf6 : 0x22c55e, [`## ⏳ ${r.title}`, l ? `Plus que ${l}` : '## 🎉 C’est maintenant !', `-# ${ts(r.when)}`]); };
+const reboursView = r => { const l = left(r.when - Date.now()); return box(l ? 0x8b5cf6 : 0x22c55e, [`## ${r.title}`, l ? `Plus que ${l}` : '## C’est maintenant !', `-# ${ts(r.when)}`]); };
 
 async function tick(client, gid, r) {
   timers.delete(r.id);
@@ -75,7 +75,7 @@ async function programmer(i) {
   if (items(i.guildId).filter(x => x.kind === 'msg').length >= 25) return i.reply(bad('25 messages programmés maximum.'));
   const r = { id: newId(), kind: 'msg', channel: ch.id, text, when: at, by: i.user.id };
   put(i.guildId, items(i.guildId).concat(r)); arm(i.client, i.guildId, r);
-  return i.reply(box(0x3b82f6, ['## 🗓️ Message programmé', `Dans <#${ch.id}> le ${ts(at)} (${ts(at, 'R')}).`, '-', text.slice(0, 300)]));
+  return i.reply(box(0x3b82f6, ['## Message programmé', `Dans <#${ch.id}> le ${ts(at)} (${ts(at, 'R')}).`, '-', text.slice(0, 300)]));
 }
 
 async function programmes(i) {
@@ -87,7 +87,7 @@ async function programmes(i) {
     clearTimeout(timers.get(r.id)); timers.delete(r.id); put(i.guildId, l.filter(x => x.id !== r.id));
     return i.reply(box(0x6b7280, ['C’est annulé.']));
   }
-  return i.reply({ ...box(0x3b82f6, ['## 🗓️ Programmés', l.length ? l.map((r, k) => `**${k + 1}.** ${r.kind === 'msg' ? '✉️' : '⏳'} <#${r.channel}> ${ts(r.when, 'R')} — ${(r.text || r.title).slice(0, 60)}`).join('\n') : 'Rien de programmé.', '-# `+programmes <numéro>` pour annuler.']), flags: V2 | MessageFlags.Ephemeral });
+  return i.reply({ ...box(0x3b82f6, ['## Programmés', l.length ? l.map((r, k) => `**${k + 1}.** ${r.kind === 'msg' ? 'Message' : 'Rebours'} ·<#${r.channel}> ${ts(r.when, 'R')} — ${(r.text || r.title).slice(0, 60)}`).join('\n') : 'Rien de programmé.', '-# `+programmes <numéro>` pour annuler.']), flags: V2 | MessageFlags.Ephemeral });
 }
 
 async function rebours(i) {

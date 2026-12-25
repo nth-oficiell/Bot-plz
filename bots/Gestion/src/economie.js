@@ -5,7 +5,7 @@ const { td, sep, V2, ContainerBuilder } = require('./ui');
 
 const KEY = 'economie';
 const DAY = 24 * 3600_000;
-const COIN = '🪙';
+const COIN = 'pièces';
 const data = gid => store.get(gid, KEY, { users: {}, shop: [] });
 const acct = (d, uid) => (d.users[uid] ??= { coins: 0, last: 0, streak: 0 });
 const fmt = n => Number(n).toLocaleString('fr-FR');
@@ -26,13 +26,13 @@ async function daily(i) {
   a.streak = now - a.last < 2 * DAY ? a.streak + 1 : 1;
   const gain = 100 + Math.min(a.streak - 1, 6) * 25;
   a.coins += gain; a.last = now; store.save();
-  return i.reply(ok(`## ${COIN} Récompense du jour`, `Tu gagnes **${fmt(gain)}** pièces.`, `Série : **${a.streak} jour${a.streak > 1 ? 's' : ''}** · Solde : **${fmt(a.coins)}**`));
+  return i.reply(ok(`##Récompense du jour`, `Tu gagnes **${fmt(gain)}** pièces.`, `Série : **${a.streak} jour${a.streak > 1 ? 's' : ''}** · Solde : **${fmt(a.coins)}**`));
 }
 
 async function solde(i) {
   const u = i.options.getUser('membre') || i.user;
   const a = acct(data(i.guildId), u.id);
-  return i.reply(ok(`## ${COIN} Solde de <@${u.id}>`, `**${fmt(a.coins)}** pièces`));
+  return i.reply(ok(`## Solde de <@${u.id}>`, `**${fmt(a.coins)}** pièces`));
 }
 
 async function pay(i) {
@@ -42,13 +42,13 @@ async function pay(i) {
   const d = data(i.guildId), from = acct(d, i.user.id);
   if (from.coins < n) return i.reply(bad(`Tu n’as que **${fmt(from.coins)}** pièces.`));
   from.coins -= n; acct(d, u.id).coins += n; store.save();
-  return i.reply(ok(`## ${COIN} Paiement envoyé`, `<@${i.user.id}> a donné **${fmt(n)}** pièces à <@${u.id}>.`));
+  return i.reply(ok(`## Paiement envoyé`, `<@${i.user.id}> a donné **${fmt(n)}** pièces à <@${u.id}>.`));
 }
 
 async function riches(i) {
   const top = Object.entries(data(i.guildId).users).filter(([, a]) => a.coins > 0).sort((a, b) => b[1].coins - a[1].coins).slice(0, 10);
-  const medals = ['🥇', '🥈', '🥉'];
-  return i.reply(ok(`## ${COIN} Les plus riches`, top.length ? top.map(([id, a], k) => `${medals[k] || `**${k + 1}.**`} <@${id}> — ${fmt(a.coins)}`).join('\n') : 'Personne n’a encore de pièces. Lance `+daily` !'));
+  const medals = [];
+  return i.reply(ok(`## Les plus riches`, top.length ? top.map(([id, a], k) => `${medals[k] || `**${k + 1}.**`} <@${id}> — ${fmt(a.coins)}`).join('\n') : 'Personne n’a encore de pièces. Lance `+daily` !'));
 }
 
 async function donner(i) {
@@ -84,10 +84,10 @@ async function boutique(i) {
     if (a.coins < item.prix) return i.reply(bad(`Il te faut **${fmt(item.prix)}** pièces, tu en as **${fmt(a.coins)}**.`));
     try { await member.roles.add(item.role, 'Achat boutique'); } catch { return i.reply(bad('Je n’arrive pas à donner ce rôle (permissions ?).')); }
     a.coins -= item.prix; store.save();
-    return i.reply(ok(`## 🛍️ Achat réussi`, `Tu as maintenant <@&${item.role}>.`, `Solde : **${fmt(a.coins)}**`));
+    return i.reply(ok(`## Achat réussi`, `Tu as maintenant <@&${item.role}>.`, `Solde : **${fmt(a.coins)}**`));
   }
   const list = d.shop.filter(x => i.guild.roles.cache.has(x.role)).sort((a, b) => a.prix - b.prix);
-  return i.reply(ok('## 🛍️ Boutique de rôles', list.length ? list.map(x => `<@&${x.role}> — **${fmt(x.prix)}** ${COIN}`).join('\n') : 'Rien en vente pour l’instant.', '-',
+  return i.reply(ok('## Boutique de rôles', list.length ? list.map(x => `<@&${x.role}> — **${fmt(x.prix)}** ${COIN}`).join('\n') : 'Rien en vente pour l’instant.', '-',
     '-# Acheter : `+boutique acheter @rôle` · Admins : `+boutique ajouter @rôle prix`, `+boutique retirer @rôle`'));
 }
 

@@ -1,3 +1,4 @@
+const { ContainerBuilder, TextDisplayBuilder, MessageFlags } = require('discord.js');
 const { PermissionFlagsBits: P } = require('discord.js');
 const store = require('./store');
 const owners = require('./owners');
@@ -5,7 +6,7 @@ const buyers = require('./buyers');
 const logs = require('./logs');
 
 const KEY = 'automod';
-const DEFAULTS = { antilink: false, antiinvite: false, antiscam: true };
+const DEFAULTS = { antilink: false, antiinvite: false, antiscam: true, words: [] };
 const LINKS = /(https?:\/\/|www\.)\S+/i;
 const INVITES = /(discord\.(gg|com\/invite|me)\/|discordapp\.com\/invite\/)\S+/i;
 // Liens d'arnaque connus : faux Nitro, faux Steam, faux Discord. Bloqués partout, sauf si +antiscam off.
@@ -40,6 +41,30 @@ async function punish(message, reason) {
   );
 }
 
+// Filtre de mots à paliers : 1re fois le message est effacé, puis 10 min, 1 h et 1 jour d'exclusion. Compté sur 24 h.
+const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/[@4]/g, 'a').replace(/3/g, 'e').replace(/[1!|]/g, 'i').replace(/0/g, 'o').replace(/[$5]/g, 's').replace(/7/g, 't');
+const strikes = new Map();
+const TIERS = [0, 10 * 60_000, 3600_000, 86400_000];
+const tierText = ['message effacé', 'exclu 10 min', 'exclu 1 h', 'exclu 1 jour'];
+function badWord(content, words) {
+  const n = norm(content), squeezed = n.replace(/[^a-z0-9]/g, '');
+  return words.find(w => { const x = norm(w).trim(); if (!x) return false; return x.includes(' ') ? n.includes(x) : new RegExp(`(^|[^a-z0-9])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`).test(n) || (x.length >= 5 && squeezed.includes(x)); });
+}
+async function filterWords(message, words) {
+  const w = badWord(message.content, words);
+  if (!w) return false;
+  const k = `${message.guild.id}:${message.author.id}`, now = Date.now();
+  const list = (strikes.get(k) || []).filter(t => now - t < 86400_000); list.push(now); strikes.set(k, list);
+  const level = Math.min(list.length, TIERS.length) - 1;
+  if (TIERS[level]) await message.member?.timeout(TIERS[level], `Filtre de mots (${list.length}e fois)`).catch(() => {});
+  await punish(message, `Mot interdit (${list.length}e fois en 24 h : ${tierText[level]})`);
+  const c = new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(`<@${message.author.id}> ce mot est interdit ici. ${level ? `Tu es ${tierText[level]}.` : 'La prochaine fois, ce sera une exclusion.'}`));
+  const warn = await message.channel.send({ components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { users: [message.author.id] } }).catch(() => null);
+  if (warn) setTimeout(() => warn.delete().catch(() => {}), 8000).unref?.();
+  return true;
+}
+
 async function onMessage(message) {
   if (!message.guild || message.author?.bot || !message.author) return false;
   const s = { ...DEFAULTS, ...(store.peek(message.guild.id, KEY) || {}) };
@@ -50,6 +75,8 @@ async function onMessage(message) {
     await punish(message, 'Lien d’arnaque (faux Nitro, faux Steam…)');
     return true;
   }
+
+  if (s.words?.length && await filterWords(message, s.words)) return true;
 
   if (s.antiinvite && INVITES.test(content)) {
     await punish(message, 'Invitation Discord interdite');
@@ -62,4 +89,4 @@ async function onMessage(message) {
   return false;
 }
 
-module.exports = { KEY, DEFAULTS, settings, onMessage, isScam };
+module.exports = { KEY, DEFAULTS, settings, onMessage, isScam, badWord };
