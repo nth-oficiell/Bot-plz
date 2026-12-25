@@ -27,15 +27,15 @@ const name = (guild, id) => guild.members.cache.get(id)?.displayName || guild.me
 function rows(guild, kind) {
   if (kind === 'msgs') {
     return levels.ranking(guild.id).slice().sort((a, b) => b.messages - a.messages).slice(0, 10)
-      .map(e => ({ name: name(guild, e.id), value: `${e.messages} msg` }));
+      .map(e => ({ name: name(guild, e.id), value: `${e.messages} msg`, amount: e.messages }));
   }
   if (kind === 'duos') {
     return Object.entries(voicestats.duoTotals(guild.id)).sort((a, b) => b[1] - a[1]).slice(0, 10)
-      .map(([pk, ms]) => { const [a, b] = pk.split('|'); return { name: `${name(guild, a)} + ${name(guild, b)}`, value: voicestats.fmt(ms) }; });
+      .map(([pk, ms]) => { const [a, b] = pk.split('|'); return { name: `${name(guild, a)} + ${name(guild, b)}`, value: voicestats.fmt(ms), amount: ms }; });
   }
   const t = voicestats.totals(guild.id);
   return Object.entries(t).filter(([, ms]) => ms > 0).sort((a, b) => b[1] - a[1]).slice(0, 10)
-    .map(([id, ms]) => ({ name: name(guild, id), value: voicestats.fmt(ms) }));
+    .map(([id, ms]) => ({ name: name(guild, id), value: voicestats.fmt(ms), amount: ms }));
 }
 
 async function renderChannel(guild, kind) {
