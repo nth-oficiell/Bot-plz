@@ -505,4 +505,8 @@ defs.say = {
   }
 };
 
+defs.graphique = { name: 'graphique', description: 'Graphique des commandes utilisées sur le serveur', category: 'info',
+  options: b => b.addIntegerOption(o => o.setName('jours').setDescription('Nombre de jours (3 à 30)').setMinValue(3).setMaxValue(30)),
+  execute: i => require('../cmdstats').graphique(i) };
+
 module.exports = defs;

@@ -138,6 +138,7 @@ function build(def) {
   const command = {
     data: builder,
     async execute(i, client, sub) {
+      try { require('./cmdstats').count(i.guildId, def.name); } catch {}
       try {
         if (!i.viaPrefix && i.guild && i.member) {
           const permissions = require('./permissions');
