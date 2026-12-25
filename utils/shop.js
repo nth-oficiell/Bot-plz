@@ -80,7 +80,9 @@ const couponState = code => {
   if (!key || !coupon) return { ok: false, error: 'Code promo introuvable.' };
   if (coupon.active === false) return { ok: false, error: 'Ce code promo est désactivé.' };
   if (coupon.expiresAt && coupon.expiresAt < Date.now()) return { ok: false, error: 'Ce code promo a expiré.' };
-  if (coupon.maxUses > 0 && (coupon.uses || 0) >= coupon.maxUses) return { ok: false, error: "Ce code promo a atteint sa limite d'utilisation." };
+  // Les commandes pas encore validées comptent aussi : un code à usage unique ne sert pas à deux paniers en même temps.
+  const pending = (data.orders || []).filter(o => o.coupon === key && ['awaiting_payment', 'awaiting_proof', 'proof_sent'].includes(o.status)).length;
+  if (coupon.maxUses > 0 && (coupon.uses || 0) + pending >= coupon.maxUses) return { ok: false, error: "Ce code promo a atteint sa limite d'utilisation." };
   return { ok: true, code: key, coupon };
 };
 const resolveCoupon = code => {
@@ -366,7 +368,7 @@ function grantOrder(order) {
 }
 
 module.exports = {
-  sessions, getS, products, allProducts, isHiddenProduct, price, durLabel, fmt, subtotal, total, count, methodLabel, orderId,
+  bulkOff, sessions, getS, products, allProducts, isHiddenProduct, price, durLabel, fmt, subtotal, total, count, methodLabel, orderId,
   coupons, normalizeCode, couponState, couponDiscount, couponLabel, couponModal, maintenanceInfo,
   buildCart, addModal, removeModal, buildRecap, buildValidation, buildRenewPick, buildRenewDur, proofView, grantOrder, shopCatalog
 };

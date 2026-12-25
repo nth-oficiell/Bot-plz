@@ -11,7 +11,10 @@ const warned = { disk: false, mem: false };
 function usage() {
   let disk = null;
   try { const s = fs.statfsSync('/'); disk = Math.round(100 * (1 - s.bavail / s.blocks)); } catch {}
-  const mem = Math.round(100 * (1 - os.freemem() / os.totalmem()));
+  // MemAvailable compte le cache que Linux peut libérer : plus juste que la mémoire « libre ».
+  let free = os.freemem();
+  try { const m = /MemAvailable:\s+(\d+)/.exec(fs.readFileSync('/proc/meminfo', 'utf8')); if (m) free = Number(m[1]) * 1024; } catch {}
+  const mem = Math.round(100 * (1 - free / os.totalmem()));
   return { disk, mem };
 }
 
@@ -29,7 +32,7 @@ const eur = n => `${Number(n || 0).toFixed(2).replace('.', ',')} €`;
 
 function weekly() {
   const now = Date.now(), week = 7 * 86400000;
-  const sold = data.orders.filter(o => o.status === 'accepted' && (o.acceptedAt || 0) > now - week);
+  const sold = data.orders.filter(o => o.status === 'accepted' && (o.acceptedAt || o.createdAt || 0) > now - week);
   const money = sold.reduce((a, o) => a + Number(o.total || 0), 0);
   const fresh = data.subs.filter(s => (s.createdAt || 0) > now - week).length;
   const live = data.subs.filter(s => !s.expired && s.expiresAt > now);

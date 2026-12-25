@@ -141,7 +141,7 @@ module.exports = {
     const order = {
       id: S.orderId(), userId: i.user.id, kind: source === 'renew' ? 'renew' : 'buy',
       items: items.map(x => ({ ...x })), subtotal: base, total: finalTotal,
-      coupon: coupon ? S.normalizeCode(s.coupon) : null, discount: Math.round((base - finalTotal) * 100) / 100,
+      coupon: coupon ? S.normalizeCode(s.coupon) : null, bulk: S.bulkOff(items), discount: Math.round((base - S.bulkOff(items) - finalTotal) * 100) / 100,
       method: method.id, status: 'awaiting_payment', createdAt: Date.now()
     };
     data.orders.push(order);
