@@ -229,4 +229,56 @@ defs.bypass = {
   }
 };
 
+defs.agecompte = {
+  name: 'agecompte',
+  description: 'Expulser les comptes Discord trop récents à leur arrivée',
+  category: 'protection',
+  perms: P.Administrator,
+  options: b => b.addIntegerOption(o => o.setName('jours').setDescription('Âge minimum en jours (0 pour désactiver)').setRequired(true).setMinValue(0).setMaxValue(365)),
+  execute: i => {
+    if (!panelAllowed(i)) return deny(i);
+    const n = i.options.getInteger('jours') || 0;
+    antiraid.settings(i.guildId).minAge = n;
+    store.save();
+    return respond(i, { body: n ? `Les comptes de moins de **${n} jour${n > 1 ? 's' : ''}** seront expulsés à leur arrivée (avec un MP pour expliquer).` : 'L’âge minimum du compte est **désactivé**.', ephemeral: false });
+  }
+};
+
+// Lockdown : plus personne (sauf le staff) ne peut écrire. Les permissions d'avant sont gardées pour tout remettre.
+defs.lockdown = {
+  name: 'lockdown',
+  description: 'Bloquer ou rouvrir tous les salons écrits du serveur',
+  category: 'protection',
+  perms: P.Administrator,
+  options: b => b.addStringOption(o => o.setName('etat').setDescription('on ou off').setRequired(true).addChoices(...ONOFF)),
+  execute: async i => {
+    if (!panelAllowed(i)) return deny(i);
+    const on = i.options.getString('etat') === 'on', g = i.guild, s = antiraid.settings(g.id);
+    if (on === !!s.lockdown) return respond(i, { body: on ? 'Le serveur est **déjà** en lockdown.' : 'Le serveur n’est pas en lockdown.', ephemeral: true });
+    if (!i.viaPrefix) await i.deferReply();
+    const chans = g.channels.cache.filter(c => c.isTextBased?.() && !c.isThread?.() && c.permissionOverwrites);
+    let done = 0;
+    if (on) {
+      const before = {};
+      for (const c of chans.values()) {
+        const o = c.permissionOverwrites.cache.get(g.id);
+        before[c.id] = o ? (o.allow.has(P.SendMessages) ? 'allow' : o.deny.has(P.SendMessages) ? 'deny' : 'none') : 'none';
+        if (before[c.id] === 'deny') continue;
+        if (await c.permissionOverwrites.edit(g.id, { SendMessages: false }, { reason: `Lockdown par ${i.user.tag}` }).then(() => true).catch(() => false)) done++;
+      }
+      s.lockdown = before;
+    } else {
+      for (const [id, was] of Object.entries(s.lockdown || {})) {
+        const c = g.channels.cache.get(id);
+        if (!c || was === 'deny') continue;
+        if (await c.permissionOverwrites.edit(g.id, { SendMessages: was === 'allow' ? true : null }, { reason: `Fin du lockdown par ${i.user.tag}` }).then(() => true).catch(() => false)) done++;
+      }
+      s.lockdown = null;
+    }
+    store.save();
+    const body = on ? `🔒 **Lockdown activé** : ${done} salon${done > 1 ? 's' : ''} bloqué${done > 1 ? 's' : ''}. Fais \`${prefix(i)}lockdown off\` pour rouvrir.` : `🔓 **Lockdown terminé** : ${done} salon${done > 1 ? 's' : ''} rouvert${done > 1 ? 's' : ''}.`;
+    return respond(i, { body, ephemeral: false });
+  }
+};
+
 module.exports = defs;
