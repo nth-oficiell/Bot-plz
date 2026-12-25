@@ -57,7 +57,7 @@ module.exports = {
 
   // Moyens de paiement (id libre, label affiche)
   paymentMethods: [
-    { id: 'paypal', label: 'PayPal' },
+    { id: 'paypal', label: 'PayPal', link: 'https://paypal.me/darkvalor256' },
     { id: 'iban', label: 'Virement / IBAN' },
   ],
 
