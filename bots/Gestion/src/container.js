@@ -489,9 +489,8 @@ function homeContainer(userId, ctx, accent, sep) {
   const head = new SectionBuilder().addTextDisplayComponents(
     td(`# Glow Bots\nBienvenue <@${userId}> ! Retrouve ici toutes les fonctions du bot, rangées par thème.`),
   );
-  const avatar = ctx.client?.user?.displayAvatarURL?.({ size: 256 });
-  if (avatar) head.setThumbnailAccessory(new ThumbnailBuilder().setURL(avatar));
-  else head.setButtonAccessory(new ButtonBuilder().setCustomId('help_noop').setLabel(prefix).setStyle(ButtonStyle.Secondary).setDisabled(true));
+  // Le bouton liste prend la place de la photo du bot, en haut à droite.
+  head.setButtonAccessory(helpButton(userId, 'all', ctx.client));
 
   const c = paint(accent)
     .addSectionComponents(head)
@@ -501,7 +500,7 @@ function homeContainer(userId, ctx, accent, sep) {
     .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
       new MediaGalleryItemBuilder().setURL(HELP_HOME_IMAGE || config.helpGif)))
     .addSeparatorComponents(sep())
-    .addSectionComponents(footerSection(userId, 'home', ctx.client, `-# Astuce : \`${prefix}helpall\` liste ce que tu peux utiliser · \`<x>\` obligatoire · \`[x]\` facultatif`));
+    .addTextDisplayComponents(td(`-# Astuce : \`${prefix}helpall\` liste ce que tu peux utiliser · \`<x>\` obligatoire · \`[x]\` facultatif`));
 
   const links = [new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Support').setURL(ownerMod.SUPPORT)];
   if (ctx.client?.user?.id) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Inviter le bot').setURL(ownerMod.inviteUrl(ctx.client)));
@@ -515,15 +514,19 @@ const HELP_HOME_IMAGE = '';
 const HELP_LIST_EMOJI = '1585976947056574605';
 const HELP_HOME_EMOJI = '1585974509289087016';
 
+// Bouton liste ('all') ou home.
+function helpButton(userId, target, client) {
+  const e = client?.emo?.(target === 'home' ? HELP_HOME_EMOJI : HELP_LIST_EMOJI);
+  return new ButtonBuilder().setCustomId(`help_btn:${userId}:${target}:top`)
+    .setEmoji(e ? { id: e.id, name: e.name, animated: e.animated } : target === 'home' ? '🏠' : '📋')
+    .setStyle(ButtonStyle.Secondary);
+}
+
 // Pied de page avec un bouton à droite : liste, ou home quand la liste est affichée.
 function footerSection(userId, key, client, content) {
-  const target = key === 'all' ? 'home' : 'all';
-  const e = client?.emo?.(target === 'home' ? HELP_HOME_EMOJI : HELP_LIST_EMOJI);
   return new SectionBuilder()
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(content))
-    .setButtonAccessory(new ButtonBuilder().setCustomId(`help_btn:${userId}:${target}:top`)
-      .setEmoji(e ? { id: e.id, name: e.name, animated: e.animated } : target === 'home' ? '🏠' : '📋')
-      .setStyle(ButtonStyle.Secondary));
+    .setButtonAccessory(helpButton(userId, key === 'all' ? 'home' : 'all', client));
 }
 
 // Toutes les commandes sur une seule page : noms seuls, groupés par thème.
