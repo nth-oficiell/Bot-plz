@@ -764,7 +764,15 @@
         </div>
         <p class="hint" style="margin:12px 0 0">Pour renouveler un bot : <code>/renewbot</code> sur Discord${me.isOwner ? ' ou « Prolonger l’abonnement » dans « Gérer »' : ''}. Ne partage jamais le token d’un bot.</p>
       </div>
+      ${APP ? '' : glassHtml()}
       ${alertsHtml()}`;
+  }
+
+  // Verre plus clair ou plus teinté : gardé sur cet appareil (l'appli Windows a son propre curseur).
+  const glassNow = () => { const v = Number(localStorage.getItem('gp_glass') ?? 45); return v >= 0 && v <= 100 ? v : 45; };
+  const setGlass = v => document.documentElement.style.setProperty('--v', String(v / 100));
+  function glassHtml() {
+    return `<div class="card"><h3 class="card-title">Style du verre</h3><label class="glass-row"><span>Clair</span><input type="range" min="0" max="100" step="5" value="${glassNow()}" data-glass aria-label="Transparence du verre, de clair à teinté"><span>Teinté</span></label></div>`;
   }
 
   // Alertes en message privé Discord, pour le téléphone.
@@ -876,6 +884,11 @@
     document.documentElement.classList.toggle('menu-open', open);
     const b = document.querySelector('[data-action="menu"]');
     if (b) b.setAttribute('aria-expanded', String(open));
+  }
+
+  if (!APP) {
+    setGlass(glassNow());
+    document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.glass !== undefined) { localStorage.setItem('gp_glass', e.target.value); setGlass(e.target.value); } });
   }
 
   function render() {
@@ -2319,7 +2332,8 @@
     if (actionBtn) {
       const action = actionBtn.dataset.action;
       if (action === 'close-modal') {
-        if (target !== actionBtn) return;
+        // Un clic dans la fenêtre remonte jusqu'au fond : seul le fond lui-même, ou un bouton et son icône, ferme.
+        if (actionBtn.classList.contains('modal-backdrop') && target !== actionBtn) return;
         closeModal();
       } else if (action === 'back-detail') {
         S.modal = null;
@@ -2353,13 +2367,13 @@
         S.confirm = { kind: 'manager-restart', title: 'Redémarrer le manager ?', text: 'Tous les bots s’arrêtent puis reviennent tout seuls, en une minute environ.', label: 'Redémarrer' };
         renderModal();
       } else if (action === 'alert-test') {
-        toast((await api('/api/alerts', { method: 'POST', body: { test: true } })).message, 'success');
+        try { toast((await api('/api/alerts', { method: 'POST', body: { test: true } })).message, 'success'); } catch (err) { toast(err.message, 'error'); }
       } else if (action === 'backup-make' || action === 'backup-send') {
         actionBtn.disabled = true;
-        try { await backupAct({ action: action.slice(7), name: actionBtn.dataset.name }); } finally { actionBtn.disabled = false; }
+        try { await backupAct({ action: action.slice(7), name: actionBtn.dataset.name }); } catch (err) { toast(err.message, 'error'); } finally { actionBtn.disabled = false; }
       } else if (action === 'backup-open') {
-        S.backupOpen = { name: actionBtn.dataset.name, bots: (await api(`/api/manager/backups?name=${encodeURIComponent(actionBtn.dataset.name)}`)).bots };
-        drawBackups();
+        const name = actionBtn.dataset.name;
+        try { S.backupOpen = { name, bots: (await api(`/api/manager/backups?name=${encodeURIComponent(name)}`)).bots }; drawBackups(); } catch (err) { toast(err.message, 'error'); }
       } else if (action === 'backup-close') {
         S.backupOpen = null; S.backupList = true;
         drawBackups();
