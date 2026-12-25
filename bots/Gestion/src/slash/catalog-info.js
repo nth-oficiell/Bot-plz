@@ -166,20 +166,25 @@ defs.onepage = {
   description: 'Afficher toutes les commandes du bot sur une seule page',
   category: 'info',
   execute: i => {
-    const prefix = require('../owner').guildPrefix(i.guildId);
-    const groups = prefixGroups();
-    const total = prefixTotal(groups) + 1;
-    const body = [
-      `**Commandes :** ${total} (${total - 1} en préfixe · 1 slash : \`/mybot\`)`,
-      '',
-      groups.map(g => `**${g.label} (${g.names.length})**\n${g.names.map(n => `\`${n}\``).join(', ')}`).join('\n\n'),
-      '',
-      `**Slash (1)**`,
-      `\`/mybot\` : informations du bot et de l'abonnement`,
-      '',
-      `-# Ajoute le préfixe \`${prefix}\` devant une commande.`
-    ].join('\n');
-    return respond(i, { title: 'Toutes les commandes', body, color: COLORS.blue, footer: 'Glow Bots • Gestion', ephemeral: false });
+    const slash = require('./index');
+    const all = slash.all(true);
+    const tickets = ['ticket', 'claim', 'unclaim', 'close', 'reopen', 'rename', 'transcript', 'stars', 'ticketadd', 'ticketremove'];
+    const normal = all.filter(c => !slash.defs[c.name]?.prefixOnly);
+    const prefixOnly = all.filter(c => slash.defs[c.name]?.prefixOnly);
+    const prefix = botconfig.get().prefix || '+';
+    const line = list => list.map(c => `${prefix}${c.name}`).join(' · ');
+    const groups = Object.entries(slash.LABELS).map(([key, label]) => {
+      const list = normal.filter(c => c.category === key).sort((a, b) => a.name.localeCompare(b.name));
+      if (!list.length) return null;
+      return `__**${label}**__\n${line(list)}`;
+    }).filter(Boolean);
+    const known = new Set(Object.keys(slash.LABELS));
+    const extra = normal.filter(c => !known.has(c.category)).sort((a, b) => a.name.localeCompare(b.name));
+    if (extra.length) groups.push(`__**Autres**__\n${line(extra)}`);
+    if (prefixOnly.length) groups.push(`__**Giveaway**__\n${line(prefixOnly)}`);
+    groups.push(`__**Gestion des tickets**__\n${tickets.map(t => `${prefix}${t}`).join(' · ')}`);
+    const body = groups.join('\n');
+    return respond(i, { title: 'Toutes les commandes', body, color: COLORS.blue, footer: 'NexStudio • Gestion', ephemeral: false });
   }
 };
 
