@@ -487,7 +487,7 @@ function homeContainer(userId, ctx, accent, sep) {
   const td = (t) => new TextDisplayBuilder().setContent(t);
 
   const head = new SectionBuilder().addTextDisplayComponents(
-    td(`# Glow Bots\nBienvenue <@${userId}> ! Retrouve ici toutes les fonctions du bot, rangées par thème.`),
+    td(`# Glow Bots\nBienvenue <@${userId}> ! Choisis un thème dans le menu ci-dessous.`),
   );
   // Le bouton liste prend la place de la photo du bot, en haut à droite.
   head.setButtonAccessory(helpButton(userId, 'all', ctx.client));
@@ -500,7 +500,7 @@ function homeContainer(userId, ctx, accent, sep) {
     .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
       new MediaGalleryItemBuilder().setURL(HELP_HOME_IMAGE || config.helpGif)))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(`-# Astuce : \`${prefix}helpall\` liste ce que tu peux utiliser · \`<x>\` obligatoire · \`[x]\` facultatif`));
+    .addTextDisplayComponents(td(`-# Tape \`${prefix}helpall\` pour voir tes commandes`));
 
   const links = [new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Support').setURL(ownerMod.SUPPORT)];
   if (ctx.client?.user?.id) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Inviter le bot').setURL(ownerMod.inviteUrl(ctx.client)));
@@ -568,7 +568,7 @@ function renderHelp(userId, key = 'home', ctx = {}) {
       .addSeparatorComponents(sep())
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(list.slice(0, 3900)))
       .addSeparatorComponents(sep())
-      .addSectionComponents(footerSection(userId, key, ctx.client, `-# Préfixe actuel : ${prefix}  ·  © Glow Bots`));
+      .addSectionComponents(footerSection(userId, key, ctx.client, `-# \`<x>\` obligatoire · \`[x]\` facultatif\n-# Préfixe actuel : ${prefix}  ·  © Glow Bots`));
 
   const entries = Object.entries(HELP_CATEGORIES).filter(([, c]) => !(c.home && gc.homePage === false));
   const rows = [];
@@ -581,7 +581,7 @@ function renderHelp(userId, key = 'home', ctx = {}) {
   } else {
     rows.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder()
       .setCustomId(`help_menu:${userId}`)
-      .setPlaceholder(`• ${cat.label}`)
+      .setPlaceholder(cat.home ? 'Choisis un thème' : `• ${cat.label}`)
       .addOptions(entries.slice(0, 25).map(([value, c]) =>
         new StringSelectMenuOptionBuilder().setLabel(`• ${c.label}`).setValue(value)))));
   }
