@@ -764,15 +764,7 @@
         </div>
         <p class="hint" style="margin:12px 0 0">Pour renouveler un bot : <code>/renewbot</code> sur Discord${me.isOwner ? ' ou « Prolonger l’abonnement » dans « Gérer »' : ''}. Ne partage jamais le token d’un bot.</p>
       </div>
-      ${APP ? '' : glassHtml()}
       ${alertsHtml()}`;
-  }
-
-  // Verre plus clair ou plus teinté : gardé sur cet appareil (l'appli Windows a son propre curseur).
-  const glassNow = () => { const v = Number(localStorage.getItem('gp_glass') ?? 45); return v >= 0 && v <= 100 ? v : 45; };
-  const setGlass = v => document.documentElement.style.setProperty('--v', String(v / 100));
-  function glassHtml() {
-    return `<div class="card"><h3 class="card-title">Style du verre</h3><label class="glass-row"><span>Clair</span><input type="range" min="0" max="100" step="5" value="${glassNow()}" data-glass aria-label="Transparence du verre, de clair à teinté"><span>Teinté</span></label></div>`;
   }
 
   // Alertes en message privé Discord, pour le téléphone.
@@ -884,11 +876,6 @@
     document.documentElement.classList.toggle('menu-open', open);
     const b = document.querySelector('[data-action="menu"]');
     if (b) b.setAttribute('aria-expanded', String(open));
-  }
-
-  if (!APP) {
-    setGlass(glassNow());
-    document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.glass !== undefined) { localStorage.setItem('gp_glass', e.target.value); setGlass(e.target.value); } });
   }
 
   function render() {
@@ -2646,6 +2633,11 @@
   });
 
   // ---------------------------------- démarrage ----------------------------------
+
+  // Avec une bannière, la barre du haut s'efface en haut de page et redevient pleine dès qu'on descend.
+  const scrolled = () => document.documentElement.classList.toggle('scrolled', scrollY > 24);
+  addEventListener('scroll', scrolled, { passive: true });
+  scrolled();
 
   async function boot() {
     try {
