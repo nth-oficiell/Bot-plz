@@ -1,6 +1,6 @@
 const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, SectionBuilder, ChannelSelectMenuBuilder, RoleSelectMenuBuilder,
-  StringSelectMenuBuilder, StringSelectMenuOptionBuilder, ModalBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, LabelBuilder, ChannelType, MessageFlags, PermissionFlagsBits: P,
+  StringSelectMenuBuilder, StringSelectMenuOptionBuilder, ModalBuilder, LabelBuilder, ChannelType, MessageFlags, PermissionFlagsBits: P,
 } = require('discord.js');
 const store = require('./store');
 const owners = require('./owners');
@@ -15,9 +15,7 @@ const NONE = { parse: [] };
 const sessions = new Map(); // id du message -> { view, opt, isNew }
 const DANGEROUS = [P.Administrator, P.ManageGuild, P.ManageRoles, P.ManageChannels, P.ManageWebhooks, P.BanMembers, P.KickMembers, P.ModerateMembers, P.ManageMessages, P.MentionEveryone];
 
-const blank = () => ({ multiple: true, channelId: null, mode: 'auto', messageId: null, type: 'buttons', style: 'toggle', required: [], forbidden: [], container: [], options: [], image: '' });
-// L'image (+msgrole) en haut du message du rolemenu.
-const gallery = (url) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(url));
+const blank = () => ({ multiple: true, channelId: null, mode: 'auto', messageId: null, type: 'buttons', style: 'toggle', required: [], forbidden: [], container: [], options: [] });
 function data(guildId) {
   const d = store.get(guildId, KEY, { draft: blank(), menus: {} });
   d.draft = Object.assign(blank(), d.draft);
@@ -72,15 +70,10 @@ function menuRows(m) {
 }
 
 function autoPayload(m) {
-  let c;
-  if (m.mode === 'container' && m.container.length) {
-    c = containerFrom(m.container);
-    if (m.image) c.components.unshift(gallery(m.image));
-  } else {
-    c = new ContainerBuilder().setAccentColor(0x5865f2);
-    if (m.image) c.addMediaGalleryComponents(gallery(m.image));
-    c.addTextDisplayComponents(td(`Choisis un rôle\n${m.options.map((o) => `${o.emoji || '▫️'} • <@&${o.roleId}>`).join('\n')}`));
-  }
+  const c = m.mode === 'container' && m.container.length
+    ? containerFrom(m.container)
+    : new ContainerBuilder().setAccentColor(0x5865f2).addTextDisplayComponents(
+      td(`Choisis un rôle\n${m.options.map((o) => `${o.emoji || '▫️'} • <@&${o.roleId}>`).join('\n')}`));
   return { components: [c, ...menuRows(m)], flags: V2, allowedMentions: NONE };
 }
 
@@ -135,9 +128,8 @@ function renderMain(guild, uid) {
     })
     : [new StringSelectMenuOptionBuilder().setValue('none').setLabel('Aucune option')]);
   const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## Paramètres du rolemenu'))
-    .addSectionComponents(section(`**Image en haut du message**\n${m.image ? '[image choisie](' + m.image + ')' : 'Aucune'}`, btn(id('img'), 'Changer', ButtonStyle.Secondary)))
-    .addSectionComponents(section('**Multiples rôles**', btn(id('multi'), m.multiple ? 'Oui' : 'Non', m.multiple ? ButtonStyle.Success : ButtonStyle.Danger)))
+    .addTextDisplayComponents(td('## ⚙️ Paramètres du rolemenu'))
+    .addSectionComponents(section('**Multiples rôles**', btn(id('multi'), null, m.multiple ? ButtonStyle.Success : ButtonStyle.Danger, m.multiple ? '✅' : '❌')))
     .addTextDisplayComponents(td('**Message**'))
     .addActionRowComponents(row(channel))
     .addActionRowComponents(row(pick('msg', 'Choisir le message du panel', m.mode === 'message')))
@@ -153,24 +145,24 @@ function renderMain(guild, uid) {
     .addActionRowComponents(roleSelect(id('forb'), guild, m.forbidden))
     .addTextDisplayComponents(td('**Options**'))
     .addActionRowComponents(row(opts))
-    .addActionRowComponents(row(btn(id('validate'), 'Valider', ButtonStyle.Success), btn(id('addopt'), 'Ajouter une option', ButtonStyle.Primary).setDisabled(m.options.length >= 25)))
-    .addActionRowComponents(row(btn(id('reset'), 'Tout réinitialiser', ButtonStyle.Secondary)));
+    .addActionRowComponents(row(btn(id('validate'), 'Valider', ButtonStyle.Success, '✅'), btn(id('addopt'), 'Ajouter une option', ButtonStyle.Primary, '➕').setDisabled(m.options.length >= 25)))
+    .addActionRowComponents(row(btn(id('reset'), 'Tout réinitialiser', ButtonStyle.Secondary, '♻️')));
   return { components: [c], flags: V2, allowedMentions: NONE };
 }
 
 function renderOption(uid, sess) {
   const o = sess.opt;
   const id = (a) => `rmb_${a}:${uid}`;
-  const line = (label, value, action) => section(`**${label}**\n${value}`, btn(id(action), 'Modifier', ButtonStyle.Secondary));
+  const line = (label, value, action) => section(`**${label}**\n${value}`, btn(id(action), null, ButtonStyle.Secondary, '✏️'));
   const c = new ContainerBuilder()
-    .addSectionComponents(section('## Paramètres d\'option', btn(id('oreset'), 'Réinitialiser', ButtonStyle.Secondary)))
+    .addSectionComponents(section('## ⚙️ Paramètres d\'option', btn(id('oreset'), null, ButtonStyle.Secondary, '♻️')))
     .addSectionComponents(line('Rôle cible', o.roleId ? `<@&${o.roleId}>` : 'Aucun', 'orole'))
     .addSectionComponents(line('Texte *(bouton & sélecteur)*', o.text || 'Aucun', 'otext'))
     .addSectionComponents(line('Description *(sélecteur seulement)*', o.description || 'Aucune description', 'odesc'))
     .addSectionComponents(line('Emoji', o.emoji || 'Aucun', 'oemoji'))
     .addSectionComponents(line('Couleur *(bouton seulement)*', T.COLORS[o.color].label, 'ocolor'))
-    .addActionRowComponents(row(btn(id('osave'), 'Valider l\'option', ButtonStyle.Success).setDisabled(!o.roleId)))
-    .addActionRowComponents(row(btn(id('odel'), 'Supprimer l\'option', ButtonStyle.Secondary).setDisabled(sess.isNew), btn(id('oback'), 'Retour', ButtonStyle.Secondary)));
+    .addActionRowComponents(row(btn(id('osave'), 'Valider l\'option', ButtonStyle.Success, '✅').setDisabled(!o.roleId)))
+    .addActionRowComponents(row(btn(id('odel'), 'Supprimer l\'option', ButtonStyle.Secondary, '❌').setDisabled(sess.isNew), btn(id('oback'), 'Retour', ButtonStyle.Secondary, '↩️')));
   return { components: [c], flags: V2, allowedMentions: NONE };
 }
 
@@ -178,37 +170,21 @@ function renderContainer(guild, uid) {
   const items = data(guild.id).draft.container;
   const id = (a) => `rmb_${a}:${uid}`;
   const preview = containerFrom(items).addSeparatorComponents(sep()).addTextDisplayComponents(td(`-# ${costOf(items)}/${MAX_COST} composants utilisés`));
-  const add = (value, label) => new StringSelectMenuOptionBuilder().setValue(value).setLabel(label);
+  const add = (value, label, emoji) => new StringSelectMenuOptionBuilder().setValue(value).setLabel(label).setEmoji(emoji);
   const menu = new StringSelectMenuBuilder().setCustomId(id('csel')).setPlaceholder('Sélectionnez une option').addOptions(
-    add('section', 'Ajouter une section'), add('button', 'Ajouter un bouton (lien)'),
-    add('sep', 'Ajouter un séparateur'), add('text', 'Ajouter un texte'));
+    add('section', 'Ajouter une section', '🧱'), add('button', 'Ajouter un bouton (lien)', '🔗'),
+    add('sep', 'Ajouter un séparateur', '➖'), add('text', 'Ajouter un texte', '💬'));
   return {
     components: [preview, row(menu), row(
       btn(id('cundo'), 'Retirer le dernier', ButtonStyle.Danger).setDisabled(!items.length),
-      btn(id('cclear'), 'Tout vider', ButtonStyle.Secondary).setDisabled(!items.length),
-      btn(id('cback'), 'Retour au panel', ButtonStyle.Primary))],
+      btn(id('cclear'), null, ButtonStyle.Secondary, '🗑️').setDisabled(!items.length),
+      btn(id('cback'), 'Retour au panel', ButtonStyle.Primary, '↩️'))],
     flags: V2,
     allowedMentions: NONE,
   };
 }
 
 const render = (guild, uid, s) => (s.view === 'option' ? renderOption(uid, s) : s.view === 'container' ? renderContainer(guild, uid) : renderMain(guild, uid));
-
-// +msgrole : demande d'abord l'image (fichier joint ou lien), puis ouvre le même panneau que +rolemenu.
-async function openWithImage(message) {
-  const ask = await message.channel.send({ components: [require('./ui').card(0x5865F2, ['## Rolemenu avec image', 'Envoie l’image ou le GIF dans ce salon (fichier joint ou lien https). Tu as 2 minutes.', '-', '-# Écris « non » pour continuer sans image.'])], flags: V2, allowedMentions: NONE }).catch(() => null);
-  const got = await message.channel.awaitMessages({ filter: (x) => x.author.id === message.author.id, max: 1, time: 120_000 }).catch(() => null);
-  const reply = got?.first();
-  const d = data(message.guild.id);
-  if (!reply) { ask?.delete().catch(() => {}); return message.channel.send({ content: 'Temps écoulé : relance `+msgrole`.', allowedMentions: NONE }).catch(() => {}); }
-  const att = reply.attachments.find((a) => a.contentType?.startsWith('image/'));
-  const url = att?.url || (reply.content.match(/https:\/\/\S+/) || [])[0] || '';
-  d.draft.image = /^non$/i.test(reply.content.trim()) ? '' : url;
-  if (!d.draft.image && !/^non$/i.test(reply.content.trim())) return message.channel.send({ content: 'Je n’ai pas trouvé d’image dans ton message : relance `+msgrole`.', allowedMentions: NONE }).catch(() => {});
-  store.save();
-  ask?.delete().catch(() => {});
-  return open(message);
-}
 
 async function open(message) {
   const sent = await message.channel.send(renderMain(message.guild, message.author.id)).catch((e) => console.error('[+rolemenu]', e));
@@ -218,7 +194,6 @@ async function open(message) {
 const TITLE = 'Rolemenu Builder';
 const form = (name, label, input) => modal(`rmb_m_${name}`, TITLE, [[label, input]]);
 const modals = {
-  img: (m) => form('img', 'Lien de l’image ou du GIF (vide pour retirer)', short('v', false, { max: 500, placeholder: 'https://…', value: m.image || '' })),
   msg: () => form('msg', 'ID du message', short('v', true, { max: 25, placeholder: 'Exemple : 1232287527998849125' })),
   orole: () => new ModalBuilder().setCustomId('rmb_m_orole').setTitle(TITLE).addLabelComponents(
     new LabelBuilder().setLabel('Rôle cible').setRoleSelectMenuComponent(new RoleSelectMenuBuilder().setCustomId('v').setPlaceholder('Sélectionne un rôle cible').setRequired(true))),
@@ -268,9 +243,6 @@ async function onBuilder(i) {
     };
     if (a.startsWith('m_o') && !s.opt) return err('Session expirée.');
     switch (a) {
-      case 'm_img':
-        if (v() && !/^https:\/\/\S+$/i.test(v())) return err('Le lien doit commencer par https://');
-        m.image = v(); return refresh();
       case 'm_msg':
         if (!/^\d{17,20}$/.test(v())) return err('ID invalide.');
         m.messageId = v(); m.mode = 'message'; return refresh();
@@ -315,7 +287,6 @@ async function onBuilder(i) {
 
   if (a.startsWith('type_')) m.type = a.slice(5);
   else if (a.startsWith('style_')) m.style = a.slice(6);
-  else if (a === 'img') return show(modals.img(m));
   else if (a === 'msg') return show(modals.msg());
   else if (['orole', 'otext', 'odesc', 'oemoji', 'ocolor'].includes(a)) return s.opt ? show(modals[a](s.opt)) : err('Session expirée.');
   else if (a === 'validate') return publish(i);
@@ -394,4 +365,4 @@ async function onReaction(reaction, user, added) {
   await apply(member, menu, [opt], action).catch((e) => console.error('[rolemenu]', e));
 }
 
-module.exports = { open, openWithImage, onInteraction, onReaction };
+module.exports = { open, onInteraction, onReaction };

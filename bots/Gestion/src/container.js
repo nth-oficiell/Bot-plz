@@ -693,7 +693,7 @@ async function runCommand(message, cmd, parts) {
   }
   if (cmd === 'msgrole') {
     if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id) && !message.member?.permissions?.has(PermissionFlagsBits.ManageRoles)) return;
-    return require('./rolemenu').openWithImage(message).catch((e) => console.error('[+msgrole]', e));
+    return require('./msgrole').openWithImage(message).catch((e) => console.error('[+msgrole]', e));
   }
   if (cmd === 'soutien') {
     if (!isAllowed(message.member, message.author.id)) return;
@@ -744,6 +744,7 @@ async function onInteraction(interaction) {
     if (interaction.customId?.startsWith('er_')) return await salonsroles.onInteraction(interaction);
     if (interaction.customId?.startsWith('ut_')) return await require('./utility').onInteraction(interaction);
     if (/^rmb?_/.test(interaction.customId || '')) return await require('./rolemenu').onInteraction(interaction);
+    if (/^mrb?_/.test(interaction.customId || '')) return await require('./msgrole').onInteraction(interaction);
     if (interaction.customId?.startsWith('ow_')) return await ownerMod.onInteraction(interaction);
     if (interaction.customId?.startsWith('mm_')) return await modmail.onInteraction(interaction);
     if (interaction.customId?.startsWith('gw_')) return await giveaway.onInteraction(interaction);
