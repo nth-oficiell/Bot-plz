@@ -227,6 +227,10 @@ defs.serverinfo = {
   }
 };
 
+// +vocal @rôle : qui n'est pas en vocal parmi ce rôle, avec un bouton pour les mentionner.
+defs.vocal = { name: 'vocal', description: 'Voir et mentionner les membres d’un rôle qui ne sont pas en vocal', category: 'info',
+  options: b => b.addRoleOption(o => o.setName('role').setDescription('Le rôle').setRequired(true)), execute: i => require('../vocal').command(i) };
+
 // +vc : statistiques du serveur en container. L'emoji choisi est gardé pour ce serveur.
 defs.vc = {
   name: 'vc',

@@ -4,7 +4,7 @@
 const DEFAULT_INVITE = 'glowbots';
 const OK_MS = 30 * 60 * 1000;
 const RETRY_MS = 2 * 60 * 1000;
-let cache = { url: null, until: 0 };
+let cache = { url: null, icon: null, until: 0 };
 let pending = null;
 
 function inviteCode() {
@@ -25,10 +25,12 @@ async function refresh(client) {
     const invite = await client.fetchInvite(inviteCode());
     const url = imageOf(invite.guild) || imageOf(client.guilds.cache.get(invite.guild?.id));
     if (!url) console.warn('[web] Le serveur de l\'invitation n\'a pas de bannière : fond normal gardé.');
-    cache = { url, until: Date.now() + OK_MS };
+    const g = invite.guild || client.guilds.cache.get(invite.guild?.id);
+    const icon = g?.iconURL?.({ extension: 'png', size: 512, forceStatic: true }) || null;
+    cache = { url, icon, until: Date.now() + OK_MS };
   } catch (e) {
     console.warn(`[web] Bannière du serveur illisible (${e.message}).`);
-    cache = { url: cache.url, until: Date.now() + RETRY_MS };
+    cache = { url: cache.url, icon: cache.icon, until: Date.now() + RETRY_MS };
   }
 }
 
@@ -42,4 +44,7 @@ async function url(client) {
   return cache.url;
 }
 
-module.exports = { url };
+// L'icône du même serveur (pour le statut Discord de l'appli), lue en même temps que la bannière.
+const icon = () => cache.icon;
+
+module.exports = { url, icon };
