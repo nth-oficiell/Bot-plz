@@ -6,6 +6,7 @@ const op = require('../src/op');
 module.exports = {
   name: 'messageCreate',
   async execute(message) {
+    try { require('../src/msgstats').onMessage(message); } catch (e) { console.error('[msgstats]', e); }
     if (await op.handleMessage(message)) return;
     try {
       if (await antiraid.onMessage(message)) return;

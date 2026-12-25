@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { COLORS, respond, fail, P } = require('../slash-core');
+const { COLORS, respond, fail, P, isBotOwner, isBotBuyer } = require('../slash-core');
 
 const pick = arr => arr[crypto.randomInt(0, arr.length)];
 const scoreOf = str => crypto.createHash('md5').update(String(str)).digest().readUInt32BE(0) % 101;
@@ -215,39 +215,48 @@ defs.stats = {
 
 defs.live = {
   name: 'live',
-  description: 'Classements en direct : catégorie + salons top-voc / top-msgs / top-duos',
+  description: 'Classements en direct : salons top-voc, top-msgs et top-duos',
   category: 'fun',
-  perms: P.Administrator,
   options: b => b
-    .addStringOption(o => o.setName('action').setDescription('créer, arrêter ou fond').addChoices(
-      { name: 'Créer les salons', value: 'create' },
+    .addStringOption(o => o.setName('action').setDescription('Créer par défaut').addChoices(
+      { name: 'Créer les salons', value: 'creer' },
       { name: 'Arrêter', value: 'stop' },
-      { name: 'Changer le fond', value: 'bg' },
+      { name: 'Changer le fond', value: 'fond' },
     ))
-    .addStringOption(o => o.setName('fond').setDescription('Lien d’une image de fond (https, png ou jpg) — vide pour enlever'))
-    .addStringOption(o => o.setName('classement').setDescription('Quel classement pour le fond').addChoices(
-      { name: 'Tous', value: 'all' }, { name: 'Vocal', value: 'voc' }, { name: 'Messages', value: 'msgs' }, { name: 'Duos', value: 'duos' },
-    )),
+    .addStringOption(o => o.setName('image').setDescription('Lien d’une image PNG ou JPG, ou « off » pour l’enlever'))
+    .addStringOption(o => o.setName('classement').setDescription('Pour quel classement (tous par défaut)').addChoices(
+      { name: 'Tous', value: 'tous' }, { name: 'Vocal', value: 'voc' }, { name: 'Messages', value: 'msgs' }, { name: 'Duos', value: 'duos' },
+    ))
+    .addAttachmentOption(o => o.setName('fichier').setDescription('Ou envoie directement l’image de fond')),
   execute: async i => {
-    const member = i.member;
-    const allowed = require('../owners').isOwner(i.user.id) || member?.permissions?.has(P.Administrator);
-    if (!allowed) return fail(i, "Tu n'as pas la permission.");
+    const allowed = isBotOwner(i.user) || isBotBuyer(i.user) || require('../permctx').isBypass() || i.member?.permissions?.has(P.Administrator);
+    if (!allowed) return fail(i, "Tu n'as pas la permission d'utiliser cette commande.");
     const live = require('../live');
-    const action = (i.options.getString?.('action')) || 'create';
-    if (action === 'stop') { live.stop(i.guildId); return respond(i, { body: 'Classements en direct arrêtés. Les salons restent, tu peux les supprimer à la main.', ephemeral: false }); }
-    if (action === 'bg') {
-      const url = (i.options.getString?.('fond') || '').trim();
-      const kind = i.options.getString?.('classement') || 'all';
-      if (url && !/^https:\/\/.+\.(png|jpe?g)(\?.*)?$/i.test(url)) return fail(i, 'Donne un lien https qui finit par .png, .jpg ou .jpeg.');
-      live.setBg(i.guildId, kind, url);
-      return respond(i, { body: url ? `Fond mis à jour (${kind === 'all' ? 'tous les classements' : kind}). Il s’appliquera à la prochaine mise à jour.` : 'Fond enlevé.', ephemeral: false });
+    const action = i.options.getString('action') || 'creer';
+    if (action === 'stop') {
+      live.stop(i.guildId);
+      return respond(i, { title: 'Classements arrêtés', body: 'Les salons restent en place. Tu peux les supprimer, ou relancer les classements avec `live`.' });
     }
-    await (i.deferReply?.({}).catch(() => {}));
-    const extra = !live.imageAvailable() ? '\n-# (Les images ont besoin du module `pureimage` côté hébergeur ; en attendant, les classements s’affichent en texte.)' : '';
+    if (action === 'fond') {
+      let link = (i.options.getString('image') || '').trim();
+      let pick = i.options.getString('classement') || 'tous';
+      // « +live fond voc » avec une image jointe : le mot donné est le classement.
+      if (['tous', 'voc', 'msgs', 'duos'].includes(link.toLowerCase())) { pick = link.toLowerCase(); link = ''; }
+      link = link || i.options.getAttachment('fichier')?.url || '';
+      const off = link.toLowerCase() === 'off';
+      if (!off && !/^https:\/\/\S+$/i.test(link)) return fail(i, 'Joins une image PNG ou JPG, donne son lien https, ou écris `off` pour enlever le fond.');
+      await i.deferReply();
+      const r = await live.setBg(i.guildId, pick === 'tous' ? 'all' : pick, off ? '' : link);
+      if (!r.ok) return fail(i, r.error);
+      return respond(i, { title: off ? 'Fond enlevé' : 'Fond changé', body: 'Tu le verras sur les images dans les 30 secondes.' });
+    }
+    await i.deferReply();
     const r = await live.create(i.guild);
-    if (!r.ok) return i.editReply ? i.editReply(r.error) : respond(i, { body: r.error, ephemeral: false });
-    const msg = `Classements en direct créés dans **${live.CAT_NAME}** : les salons **top-voc**, **top-msgs** et **top-duos** se mettent à jour toutes les 30 secondes. Change le fond avec \`/live\` action « Changer le fond ».${extra}`;
-    return i.editReply ? i.editReply(msg) : respond(i, { body: msg, ephemeral: false });
+    if (!r.ok) return fail(i, r.error);
+    return respond(i, {
+      title: 'Classements en direct',
+      body: `${r.channels.map(id => `<#${id}>`).join('\n')}\n\nLes images se mettent à jour toutes les 30 secondes.\nPour changer le fond : \`live fond\` avec une image jointe${live.imageAvailable() ? '' : '\n\nLe module `pureimage` n’est pas installé : les classements s’affichent en texte.'}`,
+    });
   },
 };
 
