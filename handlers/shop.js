@@ -5,6 +5,7 @@ const { data, save } = require('../utils/db');
 const { text, sep, v2, v2e } = require('../utils/ui');
 const S = require('../utils/shop');
 const runner = require('../utils/runner');
+const rewards = require('../utils/rewards');
 const { ts } = require('../utils/ui');
 
 const { isStaff: staffCheck } = require('../utils/perms');
@@ -50,6 +51,7 @@ module.exports = {
     const s = S.getS(i.user.id);
     const ex = s.cart.find(x => x.product === product && x.months === months);
     if (ex) ex.qty += qty; else s.cart.push({ product, months, qty });
+    s.touched = Date.now(); s.reminded = false;
     return i.update(v2(S.buildCart(s.cart, s.coupon)));
   },
 
@@ -174,6 +176,7 @@ module.exports = {
     o.status = 'accepted';
     o.acceptedAt = Date.now();
     save();
+    const extras = rewards.afterOrder(o, granted);
     for (const g of granted) {
       if (g.sub.token && !g.sub.expired && !g.sub.suspended) runner.start(g.sub);
     }
@@ -185,6 +188,9 @@ module.exports = {
       sep(),
       text(`Votre paiement a été accepté (commande \`${o.id}\`).\n\n${lines}\n\n**Pour démarrer votre bot :** faites \`/changetoken\`, choisissez le bot non setup puis collez le token.\nRetrouvez vos bots avec \`/mybots\`.\n\n-# Conservez vos codes de récupération : ils servent à \`/recupbot\` si votre compte Discord est banni et expirent avec l'abonnement.`)
     ]));
+    // Le reçu en PDF, puis les cadeaux (fidélité, parrainage) à chaque personne concernée.
+    await dm(i.client, o.userId, { content: '🧾 Ton reçu :', files: [new AttachmentBuilder(rewards.receipt(o, granted), { name: `recu-${o.id}.pdf` })] });
+    for (const e of extras) await dm(i.client, e.to, { content: e.text });
     return i.update(v2(S.proofView(o, 'accepted', i.user.id)));
   },
 
