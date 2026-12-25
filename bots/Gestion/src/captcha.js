@@ -43,6 +43,8 @@ async function setup(i) {
 
 async function onInteraction(i) {
   const cfg = store.peek(i.guildId, 'captcha');
+  // Module coupé depuis le site : plus de vérification sur ce serveur.
+  if ((i.client.panelConf?.(i.guildId)?.cmdModsOff || []).includes('captcha')) return i.reply(secret('La vérification est désactivée sur ce serveur.'));
   if (!cfg) return i.reply(secret('La vérification n’est plus configurée ici.'));
   if (i.member.roles.cache.has(cfg.role)) return i.reply(secret('Tu es déjà vérifié·e.'));
   if (i.customId === 'cap_go') {
