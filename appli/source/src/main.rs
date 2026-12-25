@@ -256,6 +256,10 @@ mod desk {
             }
             Event::PanelError(t) => ui(|u| u.panel_error(t)),
             Event::Pulse { bots, alerts, fallen } => {
+                // L'icône du serveur peut manquer au premier essai (le manager la lit en arrière-plan) : on redemande.
+                static LAST: AtomicU64 = AtomicU64::new(0);
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+                if with(|a| a.icon.is_empty() && !a.token.is_empty()) && now - LAST.load(Ordering::Relaxed) >= 60 { LAST.store(now, Ordering::Relaxed); find_app_id(); }
                 let (up, all, h) = (bots.iter().filter(|b| b.up()).count(), bots.len(), hwnd());
                 let show = with(|a| { if a.token.is_empty() { return None; } a.bots = Some(bots); a.fallen = fallen; Some(a.s.on("alertes")) });
                 let Some(show) = show else { return };
