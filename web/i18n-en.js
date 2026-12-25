@@ -197,6 +197,9 @@ window.GLOW_EN = {
 "Pages":"Pages",
 "Bots":"Bots",
 "Rien ne correspond à":"Nothing matches",
+"Modules désactivés":"Disabled modules",
+"Coupe toutes les commandes d’un module sur ce serveur, sans toucher aux autres.":"Turns off every command of a module on this server, without touching the others.",
+"Économie et boutique":"Economy and shop","Mariages":"Marriages","Rappels":"Reminders","Messages programmés et compte à rebours":"Scheduled messages and countdown","Jeux (pendu, morpion, puissance 4)":"Games (hangman, tic-tac-toe, connect 4)","Loup-garou":"Werewolf","Captcha":"Captcha","Carte de profil":"Profile card","Annonces Twitch et YouTube":"Twitch and YouTube alerts","Récompenses d’invitations":"Invite rewards",
 };
 (function () {
   const EN = window.GLOW_EN;

@@ -56,6 +56,7 @@ function commonSections({ sub, dir, conf }, guild) {
       id: 'commands', group: 'Commandes', title: 'Qui et où',
       desc: 'Les administrateurs du serveur gardent l’accès partout, sauf aux commandes désactivées.',
       fields: [
+        ...(/^Gestion/.test(sub.product) ? [{ key: 'cmd.ModsOff', label: 'Modules désactivés', type: 'choices', options: Object.entries(guildconf.MODULES).map(([value, m]) => ({ value, label: m.label })), value: list(conf.cmdModsOff).filter(k => guildconf.MODULES[k]), hint: 'Coupe toutes les commandes d’un module sur ce serveur, sans toucher aux autres.' }] : []),
         { key: 'cmd.Off', label: 'Commandes désactivées', type: 'choices', options: cmds, value: list(conf.cmdOff).filter(n => names.includes(n)) },
         { key: 'cmd.Channels', label: 'Salons où le bot répond', type: 'channels', source: 'any', maxItems: 50, value: channels(conf.cmdChannels), hint: 'Aucun = partout. Une catégorie compte pour tous ses salons.' },
         { key: 'cmd.Roles', label: 'Rôles qui peuvent utiliser le bot', type: 'roles', maxItems: 25, value: roles(conf.cmdRoles), hint: 'Aucun = tout le monde. Les permissions du bot s’appliquent en plus.' },

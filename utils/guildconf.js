@@ -9,6 +9,20 @@ const cache = new Map(); // fichier -> contenu
 const fileOf = dir => path.join(dir, 'data', 'panel-config.json');
 // Jamais désactivables : gestion de l'abonnement.
 const HIDDEN = new Set(['op', 'deop', 'mybot']);
+// Les modules du bot Gestion, à couper d'un coup depuis le site (« Modules désactivés »).
+const MODULES = {
+  economie: { label: 'Économie et boutique', cmds: ['daily', 'solde', 'pay', 'riches', 'ecodonner', 'boutique'] },
+  mariages: { label: 'Mariages', cmds: ['marier', 'divorcer', 'couple'] },
+  rappels: { label: 'Rappels', cmds: ['rappel', 'rappels'] },
+  programmes: { label: 'Messages programmés et compte à rebours', cmds: ['programmer', 'programmes', 'rebours'] },
+  jeux: { label: 'Jeux (pendu, morpion, puissance 4)', cmds: ['pendu', 'morpion', 'puissance4'] },
+  loupgarou: { label: 'Loup-garou', cmds: ['loupgarou'] },
+  captcha: { label: 'Captcha', cmds: ['captcha'] },
+  profil: { label: 'Carte de profil', cmds: ['profil'] },
+  annonces: { label: 'Annonces Twitch et YouTube', cmds: ['annonces'] },
+  invitations: { label: 'Récompenses d’invitations', cmds: ['recompenses'] },
+};
+const moduleOf = name => Object.entries(MODULES).find(([, m]) => m.cmds.includes(name));
 
 function load(dir) {
   const file = fileOf(dir);
@@ -42,6 +56,8 @@ const waits = new Map(); // « bot:serveur:membre:commande » -> prochaine utili
 function refusal(conf, sub, { guild, channel, channelId, member, userId }, name) {
   if (HIDDEN.has(name)) return null;
   if ((conf.cmdOff || []).includes(name)) return 'Cette commande est désactivée sur ce serveur.';
+  const mod = /^Gestion/.test(sub?.product || '') && moduleOf(name);
+  if (mod && (conf.cmdModsOff || []).includes(mod[0])) return `Le module ${mod[1].label} est désactivé sur ce serveur.`;
   const boss = String(userId) === String(sub.ownerId) || String(userId) === String(guild.ownerId)
     || Boolean(member?.permissions?.has?.(PermissionFlagsBits.Administrator));
   if (boss) return null;
@@ -132,4 +148,4 @@ function attach(client, sub, dir) {
   };
 }
 
-module.exports = { get, set, attach, refusal, customReply, HIDDEN };
+module.exports = { get, set, attach, refusal, customReply, HIDDEN, MODULES, moduleOf };

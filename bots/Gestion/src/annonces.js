@@ -59,7 +59,7 @@ async function check(client, gid, a) {
 let timer = null;
 function start(client) {
   if (timer) return;
-  const run = async () => { for (const gid of store.guildsWith(KEY)) for (const a of items(gid)) await check(client, gid, a).catch(() => {}); };
+  const run = async () => { for (const gid of store.guildsWith(KEY)) if (!(client.panelConf?.(gid)?.cmdModsOff || []).includes('annonces')) for (const a of items(gid)) await check(client, gid, a).catch(() => {}); };
   timer = setInterval(run, 5 * 60_000); timer.unref?.();
   setTimeout(run, 20_000).unref?.();
 }
