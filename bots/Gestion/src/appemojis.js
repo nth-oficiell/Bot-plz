@@ -43,14 +43,38 @@ const table = new Map(); // emoji classique (sans U+FE0F) -> emoji du bot
 let pattern = null;
 const bare = s => s.replace(/\uFE0F/g, '');
 
+// Discord n'affiche pas les emojis perso dans le code (`...` ou ```...```).
+// On remplace seulement le texte qui est en dehors du code.
 function replaceText(s) {
-  return pattern ? s.replace(pattern, (m) => table.get(bare(m)).toString()) : s;
+  if (!pattern) return s;
+  return s
+    .split(/(```[\s\S]*?```|`[^`\n]*`)/g)
+    .map((part, i) => (i % 2 ? part : part.replace(pattern, (m) => table.get(bare(m)).toString())))
+    .join('');
 }
 
-function walk(value, key) {
+// Les emojis d'application ne s'affichent pas dans les embeds ni dans les
+// messages Components V2 (panneaux). On garde alors les emojis classiques.
+function textCanRender(value) {
+  let ok = true;
+  const visit = (v) => {
+    if (!ok || !v || typeof v !== 'object') return;
+    if (Array.isArray(v)) { for (const x of v) visit(x); return; }
+    if (v.flags !== undefined && (Number(v.flags) & 32768)) ok = false;
+    if (Array.isArray(v.embeds) && v.embeds.length) ok = false;
+    if (v.embed) ok = false;
+    for (const x of Object.values(v)) visit(x);
+  };
+  visit(value);
+  return ok;
+}
+
+function walk(value, key, textOk) {
   if (value && typeof value.toJSON === 'function') value = value.toJSON();
-  if (typeof value === 'string') return ['content', 'description', 'value'].includes(key) ? replaceText(value) : value;
-  if (Array.isArray(value)) return value.map(v => walk(v, key));
+  if (typeof value === 'string') {
+    return textOk && ['content', 'description', 'value'].includes(key) ? replaceText(value) : value;
+  }
+  if (Array.isArray(value)) return value.map(v => walk(v, key, textOk));
   if (!value || Object.getPrototypeOf(value) !== Object.prototype) return value;
   if (key === 'emoji' && !value.id && value.name) {
     const e = table.get(bare(value.name));
@@ -60,7 +84,7 @@ function walk(value, key) {
   const isInput = 'label' in value || value.type === 4;
   const out = {};
   for (const [k, v] of Object.entries(value)) {
-    out[k] = isInput && (k === 'value' || k === 'description') ? v : walk(v, k);
+    out[k] = isInput && (k === 'value' || k === 'description') ? v : walk(v, k, textOk);
   }
   return out;
 }
@@ -87,7 +111,10 @@ async function install(client) {
   client.rest.request = (options) => {
     const route = options.fullRoute || '';
     const isMessage = /^\/(channels\/\d+\/(messages|threads)|interactions|webhooks)/.test(route);
-    if (isMessage && options.body) options = { ...options, body: walk(options.body) };
+    if (isMessage && options.body) {
+      const textOk = textCanRender(options.body);
+      options = { ...options, body: walk(options.body, null, textOk) };
+    }
     return request(options);
   };
 }
