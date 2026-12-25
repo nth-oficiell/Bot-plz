@@ -241,8 +241,9 @@ function buildValidation(order, method) {
     ),
     sep(),
     row(
-      new ButtonBuilder().setLabel('Procéder au paiement').setStyle(ButtonStyle.Link).setURL(method.link),
-      new ButtonBuilder().setLabel('Voir le tutoriel').setStyle(ButtonStyle.Link).setURL(config.tutorialUrl),
+      // Un bouton sans lien fait échouer tout le message.
+      ...(/^https?:\/\//.test(method.link || '') ? [new ButtonBuilder().setLabel('Procéder au paiement').setStyle(ButtonStyle.Link).setURL(method.link)] : []),
+      ...(/^https?:\/\//.test(config.tutorialUrl || '') ? [new ButtonBuilder().setLabel('Voir le tutoriel').setStyle(ButtonStyle.Link).setURL(config.tutorialUrl)] : []),
       new ButtonBuilder().setCustomId(`order_paid:${order.id}`).setLabel("J'ai payé").setStyle(ButtonStyle.Primary)
     )
   ];

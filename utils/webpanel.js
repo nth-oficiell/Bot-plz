@@ -157,6 +157,41 @@ function configInfo(s) {
   };
 }
 
+// ------------------------------- protections du navigateur -------------------------------
+
+// Seul le site lui-même peut s'afficher, lancer des scripts et appeler l'API. Il ne peut pas être mis dans le cadre d'un autre site.
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': [
+    "default-src 'self'",
+    "script-src 'self' 'sha256-07s9h22HJX4fZtT/HOZWEUHOCEQc7gQUbBxwzjs97nw='",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https://cdn.discordapp.com https://media.discordapp.net",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "frame-ancestors 'none'",
+    "form-action 'self' https://discord.com",
+    "base-uri 'none'",
+    "object-src 'none'",
+  ].join('; '),
+  'X-Frame-Options': 'DENY',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+};
+
+// Une page d'un autre site ne peut rien envoyer au panneau avec le cookie de la personne.
+function sameOrigin(req) {
+  const method = String(req.method || 'GET').toUpperCase();
+  if (method === 'GET' || method === 'HEAD') return true;
+  const site = String(req.headers['sec-fetch-site'] || '');
+  if (site && site !== 'same-origin' && site !== 'none') return false;
+  const origin = String(req.headers.origin || '');
+  if (!origin) return true; // l'appli Windows n'envoie pas d'origine, elle n'a pas de cookie
+  try { return new URL(origin).host === String(req.headers.host || ''); } catch { return false; }
+}
+
 // ------------------------------- sessions / cookies -------------------------------
 
 function webSecret() {
@@ -183,8 +218,24 @@ function sign(payload) {
   return crypto.createHmac('sha256', webSecret()).update(payload).digest('base64url');
 }
 
+// « Se déconnecter partout » : toute session créée avant cette date ne marche plus.
+let revoked = null;
+function revokedBefore(uid) {
+  if (!revoked) { try { revoked = JSON.parse(fs.readFileSync(SECRET_FILE, 'utf8')).revoked || {}; } catch { revoked = {}; } }
+  return Number(revoked[uid]) || 0;
+}
+
+function revokeAll(uid) {
+  let raw = {};
+  try { raw = JSON.parse(fs.readFileSync(SECRET_FILE, 'utf8')); } catch {}
+  raw.secret = raw.secret || webSecret();
+  raw.revoked = { ...(raw.revoked || {}), [uid]: Date.now() };
+  fs.writeFileSync(SECRET_FILE, JSON.stringify(raw, null, 2));
+  revoked = raw.revoked;
+}
+
 function signSession(uid, days = SESSION_DAYS) {
-  const payload = Buffer.from(JSON.stringify({ uid: String(uid), exp: Date.now() + days * 86400000 })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ uid: String(uid), iat: Date.now(), exp: Date.now() + days * 86400000 })).toString('base64url');
   return `${payload}.${sign(payload)}`;
 }
 
@@ -199,6 +250,8 @@ function verifySession(value) {
     const obj = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
     if (!obj || typeof obj.uid !== 'string' || !obj.uid) return null;
     if (!(Number(obj.exp) > Date.now())) return null;
+    const cut = revokedBefore(obj.uid);
+    if (cut && !(Number(obj.iat) > cut)) return null;
     return obj.uid;
   } catch {
     return null;
@@ -1267,6 +1320,14 @@ async function handle(req, res) {
     const session = appSession(await readJson(req, 4096));
     return session ? json(res, 200, session) : json(res, 400, { error: 'Connexion expirée, recommence.' });
   }
+  // Sans connexion : l'appli se met à jour même quand la session est finie. L'installateur ne contient aucun secret.
+  if (method === 'GET' && (pathname === '/api/app/version' || pathname === '/api/app/installer')) {
+    const last = await require('./appupdate').latest();
+    if (!last) return json(res, 404, { error: 'Aucune version de l’appli disponible.' });
+    if (pathname === '/api/app/version') return json(res, 200, last.info);
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="Installer Glow Bots.exe"', 'Content-Length': last.bytes.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    return res.end(last.bytes);
+  }
 
   const uid = currentUid(req);
   if (method === 'POST' && pathname === '/api/ping') {
@@ -1283,6 +1344,16 @@ async function handle(req, res) {
   if (method === 'GET' && pathname === '/api/overview') return json(res, 200, overviewPayload(uid, isOwner));
   if (method === 'GET' && pathname === '/api/servers') return json(res, 200, serversPayload(uid, isOwner));
   if (method === 'GET' && pathname === '/api/errors') return json(res, 200, errorsPayload(uid, isOwner, url.searchParams.get('bot') || ''));
+  // L'appli Windows, toutes les 30 secondes : assez pour ses alertes, son menu et l'île.
+  if (method === 'GET' && pathname === '/api/app/pulse') {
+    const bots = visibleSubs(uid, isOwner).filter(s => !botsettings.BLOCKED.has(s.product)).map(s => botView(s))
+      .map(v => ({ id: v.id, name: v.name || v.product, state: v.state, expiresAt: v.expiresAt }));
+    return json(res, 200, { bots, owner: isOwner });
+  }
+  if (method === 'GET' && pathname === '/api/sales') {
+    if (!isOwner) return json(res, 403, { error: 'Réservé aux owners.' });
+    return json(res, 200, require('./sales').payload(knownUser));
+  }
   if (method === 'GET' && pathname === '/api/monitor') return json(res, 200, require('./monitor').payload(uid, isOwner));
   if (method === 'GET' && pathname === '/api/live') {
     if (!isOwner) return json(res, 403, { error: 'Réservé aux owners.' });
@@ -1302,6 +1373,12 @@ async function handle(req, res) {
       return null;
     }
   };
+  if (method === 'POST' && pathname === '/api/logout-all') {
+    revokeAll(String(uid));
+    logAudit(await actorOf(uid), 'logout_all', 'Déconnexion de tous les appareils');
+    clearCookie(res, 'gp_session');
+    return json(res, 200, { ok: true, message: 'Tous tes appareils sont déconnectés.' });
+  }
   if (method === 'POST' && pathname === '/api/view') {
     if (!isOwnerId(uid)) return json(res, 403, { ok: false, error: 'Réservé aux owners.' });
     const parsed = await readBody();
@@ -1361,6 +1438,52 @@ async function handle(req, res) {
     } catch (e) {
       if (!e.status) throw e;
       return json(res, e.status, { error: e.message });
+    }
+  }
+
+  // Réglages du manager lui-même et redémarrage (owners).
+  if (pathname === '/api/manager' || pathname === '/api/manager/restart') {
+    if (!isOwner) return json(res, 403, { error: 'Réservé aux owners.' });
+    const panel = require('./managerpanel');
+    const view = () => ({ ...panel.settings(clientRef), about: { tag: clientRef?.user?.tag || null, avatar: pictureOf(clientRef?.user), ...readSync(), uptime: process.uptime() * 1000, node: process.version, canRestart: panel.canRestart() } });
+    try {
+      if (method === 'GET' && pathname === '/api/manager') return json(res, 200, view());
+      if (method !== 'POST') return json(res, 405, { error: 'Méthode non autorisée.' });
+      const parsed = await readBody();
+      if (!parsed) return;
+      if (pathname === '/api/manager/restart') {
+        if (parsed.body.confirm !== true) return json(res, 400, { error: 'Confirmation requise.' });
+        panel.restart();
+        logAudit(await actorOf(uid), 'manager', 'Manager redémarré depuis le site');
+        return json(res, 200, { ok: true, message: 'Le manager redémarre. Il revient dans une minute environ.' });
+      }
+      const { changed, restart } = panel.apply(clientRef, parsed.body, uid);
+      if (changed.length) logAudit(await actorOf(uid), 'manager', `Manager : ${changed.slice(0, 6).join(', ')}${changed.length > 6 ? '…' : ''}`);
+      return json(res, 200, { ok: true, message: !changed.length ? 'Aucun changement.' : restart ? 'Enregistré. Redémarre le manager pour tout appliquer.' : 'Enregistré et appliqué.', settings: view() });
+    } catch (e) {
+      if (!e.status) console.error('[panel] manager :', e);
+      return json(res, e.status || 500, { error: e.status ? e.message : 'Erreur interne.' });
+    }
+  }
+
+  // Débogage d'un bot (owners).
+  const dm = /^\/api\/bots\/(\d+)\/debug$/.exec(pathname);
+  if (dm) {
+    if (!isOwner) return json(res, 403, { error: 'Réservé aux owners.' });
+    const sub = findBot(dm[1]);
+    if (!sub) return json(res, 404, { error: 'Bot introuvable.' });
+    const debug = require('./botdebug');
+    try {
+      if (method === 'GET') return json(res, 200, url.searchParams.has('file') ? debug.readFile(sub, runner, url.searchParams.get('file')) : debug.payload(sub, runner));
+      if (method !== 'POST') return json(res, 405, { error: 'Méthode non autorisée.' });
+      const parsed = await readBody(1024 * 1024);
+      if (!parsed) return;
+      const message = await debug.run(sub, runner, parsed.body);
+      logAudit(await actorOf(uid), 'debug', `Débogage du bot n°${sub.id} : ${message}`, targetOf(sub));
+      return json(res, 200, { ok: true, message });
+    } catch (e) {
+      if (!e.status) console.error('[panel] débogage :', e);
+      return json(res, e.status || 500, { error: e.status ? e.message : 'Erreur interne.' });
     }
   }
 
@@ -1569,6 +1692,8 @@ async function start(client, options = {}) {
   if (base !== 0) candidates.push(0);
 
   const instance = http.createServer((req, res) => {
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
+    if (!sameOrigin(req)) return json(res, 403, { error: 'Requête venue d’un autre site : refusée.' });
     handle(req, res).catch(e => {
       console.error('[web]', e);
       if (!res.headersSent) json(res, e.status || 500, { error: e.status ? e.message : 'Erreur interne du panneau.' });

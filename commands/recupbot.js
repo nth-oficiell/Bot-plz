@@ -1,6 +1,6 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { data, save, genCode } = require('../utils/db');
-const { text, sep, v2e } = require('../utils/ui');
+const { text, sep, v2eph } = require('../utils/ui');
 const runner = require('../utils/runner');
 
 module.exports = {
@@ -11,12 +11,12 @@ module.exports = {
   execute: i => {
     const code = i.options.getString('code').trim().toUpperCase();
     const s = data.subs.find(x => x.code === code);
-    if (!s || s.expired || s.expiresAt < Date.now()) return i.reply(v2e([text('Code invalide ou expiré.')]));
+    if (!s || s.expired || s.expiresAt < Date.now()) return i.reply(v2eph([text('Code invalide ou expiré.')]));
     s.ownerId = i.user.id;
     s.code = genCode();
     save();
     runner.writeConfig(s);
-    return i.reply(v2e([
+    return i.reply(v2eph([
       text('## Bot récupéré'),
       sep(),
       text(`Le bot **${s.name ?? 'Non setup'}** (n°${s.id}, ${s.product}) est maintenant sur ce compte. Retrouvez-le avec \`/mybots\`.\n\n**Nouveau code de récupération :** \`${s.code}\``)
