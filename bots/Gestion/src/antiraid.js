@@ -117,8 +117,10 @@ async function onChannelCreate(channel) {
 
 async function onChannelDelete(channel) {
   const guild = channel.guild;
-  if (!guild || !isOn(guild.id, 'antichanneldelete')) return;
+  if (!guild) return;
   const entry = await executorOf(guild, AuditLogEvent.ChannelDelete, channel.id);
+  if (entry && isTrusted(guild, entry.executorId)) await watchAdmin(guild, entry.executorId, 'suppressions de salons').catch(() => {});
+  if (!isOn(guild.id, 'antichanneldelete')) return;
   if (!entry || isTrusted(guild, entry.executorId)) return;
   try {
     const props = channelProps(channel);
@@ -167,8 +169,9 @@ async function onRoleCreate(role) {
 
 async function onRoleDelete(role) {
   const guild = role.guild;
-  if (!isOn(guild.id, 'antiroledelete')) return;
   const entry = await executorOf(guild, AuditLogEvent.RoleDelete, role.id);
+  if (entry && isTrusted(guild, entry.executorId)) await watchAdmin(guild, entry.executorId, 'suppressions de rôles').catch(() => {});
+  if (!isOn(guild.id, 'antiroledelete')) return;
   if (!entry || isTrusted(guild, entry.executorId)) return;
   await guild.roles.create({
     name: role.name, color: role.color, hoist: role.hoist, permissions: role.permissions,
@@ -216,7 +219,12 @@ async function watchAdmin(guild, userId, what) {
   const list = (burst.get(k) || []).filter(t => now - t < 2 * 60 * 1000);
   list.push(now);
   burst.set(k, list);
-  if (list.length === 5) await raidLog(guild, `⚠️ <@${userId}> a fait **5 ${what} en moins de 2 minutes**. Vérifie que tout est normal.`);
+  if (list.length === 5) {
+    const text = `⚠️ <@${userId}> a fait **5 ${what} en moins de 2 minutes**. Vérifie que tout est normal.`;
+    await raidLog(guild, text);
+    // Le propriétaire est prévenu en MP aussi, sauf si c'est lui.
+    if (userId !== guild.ownerId) guild.client.users.send(guild.ownerId, `${text}\n-# Serveur : **${guild.name}**`).catch(() => {});
+  }
 }
 
 async function onBanAdd(ban) {
@@ -245,6 +253,13 @@ async function onJoin(member) {
   const guild = member.guild;
   const s = store.peek(guild.id, KEY);
   if (!s) return false;
+  if (s.minAge && !member.user.bot && !isTrusted(guild, member.id) && Date.now() - member.user.createdTimestamp < s.minAge * 86400_000) {
+    const days = Math.floor((Date.now() - member.user.createdTimestamp) / 86400_000);
+    await member.send(`Ton compte Discord est trop récent pour rejoindre **${guild.name}** (il faut ${s.minAge} jours, le tien en a ${days}). Reviens plus tard !`).catch(() => {});
+    await member.kick(`Compte trop récent (${days} j)`).catch(() => {});
+    await raidLog(guild, `**Compte trop récent :** ${member.user.tag} (\`${member.id}\`, ${days} j) a été expulsé à son arrivée.`);
+    return true;
+  }
   if (s.locked && !isTrusted(guild, member.id)) {
     await member.kick('Antiraid : serveur verrouillé').catch(() => {});
     await raidLog(guild, `**Serveur verrouillé :** ${member.user.tag} (\`${member.id}\`) a été expulsé à son arrivée.`);
