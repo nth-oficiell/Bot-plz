@@ -1,29 +1,37 @@
 // Pour Mélanie : alerte quand le VPS est presque plein, et résumé de la semaine en MP chaque lundi matin.
 const fs = require('fs');
-const os = require('os');
 const { data, save } = require('./db');
 const alerts = require('./alerts');
+const memory = require('./memory');
 
 const FULL = 90; // % : on prévient
+const CLEAN = 80; // % de mémoire : on fait le ménage
 const OK = 85;   // % : on peut prévenir de nouveau la prochaine fois
 const warned = { disk: false, mem: false };
 
 function usage() {
   let disk = null;
   try { const s = fs.statfsSync('/'); disk = Math.round(100 * (1 - s.bavail / s.blocks)); } catch {}
-  // MemAvailable compte le cache que Linux peut libérer : plus juste que la mémoire « libre ».
-  let free = os.freemem();
-  try { const m = /MemAvailable:\s+(\d+)/.exec(fs.readFileSync('/proc/meminfo', 'utf8')); if (m) free = Number(m[1]) * 1024; } catch {}
-  const mem = Math.round(100 * (1 - free / os.totalmem()));
+  const mem = memory.used();
   return { disk, mem };
 }
 
 async function check(client) {
-  const u = usage();
-  for (const [k, label] of [['disk', 'Le disque'], ['mem', 'La mémoire']]) {
+  let u = usage();
+  // Mémoire haute : un ménage d'abord, et un message seulement si ça ne suffit pas.
+  if (u.mem >= CLEAN) {
+    const freed = memory.clean();
+    console.log(`[vps] mémoire à ${u.mem} %, ménage : ${memory.mo(freed)} libérés`);
+    u = { ...u, mem: memory.used() };
+  }
+  const say = {
+    disk: v => `⚠️ Le disque du VPS est presque plein : ${v} %. Pense à faire de la place (vieux logs, sauvegardes) ou à prendre un VPS plus grand.`,
+    mem: v => `⚠️ La mémoire vive du VPS est presque pleine : ${v} %, même après un ménage automatique.\n\n**Ce qui en prend le plus**\n${memory.report(5) || '- Je n’ai pas le droit de le voir sur ce serveur.'}\n\nEffacer des fichiers n’y changera rien. Ce qui aide : arrêter un programme de cette liste, redémarrer le manager, ou prendre un VPS avec plus de mémoire.`
+  };
+  for (const k of ['disk', 'mem']) {
     const v = u[k];
     if (v === null) continue;
-    if (v >= FULL && !warned[k]) { warned[k] = true; await alerts.owners(client, `⚠️ ${label} du VPS est presque plein : ${v} %. Pense à faire de la place (vieux logs, sauvegardes) ou à prendre un VPS plus grand.`); }
+    if (v >= FULL && !warned[k]) { warned[k] = true; await alerts.owners(client, say[k](v)); }
     if (v < OK) warned[k] = false;
   }
 }

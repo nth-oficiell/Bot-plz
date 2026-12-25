@@ -490,8 +490,10 @@ async function main() {
   ]);
   const client = new Client({
     intents,
-    partials: [Partials.Channel, Partials.Message]
+    partials: [Partials.Channel, Partials.Message],
+    ...require('./utils/memory').options()
   });
+  require('./utils/memory').track(client);
   client.commands = new Collection();
 
   for (const f of fs.readdirSync(path.join(__dirname, 'commands')).filter(f => f.endsWith('.js'))) {
