@@ -365,6 +365,16 @@ async function cmdColor(message, args, global) {
   return reply(message, `Couleur ${global ? 'globale' : 'du serveur'} : **${colorLabel(parsed.value)}**`);
 }
 
+async function gifFromPage(url) {
+  try {
+    const r = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(8000) });
+    const html = await r.text();
+    const m = html.match(/https:\/\/media\d*\.tenor\.com\/[^"'\s<>]+?\.gif/) || html.match(/https:\/\/media\d*\.giphy\.com\/media\/[^"'\s<>]+?\.gif/)
+      || html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/);
+    return m ? (m[1] || m[0]).replace(/&amp;/g, '&') : null;
+  } catch { return null; }
+}
+
 // Bannière du +help : un lien d'image, une image jointe, « default » (celle de Glow Bots) ou « off » (aucune).
 async function cmdHelpBanner(message, args, global) {
   const cmd = global ? 'mainhelpbanner' : 'helpbanner';
@@ -376,6 +386,11 @@ async function cmdHelpBanner(message, args, global) {
   if (/^(default|defaut|défaut|reset)$/i.test(arg)) value = null;
   else if (/^(off|aucune|none)$/i.test(arg)) value = 'off';
   else if (att && att.contentType?.startsWith('image/')) value = att.url;
+  else if (/^https:\/\/(www\.)?(tenor\.com|giphy\.com)\//i.test(arg)) {
+    // Un GIF envoyé depuis le clavier de Discord (surtout sur téléphone) est un lien de page Tenor ou Giphy : on prend le vrai fichier.
+    value = await gifFromPage(arg);
+    if (!value) return reply(message, 'Je n’arrive pas à lire ce GIF. Envoie-le en fichier joint, ou un lien qui finit par .gif.');
+  }
   else if (/^https:\/\/\S+$/i.test(arg)) value = arg;
   else return reply(message, 'Donne un lien d’image qui commence par https://, joins une image, ou écris default ou off.');
   if (global) globalcfg.set({ helpBanner: value });

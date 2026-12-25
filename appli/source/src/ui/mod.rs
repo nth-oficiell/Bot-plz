@@ -121,7 +121,7 @@ pub struct App {
     state: Rc<Value>,
     me: Option<Rc<Value>>,
     as_client: bool,
-    overview: Rc<Value>, bots: Rc<Vec<Value>>, servers: Rc<Value>, errors: Rc<Value>, audit: Rc<Value>, blacklist: Rc<Value>, monitor: Rc<Value>, live: Rc<Value>, sales: Rc<Value>, alerts: Rc<Value>, backups: Rc<Value>,
+    overview: Rc<Value>, bots: Rc<Vec<Value>>, servers: Rc<Value>, errors: Rc<Value>, audit: Rc<Value>, blacklist: Rc<Value>, tickets: Rc<Value>, ticket: Rc<Value>, team: Rc<Value>, monitor: Rc<Value>, live: Rc<Value>, sales: Rc<Value>, alerts: Rc<Value>, backups: Rc<Value>,
     due_all: f64, due_fast: f64, due_ping: f64, due_sales: f64, due_back: f64, back_left: u32,
 
     // la page ouverte
@@ -174,7 +174,7 @@ impl App {
             set, known, route: route.clone(), shown: Route::default(), gate: false, gate_error: String::new(), auto: true, booting: false, lost: None, lost_at: 0.0, address_say: String::new(), ready: String::new(), look_say: String::new(), updating: false, news: false,
             after_boot: if failed { Some("failed") } else if fresh { Some("fresh") } else { None }, ping: None,
             out: vec![], waiting: HashMap::new(), next: 1, loading: HashSet::new(), busy: HashSet::new(), time: 0.0, images: HashMap::new(), ctx: None, back: None, back_for: None,
-            state: nil(), me: None, as_client: false, overview: nil(), bots: Rc::new(vec![]), servers: nil(), errors: nil(), audit: nil(), blacklist: nil(), monitor: nil(), live: nil(), sales: nil(), alerts: nil(), backups: nil(),
+            state: nil(), me: None, as_client: false, overview: nil(), bots: Rc::new(vec![]), servers: nil(), errors: nil(), audit: nil(), blacklist: nil(), tickets: nil(), ticket: nil(), team: nil(), monitor: nil(), live: nil(), sales: nil(), alerts: nil(), backups: nil(),
             due_all: 0.0, due_fast: 0.0, due_ping: 0.0, due_sales: 0.0, due_back: 0.0, back_left: 0,
             entered: 0.0, top: false, leave: None, find: String::new(), find_bot: String::new(), filter: "all".into(), error_bot: String::new(), by_month: false,
             detail: nil(), cfg: nil(), cfg_error: String::new(), draft: Map::new(), typing: HashMap::new(), stats: nil(), stats_days: 7, perf: nil(), debug: nil(), dbg_file: None, form: HashMap::new(), form_for: 0, code_open: false, picking: String::new(),
@@ -236,9 +236,11 @@ impl App {
     // -------------------------------------------------------------- démarrage et relevés
 
     fn owner(&self) -> bool { self.me.as_ref().is_some_and(|m| b(&m["isOwner"])) }
+    /// Un droit donné par un owner à un membre de l'équipe.
+    fn can(&self, right: &str) -> bool { self.me.as_ref().is_some_and(|m| list(&m["team"]).iter().any(|x| s(x) == right)) }
     fn forget(&mut self) {
         self.me = None;
-        self.overview = nil(); self.bots = Rc::new(vec![]); self.servers = nil(); self.errors = nil(); self.audit = nil(); self.blacklist = nil(); self.monitor = nil(); self.live = nil(); self.sales = nil(); self.alerts = nil(); self.backups = nil(); self.repo = nil();
+        self.overview = nil(); self.bots = Rc::new(vec![]); self.servers = nil(); self.errors = nil(); self.audit = nil(); self.blacklist = nil(); self.tickets = nil(); self.ticket = nil(); self.team = nil(); self.monitor = nil(); self.live = nil(); self.sales = nil(); self.alerts = nil(); self.backups = nil(); self.repo = nil();
         self.clear_page();
         self.confirm = None; self.ask = Ask::None; self.palette = None; self.leave = None;
         self.shown = Route::default();
@@ -289,7 +291,9 @@ impl App {
         let q = if self.error_bot.is_empty() { String::new() } else { format!("?bot={}", enc(&self.error_bot)) };
         self.load("errors", format!("/api/errors{q}"), |a, v| a.errors = Rc::new(v));
         self.load("audit", "/api/audit", |a, v| a.audit = Rc::new(v));
-        if self.owner() { self.load("blacklist", "/api/blacklist", |a, v| a.blacklist = Rc::new(v)); }
+        if self.owner() || self.can("blacklist") { self.load("blacklist", "/api/blacklist", |a, v| a.blacklist = Rc::new(v)); }
+        if self.owner() || self.can("tickets") { self.load_tickets(); }
+        if self.owner() && !self.as_client { self.load("team", "/api/team", |a, v| a.team = Rc::new(v)); }
     }
     /// Toutes les 5 secondes, seulement ce que la page montre.
     fn load_fast(&mut self) {
