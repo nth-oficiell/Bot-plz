@@ -4,7 +4,11 @@ use egui::{pos2, vec2, Align2, Color32, Key, Margin, Modifiers, Rect, Sense, Ui,
 
 const GAP: f32 = 12.0;
 /// La plus récente en premier. À compléter à chaque version.
-const NEWS: [(&str, &[(&str, &str, &str)]); 9] = [
+const NEWS: [(&str, &[(&str, &str, &str)]); 10] = [
+    ("3.5.0", &[
+        (ico::SLIDERS, "English", "Réglages de l’appli, Apparence, Langue : l’appli passe en anglais (le même dictionnaire que le site)."),
+        (ico::SLIDERS, "Graphique des commandes", "Dans Statistiques d’un serveur (bot Gestion) : les commandes de chaque jour et les plus utilisées."),
+    ]),
     ("3.4.0", &[
         (ico::PEN, "Messages plus complets", "Message classique sans container, modèles à réutiliser, et envoi programmé à la date choisie (annulable)."),
         (ico::SLIDERS, "Recherche plus large", "Ctrl K trouve aussi les serveurs et le client de chaque bot."),
@@ -111,6 +115,7 @@ impl App {
             self.back_for = Some(dark);
         }
         let back = self.back.as_ref().map(|t| t.id()).unwrap_or_default();
+        super::lang::set_en(self.set.set["langue"] == "en");
         set_skin(ctx, Skin::new(dark, self.set.on("animations"), back));
     }
 
@@ -376,8 +381,8 @@ impl App {
                 let (f, _) = ui.allocate_exact_size(Vec2::splat(116.0), Sense::hover());
                 let float = if k.moving { ui.ctx().request_repaint_after_secs(0.033); (self.time as f32 * 1.7).sin() * 4.0 } else { 0.0 };
                 robot_face(ui.painter(), f.translate(vec2(0.0, float)), rgb(123, 97, 255), !sad);
-                ui.add(egui::Label::new(egui::RichText::new(head).font(title(25.0)).color(k.text)).wrap());
-                ui.add(egui::Label::new(egui::RichText::new(sub).font(body(14.5)).color(k.text2)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(super::lang::tr(head).into_owned()).font(title(25.0)).color(k.text)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(super::lang::tr(sub).into_owned()).font(body(14.5)).color(k.text2)).wrap());
                 ui.add_space(4.0);
                 add(self, ui);
             })).response.rect.height();

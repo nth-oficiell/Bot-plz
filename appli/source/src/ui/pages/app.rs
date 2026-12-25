@@ -79,6 +79,8 @@ impl App {
                 let all: Vec<_> = [80, 90, 100, 110, 125, 150, t].iter().collect::<BTreeSet<_>>().into_iter().map(|x| (x.to_string(), format!("{x} %"))).collect();
                 self.choose(ui, "taille", "Taille", &all);
                 self.flip(ui, "animations", "Animations", "Les pages et les boutons bougent en douceur");
+                let lang = if self.set.set["langue"] == "en" { "en" } else { "fr" };
+                if let Some(t) = row(ui, "Langue", "", 180.0, |ui| seg(ui, "langue", &[("fr", "Français"), ("en", "English")], lang, false)) { self.put("langue", json!(t)); }
             }); }
             if mine(3) { card(ui, "L’île", |ui| self.isle_card(ui)); }
             if mine(2) { card(ui, "Alertes", |ui| self.flip(ui, "alertes", "Alertes Windows", "Quand un bot tombe ou revient, et 3 jours avant la fin d’un abonnement")); }

@@ -1798,7 +1798,7 @@ async function handle(req, res) {
       if (!has('GuildMessages')) unavailable.push('messages');
       if (!has('GuildModeration')) unavailable.push('bans', 'kicks');
     }
-    return json(res, 200, { guild: { id: stm[2], name: guild?.name || null, members: guild?.memberCount ?? null }, period: days, unavailable, ...guildstats.series(sub.id, stm[2], days) });
+    return json(res, 200, { guild: { id: stm[2], name: guild?.name || null, members: guild?.memberCount ?? null }, period: days, unavailable, ...guildstats.series(sub.id, stm[2], days), commands: (() => { try { return bot?.cmdStats?.(stm[2], days) || null; } catch { return null; } })() });
   }
 
   // Réglages génériques : du bot entier (/settings) ou d'un serveur (/guilds/<id>/settings).

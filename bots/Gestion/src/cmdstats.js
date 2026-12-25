@@ -55,4 +55,12 @@ async function graphique(i) {
   return i.viaPrefix ? i.reply(p) : i.editReply(p);
 }
 
-module.exports = { count, chart, graphique };
+// Pour le site et l'appli : le total de chaque jour et les commandes les plus utilisées.
+function series(guildId, n) {
+  const days = store.peek(guildId, KEY)?.days || {};
+  const list = Array.from({ length: n }, (_, k) => dayOf(Date.now() - (n - 1 - k) * 86400_000));
+  const top = {}; for (const k of list) for (const [c, v] of Object.entries(days[k] || {})) top[c] = (top[c] || 0) + v;
+  return { days: list.map(k => ({ day: k, total: Object.values(days[k] || {}).reduce((a, b) => a + b, 0) })), top: Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, count]) => ({ name, count })) };
+}
+
+module.exports = { count, chart, graphique, series };

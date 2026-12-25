@@ -4,6 +4,7 @@ pub mod fmt;
 pub mod images;
 pub mod soft;
 pub mod kit;
+pub mod lang;
 mod frame;
 mod pages;
 mod schema;

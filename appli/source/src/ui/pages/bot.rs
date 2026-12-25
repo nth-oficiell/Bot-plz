@@ -267,6 +267,21 @@ impl App {
             });
             hint(ui, format!("Comptés depuis le {}. Gardés 30 jours. Les bans et kicks ne sont comptés que si le bot voit le journal de modération.", fr_date(&s(&c["since"]))));
         });
+        // Le graphique des commandes (bot Gestion), comme +graphique sur Discord.
+        let cm = &c["commands"];
+        if cm.is_object() {
+            card(ui, "Commandes", |ui| {
+                let cd = list(&cm["days"]);
+                let total: i64 = cd.iter().map(|x| i(&x["total"])).sum();
+                if total == 0 { hint(ui, "Aucune commande utilisée sur cette période."); return; }
+                let c1 = sk(ui).accent;
+                let all: Vec<Bar> = cd.iter().map(|x| { let l = day(&s(&x["day"])); Bar { tip: format!("{l} : {}", plural(i(&x["total"]), "commande")), label: l, values: vec![n(&x["total"])] } }).collect();
+                bars(ui, "Commandes par jour", &all, &[c1], true);
+                let rows: Vec<Vec<String>> = list(&cm["top"]).iter().map(|x| vec![format!("+{}", s(&x["name"])), count(&x["count"])]).collect();
+                table(ui, "cmd-top", &["Commande", "Utilisations"], &rows);
+                hint(ui, format!("{} sur la période.", plural(total, "commande")));
+            });
+        }
     }
 
     fn bot_perf(&mut self, ui: &mut Ui) {
