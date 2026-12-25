@@ -80,9 +80,23 @@ function onJoin(member) {
       left: false,
     };
     store.save();
+    if (used?.inviter && !used.vanity && used.inviter !== member.id && !previous) await reward(member.guild, used.inviter).catch(() => {});
   }).catch((e) => console.error('[invites]', e));
   queue.set(id, next);
   return next;
+}
+
+// Récompenses : un rôle donné quand l'invitant atteint un nombre d'invitations valides.
+async function reward(guild, userId) {
+  const d = data(guild.id), tiers = (d.rewards || []).slice().sort((a, b) => a.n - b.n);
+  if (!tiers.length) return;
+  const total = stats(guild.id, userId).total;
+  const m = await guild.members.fetch(userId).catch(() => null);
+  if (!m) return;
+  for (const r of tiers) if (total >= r.n && !m.roles.cache.has(r.role)) {
+    await m.roles.add(r.role, `Récompense : ${r.n} invitations`).catch(() => {});
+    m.send(`Bravo, tu as atteint **${r.n} invitations** sur **${guild.name}** : tu reçois un nouveau rôle.`).catch(() => {});
+  }
 }
 
 function onLeave(member) {
@@ -171,4 +185,4 @@ async function onInteraction(i) {
   return i.update(await list(i.guild, view, Number(page), authorId, target === '0' ? null : target));
 }
 
-module.exports = { init, cacheGuild, onInviteCreate, onInviteDelete, onJoin, onLeave, data, stats, addBonus, clear, line, box, list, onInteraction };
+module.exports = { reward, init, cacheGuild, onInviteCreate, onInviteDelete, onJoin, onLeave, data, stats, addBonus, clear, line, box, list, onInteraction };
