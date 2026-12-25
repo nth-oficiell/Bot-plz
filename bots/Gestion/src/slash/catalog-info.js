@@ -461,7 +461,7 @@ defs.say = {
     if (!channel || typeof channel.send !== 'function' || (typeof channel.isTextBased === 'function' && !channel.isTextBased())) return fail(i, 'Salon textuel introuvable.');
     const content = (i.options.getString('message') || '').trim();
     if (!content) return fail(i, 'Utilisation : `say [#salon] <message>`');
-    const sent = await channel.send({ ...payload({ body: content.slice(0, 2000), color: COLORS.blue, footer: `Envoyé par ${i.user.tag}` }), allowedMentions: { parse: [] } })
+    const sent = await channel.send({ content: content.slice(0, 2000), allowedMentions: { parse: [] } })
       .catch((e) => { fail(i, `Impossible d'envoyer le message : ${e.message}`); return null; });
     if (!sent) return;
     if (channel.id !== i.channel.id) return respond(i, { body: `Message envoyé dans <#${channel.id}>`, ephemeral: false });

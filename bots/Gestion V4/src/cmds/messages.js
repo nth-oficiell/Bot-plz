@@ -148,7 +148,7 @@ module.exports = [
       }
       if (!message) return ctx.fail(`Utilisation : \`${ctx.prefix}say [#salon] <message>\``);
       try {
-        await ch.send(payload({ body: message.slice(0, 2000), color: COLORS.blue, footer: `Envoyé par ${ctx.author.tag}` }));
+        await ch.send({ content: message.slice(0, 2000), allowedMentions: { parse: [] } });
       } catch (e) { return ctx.fail(`Impossible d'envoyer le message : ${e.message}`); }
       if (ch.id !== ctx.channel.id) return ctx.ok('Message envoyé', `Le message a été envoyé dans <#${ch.id}>.`);
     }
