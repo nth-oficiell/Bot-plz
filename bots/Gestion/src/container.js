@@ -508,8 +508,8 @@ function homeContainer(userId, ctx, accent, sep) {
   return c.addActionRowComponents(new ActionRowBuilder().addComponents(links));
 }
 
-// Image de l'accueil (lien direct). Vide : on reprend l'image du help.
-const HELP_HOME_IMAGE = '';
+// Image du help (lien direct). Vide : on reprend l'image réglée dans le bot.
+const HELP_HOME_IMAGE = 'https://cdn.discordapp.com/attachments/1582771623763771626/1585344620185788558/Reve_cosmique_de_nuages_neon.png?ex=6b2f4cfb&is=6b2dfb7b&hm=6328fec2855aef29b7d229e836583435a892bc2ae3c6cb5f180e3daa0085befa';
 
 // Boutons liste et home : emojis du bot racine (copiés sur ce bot), sinon emoji classique.
 const HELP_LIST_EMOJI = '1585976947056574605';
@@ -553,9 +553,9 @@ function renderHelp(userId, key = 'home', ctx = {}) {
   const sep = () => new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true);
   const accent = ownerMod.accentFor(ctx.guild?.id); // couleur uniquement si +maincolor / +color
   const banner = paint(accent);
-  if (config.helpGif) {
+  if (HELP_HOME_IMAGE || config.helpGif) {
     banner.addMediaGalleryComponents(
-      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(config.helpGif)),
+      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(HELP_HOME_IMAGE || config.helpGif)),
     );
   } else {
     banner.addTextDisplayComponents(new TextDisplayBuilder().setContent('## ✨ Glow Bots'));
