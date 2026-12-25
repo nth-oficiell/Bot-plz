@@ -1,0 +1,44 @@
+name: patch-onepage-gestion
+on:
+  push:
+    paths:
+      - '.github/workflows/patch-onepage-gestion.yml'
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch onepage Gestion
+        run: |
+          python3 - <<'EOF'
+          import base64
+          p = 'bots/Gestion/src/slash/catalog-info.js'
+          s = open(p, encoding='utf-8').read()
+          start = s.index("defs.onepage = {")
+          end = s.index("defs.ping = {")
+          new = '''defs.onepage = {
+            name: 'onepage',
+            description: 'Afficher toutes les commandes du bot sur une seule page',
+            category: 'info',
+            execute: i => {
+              const container = require('../container');
+              return i.reply(container.renderHelp(i.user.id, 'all', { guild: i.guild, client: i.client }));
+            }
+          };
+
+          '''
+          s = s[:start] + new + s[end:]
+          open(p, 'w', encoding='utf-8').write(s)
+          v4 = 'bots/Gestion V4/src/cmds/onepage.js'
+          open(v4, 'wb').write(base64.b64decode('Y29uc3QgeyBwYXlsb2FkLCBDT0xPUlMsIHNldHRpbmdzIH0gPSByZXF1aXJlKCcuLi9jb3JlJyk7Cgptb2R1bGUuZXhwb3J0cyA9IFsKICB7CiAgICBuYW1lOiAnb25lcGFnZScsIGRlc2NyaXB0aW9uOiAnQWZmaWNoZXIgdG91dGVzIGxlcyBjb21tYW5kZXMgZHUgYm90IHN1ciB1bmUgc2V1bGUgcGFnZScsIGNhdGVnb3J5OiAnZ2VuZXJhbCcsCiAgICBleGVjdXRlOiBjdHggPT4gewogICAgICBjb25zdCBwcmVmaXggPSByZXF1aXJlKCcuLi9wcmVmaXgnKTsKICAgICAgY29uc3QgaGVscCA9IHJlcXVpcmUoJy4uL2hlbHAnKTsKICAgICAgY29uc3QgcCA9IHNldHRpbmdzLmdldFByZWZpeChjdHguZ3VpbGQuaWQpOwogICAgICBjb25zdCBhbGwgPSBwcmVmaXgubGlzdCgpOwogICAgICBjb25zdCB1c2VkID0gbmV3IFNldCgpOwogICAgICBjb25zdCBncm91cHMgPSBoZWxwLk9SREVSLm1hcChrZXkgPT4gewogICAgICAgIGNvbnN0IGxpc3QgPSBhbGwuZmlsdGVyKGMgPT4gYy5jYXRlZ29yeSA9PT0ga2V5KS5zb3J0KChhLCBiKSA9PiBhLm5hbWUubG9jYWxlQ29tcGFyZShiLm5hbWUpKTsKICAgICAgICBmb3IgKGNvbnN0IGMgb2YgbGlzdCkgdXNlZC5hZGQoYy5uYW1lKTsKICAgICAgICBpZiAoIWxpc3QubGVuZ3RoKSByZXR1cm4gbnVsbDsKICAgICAgICByZXR1cm4gYCoqJHtoZWxwLkNBVFNba2V5XS5sYWJlbH0gKCR7bGlzdC5sZW5ndGh9KSoqXG4ke2xpc3QubWFwKGMgPT4gYFxgJHtwfSR7Yy5uYW1lfVxgYCkuam9pbignLCAnKX1gOwogICAgICB9KS5maWx0ZXIoQm9vbGVhbik7CiAgICAgIGNvbnN0IGV4dHJhID0gYWxsLmZpbHRlcihjID0+ICF1c2VkLmhhcyhjLm5hbWUpKTsKICAgICAgaWYgKGV4dHJhLmxlbmd0aCkgZ3JvdXBzLnB1c2goYCoqQXV0cmVzICgke2V4dHJhLmxlbmd0aH0pKipcbiR7ZXh0cmEubWFwKGMgPT4gYFxgJHtwfSR7Yy5uYW1lfVxgYCkuam9pbignLCAnKX1gKTsKICAgICAgLy8gRMOpY291cGUgZW4gcGx1c2lldXJzIG1lc3NhZ2VzIHNpIGxhIGxpc3RlIGTDqXBhc3NlIGxhIGxpbWl0ZSBkZSB0ZXh0ZSBkJ3VuIGNvbnRhaW5lci4KICAgICAgY29uc3QgYm9kaWVzID0gW107CiAgICAgIGxldCBjdXIgPSBgKipDb21tYW5kZXMgOioqICR7YWxsLmxlbmd0aH0gwrcgKipQcsOpZml4ZSA6KiogXGAke3B9XGBgOwogICAgICBmb3IgKGNvbnN0IGcgb2YgZ3JvdXBzKSB7CiAgICAgICAgaWYgKGN1ci5sZW5ndGggKyBnLmxlbmd0aCArIDIgPiAzNzAwKSB7IGJvZGllcy5wdXNoKGN1cik7IGN1ciA9IGc7IH0gZWxzZSBjdXIgKz0gYFxuXG4ke2d9YDsKICAgICAgfQogICAgICBib2RpZXMucHVzaChjdXIpOwogICAgICByZXR1cm4gKGFzeW5jICgpID0+IHsKICAgICAgICBmb3IgKGxldCBpID0gMDsgaSA8IGJvZGllcy5sZW5ndGg7IGkrKykgewogICAgICAgICAgYXdhaXQgY3R4LmNoYW5uZWwuc2VuZChwYXlsb2FkKHsKICAgICAgICAgICAgdGl0bGU6IGJvZGllcy5sZW5ndGggPiAxID8gYFRvdXRlcyBsZXMgY29tbWFuZGVzICgke2kgKyAxfS8ke2JvZGllcy5sZW5ndGh9KWAgOiAnVG91dGVzIGxlcyBjb21tYW5kZXMnLAogICAgICAgICAgICBib2R5OiBib2RpZXNbaV0sCiAgICAgICAgICAgIGNvbG9yOiBDT0xPUlMuZ3JheSwKICAgICAgICAgICAgZm9vdGVyOiAnwqkgR2xvdyBCb3RzJwogICAgICAgICAgfSkpOwogICAgICAgIH0KICAgICAgfSkoKTsKICAgIH0KICB9Cl07Cg=='))
+          EOF
+          node --check bots/Gestion/src/slash/catalog-info.js
+          node --check "bots/Gestion V4/src/cmds/onepage.js"
+          rm .github/workflows/patch-onepage-gestion.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Onepage Gestion : affiche la page Toutes les commandes du help ; remet Gestion V4 comme avant"
+          git push
