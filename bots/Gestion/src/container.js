@@ -557,9 +557,12 @@ function renderHelp(userId, key = 'home', ctx = {}) {
   const sep = () => new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true);
   const accent = ownerMod.accentFor(ctx.guild?.id); // couleur uniquement si +maincolor / +color
   const banner = paint(accent);
-  if (HELP_HOME_IMAGE || config.helpGif) {
+  // +helpbanner (serveur) passe avant +mainhelpbanner (global), puis l'image de base. null = aucune image.
+  const chosen = ownerMod.helpBannerFor(ctx.guild?.id);
+  const img = chosen === null ? null : chosen || HELP_HOME_IMAGE || config.helpGif;
+  if (img) {
     banner.addMediaGalleryComponents(
-      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(HELP_HOME_IMAGE || config.helpGif)),
+      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(img)),
     );
   } else {
     banner.addTextDisplayComponents(new TextDisplayBuilder().setContent('## __✨ Glow Bots__'));
