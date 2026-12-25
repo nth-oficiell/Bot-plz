@@ -222,12 +222,14 @@ defs.live = {
       { name: 'Créer les salons', value: 'creer' },
       { name: 'Arrêter', value: 'stop' },
       { name: 'Changer le fond', value: 'fond' },
+      { name: 'Opacité du fond', value: 'opacite' },
     ))
-    .addStringOption(o => o.setName('image').setDescription('Lien d’une image PNG ou JPG, ou « off » pour l’enlever'))
+    .addStringOption(o => o.setName('image').setDescription('Lien d’une image PNG, JPG ou GIF animé, ou « off » pour l’enlever'))
     .addStringOption(o => o.setName('classement').setDescription('Pour quel classement (tous par défaut)').addChoices(
       { name: 'Tous', value: 'tous' }, { name: 'Vocal', value: 'voc' }, { name: 'Messages', value: 'msgs' }, { name: 'Duos', value: 'duos' },
     ))
-    .addAttachmentOption(o => o.setName('fichier').setDescription('Ou envoie directement l’image de fond')),
+    .addAttachmentOption(o => o.setName('fichier').setDescription('Ou envoie directement l’image de fond (GIF accepté)'))
+    .addIntegerOption(o => o.setName('opacite').setDescription('Force du fond en %, de 0 (invisible) à 100 (72 au départ)').setMinValue(0).setMaxValue(100)),
   execute: async i => {
     const allowed = isBotOwner(i.user) || isBotBuyer(i.user) || require('../permctx').isBypass() || i.member?.permissions?.has(P.Administrator);
     if (!allowed) return fail(i, "Tu n'as pas la permission d'utiliser cette commande.");
@@ -237,17 +239,29 @@ defs.live = {
       live.stop(i.guildId);
       return respond(i, { title: 'Classements arrêtés', body: 'Les salons restent en place. Tu peux les supprimer, ou relancer les classements avec `live`.' });
     }
-    if (action === 'fond') {
+    if (action === 'fond' || action === 'opacite') {
       let link = (i.options.getString('image') || '').trim();
       let pick = i.options.getString('classement') || 'tous';
       // « +live fond voc » avec une image jointe : le mot donné est le classement.
       if (['tous', 'voc', 'msgs', 'duos'].includes(link.toLowerCase())) { pick = link.toLowerCase(); link = ''; }
+      // « +live opacite 40 », ou « +live fond 40 » avec une image jointe : le nombre est l'opacité.
+      let opacity = i.options.getInteger('opacite');
+      const typed = /^(\d{1,3})\s*%?$/.exec(link);
+      if (typed) { opacity = Number(typed[1]); link = ''; }
+      const kind = pick === 'tous' ? 'all' : pick;
+      if (opacity !== null && (opacity < 0 || opacity > 100)) return fail(i, 'L’opacité va de 0 (fond invisible) à 100 (image telle quelle).');
       link = link || i.options.getAttachment('fichier')?.url || '';
+      if (action === 'opacite' && opacity === null) return fail(i, 'Donne une opacité de 0 à 100, par exemple `live opacite 50`.');
+      if (opacity !== null && !link) {
+        live.setOpacity(i.guildId, kind, opacity);
+        return respond(i, { title: `Opacité du fond : ${opacity} %`, body: 'Tu le verras sur les images dans les 30 secondes.' });
+      }
       const off = link.toLowerCase() === 'off';
-      if (!off && !/^https:\/\/\S+$/i.test(link)) return fail(i, 'Joins une image PNG ou JPG, donne son lien https, ou écris `off` pour enlever le fond.');
+      if (!off && !/^https:\/\/\S+$/i.test(link)) return fail(i, 'Joins une image PNG, JPG ou un GIF animé, donne son lien https, ou écris `off` pour enlever le fond.');
       await i.deferReply();
-      const r = await live.setBg(i.guildId, pick === 'tous' ? 'all' : pick, off ? '' : link);
+      const r = await live.setBg(i.guildId, kind, off ? '' : link);
       if (!r.ok) return fail(i, r.error);
+      if (opacity !== null) live.setOpacity(i.guildId, kind, opacity);
       return respond(i, { title: off ? 'Fond enlevé' : 'Fond changé', body: 'Tu le verras sur les images dans les 30 secondes.' });
     }
     await i.deferReply();
@@ -255,7 +269,7 @@ defs.live = {
     if (!r.ok) return fail(i, r.error);
     return respond(i, {
       title: 'Classements en direct',
-      body: `${r.channels.map(id => `<#${id}>`).join('\n')}\n\nLes images se mettent à jour toutes les 30 secondes.\nPour changer le fond : \`live fond\` avec une image jointe${live.imageAvailable() ? '' : '\n\nLe module `pureimage` n’est pas installé : les classements s’affichent en texte.'}`,
+      body: `${r.channels.map(id => `<#${id}>`).join('\n')}\n\nLes images se mettent à jour toutes les 30 secondes.\nPour changer le fond : \`live fond\` avec une image ou un GIF joint\nPour régler sa force : \`live opacite 50\`${live.imageAvailable() ? '' : '\n\nLe module `pureimage` n’est pas installé : les classements s’affichent en texte.'}`,
     });
   },
 };

@@ -22,19 +22,19 @@ function open() {
   if (worker) return worker;
   const w = worker = new Worker(path.join(__dirname, 'leaderworker.js'), { resourceLimits: { maxOldGenerationSizeMb: 384 } });
   w.unref();
-  w.on('message', ({ id, png, error }) => {
+  w.on('message', ({ id, image, moving, error }) => {
     const job = waiting.get(id);
     if (!job) return;
     waiting.delete(id);
     clearTimeout(job.timer);
-    if (error) job.reject(new Error(error)); else job.resolve(Buffer.from(png));
+    if (error) job.reject(new Error(error)); else job.resolve({ image: Buffer.from(image), moving });
   });
   w.on('error', e => { if (worker === w) close(e.message); });
   w.on('exit', () => { if (worker === w) close('le dessin s’est arrêté'); });
   return w;
 }
 
-// Renvoie l'image en PNG, ou null si elle n'a pas pu être faite (le classement passe alors en texte).
+// Renvoie { image, moving } (un PNG, ou un GIF si le fond bouge), ou null si elle n'a pas pu être faite (le classement passe alors en texte).
 async function genCard(spec) {
   if (!available()) return null;
   try {
