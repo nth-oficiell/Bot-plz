@@ -359,7 +359,7 @@ function stop(id) {
 // Demarre tous les bots en parallele (plusieurs a la fois) au lieu de l'un apres l'autre :
 // chaque bot a son propre token, donc ses propres limites Discord.
 async function startAll() {
-  const list = data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended);
+  const list = data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended && !s.maintenance);
   const limit = Math.max(1, Math.min(16, Number(config.startConcurrency) || 6));
   const t0 = Date.now();
   let next = 0, ok = 0;
