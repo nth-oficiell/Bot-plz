@@ -31,7 +31,7 @@ module.exports = {
 
   channels: {
     avis: '',
-    paiement: '',
+    paiement: '1585332454640852992',
     ticketLogs: '',
     // Salon du journal d'erreurs des bots clients et du manager (optionnel).
     errors: '',
