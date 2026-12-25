@@ -12,7 +12,7 @@ pub fn tint(c: [f32; 3], dark: bool) -> [f32; 3] {
     let c = c.map(|x| (l + (x - l) * 1.45).clamp(0.0, 255.0));
     // Le clair est le même calcul que le sombre, à l'envers.
     let c = if dark { c } else { c.map(|x| 255.0 - x) };
-    let max = if dark { 66.0 } else { 40.0 };
+    let max = if dark { 60.0 } else { 50.0 };
     let l = (0.2126 * c[0] * c[0] + 0.7152 * c[1] * c[1] + 0.0722 * c[2] * c[2]).sqrt().max(0.01);
     let z = max * (1.0 - (-l / max).exp()) / l;
     let c = c.map(|x| (x * z).min(150.0));

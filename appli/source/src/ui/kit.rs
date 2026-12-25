@@ -23,7 +23,7 @@ impl Skin {
     /// Les couleurs du site : « Aurore » (violet sombre) ou « Clair ». Les blocs dans un volet sont translucides : ils laissent passer le verre.
     pub fn new(dark: bool, moving: bool, back: TextureId) -> Skin {
         if dark {
-            Skin { dark, moving, back, bg: rgb(14, 13, 26), text: rgb(250, 250, 252), text2: rgb(222, 221, 232), muted: rgb(199, 197, 215), accent: rgb(204, 195, 255), fill: rgb(106, 86, 224), ok: rgb(104, 236, 150), warn: rgb(255, 199, 116), bad: rgb(255, 172, 164),
+            Skin { dark, moving, back, bg: rgb(14, 13, 26), text: rgb(250, 250, 252), text2: rgb(222, 221, 232), muted: rgb(199, 197, 215), accent: rgb(204, 195, 255), fill: rgb(106, 86, 224), ok: rgb(104, 236, 150), warn: rgb(255, 199, 116), bad: rgb(255, 180, 173),
                 cell2: rgba(255, 255, 255, 0.075), field: rgba(6, 4, 22, 0.30), hover: rgba(255, 255, 255, 0.09), on: rgba(255, 255, 255, 0.19), line: rgba(255, 255, 255, 0.13) }
         } else {
             Skin { dark, moving, back, bg: rgb(236, 234, 248), text: rgb(24, 24, 30), text2: rgb(54, 53, 62), muted: rgb(80, 78, 92), accent: rgb(82, 54, 190), fill: rgb(107, 79, 216), ok: rgb(14, 92, 38), warn: rgb(122, 60, 0), bad: rgb(168, 0, 22),
@@ -119,7 +119,7 @@ pub fn paint_banner(p: &Painter, r: Rect, tex: TextureId, size: [usize; 2]) {
     let dark = skin(p.ctx()).dark;
     let mut m = egui::Mesh::with_texture(tex);
     for y in [0.0, 1.0] { for x in [0.0, 1.0] {
-        let g = if dark { if y == 0.0 { 150 } else { 176 } } else { 255 };
+        let g = if dark { if y == 0.0 { 124 } else { 134 } } else { 255 };
         m.vertices.push(egui::epaint::Vertex { pos: pos2(r.left() + r.width() * x, r.top() + r.height() * y), uv: pos2(0.5 + u * (2.0 * x - 1.0), 0.5 + v * (2.0 * y - 1.0)), color: Color32::from_gray(g) });
     } }
     m.indices.extend([0, 1, 2, 1, 3, 2]);

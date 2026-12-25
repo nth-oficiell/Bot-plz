@@ -167,21 +167,25 @@ impl App {
     /// La page des bots sans bot choisi.
     pub(super) fn page_pick(&mut self, ui: &mut Ui) {
         let any = !self.bots.is_empty();
-        ui.vertical_centered(|ui| {
-            let k = sk(ui);
-            ui.add_space((ui.available_height() * 0.30).max(40.0));
-            text(ui, if any { "Choisis un bot dans la liste" } else if self.overview.is_null() { "Chargement…" } else { "Pas encore de bot" }, title(22.0), k.text);
-            hint(ui, if any { "Clic droit sur un bot pour le démarrer, l’arrêter ou le redémarrer." } else { "Tes bots apparaîtront ici dès que tu en auras un." });
-        });
-        if !any { return; }
-        ui.add_space(10.0);
-        let all = [btn("Tout démarrer"), btn("Tout redémarrer"), btn("Tout arrêter").danger()];
-        let w: f32 = all.iter().map(|b| b.size(ui.ctx()).x + 8.0).sum();
-        let free = !self.is_busy("bulk");
-        ui.horizontal(|ui| {
-            ui.add_space(((ui.available_width() - w) / 2.0).max(0.0));
-            for (b, what) in all.into_iter().zip(["start", "restart", "stop"]) { if b.enabled(free).show(ui).clicked() { self.bulk(what); } }
-        });
+        ui.add_space((ui.available_height() * 0.28).max(40.0));
+        let w = ui.available_width();
+        let side = ((w - 520.0) / 2.0).max(0.0);
+        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(side.min(127.0) as i8, 0)).show(ui, |ui| boxed(ui, Glass::Card, 30.0, 26.0, |ui| {
+            ui.vertical_centered(|ui| {
+                let k = sk(ui);
+                text(ui, if any { "Choisis un bot dans la liste" } else if self.overview.is_null() { "Chargement…" } else { "Pas encore de bot" }, title(22.0), k.text);
+                hint(ui, if any { "Clic droit sur un bot pour le démarrer, l’arrêter ou le redémarrer." } else { "Tes bots apparaîtront ici dès que tu en auras un." });
+            });
+            if !any { return; }
+            ui.add_space(10.0);
+            let all = [btn("Tout démarrer"), btn("Tout redémarrer"), btn("Tout arrêter").danger()];
+            let w: f32 = all.iter().map(|b| b.size(ui.ctx()).x + 8.0).sum();
+            let free = !self.is_busy("bulk");
+            ui.horizontal(|ui| {
+                ui.add_space(((ui.available_width() - w) / 2.0).max(0.0));
+                for (b, what) in all.into_iter().zip(["start", "restart", "stop"]) { if b.enabled(free).show(ui).clicked() { self.bulk(what); } }
+            });
+        }));
     }
 }
 
