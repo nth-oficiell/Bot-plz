@@ -6,6 +6,7 @@ const path = require('path');
 const zlib = require('zlib');
 const { Readable } = require('stream');
 const P = require('pureimage');
+const gif = require('./gif');
 
 const FONTS = Object.fromEntries([500, 600].map(w => {
   const f = P.registerFont(path.join(__dirname, 'assets', 'fonts', `fredoka-${w}.ttf`), `F${w}`);
@@ -57,12 +58,13 @@ function sample(img, u, v, step) {
 }
 
 function canvas(h) {
-  const d = new Uint8ClampedArray(W * h * 4);
+  // `see` : ce qui reste visible du fond à travers le dessin. Le dessin se fait donc une seule fois, même si le fond bouge.
+  const d = new Float32Array(W * h * 4), see = new Float32Array(W * h).fill(1);
   const put = (x, y, c, a) => {
     if (a <= 0 || x < 0 || y < 0 || x >= W || y >= h) return;
     const k = (y * W + x) * 4;
     for (let i = 0; i < 3; i++) d[k + i] = d[k + i] + (c[i] - d[k + i]) * a;
-    d[k + 3] = 255;
+    see[y * W + x] *= 1 - a;
   };
   // Distance au bord d'un rectangle arrondi : négative à l'intérieur.
   const dist = (px, py, x, y, w, hh, r) => {
@@ -132,7 +134,7 @@ function canvas(h) {
     const w = width(s, size, font);
     fill(s, align === 'center' ? x - w / 2 : align === 'right' ? x - w : x, y, size, font, color);
   };
-  return { d, box, disc, text };
+  return { d, see, box, disc, text };
 }
 
 const CRC = Uint32Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -151,22 +153,61 @@ function png(d, w, h) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw, { level: 6 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
-// Disposition du modèle de Mélanie : le 1er à gauche, les 2e et 3e à droite, les 12 suivants dessous sur trois colonnes.
-async function draw({ rows, accent, bgFile, empty }) {
-  const c = canvas(H);
-  const bg = bgFile ? await decode(fs.readFileSync(bgFile)).catch(() => null) : null;
-  const scale = bg ? Math.min(bg.width / W, bg.height / H) : 0;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const k = (y * W + x) * 4;
-    const p = bg ? sample(bg, (bg.width - W * scale) / 2 + x * scale, (bg.height - H * scale) / 2 + y * scale, scale) : null;
-    const halo = p ? 0 : 0.42 * clamp(1 - Math.hypot((x - 320) / 1150, (y - 120) / 760)) ** 1.5;
-    for (let i = 0; i < 3; i++) {
-      const base = [17, 18, 30][i];
-      c.d[k + i] = p ? p[i] * 0.72 + base * 0.28 : base + (accent[i] - base) * halo;
-    }
-    c.d[k + 3] = 255;
+const NIGHT = [17, 18, 30];
+const first = file => { let img = null; gif.play(file, 1, f => { img ||= { ...f, data: f.data.slice() }; }); return img; };
+// Le fond remplit l'image sans être déformé. `opacity` : de 0 (invisible) à 1 (l'image telle quelle).
+function cover(img, w, h, opacity, put) {
+  const scale = Math.min(img.width / w, img.height / h), ox = (img.width - w * scale) / 2, oy = (img.height - h * scale) / 2;
+  for (let y = 0, k = 0; y < h; y++) for (let x = 0; x < w; x++, k++) {
+    const p = sample(img, ox + x * scale, oy + y * scale, scale);
+    put(k, p.map((v, i) => v * opacity + NIGHT[i] * (1 - opacity)));
   }
-  const panel = (x, y, w, h, color) => c.box(x, y, w, h, 22, bg ? [14, 15, 25] : WHITE, bg ? 0.58 : 0.06, { border: color, borderA: 0.9, thick: 3 });
+}
+function still(c, bg, opacity, accent) {
+  const put = (k, p) => { for (let i = 0; i < 3; i++) c.d[k * 4 + i] += p[i] * c.see[k]; };
+  if (bg) cover(bg, W, H, opacity, put);
+  else for (let y = 0, k = 0; y < H; y++) for (let x = 0; x < W; x++, k++) {
+    const halo = 0.42 * clamp(1 - Math.hypot((x - 320) / 1150, (y - 120) / 760)) ** 1.5;
+    put(k, NIGHT.map((v, i) => v + (accent[i] - v) * halo));
+  }
+  return png(Uint8ClampedArray.from(c.d), W, H);
+}
+// Un GIF deux fois plus petit que l'image fixe : il repart sur Discord à chaque mise à jour.
+const GIF_FRAMES = [20, 12, 7], GIF_MAX = 3.5e6;
+const fits = new Map(); // fond -> nombre d'images qui a donné un fichier assez léger
+function animate(c, file, opacity) {
+  const w = W / 2, h = H / 2, top = new Float32Array(w * h * 3), see = new Float32Array(w * h);
+  for (let y = 0, k = 0; y < h; y++) for (let x = 0; x < w; x++, k++) for (const q of [0, 1, W, W + 1]) {
+    const o = y * 2 * W + x * 2 + q;
+    for (let i = 0; i < 3; i++) top[k * 3 + i] += c.d[o * 4 + i] / 4;
+    see[k] += c.see[o] / 4;
+  }
+  const key = `${file.length}:${file.readUInt32LE(file.length >> 1 & ~3)}:${opacity}`;
+  let out = null;
+  for (let n = fits.get(key) || 0; n < GIF_FRAMES.length; n++) {
+    const frames = [], delays = [];
+    gif.play(file, GIF_FRAMES[n], (img, delay) => {
+      const f = new Uint8ClampedArray(w * h * 3);
+      cover(img, w, h, opacity, (k, p) => { for (let i = 0; i < 3; i++) f[k * 3 + i] = top[k * 3 + i] + p[i] * see[k]; });
+      frames.push(f); delays.push(delay);
+    });
+    out = gif.encode(frames, delays, w, h);
+    if (fits.size > 100) fits.clear();
+    fits.set(key, n);
+    if (out.length <= GIF_MAX) break;
+  }
+  return out;
+}
+
+// Disposition du modèle de Mélanie : le 1er à gauche, les 2e et 3e à droite, les 12 suivants dessous sur trois colonnes.
+async function draw({ rows, accent, bgFile, opacity = 72, empty }) {
+  const c = canvas(H);
+  const file = bgFile ? fs.readFileSync(bgFile) : null;
+  const moving = file && gif.isGif(file) && gif.parse(file).frames.length > 1;
+  let bg = null;
+  if (file && !moving) bg = gif.isGif(file) ? first(file) : await decode(file).catch(() => null);
+  const pic = !!bg || moving;
+  const panel = (x, y, w, h, color) => c.box(x, y, w, h, 22, pic ? [14, 15, 25] : WHITE, pic ? 0.58 : 0.06, { border: color, borderA: 0.9, thick: 3 });
   const soft = accent.map(v => Math.round(v + (255 - v) * 0.4)), grey = [186, 190, 210];
   const who = async (row, rank, x, cy, r, size, room) => {
     const list = row.people, duo = list.length > 1, rr = duo ? r * 0.74 : r, medal = MEDALS[rank - 1];
@@ -207,13 +248,13 @@ async function draw({ rows, accent, bgFile, empty }) {
     await who(row, k + 4, x, cy, 37, 20, 196);
     c.text(row.value, x + 452, cy + 10, 21, { font: 'F600', color: soft, align: 'right' });
   }
-  return png(c.d, W, H);
+  return moving ? animate(c, file, opacity / 100) : still(c, bg, opacity / 100, accent);
 }
 
 let queue = Promise.resolve();
 parentPort.on('message', ({ id, spec }) => {
   queue = queue.then(async () => {
-    try { parentPort.postMessage({ id, png: await draw(spec) }); }
+    try { const image = await draw(spec); parentPort.postMessage({ id, image, moving: gif.isGif(image) }); }
     catch (e) { parentPort.postMessage({ id, error: e.message }); }
   });
 });
