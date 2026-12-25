@@ -201,4 +201,4 @@ async function undo(value) {
   return res.unchanged ? res : { ...res, message: 'Changement annulé sur GitHub. Fais /sync pour mettre les bots à jour.' };
 }
 
-module.exports = { list, read, commit, history, undo, MAX_SEND };
+module.exports = { list, read, commit, history, undo, ghGet: endpoint => gh('GET', endpoint), BRANCH, MAX_SEND };

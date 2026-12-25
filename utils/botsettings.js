@@ -51,7 +51,7 @@ function clean(field, raw, guild) {
   if (t === 'bool') return Boolean(raw);
   if (t === 'number') {
     const n = Number(raw);
-    if (!Number.isFinite(n) || !Number.isInteger(n)) throw fail(400, `« ${field.label} » doit être un nombre entier.`);
+    if (!Number.isFinite(n) || (field.decimals ? Math.round(n * 100) !== n * 100 && Math.abs(Math.round(n * 100) / 100 - n) > 1e-9 : !Number.isInteger(n))) throw fail(400, `« ${field.label} » ${field.decimals ? 'doit être un nombre avec deux chiffres après la virgule au plus' : 'doit être un nombre entier'}.`);
     if (field.min != null && n < field.min) throw fail(400, `« ${field.label} » : minimum ${field.min}.`);
     if (field.max != null && n > field.max) throw fail(400, `« ${field.label} » : maximum ${field.max}.`);
     return n;
@@ -848,6 +848,6 @@ async function runGuildAction(sub, runner, gid, id) {
 }
 
 module.exports = {
-  BLOCKED, runGuildAction, hasGuildSettings, hasBotSettings,
+  BLOCKED, cleanValues, publicSections, runGuildAction, hasGuildSettings, hasBotSettings,
   getBotSettings, applyBotSettings, getGuildSettings, applyGuildSettings,
 };

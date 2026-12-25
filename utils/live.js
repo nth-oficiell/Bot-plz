@@ -9,9 +9,9 @@ const MAX_VISITORS = 500;
 
 const VIEWS = {
   overview: 'Accueil', bots: 'Liste des bots', servers: 'Serveurs', errors: 'Erreurs', blacklist: 'Blacklist', files: 'Fichiers',
-  live: 'En direct', monitor: 'Performances', audit: 'Historique', account: 'Son compte', app: "Réglages de l'appli",
+  live: 'En direct', sales: 'Ventes', manager: 'Manager', monitor: 'Performances', audit: 'Historique', account: 'Son compte', app: "Réglages de l'appli",
 };
-const TABS = { apercu: 'aperçu', reglages: 'réglages', config: 'configuration', stats: 'statistiques', perf: 'performances', erreurs: 'erreurs' };
+const TABS = { apercu: 'aperçu', reglages: 'réglages', config: 'configuration', stats: 'statistiques', perf: 'performances', erreurs: 'erreurs', debug: 'débogage' };
 
 const people = new Map();   // uid -> { since, last, places: Map(id -> { app, view, bot, tab, last }) }
 const visitors = new Map(); // id -> dernière activité, sans compte

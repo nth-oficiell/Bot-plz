@@ -66,6 +66,7 @@
   const PRESENCES = [['online', 'En ligne'], ['idle', 'Inactif'], ['dnd', 'Ne pas déranger'], ['invisible', 'Invisible']];
   const AUDIT_META = {
     login: ['Connexion', 'muted'],
+    logout_all: ['Déconnexion partout', 'warn'],
     start: ['Démarrage', 'ok'],
     stop: ['Arrêt', 'warn'],
     restart: ['Redémarrage', 'ok'],
@@ -86,6 +87,8 @@
     maintenance: ['Maintenance', 'warn'],
     errors_clear: ['Journal vidé', 'muted'],
     files: ['Fichier GitHub', 'ok'],
+    manager: ['Manager', 'warn'],
+    debug: ['Débogage', 'warn'],
     gestion_config: ['Réglages serveur', 'muted'],
     bot_settings: ['Réglages du bot', 'muted'],
   };
@@ -405,6 +408,8 @@
     if (S.view === 'blacklist') return 'Blacklist';
     if (S.view === 'audit') return 'Historique';
     if (S.view === 'files') return 'Fichiers';
+    if (S.view === 'sales') return 'Ventes';
+    if (S.view === 'manager') return 'Manager';
     return 'Mon compte';
   }
 
@@ -750,7 +755,7 @@
             <div class="profile-name">${esc(me.globalName || me.username)}</div>
             <div class="muted">@${esc(me.username)} · <span class="user-role ${me.isOwner ? 'owner' : ''}">${esc(roleLabel(me))}</span></div>
           </div>
-          <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">${viewSwitchBtn(false)}<button class="btn ghost" data-action="logout">Se déconnecter</button></div>
+          <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">${viewSwitchBtn(false)}<button class="btn ghost" data-action="logout">Se déconnecter</button><button class="btn ghost danger" data-action="logout-all">Déconnecter tous mes appareils</button></div>
         </div>
         <div class="kv" style="margin-top:16px">
           <div class="mini"><span>ID Discord</span><b>${esc(me.id)}</b></div>
@@ -771,6 +776,8 @@
     if (APP && APP.views[S.view]) return APP.views[S.view]();
     if (S.view === 'overview') return overviewHtml();
     if (S.view === 'live') return liveHtml();
+    if (S.view === 'sales') return salesHtml();
+    if (S.view === 'manager') return managerHtml();
     if (S.view === 'bots') return botsHtml();
     if (S.view === 'servers') return serversHtml();
     if (S.view === 'errors') return errorsHtml();
@@ -793,16 +800,18 @@
       ['errors', 'Erreurs'],
       ...(me.isOwner ? [['blacklist', 'Blacklist']] : []),
       ...(me.files ? [['files', 'Fichiers']] : []),
-      ...(me.isOwner ? [['live', 'En direct']] : []),
+      ...(me.isOwner ? [['sales', 'Ventes'], ['manager', 'Manager'], ['live', 'En direct']] : []),
       ['monitor', 'Performances'],
       ['audit', 'Historique'],
       ['account', 'Mon compte'],
     ];
-    const navIcons = {overview: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',bots: 'M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01',servers: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',errors: 'M12 3l10 18H2zM12 10v5M12 18h.01',blacklist: 'M12 3a9 9 0 100 18 9 9 0 000-18zM6 6l12 12',files: 'M3 6h7l2 3h9v10H3z',live: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c.6-7 12.4-7 13 0M16 4.5a3.5 3.5 0 010 6M18 14c2.2.8 3.3 3 3.5 6',monitor: 'M3 12h4l3-8 4 16 3-8h4', audit: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2',account: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0'};
+    const navIcons = {overview: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',bots: 'M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01',servers: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',errors: 'M12 3l10 18H2zM12 10v5M12 18h.01',blacklist: 'M12 3a9 9 0 100 18 9 9 0 000-18zM6 6l12 12',files: 'M3 6h7l2 3h9v10H3z',sales: 'M4 20V10M10 20V4M16 20v-7M21 20H3',manager: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',live: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c.6-7 12.4-7 13 0M16 4.5a3.5 3.5 0 010 6M18 14c2.2.8 3.3 3 3.5 6',monitor: 'M3 12h4l3-8 4 16 3-8h4', audit: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2',account: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0'};
     const navHtml = views.map(([id, label]) => `<button type="button" class="nav-item" data-view="${id}" ${S.view === id || (S.view === 'bot' && id === 'bots') ? 'aria-current="page"' : ''}><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${navIcons[id]}"/></svg>${label}</button>`).join('');
     return `
-      <div class="layout">
-        <aside class="sidebar">
+      <div class="layout" data-view="${esc(S.view)}">
+        <div class="menu-scrim" data-action="menu-close" aria-hidden="true"></div>
+        <aside class="sidebar" id="side-menu">
+          <div class="sheet-grip" aria-hidden="true"></div>
           <div class="brand-row">
             ${S.brandAvatar ? productBadge('Manager', S.brandAvatar) : `<div class="brand-logo">${esc(initialOf(S.brand))}</div>`}
             <div><div class="brand-name">${esc(S.brand)}</div><div class="brand-sub">Panneau de gestion</div></div>
@@ -831,17 +840,35 @@
           ${motionBarHtml()}
           <section id="content" class="content">${contentHtml()}</section>
         </main>
+        <nav class="tabbar" aria-label="Pages principales">${tabbarHtml(views, navIcons)}</nav>
       </div>`;
   }
 
+  // Téléphone : quatre pages sous le pouce, le reste dans « Plus ».
+  function tabbarHtml(views, icons) {
+    const main = ['overview', 'bots', S.me.isOwner ? 'sales' : 'servers'];
+    const cur = S.view === 'bot' ? 'bots' : S.view === 'manager' ? 'manager' : S.view;
+    const ico = d => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+    const short = { overview: 'Accueil', bots: S.me.isOwner ? 'Bots' : 'Mes bots', sales: 'Ventes', servers: 'Serveurs' };
+    return main.map(id => `<button type="button" class="tb-item" data-view="${id}" ${cur === id ? 'aria-current="page"' : ''}>${ico(icons[id])}<span>${short[id]}</span></button>`).join('')
+      + `<button type="button" class="tb-item" data-action="menu" aria-controls="side-menu" aria-expanded="false" ${main.includes(cur) ? '' : 'aria-current="page"'}>${ico('M4 7h16M4 12h16M4 17h16')}<span>Plus</span></button>`;
+  }
+
+  function setMenu(open) {
+    document.documentElement.classList.toggle('menu-open', open);
+    const b = document.querySelector('[data-action="menu"]');
+    if (b) b.setAttribute('aria-expanded', String(open));
+  }
+
   function render() {
+    setMenu(false);
     if (!S.me) {
       app.innerHTML = APP ? APP.login() : loginHtml();
       return;
     }
     app.innerHTML = APP ? APP.shell() : shellHtml();
     if (APP) APP.drawn();
-    if (S.view === 'bot') { collect(true); collect(); showTab(); }
+    if (S.view === 'bot' || S.view === 'manager') { collect(true); collect(); showTab(); }
   }
 
   function renderContent() {
@@ -864,10 +891,11 @@
       ...(d.stats ? [['stats', 'Statistiques']] : []),
       ['perf', 'Performances'],
       ['erreurs', 'Erreurs'],
+      ...(S.me && S.me.isOwner && d.stats ? [['debug', 'Débogage']] : []),
     ];
   }
 
-  const hashOf = p => `#/bot/${p.id}/${p.tab}${p.gid ? `/${p.gid}${p.section ? `/${p.section}` : ''}` : (p.section ? `/-/${p.section}` : '')}`;
+  const hashOf = p => (p.id === 'manager' ? `#/manager${p.section ? `/${p.section}` : ''}` : `#/bot/${p.id}/${p.tab}${p.gid ? `/${p.gid}${p.section ? `/${p.section}` : ''}` : (p.section ? `/-/${p.section}` : '')}`);
 
   // Photo du serveur, ou sa première lettre.
   function serverIcon(s) {
@@ -893,7 +921,7 @@
     const online = d.state === 'online' || d.state === 'starting';
     const busy = Boolean(S.busy[d.id]);
     const tabs = tabsOf(d).map(([id, label]) => `<a class="tab" href="${esc(hashOf({ id: d.id, tab: id, gid: ['reglages', 'stats'].includes(id) ? p.gid : null }))}" ${p.tab === id ? 'aria-current="page"' : ''}>${label}</a>`).join('');
-    const body = p.tab === 'reglages' || p.tab === 'config' ? settingsHtml() : p.tab === 'stats' ? statsPageHtml() : p.tab === 'perf' ? botPerfHtml() : p.tab === 'erreurs' ? botErrorsHtml(d) : botOverviewHtml(d);
+    const body = p.tab === 'reglages' || p.tab === 'config' ? settingsHtml() : p.tab === 'stats' ? statsPageHtml() : p.tab === 'perf' ? botPerfHtml() : p.tab === 'erreurs' ? botErrorsHtml(d) : p.tab === 'debug' ? debugHtml() : botOverviewHtml(d);
     return `
       <a class="back-link" href="#/bots">Retour aux bots</a>
       <div class="hero-card bot-hero">
@@ -1003,7 +1031,7 @@
     }
     if (f.type === 'lines') return wrap(`<textarea rows="4" placeholder="${esc(f.placeholder || 'Un par ligne')}" ${dis}>${esc((value || []).join('\n'))}</textarea>${hint ? '' : '<span class="muted small">Un par ligne.</span>'}`, true);
     if (f.type === 'textarea') return wrap(`<textarea rows="4" maxlength="${esc(f.maxLength || 2000)}" placeholder="${esc(f.placeholder || '')}" ${dis}>${esc(value || '')}</textarea>`, true);
-    if (f.type === 'number') return wrap(`<input type="number" ${f.min != null ? `min="${esc(f.min)}"` : ''} ${f.max != null ? `max="${esc(f.max)}"` : ''} value="${esc(value ?? '')}" ${dis}>`);
+    if (f.type === 'number') return wrap(`<input type="number" ${f.decimals ? 'step="0.01"' : ''} ${f.min != null ? `min="${esc(f.min)}"` : ''} ${f.max != null ? `max="${esc(f.max)}"` : ''} value="${esc(value ?? '')}" ${dis}>`);
     if (f.type === 'color') return wrap(`<span class="color-row"><input type="color" data-color-pick aria-label="Choisir la couleur" value="${esc(/^#[0-9a-f]{6}$/i.test(value || '') ? value : '#8b7cff')}"><input data-color-text maxlength="7" value="${esc(value || '')}" placeholder="${esc(f.placeholder || 'Aucune')}"></span>`);
     if (f.type === 'secret') return wrap(`<input type="password" autocomplete="new-password" value="${esc(value || '')}" placeholder="${f.isSet ? '•••••••• (déjà rempli)' : 'Non rempli'}" ${dis}>`);
     if (f.type === 'list') {
@@ -1149,7 +1177,7 @@
     if (!Object.keys(S.draft).length || S.saving) return true;
     S.saving = true;
     try {
-      const base = p.tab === 'reglages' ? `/api/bots/${p.id}/guilds/${p.gid}/settings` : `/api/bots/${p.id}/settings`;
+      const base = p.id === 'manager' ? '/api/manager' : p.tab === 'reglages' ? `/api/bots/${p.id}/guilds/${p.gid}/settings` : `/api/bots/${p.id}/settings`;
       const res = await api(base, { method: 'POST', body: { values: S.draft } });
       if (S.page !== p && scopeOf(S.page) !== scopeOf(p)) return true;
       const profile = Object.keys(S.draft).some(k => k.startsWith('pf.'));
@@ -1368,12 +1396,13 @@
 
   const scopeOf = p => (p ? `${p.id}/${p.tab}/${p.gid || ''}` : '');
   const fileDirty = () => Boolean(S.file && S.file.draft != null && S.file.draft !== S.file.text);
-  const isDirty = () => Object.keys(S.draft).length > 0 || fileDirty();
+  const isDirty = () => Object.keys(S.draft).length > 0 || fileDirty() || Boolean(S.dbgFile && S.dbgFile.draft !== S.dbgFile.text);
   let lastHash = '';
 
   function parseHash() {
     const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(x => { try { return decodeURIComponent(x); } catch { return ''; } });
     if (parts[0] === 'bot' && /^\d+$/.test(parts[1] || '')) return { page: { id: Number(parts[1]), tab: parts[2] || 'apercu', gid: /^\d+$/.test(parts[3] || '') ? parts[3] : null, section: parts[4] || null } };
+    if (parts[0] === 'manager' && S.me && S.me.isOwner) return { page: { id: 'manager', tab: 'config', gid: null, section: parts[1] || null } };
     if (parts[0] === 'files') return { view: 'files', path: parts.slice(1).join('/') };
     return { view: parts[0] || 'overview' };
   }
@@ -1397,9 +1426,10 @@
     if (!r.page) { S.page = null; S.detail = null; S.cfg = null; S.path = r.path || ''; S.file = null; S.changes = null; S.lastPick = -1; S.picked.clear(); goView(r.view); if (S.view === 'files') loadFiles(); return; }
     const old = S.page;
     const p = S.page = r.page;
-    S.view = 'bot';
+    S.view = p.id === 'manager' ? 'manager' : 'bot';
     if (old && scopeOf(old) === scopeOf(p) && S.cfg) { renderBotBody(); toTop(); return; }
-    S.cfg = null; S.cfgError = ''; S.base = {}; S.draft = {}; S.stats = null; S.perf = null;
+    S.cfg = null; S.cfgError = ''; S.base = {}; S.draft = {}; S.stats = null; S.perf = null; S.debug = null; S.dbgFile = null;
+    if (S.view === 'manager') { S.detail = null; S.search = ''; render(); toTop(); if (!S.overview) loadAll(); await loadTab(p); return; }
     const fresh = !S.detail || Number(S.detail.id) !== p.id;
     if (fresh) S.detail = null;
     render();
@@ -1416,12 +1446,13 @@
   async function loadTab(p) {
     try {
       if (p.tab === 'config' || (p.tab === 'reglages' && p.gid)) {
-        const cfg = await api(p.tab === 'config' ? `/api/bots/${p.id}/settings` : `/api/bots/${p.id}/guilds/${p.gid}/settings`);
+        const cfg = await api(p.id === 'manager' ? '/api/manager' : p.tab === 'config' ? `/api/bots/${p.id}/settings` : `/api/bots/${p.id}/guilds/${p.gid}/settings`);
         if (S.page !== p && scopeOf(S.page) !== scopeOf(p)) return;
         S.cfg = cfg;
         renderBotBody();
       } else if (p.tab === 'stats' && p.gid) await openStats(p.gid, 7);
       else if (p.tab === 'perf') await loadBotPerf();
+      else if (p.tab === 'debug') await loadDebug();
     } catch (e) {
       if (scopeOf(S.page) !== scopeOf(p)) return;
       S.cfgError = e.message;
@@ -1431,8 +1462,8 @@
 
   function renderBotBody() {
     const el = document.getElementById('content');
-    if (!el || S.view !== 'bot') return;
-    el.innerHTML = botPageHtml();
+    if (!el || (S.view !== 'bot' && S.view !== 'manager')) return;
+    el.innerHTML = S.view === 'manager' ? managerHtml() : botPageHtml();
     if (APP) APP.drawn();
     collect(true);
     collect();
@@ -1558,7 +1589,9 @@
     if (!S.me || document.hidden || document.querySelector('.lc-wrap:hover')) return;
     try {
       if (S.view === 'bot' && S.page && S.page.tab === 'perf' && S.detail) return await loadBotPerf();
+      if (S.view === 'bot' && S.page && S.page.tab === 'debug' && S.detail) return await loadDebug();
       if (S.view === 'live') return await loadLive();
+      if (S.view === 'sales') return await loadSales();
       if (APP && S.view === 'overview') return await APP.tick();
       if (S.view !== 'monitor') return;
       S.monitor = await api('/api/monitor');
@@ -1618,6 +1651,172 @@
   window.addEventListener('hashchange', () => setTimeout(ping, 1100));
   window.addEventListener('pagehide', () => ping(true));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
+
+
+  // ---------------------------------- ventes (owners) ----------------------------------
+
+  const dayMonth = iso => { const [, m, d] = iso.split('-'); return d ? `${Number(d)}/${Number(m)}` : new Date(`${iso}-15T12:00:00`).toLocaleDateString('fr-FR', { month: 'short' }).replace('.', ''); };
+  const plural = (n, word) => `${fmtNum(n)} ${word}${n > 1 ? 's' : ''}`;
+
+  // Barres d'une seule mesure : l'argent reçu par jour ou par mois.
+  function salesChart(list, label) {
+    const small = innerWidth < 600, W = small ? 360 : 640, H = small ? 230 : 210, L = small ? 34 : 46, R = 6, T = 10, B = 26;
+    const max = Math.max(1, ...list.map(x => x.total));
+    const mag = 10 ** Math.floor(Math.log10(max / 4));
+    const step = [1, 2, 2.5, 5, 10].map(k => k * mag).find(k => k * 4 >= max);
+    const top = step * 4, ph = H - T - B, gw = (W - L - R) / list.length, bw = Math.min(22, gw * 0.62);
+    const y = v => T + ph - v / top * ph;
+    const every = Math.ceil(list.length / 8);
+    const grid = [0, 1, 2, 3, 4].map(i => `<line class="st-grid" x1="${L}" x2="${W - R}" y1="${y(step * i)}" y2="${y(step * i)}"/><text class="st-axis" x="${L - 6}" y="${y(step * i) + 4}" text-anchor="end">${esc((step * i).toLocaleString('fr-FR', { maximumFractionDigits: 2 }))}</text>`).join('');
+    const bars = list.map((d, i) => {
+      const x = L + i * gw + (gw - bw) / 2, h = Math.max(3, ph - (y(d.total) - T)), yy = T + ph - h, r = Math.min(4, h);
+      const bar = d.total ? `<path class="st-b1" d="M${x},${T + ph}V${yy + r}Q${x},${yy} ${x + r},${yy}H${x + bw - r}Q${x + bw},${yy} ${x + bw},${yy + r}V${T + ph}Z"/>` : '';
+      const text = (list.length - 1 - i) % every === 0 ? `<text class="st-axis" x="${L + i * gw + gw / 2}" y="${H - 8}" text-anchor="middle">${esc(dayMonth(d.date))}</text>` : '';
+      return `<g class="st-day" tabindex="0" data-tip="${esc(`${dayMonth(d.date)} : ${euros(d.total)}, ${plural(d.orders, 'vente')}`)}"><rect class="st-hit" x="${L + i * gw}" y="${T}" width="${gw}" height="${ph}"/>${bar}${text}</g>`;
+    }).join('');
+    return `<div class="st-wrap"><svg class="st-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${grid}<line class="st-base" x1="${L}" x2="${W - R}" y1="${T + ph}" y2="${T + ph}"/>${bars}</svg><div class="st-tip" hidden></div></div>`;
+  }
+
+  function salesHtml() {
+    const d = S.sales;
+    if (!d) return '<div class="card muted">Chargement…</div>';
+    const byMonth = S.salesBy === 'month';
+    const list = byMonth ? d.months : d.days;
+    const gap = d.month.total - d.lastMonth.total;
+    const STATE = { awaiting_payment: 'Pas encore payée', awaiting_proof: 'Attend la capture', proof_sent: 'À accepter sur Discord' };
+    const line = o => `<div class="list-row">${o.user.avatar ? `<img class="avatar" src="${esc(o.user.avatar)}" alt="">` : ''}<div class="list-main"><div class="list-name">${esc(o.user.name)}</div><div class="list-sub">${esc(o.items.map(i => `${i.product} (${i.label}${i.qty > 1 ? `, x${i.qty}` : ''})`).join(', '))}${o.renew ? ', renouvellement' : ''}${o.coupon ? `, code ${esc(o.coupon)}` : ''}</div></div>
+      <div class="list-side"><b>${esc(euros(o.total))}</b>${o.status === 'accepted' ? `${esc(o.method)}, ${esc(fmtAgo(o.at))}` : esc(STATE[o.status] || '')}</div></div>`;
+    const best = Math.max(1, ...d.products.map(p => p.total));
+    return `
+      <div class="stats-grid">
+        ${meterCard('Aujourd’hui', euros(d.today.total), plural(d.today.orders, 'vente'))}
+        ${meterCard('Ce mois-ci', euros(d.month.total), d.lastMonth.total || d.month.total ? `${gap >= 0 ? '+' : '−'}${euros(Math.abs(Math.round(gap * 100) / 100))} par rapport au mois dernier` : plural(d.month.orders, 'vente'))}
+        ${meterCard('En tout', euros(d.total), `${plural(d.orders, 'vente')}, ${plural(d.clients, 'client')}`)}
+        ${meterCard('En attente', euros(d.waiting.total), plural(d.waiting.count, 'commande'))}
+      </div>
+      <div class="card"><div class="toolbar"><h3 class="card-title">Argent reçu, en euros</h3><div class="seg" role="group" aria-label="Période">
+        <button type="button" class="${byMonth ? '' : 'on'}" aria-pressed="${!byMonth}" data-action="sales-by" data-by="day">30 jours</button><button type="button" class="${byMonth ? 'on' : ''}" aria-pressed="${byMonth}" data-action="sales-by" data-by="month">12 mois</button></div></div>
+        ${list.some(x => x.orders) ? salesChart(list, byMonth ? 'Argent reçu par mois' : 'Argent reçu par jour') : '<p class="hint">Aucune vente sur cette période.</p>'}
+        <details class="st-table"><summary>Voir le tableau</summary><div class="table-scroll"><table><thead><tr><th>${byMonth ? 'Mois' : 'Jour'}</th><th>Ventes</th><th>Total</th></tr></thead><tbody>${list.slice().reverse().map(x => `<tr><td>${esc(x.date.split('-').reverse().join('/'))}</td><td>${fmtNum(x.orders)}</td><td>${esc(euros(x.total))}</td></tr>`).join('')}</tbody></table></div></details></div>
+      <div class="cols">
+        <div class="card"><h3 class="card-title">Bots les plus vendus</h3>${d.products.length ? `<div class="sale-list">${d.products.slice(0, 10).map(p => `<div class="sale-row"><span>${productBadge(p.product, (S.shop && S.shop.avatars && S.shop.avatars[p.product]) || '')}<b>${esc(p.product)}</b><small>${plural(p.sold, 'vendu')}${p.renewed ? `, ${plural(p.renewed, 'renouvelé')}` : ''}</small><strong>${esc(euros(p.total))}</strong></span><div class="meter" aria-hidden="true"><i style="width:${Math.max(1, p.total / best * 100).toFixed(1)}%"></i></div></div>`).join('')}</div>` : '<p class="hint">Rien vendu pour l’instant.</p>'}</div>
+        <div class="card"><h3 class="card-title">Dernières ventes</h3>${d.recent.length ? `<div class="list">${d.recent.slice(0, 10).map(line).join('')}</div>` : '<p class="hint">Rien vendu pour l’instant.</p>'}</div>
+      </div>
+      ${d.waiting.list.length ? `<div class="card"><h3 class="card-title">Commandes en attente</h3><div class="list">${d.waiting.list.map(line).join('')}</div></div>` : ''}
+      <p class="hint">Seules les commandes acceptées comptent. Un bot offert avec <code>/add bot</code>, <code>/drop</code> ou <code>/calendrier</code> n’est pas une vente.</p>`;
+  }
+
+  async function loadSales() {
+    if (S.sales && Date.now() - S.salesAt < 30000) { const el = document.getElementById('content'); if (el && !el.childElementCount) el.innerHTML = salesHtml(); return; }
+    if (document.querySelector('.st-day:hover, #content details[open]')) return;
+    S.sales = await api('/api/sales');
+    S.salesAt = Date.now();
+    const el = document.getElementById('content');
+    if (el && S.view === 'sales') el.innerHTML = salesHtml();
+  }
+
+  // ---------------------------------- le manager (owners) ----------------------------------
+
+  function managerHtml() {
+    const a = S.cfg && S.cfg.about;
+    const head = a ? `
+      <div class="hero-card bot-hero"><div class="bot-head">${productBadge('Manager', a.avatar, 'online')}
+        <div class="bot-title"><h2>${esc(a.tag || S.brand)}</h2><div class="sub">En marche depuis ${esc(duration(a.uptime))}${a.sha ? `, version ${esc(a.sha)}` : ''}, Node ${esc(a.node)}</div></div></div>
+        <div class="hero-actions"><button class="btn" type="button" data-action="manager-restart" ${a.canRestart ? '' : 'disabled title="Redémarre le serveur depuis l’hébergeur"'}>Redémarrer le manager</button><a class="btn ghost" href="#/monitor">Voir la console</a></div></div>` : '';
+    return `${head}<div id="bot-body">${settingsHtml()}</div>
+      <p class="hint">Le code du manager et des bots se met à jour avec <code>/sync</code>. Son token se change seulement dans <code>config.js</code>, sur l’hébergeur.</p>`;
+  }
+
+  // Après un redémarrage : attend que le manager réponde, puis recharge la page.
+  async function comeBack() {
+    for (let i = 0; i < 60; i++) {
+      await new Promise(r => setTimeout(r, i ? 2000 : 5000));
+      try { const st = await api('/api/state'); if (st.configured) { toast('Le manager est revenu.', 'success'); S.overview = null; await boot(); return; } } catch {}
+    }
+    toast('Le manager ne répond toujours pas. Regarde sur l’hébergeur.', 'error');
+  }
+
+  // ---------------------------------- débogage d'un bot (owners) ----------------------------------
+
+  const logHtml = (list, empty) => list.map(l => `<span class="${esc(l.level)}">${new Date(l.at).toLocaleTimeString('fr-FR')} ${esc(l.text)}</span>`).join('\n') || empty;
+  const dayInput = ms => (ms ? new Date(ms).toLocaleDateString('en-CA') : '');
+
+  function debugFacts(d) {
+    return d.facts.map(([k, v]) => `<div class="mini"><span>${esc(k)}</span><b>${k === 'En ligne depuis' ? (v ? esc(duration(Date.now() - v)) : '—') : esc(typeof v === 'number' ? fmtNum(v) : v)}</b></div>`).join('');
+  }
+
+  function debugHtml() {
+    const d = S.debug;
+    if (S.cfgError) return `<div class="empty"><b>Débogage indisponible</b>${esc(S.cfgError)}</div>`;
+    if (!d) return '<div class="card muted">Chargement…</div>';
+    const f = S.dbgFile;
+    const off = d.up ? '' : 'disabled';
+    const act = (id, label, hint, dis) => `<div class="sec-action"><button class="btn small" type="button" data-action="debug" data-do="${id}" ${dis}>${label}</button><span class="muted small">${hint}</span></div>`;
+    return `
+      <div class="kv" id="dbg-facts">${debugFacts(d)}</div>
+      <div class="cols">
+        <div class="card"><h3 class="card-title">Actions</h3>
+          ${act('reconnect', 'Reconnecter', 'Coupe et relance le bot, comme un redémarrage', '')}
+          ${act('commands', 'Renvoyer les commandes /', 'Si une commande manque ou reste affichée par erreur sur Discord', off)}
+          ${act('memory', 'Vider la mémoire', 'Oublie les messages et les utilisateurs gardés, sans toucher aux données', off)}</div>
+        <div class="card"><h3 class="card-title">Fiche du bot</h3>
+          <form data-form="debug-sheet"><div class="field"><label for="dbg-own">Propriétaire (identifiant Discord)</label><input id="dbg-own" name="ownerId" inputmode="numeric" maxlength="22" value="${esc(d.sheet.ownerId)}" required></div>
+            <div class="field"><label for="dbg-end">Dernier jour de l’abonnement</label><input id="dbg-end" name="until" type="date" value="${esc(dayInput(d.sheet.expiresAt))}" required></div>
+            <div class="form-actions"><button class="btn primary small" type="submit">Enregistrer la fiche</button></div></form></div>
+      </div>
+      <div class="card"><h3 class="card-title">Console du bot</h3><pre class="console" id="dbg-lines">${logHtml(d.lines, 'Rien d’écrit depuis le démarrage du manager.')}</pre></div>
+      <div class="card"><div class="toolbar"><h3 class="card-title">Journal Discord</h3><span id="dbg-watch">${debugWatch(d)}</span></div>
+        <p class="hint">Tout ce que Discord envoie au bot et ce qu’il refuse. Jamais le contenu des messages. Il se coupe seul après 15 minutes.</p>
+        <pre class="console" id="dbg-notes" ${d.watch ? '' : 'hidden'}>${logHtml(d.watch ? d.watch.notes : [], 'Rien pour l’instant.')}</pre></div>
+      <div class="card"><h3 class="card-title">Permissions par serveur</h3>${d.guilds.length ? `<div class="list">${d.guilds.map(g => `<div class="list-row"><div class="list-main"><div class="list-name">${esc(g.name)}</div><div class="list-sub">${g.role ? `Rôle le plus haut : ${esc(g.role)}` : 'Aucun rôle'}${g.above ? `, ${plural(g.above, 'rôle')} au-dessus de lui` : ''}</div>${g.missing.length ? `<div class="list-sub">Il manque : ${esc(g.missing.join(', '))}</div>` : ''}</div><span class="pill ${g.missing.length ? 'warn' : 'ok'}">${g.admin ? 'Administrateur' : g.missing.length ? plural(g.missing.length, 'manquante') : 'Tout est bon'}</span></div>`).join('')}</div>` : '<p class="hint">Le bot doit être en ligne.</p>'}</div>
+      <div class="card"><h3 class="card-title">Dernières erreurs</h3>${d.errors.length ? d.errors.map(e => `<details class="dbg-err"><summary><b>${esc(e.message)}</b><small>${esc(e.source || 'erreur')}, ${esc(fmtAgo(e.at))}</small></summary><pre class="console">${esc(e.stack || 'Pas de détail.')}</pre></details>`).join('') : '<p class="hint">Aucune erreur.</p>'}</div>
+      <div class="card"><h3 class="card-title">Données du bot</h3><p class="hint">Les fichiers où le bot garde ses réglages et ses listes. Enregistrer arrête le bot, change le fichier, puis le relance.</p>
+        ${f ? `<form data-form="debug-file"><div class="toolbar"><b>${esc(f.name)}</b></div><textarea class="dbg-edit" name="text" spellcheck="false" aria-label="Contenu de ${esc(f.name)}" data-dbg-text>${esc(f.draft)}</textarea><div class="form-actions"><button class="btn small ghost" type="button" data-action="debug-close">Fermer</button><button class="btn small primary" type="submit">Enregistrer et relancer</button></div></form>`
+          : d.files.length ? `<div class="list">${d.files.map(x => `<div class="list-row"><div class="list-main"><div class="list-name">${esc(x.name)}</div><div class="list-sub">${x.locked ? esc(x.locked) : fileSize(x.size)}</div></div>${x.locked ? '' : `<button class="btn small" type="button" data-action="debug-open" data-name="${esc(x.name)}">Ouvrir</button>`}</div>`).join('')}</div>` : '<p class="hint">Ce bot n’a pas encore de données.</p>'}</div>
+      <div class="card"><details class="st-table"><summary>Configuration technique</summary><p class="hint">Intents : ${esc(d.intents.join(', ') || '—')}. Partials : ${esc(d.partials.join(', ') || 'aucun')}.</p><pre class="console">${esc(d.config)}</pre></details></div>`;
+  }
+
+  const debugWatch = d => (d.watch
+    ? `<span class="muted small">encore ${Math.max(1, Math.ceil((d.watch.until - Date.now()) / 60000))} min</span> <button class="btn small" type="button" data-action="debug" data-do="unwatch">Couper</button>`
+    : `<button class="btn small" type="button" data-action="debug" data-do="watch" ${d.up ? '' : 'disabled'}>Allumer</button>`);
+
+  // Seules les parties qui bougent se redessinent : un champ ou un fichier ouvert reste comme il est.
+  async function loadDebug(full) {
+    const p = S.page;
+    const d = await api(`/api/bots/${p.id}/debug`);
+    if (S.page !== p) return;
+    const first = !S.debug || full;
+    S.debug = d;
+    if (first) return renderBotBody();
+    const put = (id, html) => {
+      const el = document.getElementById(id);
+      if (!el || String(getSelection())) return;
+      const end = el.scrollTop + el.clientHeight >= el.scrollHeight - 20;
+      el.innerHTML = html;
+      if (end) el.scrollTop = el.scrollHeight;
+    };
+    put('dbg-facts', debugFacts(d));
+    put('dbg-lines', logHtml(d.lines, 'Rien d’écrit depuis le démarrage du manager.'));
+    put('dbg-watch', debugWatch(d));
+    put('dbg-notes', logHtml(d.watch ? d.watch.notes : [], 'Rien pour l’instant.'));
+    const notes = document.getElementById('dbg-notes');
+    if (notes) notes.hidden = !d.watch;
+  }
+
+  async function debugAct(body) {
+    const p = S.page;
+    if (S.dbgBusy) return;
+    S.dbgBusy = true;
+    toast('C’est parti…', 'info');
+    try {
+      const res = await api(`/api/bots/${p.id}/debug`, { method: 'POST', body });
+      toast(res.message, 'success');
+      if (body.action === 'file') S.dbgFile = null;
+      if (S.page !== p) return;
+      if (['reconnect', 'file', 'sheet'].includes(body.action)) S.detail = await api(`/api/bots/${p.id}`);
+      if (S.page === p) await loadDebug(!(S.dbgFile && S.dbgFile.draft !== S.dbgFile.text));
+    } finally { S.dbgBusy = false; }
+  }
 
   // ---------- Statistiques d'un serveur ----------
   async function openStats(gid, days) {
@@ -1809,7 +2008,7 @@
   function goView(id) {
     if (!S.me || !id) return;
     const views = ['overview', 'bots', 'servers', 'errors', 'audit', 'account', 'monitor'];
-    if (S.me.isOwner) views.push('blacklist', 'live');
+    if (S.me.isOwner) views.push('blacklist', 'live', 'sales');
     if (APP) views.push('app');
     if (S.me.files) views.push('files');
     if (!views.includes(id)) id = 'overview';
@@ -1838,7 +2037,7 @@
       S.errors = errorsData;
       S.audit = auditData;
       if (S.me.isOwner) S.blacklist = blData || { items: [] };
-      if (S.view !== 'bot' && S.view !== 'files' && S.view !== 'app') renderContent();
+      if (S.view !== 'bot' && S.view !== 'files' && S.view !== 'app' && S.view !== 'manager' && S.view !== 'sales') renderContent();
       else if (APP) APP.drawn();
     } catch (e) {
       if (S.me) toast(e.message, 'error');
@@ -1909,7 +2108,18 @@
       } else if (c.kind === 'leave') {
         S.draft = {};
         S.file = null;
+        S.dbgFile = null;
         go(c.target);
+      } else if (c.kind === 'logout-all') {
+        await api('/api/logout-all', { method: 'POST', body: {} });
+        location.href = '/auth/logout';
+        return;
+      } else if (c.kind === 'manager-restart') {
+        const res = await api('/api/manager/restart', { method: 'POST', body: { confirm: true } });
+        toast(res.message, 'success');
+        await comeBack();
+      } else if (c.kind === 'debug') {
+        await debugAct(c.body);
       } else if (c.kind === 'file-delete') {
         await saveFiles(c.paths.map(path => ({ op: 'delete', path })), '', c.paths.includes(S.path) ? parentOf(S.path) : null);
       } else if (c.kind === 'file-undo') {
@@ -1940,6 +2150,13 @@
     const kind = form.dataset.form;
     const id = Number(form.dataset.id);
     try {
+      if (kind === 'debug-sheet') return await debugAct({ action: 'sheet', ownerId: form.ownerId.value.trim(), until: form.until.value });
+      if (kind === 'debug-file') {
+        try { JSON.parse(S.dbgFile.draft); } catch (e) { return toast(`Le JSON a une erreur : ${e.message}`, 'error'); }
+        S.confirm = { kind: 'debug', body: { action: 'file', name: S.dbgFile.name, text: S.dbgFile.draft }, title: 'Enregistrer ce fichier ?', text: 'Le bot s’arrête, le fichier change, puis le bot revient. Une donnée mal écrite peut bloquer une commande : l’ancienne version est gardée à côté.', label: 'Enregistrer et relancer' };
+        renderModal();
+        return;
+      }
       if (kind.startsWith('file-')) {
         const path = form.querySelector('[name=path]').value.trim().replace(/^\/+|\/+$/g, '');
         const from = S.modalPath;
@@ -2023,7 +2240,10 @@
     S.shift = e.shiftKey;
 
     const viewBtn = target.closest('[data-view]');
-    if (viewBtn) {
+    if (target.closest('[data-action="menu"]')) { setMenu(!document.documentElement.classList.contains('menu-open')); return; }
+    if (target.closest('[data-action="menu-close"]')) { setMenu(false); return; }
+    if (viewBtn && !viewBtn.classList.contains('layout')) {
+      setMenu(false);
       go(`#/${viewBtn.dataset.view}`);
       return;
     }
@@ -2061,6 +2281,31 @@
       } else if (action === 'token-open') {
         S.modal = 'token';
         renderModal();
+      } else if (action === 'logout-all') {
+        S.confirm = { kind: 'logout-all', title: 'Déconnecter tous tes appareils ?', text: 'Le site et l’appli se ferment partout où tu es connecté, ici compris. À faire si tu penses que quelqu’un d’autre a accès à ton compte.', label: 'Tout déconnecter' };
+        renderModal();
+      } else if (action === 'sales-by') {
+        S.salesBy = actionBtn.dataset.by;
+        renderContent();
+      } else if (action === 'manager-restart') {
+        if (isDirty()) return toast('Enregistre ou annule d’abord tes changements.', 'error');
+        S.confirm = { kind: 'manager-restart', title: 'Redémarrer le manager ?', text: 'Tous les bots s’arrêtent puis reviennent tout seuls, en une minute environ.', label: 'Redémarrer' };
+        renderModal();
+      } else if (action === 'debug') {
+        const act = actionBtn.dataset.do;
+        if (act === 'reconnect' || act === 'commands') {
+          S.confirm = { kind: 'debug', body: { action: act }, title: act === 'reconnect' ? 'Reconnecter le bot ?' : 'Renvoyer les commandes ?', text: act === 'reconnect' ? 'Le bot sera hors ligne quelques secondes.' : 'Discord remplace toutes les commandes / de ce bot par celles de son code.', label: 'Continuer' };
+          renderModal();
+        } else await debugAct({ action: act });
+      } else if (action === 'debug-open') {
+        const f = await api(`/api/bots/${S.page.id}/debug?file=${encodeURIComponent(actionBtn.dataset.name)}`);
+        S.dbgFile = { ...f, draft: f.text };
+        renderBotBody();
+        const box = document.querySelector('.dbg-edit');
+        if (box) box.scrollIntoView({ block: 'center' });
+      } else if (action === 'debug-close') {
+        S.dbgFile = null;
+        renderBotBody();
       } else if (action === 'draft-reset') {
         S.draft = {};
         renderBotBody();
@@ -2270,7 +2515,7 @@
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeModal();
+    if (e.key === 'Escape') { if (document.documentElement.classList.contains('menu-open')) setMenu(false); else closeModal(); }
     if (e.key.toLowerCase() === 's' && (e.ctrlKey || e.metaKey) && S.view === 'files' && S.file) {
       e.preventDefault();
       saveOpenFile().catch(e2 => toast(e2.message, 'error'));
@@ -2348,13 +2593,13 @@
   }
 
   setInterval(() => {
-    if (S.me && !document.hidden && S.view !== 'bot' && S.view !== 'monitor' && S.view !== 'live' && S.view !== 'app' && S.view !== 'files' && !S.confirm && !panelBusy()) loadAll();
+    if (S.me && !document.hidden && S.view !== 'bot' && S.view !== 'monitor' && S.view !== 'live' && S.view !== 'app' && S.view !== 'files' && S.view !== 'manager' && S.view !== 'sales' && !S.confirm && !panelBusy()) loadAll();
   }, 20000);
 
   if (APP) {
     APP.start({
       S, esc, api, go, boot, render, toast, productBadge, statePill, colorOf, helloText, filteredBots, viewTitle, handleBotAction, askBulk, loadAll, renderContent,
-      fmtNum, fmtCount, fmtRemaining, fmtDate, fmtAgo, duration, mo, lineChart, viewSwitchBtn, themeSwitchHtml, ICONS, STATE_META, foldMaintenance,
+      fmtNum, fmtCount, fmtRemaining, fmtDate, fmtAgo, duration, mo, lineChart, viewSwitchBtn, themeSwitchHtml, ICONS, STATE_META, foldMaintenance, isDirty,
     });
   } else boot();
   setTimeout(ping, 1500);

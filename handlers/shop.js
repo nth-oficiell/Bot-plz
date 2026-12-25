@@ -172,6 +172,7 @@ module.exports = {
     if (!o || o.status !== 'proof_sent') return i.reply(v2e([text('Commande déjà traitée.')]));
     const granted = S.grantOrder(o);
     o.status = 'accepted';
+    o.acceptedAt = Date.now();
     save();
     for (const g of granted) {
       if (g.sub.token && !g.sub.expired && !g.sub.suspended) runner.start(g.sub);

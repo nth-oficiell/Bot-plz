@@ -3,7 +3,7 @@ const { MessageFlags } = require('discord.js');
 const config = require('../config');
 const botlog = require('../utils/botlog');
 const { data, save, genCode } = require('../utils/db');
-const { text, sep, v2, v2e } = require('../utils/ui');
+const { text, sep, v2, v2e, v2eph } = require('../utils/ui');
 const S = require('../utils/shop');
 const P = require('../utils/panels');
 const runner = require('../utils/runner');
@@ -173,7 +173,7 @@ module.exports = {
   bot_code: (i, id) => {
     const s = own(i, id);
     if (!s) return notFound(i);
-    return i.reply(v2e([text(`## Code de récupération\n\`${s.code}\`\n\n-# Utilisez \`/recupbot\` avec ce code sur un nouveau compte Discord si le vôtre est banni.`)]));
+    return i.reply(v2eph([text(`## Code de récupération\n\`${s.code}\`\n\n-# Utilisez \`/recupbot\` avec ce code sur un nouveau compte Discord si le vôtre est banni.`)]));
   },
 
   renew_pick: i => {

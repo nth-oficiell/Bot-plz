@@ -951,3 +951,78 @@ h1, h2, h3, .btn, .btn-discord, .tab, .nav-item, .stat-value, .brand-name, .list
 .live-place { display: inline-flex; gap: 6px; padding: 5px 11px; border-radius: 10px; background: var(--surface-3); color: var(--text-2); font-size: 12.5px; }
 .live-place b { color: var(--accent); font-weight: 600; }
 @media (max-width: 560px) { .live-places { justify-content: flex-start; } }
+
+/* ================= Téléphone : barre d'onglets en bas + menu « Plus » ================= */
+.tabbar, .menu-scrim, .sheet-grip { display: none; }
+@media (max-width: 760px) {
+  .layout { display: block; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .tabbar {
+    position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 60;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 6px;
+    border-radius: 24px; background: color-mix(in srgb, var(--modal) 82%, transparent);
+    -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
+    border: 1px solid var(--border-2); box-shadow: 0 18px 44px -14px rgba(0, 0, 0, 0.55);
+  }
+  .tb-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; border: 0; border-radius: 18px; background: none; color: var(--text-2); font: 600 11.5px var(--fun); cursor: pointer; }
+  .tb-item .ico { width: 23px; height: 23px; }
+  .tb-item[aria-current] { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .tb-item:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+  :root[data-motion="on"] .tb-item:active .ico { transform: scale(0.86); transition: transform 0.12s; }
+
+  /* Le menu complet devient une feuille qui monte du bas. */
+  .sidebar {
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 70; height: auto; max-height: 82vh; overflow-y: auto;
+    display: flex; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 14px;
+    padding: 8px 16px calc(20px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--border-2);
+    border-radius: 26px 26px 0 0; background: var(--modal); box-shadow: 0 -20px 50px rgba(0, 0, 0, 0.45);
+    transform: translateY(105%); visibility: hidden; transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.25, 1.05), visibility 0.32s;
+  }
+  .menu-open .sidebar { transform: none; visibility: visible; }
+  .sheet-grip { display: block; width: 40px; height: 5px; margin: 0 auto 2px; border-radius: 3px; background: var(--border-2); }
+  .menu-scrim { display: block; position: fixed; inset: 0; z-index: 65; background: rgba(5, 4, 15, 0.55); opacity: 0; visibility: hidden; transition: opacity 0.25s, visibility 0.25s; }
+  .menu-open .menu-scrim { opacity: 1; visibility: visible; }
+  .menu-open body { overflow: hidden; }
+  .sidebar .nav { order: 0; flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; overflow: visible; padding: 0; }
+  .sidebar .nav-item { min-height: 50px; padding: 0 12px; border-radius: 16px; background: var(--surface); font-size: 14.5px; white-space: normal; line-height: 1.15; }
+  .side-foot { flex-direction: column; align-items: stretch; gap: 10px; margin: 0; padding-top: 12px; border-top: 1px solid var(--border); }
+  .side-foot .btn { min-height: 44px; }
+
+  /* Haut de page plus court : le titre et un bouton rond pour actualiser. */
+  .topbar { position: sticky; top: 0; z-index: 30; padding: calc(12px + env(safe-area-inset-top)) 16px 10px; gap: 10px; flex-wrap: nowrap; }
+  .topbar h1 { font-size: 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar-tools { flex-wrap: nowrap; flex: none; }
+  .topbar [data-action="refresh"] { width: 42px; height: 42px; padding: 0; border-radius: 50%; font-size: 0; justify-content: center; }
+  .topbar [data-action="refresh"] svg { width: 19px; height: 19px; margin: 0; }
+  .layout[data-view="bot"] .topbar-title .product-badge { display: none; }
+  .topbar { flex-wrap: wrap; }
+  .topbar-title { flex: 1; min-width: 0; }
+  .topbar-tools { display: contents; }
+  .search { order: 3; flex: 1 1 100%; }
+  .search[hidden] { display: none; }
+  .topbar [data-action="refresh"] { order: 2; }
+  .content { padding: 12px 14px 24px; gap: 14px; }
+  .view-banner, .motion-bar { margin: 10px 14px 0; }
+  .card, .hero-card { border-radius: 20px; }
+  .btn { min-height: 42px; }
+  .btn.small { min-height: 38px; }
+  .tabs { position: sticky; top: 64px; z-index: 20; margin: 0 -14px; padding: 4px 14px; border-radius: 0; border-left: 0; border-right: 0; scrollbar-width: none; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); background: color-mix(in srgb, var(--modal) 80%, transparent); }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: none; padding: 10px 14px; }
+  .save-bar, .pick-bar { bottom: calc(86px + env(safe-area-inset-bottom)); }
+  #toasts { bottom: calc(90px + env(safe-area-inset-bottom)); left: 14px; right: 14px; max-width: none; }
+  .modal-backdrop { align-items: flex-end; padding: 0; }
+  .modal { border-radius: 26px 26px 0 0; max-height: 90vh; width: 100%; max-width: none; padding-bottom: calc(22px + env(safe-area-inset-bottom)); }
+  .stats-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .cols { grid-template-columns: minmax(0, 1fr); }
+}
+:root[data-motion="off"] .sidebar, :root[data-motion="off"] .menu-scrim { transition: none; }
+
+/* ================= Ventes ================= */
+.sale-list { display: flex; flex-direction: column; gap: 14px; }
+.sale-row > span { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 12px; align-items: center; margin-bottom: 7px; }
+.sale-row .product-badge { grid-row: 1 / 3; width: 42px; height: 42px; border-radius: 14px; }
+.sale-row b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sale-row small { grid-column: 2; color: var(--muted); font-size: 12.5px; }
+.sale-row strong { grid-column: 3; grid-row: 1 / 3; font: 600 16px var(--fun); }
+.sale-row .meter { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+.sale-row .meter i { display: block; height: 100%; border-radius: 3px; background: var(--series-1); }

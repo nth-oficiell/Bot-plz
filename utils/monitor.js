@@ -10,12 +10,24 @@ const lines = [];
 const redact = s => s.replace(/[\w-]{23,28}\.[\w-]{6}\.[\w-]{27,}/g, '[token masqué]')
   .replace(/(https:\/\/discord(?:app)?\.com\/api\/webhooks\/)\S+/g, '$1[masqué]')
   .replace(/\b(gh[pousr]_\w{20,}|github_pat_\w{20,})/g, '[clé masquée]');
+// Tous les bots écrivent dans la même console : la pile d'appels dit quel dossier Buyer/<n°> a parlé.
+const FOLDER = new RegExp(`[\\\\/]${String(config.buyerFolder || 'Buyer').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\\\/](\\d+)[\\\\/]`);
+function botOf(text) {
+  const named = /^\[bot (\d+)\]/.exec(text);
+  if (named) return Number(named[1]);
+  const keep = Error.stackTraceLimit;
+  Error.stackTraceLimit = 12;
+  const m = FOLDER.exec(new Error().stack || '');
+  Error.stackTraceLimit = keep;
+  return m ? Number(m[1]) : null;
+}
 for (const level of ['log', 'warn', 'error']) {
   const original = console[level].bind(console);
   console[level] = (...args) => {
     original(...args);
-    lines.push({ at: Date.now(), level, text: redact(util.format(...args)).slice(0, 500) });
-    if (lines.length > 300) lines.shift();
+    const text = util.format(...args);
+    lines.push({ at: Date.now(), level, text: redact(text).slice(0, 500), bot: botOf(text) });
+    if (lines.length > 600) lines.shift();
   };
 }
 
@@ -150,7 +162,7 @@ function payload(uid, isOwner) {
   const now = history[history.length - 1];
   return {
     bots: list,
-    lines,
+    lines: lines.slice(-300).map(({ bot, ...l }) => l),
     process: {
       ram: now?.ram ?? Math.round(process.memoryUsage().rss / MB),
       heap: now?.heap ?? 0,
@@ -165,4 +177,6 @@ function payload(uid, isOwner) {
   };
 }
 
-module.exports = { start, payload, botPerf, sample };
+const linesOf = id => lines.filter(l => l.bot === Number(id)).slice(-200).map(({ bot, ...l }) => l);
+
+module.exports = { start, payload, botPerf, sample, linesOf, redact };
