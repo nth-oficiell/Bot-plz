@@ -135,9 +135,9 @@ function renderMain(guild, uid) {
     })
     : [new StringSelectMenuOptionBuilder().setValue('none').setLabel('Aucune option')]);
   const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## ⚙️ Paramètres du rolemenu'))
-    .addSectionComponents(section(`**Image en haut du message**\n${m.image ? '[image choisie](' + m.image + ')' : 'Aucune'}`, btn(id('img'), null, ButtonStyle.Secondary, '🖼️')))
-    .addSectionComponents(section('**Multiples rôles**', btn(id('multi'), null, m.multiple ? ButtonStyle.Success : ButtonStyle.Danger, m.multiple ? '✅' : '❌')))
+    .addTextDisplayComponents(td('## Paramètres du rolemenu'))
+    .addSectionComponents(section(`**Image en haut du message**\n${m.image ? '[image choisie](' + m.image + ')' : 'Aucune'}`, btn(id('img'), 'Changer', ButtonStyle.Secondary)))
+    .addSectionComponents(section('**Multiples rôles**', btn(id('multi'), m.multiple ? 'Oui' : 'Non', m.multiple ? ButtonStyle.Success : ButtonStyle.Danger)))
     .addTextDisplayComponents(td('**Message**'))
     .addActionRowComponents(row(channel))
     .addActionRowComponents(row(pick('msg', 'Choisir le message du panel', m.mode === 'message')))
@@ -153,24 +153,24 @@ function renderMain(guild, uid) {
     .addActionRowComponents(roleSelect(id('forb'), guild, m.forbidden))
     .addTextDisplayComponents(td('**Options**'))
     .addActionRowComponents(row(opts))
-    .addActionRowComponents(row(btn(id('validate'), 'Valider', ButtonStyle.Success, '✅'), btn(id('addopt'), 'Ajouter une option', ButtonStyle.Primary, '➕').setDisabled(m.options.length >= 25)))
-    .addActionRowComponents(row(btn(id('reset'), 'Tout réinitialiser', ButtonStyle.Secondary, '♻️')));
+    .addActionRowComponents(row(btn(id('validate'), 'Valider', ButtonStyle.Success), btn(id('addopt'), 'Ajouter une option', ButtonStyle.Primary).setDisabled(m.options.length >= 25)))
+    .addActionRowComponents(row(btn(id('reset'), 'Tout réinitialiser', ButtonStyle.Secondary)));
   return { components: [c], flags: V2, allowedMentions: NONE };
 }
 
 function renderOption(uid, sess) {
   const o = sess.opt;
   const id = (a) => `rmb_${a}:${uid}`;
-  const line = (label, value, action) => section(`**${label}**\n${value}`, btn(id(action), null, ButtonStyle.Secondary, '✏️'));
+  const line = (label, value, action) => section(`**${label}**\n${value}`, btn(id(action), 'Modifier', ButtonStyle.Secondary));
   const c = new ContainerBuilder()
-    .addSectionComponents(section('## ⚙️ Paramètres d\'option', btn(id('oreset'), null, ButtonStyle.Secondary, '♻️')))
+    .addSectionComponents(section('## Paramètres d\'option', btn(id('oreset'), 'Réinitialiser', ButtonStyle.Secondary)))
     .addSectionComponents(line('Rôle cible', o.roleId ? `<@&${o.roleId}>` : 'Aucun', 'orole'))
     .addSectionComponents(line('Texte *(bouton & sélecteur)*', o.text || 'Aucun', 'otext'))
     .addSectionComponents(line('Description *(sélecteur seulement)*', o.description || 'Aucune description', 'odesc'))
     .addSectionComponents(line('Emoji', o.emoji || 'Aucun', 'oemoji'))
     .addSectionComponents(line('Couleur *(bouton seulement)*', T.COLORS[o.color].label, 'ocolor'))
-    .addActionRowComponents(row(btn(id('osave'), 'Valider l\'option', ButtonStyle.Success, '✅').setDisabled(!o.roleId)))
-    .addActionRowComponents(row(btn(id('odel'), 'Supprimer l\'option', ButtonStyle.Secondary, '❌').setDisabled(sess.isNew), btn(id('oback'), 'Retour', ButtonStyle.Secondary, '↩️')));
+    .addActionRowComponents(row(btn(id('osave'), 'Valider l\'option', ButtonStyle.Success).setDisabled(!o.roleId)))
+    .addActionRowComponents(row(btn(id('odel'), 'Supprimer l\'option', ButtonStyle.Secondary).setDisabled(sess.isNew), btn(id('oback'), 'Retour', ButtonStyle.Secondary)));
   return { components: [c], flags: V2, allowedMentions: NONE };
 }
 
@@ -178,15 +178,15 @@ function renderContainer(guild, uid) {
   const items = data(guild.id).draft.container;
   const id = (a) => `rmb_${a}:${uid}`;
   const preview = containerFrom(items).addSeparatorComponents(sep()).addTextDisplayComponents(td(`-# ${costOf(items)}/${MAX_COST} composants utilisés`));
-  const add = (value, label, emoji) => new StringSelectMenuOptionBuilder().setValue(value).setLabel(label).setEmoji(emoji);
+  const add = (value, label) => new StringSelectMenuOptionBuilder().setValue(value).setLabel(label);
   const menu = new StringSelectMenuBuilder().setCustomId(id('csel')).setPlaceholder('Sélectionnez une option').addOptions(
-    add('section', 'Ajouter une section', '🧱'), add('button', 'Ajouter un bouton (lien)', '🔗'),
-    add('sep', 'Ajouter un séparateur', '➖'), add('text', 'Ajouter un texte', '💬'));
+    add('section', 'Ajouter une section'), add('button', 'Ajouter un bouton (lien)'),
+    add('sep', 'Ajouter un séparateur'), add('text', 'Ajouter un texte'));
   return {
     components: [preview, row(menu), row(
       btn(id('cundo'), 'Retirer le dernier', ButtonStyle.Danger).setDisabled(!items.length),
-      btn(id('cclear'), null, ButtonStyle.Secondary, '🗑️').setDisabled(!items.length),
-      btn(id('cback'), 'Retour au panel', ButtonStyle.Primary, '↩️'))],
+      btn(id('cclear'), 'Tout vider', ButtonStyle.Secondary).setDisabled(!items.length),
+      btn(id('cback'), 'Retour au panel', ButtonStyle.Primary))],
     flags: V2,
     allowedMentions: NONE,
   };
@@ -196,7 +196,7 @@ const render = (guild, uid, s) => (s.view === 'option' ? renderOption(uid, s) : 
 
 // +msgrole : demande d'abord l'image (fichier joint ou lien), puis ouvre le même panneau que +rolemenu.
 async function openWithImage(message) {
-  const ask = await message.channel.send({ components: [new ContainerBuilder().setAccentColor(0x5865f2).addTextDisplayComponents(td('## 🖼️ Rolemenu avec image\nEnvoie l’image ou le GIF dans ce salon (fichier joint ou lien https). Tu as 2 minutes.\n-# Écris « non » pour continuer sans image.'))], flags: V2, allowedMentions: NONE }).catch(() => null);
+  const ask = await message.channel.send({ components: [new ContainerBuilder().setAccentColor(0x5865f2).addTextDisplayComponents(td('## Rolemenu avec image\nEnvoie l’image ou le GIF dans ce salon (fichier joint ou lien https). Tu as 2 minutes.\n-# Écris « non » pour continuer sans image.'))], flags: V2, allowedMentions: NONE }).catch(() => null);
   const got = await message.channel.awaitMessages({ filter: (x) => x.author.id === message.author.id, max: 1, time: 120_000 }).catch(() => null);
   const reply = got?.first();
   const d = data(message.guild.id);

@@ -7,7 +7,7 @@ const { td, sep, V2, ContainerBuilder } = require('./ui');
 const games = new Map(); // salon -> partie
 const MIN = 4, MAX = 16;
 const NIGHT = 60_000, DAY = 90_000, LOBBY = 300_000, ROLES = 3 * 3600_000;
-const ROLE = { loup: '🐺 Loup-garou', voyante: '🔮 Voyante', villageois: '🧑‍🌾 Villageois' };
+const ROLE = { loup: 'Loup-garou', voyante: 'Voyante', villageois: 'Villageois' };
 const HELP = {
   loup: 'Chaque nuit, choisis avec les autres loups qui dévorer. Le jour, fais-toi passer pour un villageois.',
   voyante: 'Chaque nuit, découvre le rôle d’un joueur.',
@@ -69,8 +69,8 @@ function tally(g, votes) {
 function winner(g) {
   const a = alive(g);
   const wolves = a.filter(p => p.role === 'loup').length;
-  if (!wolves) return { text: '🧑‍🌾 **Le village gagne !** Tous les loups sont morts.', color: COLOR.village };
-  if (wolves >= a.length - wolves) return { text: '🐺 **Les loups gagnent !** Ils sont aussi nombreux que les villageois.', color: COLOR.wolf };
+  if (!wolves) return { text: '**Le village gagne !** Tous les loups sont morts.', color: COLOR.village };
+  if (wolves >= a.length - wolves) return { text: '**Les loups gagnent !** Ils sont aussi nombreux que les villageois.', color: COLOR.wolf };
   return null;
 }
 
@@ -106,7 +106,7 @@ async function start(interaction) {
   const join = (u, m) => g.players.set(u.id, { id: u.id, name: m?.displayName || u.globalName || u.username, alive: true });
   join(interaction.user, interaction.member);
   const lobby = (closed = '') => view(COLOR.lobby,
-    `## 🐺 Loup-garou\nRejoins la partie ! Il faut de ${MIN} à ${g.cfg.max} joueurs.\n-# Nuit ${g.cfg.night / 1000} s · jour ${g.cfg.day / 1000} s · ${g.cfg.wolves ? g.cfg.wolves + ' loup(s)' : 'loups selon le nombre'} · voyante ${g.cfg.seer ? 'oui' : 'non'}`,
+    `## Loup-garou\nRejoins la partie ! Il faut de ${MIN} à ${g.cfg.max} joueurs.\n-# Nuit ${g.cfg.night / 1000} s · jour ${g.cfg.day / 1000} s · ${g.cfg.wolves ? g.cfg.wolves + ' loup(s)' : 'loups selon le nombre'} · voyante ${g.cfg.seer ? 'oui' : 'non'}`,
     '-',
     `**Joueurs (${g.players.size}/${g.cfg.max})**\n${[...g.players.values()].map(p => `- ${clean(p.name)}`).join('\n')}`,
     '-',
@@ -136,12 +136,12 @@ async function start(interaction) {
       }
       if (i.customId === 'lg_stop') {
         if (!canStop(i, g)) return i.reply(secret('Seule la personne qui a créé la partie, ou un modérateur, peut l’annuler.'));
-        await i.update(lobby('🐺 Partie annulée.'));
+        await i.update(lobby('Partie annulée.'));
         return col.stop('cancel');
       }
       if (i.user.id !== g.host) return i.reply(secret('Seule la personne qui a créé la partie peut la lancer.'));
       if (g.players.size < MIN) return i.reply(secret(`Il faut au moins ${MIN} joueurs (vous êtes ${g.players.size}).`));
-      await i.update(lobby('🌕 La partie est lancée !'));
+      await i.update(lobby('La partie est lancée !'));
       col.stop('go');
     } catch (e) { console.error('[loupgarou]', e); say(i, secret('Une erreur est arrivée, réessaie.')); }
   });
@@ -150,11 +150,11 @@ async function start(interaction) {
     if (why === 'go') return play(ch, g).catch(e => {
       console.error('[loupgarou]', e);
       games.delete(ch.id);
-      ch.send(view(COLOR.info, '🐺 La partie s’est arrêtée à cause d’une erreur. Vérifie que je peux écrire dans ce salon, puis relance-la.')).catch(() => {});
+      ch.send(view(COLOR.info, 'La partie s’est arrêtée à cause d’une erreur. Vérifie que je peux écrire dans ce salon, puis relance-la.')).catch(() => {});
     });
     games.delete(ch.id);
-    if (why === 'time') msg.edit(lobby('🐺 Partie annulée : personne ne l’a lancée à temps.')).catch(() => {});
-    if (why === 'halt') msg.edit(lobby('🐺 Partie annulée.')).catch(() => {});
+    if (why === 'time') msg.edit(lobby('Partie annulée : personne ne l’a lancée à temps.')).catch(() => {});
+    if (why === 'halt') msg.edit(lobby('Partie annulée.')).catch(() => {});
   });
 }
 
@@ -174,7 +174,7 @@ async function play(ch, g) {
   ids.forEach((id, k) => { g.players.get(id).role = k < wolves ? 'loup' : k === wolves && g.cfg.seer ? 'voyante' : 'villageois'; });
   const stopRow = btn('lg_stop', 'Arrêter la partie', ButtonStyle.Danger);
   const card = await ch.send(view(COLOR.lobby,
-    `## 🌕 La partie commence !\n${ids.length} joueurs, dont **${wolves} loup${wolves > 1 ? 's' : ''}** ${g.cfg.seer ? ' et **1 voyante**' : ''}.`,
+    `## La partie commence !\n${ids.length} joueurs, dont **${wolves} loup${wolves > 1 ? 's' : ''}** ${g.cfg.seer ? ' et **1 voyante**' : ''}.`,
     '-',
     'Clique pour découvrir ton rôle en secret. Tu peux le revoir à tout moment pendant la partie.',
     row(btn('lg_role', 'Voir mon rôle', ButtonStyle.Primary)),
@@ -196,7 +196,7 @@ async function play(ch, g) {
       const until = Date.now() + g.cfg.night;
       const nightDone = () => alive(g).filter(p => p.role === 'loup').every(p => wolfVotes.has(p.id)) && (seen || !alive(g).some(p => p.role === 'voyante'));
       const night = await ch.send(view(COLOR.night,
-        `## 🌙 Nuit ${turn}`,
+        `## Nuit ${turn}`,
         `Le village s’endort. Loups et voyante, cliquez sur **Agir** (${g.cfg.night / 1000} s).\nLa nuit finit dès que tout le monde a agi.`,
         row(btn('lg_act', 'Agir', ButtonStyle.Primary), stopRow),
       ));
@@ -212,7 +212,7 @@ async function play(ch, g) {
         const menu = new StringSelectMenuBuilder().setCustomId(wolf ? 'lg_eat' : 'lg_see').setPlaceholder(wolf ? 'Qui dévorer ?' : 'Qui observer ?')
           .addOptions(targets.slice(0, 25).map(x => ({ label: label(x.name), value: x.id })));
         const others = wolf ? [...wolfVotes].filter(([w]) => w !== p.id).map(([w, t]) => `${name(g, w)} → ${name(g, t)}`) : [];
-        const text = wolf ? `🐺 **Qui dévorer cette nuit ?**${others.length ? `\nLes autres loups : ${others.join(', ')}` : ''}` : '🔮 **Quel rôle veux-tu découvrir ?**';
+        const text = wolf ? `**Qui dévorer cette nuit ?**${others.length ? `\nLes autres loups : ${others.join(', ')}` : ''}` : '**Quel rôle veux-tu découvrir ?**';
         // Le menu est dans une réponse que seule cette personne voit : on l'attend sur cette réponse.
         const r = await i.reply({ ...secret(text, row(menu)), withResponse: true });
         const m = r?.resource?.message;
@@ -223,15 +223,15 @@ async function play(ch, g) {
         if (!target?.alive) return pick.update(edit('Ce joueur n’est plus en vie. Clique de nouveau sur **Agir**.'));
         if (wolf) {
           wolfVotes.set(p.id, t);
-          await pick.update(edit(`🐺 Tu veux dévorer **${name(g, t)}**.\n-# Tu peux recliquer sur **Agir** pour changer d’avis.`));
+          await pick.update(edit(`Tu veux dévorer **${name(g, t)}**.\n-# Tu peux recliquer sur **Agir** pour changer d’avis.`));
         } else {
           if (seen) return pick.update(edit('Tu as déjà regardé cette nuit.'));
           seen = true;
-          await pick.update(edit(`🔮 **${name(g, t)}** est **${ROLE[target.role]}**.`));
+          await pick.update(edit(`**${name(g, t)}** est **${ROLE[target.role]}**.`));
         }
         if (nightDone()) c.stop('done');
       });
-      await night.edit(view(COLOR.night, `## 🌙 Nuit ${turn}`, 'Le jour se lève…')).catch(() => {});
+      await night.edit(view(COLOR.night, `## Nuit ${turn}`, 'Le jour se lève…')).catch(() => {});
       if (g.stopped) break;
 
       const pool = alive(g).filter(x => x.role !== 'loup');
@@ -244,7 +244,7 @@ async function play(ch, g) {
       v.alive = false;
       end = winner(g);
       await ch.send(view(COLOR.death,
-        `## ☀️ Jour ${turn}`,
+        `## Jour ${turn}`,
         `Cette nuit, **${clean(v.name)}** a été dévoré(e). C’était **${ROLE[v.role]}**.${chosen ? '' : '\n-# Les loups n’ont pas choisi : la victime a été tirée au sort.'}`,
       ));
       if (end) break;
@@ -252,7 +252,7 @@ async function play(ch, g) {
       // ---- Jour : tout le village vote. La journée finit dès que tous les vivants ont voté.
       const votes = new Map();
       const dayView = () => view(COLOR.day,
-        `## ⚖️ Vote du jour ${turn}`,
+        `## Vote du jour ${turn}`,
         `Débattez, puis votez contre la personne que vous pensez loup (${g.cfg.day / 1000} s).\nTu peux changer ton vote jusqu’à la fin.`,
         '-',
         `**En vie (${alive(g).length}) :** ${alive(g).map(x => clean(x.name)).join(', ')}\n**Votes :** ${votes.size}/${alive(g).length}`,
@@ -272,15 +272,15 @@ async function play(ch, g) {
         await i.followUp(secret(`Ton vote : **${name(g, t)}**. Tu peux changer d’avis.`));
         if (votes.size >= alive(g).length) c.stop('done');
       });
-      if (g.stopped) { await day.edit(view(COLOR.day, `## ⚖️ Vote du jour ${turn}`, 'Partie arrêtée.')).catch(() => {}); break; }
+      if (g.stopped) { await day.edit(view(COLOR.day, `## Vote du jour ${turn}`, 'Partie arrêtée.')).catch(() => {}); break; }
       const out = topVote(votes, () => null);
       const counts = votes.size ? `\n-# Votes : ${tally(g, votes)}` : '';
-      await day.edit(view(COLOR.day, `## ⚖️ Vote du jour ${turn}`, `Le vote est terminé.${counts}`)).catch(() => {});
-      if (!out) await ch.send(view(COLOR.day, `⚖️ ${votes.size ? 'Égalité' : 'Aucun vote'} : personne n’est éliminé aujourd’hui.${counts}`));
+      await day.edit(view(COLOR.day, `## Vote du jour ${turn}`, `Le vote est terminé.${counts}`)).catch(() => {});
+      if (!out) await ch.send(view(COLOR.day, `${votes.size ? 'Égalité' : 'Aucun vote'} : personne n’est éliminé aujourd’hui.${counts}`));
       else {
         const o = g.players.get(out);
         o.alive = false;
-        await ch.send(view(COLOR.death, `🔥 Le village élimine **${clean(o.name)}**. C’était **${ROLE[o.role]}**.${counts}`));
+        await ch.send(view(COLOR.death, `Le village élimine **${clean(o.name)}**. C’était **${ROLE[o.role]}**.${counts}`));
       }
       end = winner(g);
       if (end) break;
@@ -291,7 +291,7 @@ async function play(ch, g) {
   }
   end = end || winner(g);
   const reveal = [...g.players.values()].map(p => `- ${p.alive ? '' : '~~'}${clean(p.name)}${p.alive ? '' : '~~'} : ${ROLE[p.role]}`).join('\n');
-  await card.edit(view(COLOR.lobby, '## 🌕 Partie terminée', 'Les rôles sont révélés plus bas.')).catch(() => {});
+  await card.edit(view(COLOR.lobby, '## Partie terminée', 'Les rôles sont révélés plus bas.')).catch(() => {});
   await ch.send(view(end?.color || COLOR.info, '## Fin de partie', end?.text || (g.stopped ? 'Partie arrêtée.' : 'Partie terminée sans gagnant.'), '-', `**Les rôles**\n${reveal}`));
 }
 

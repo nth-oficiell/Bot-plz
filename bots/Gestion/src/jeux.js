@@ -95,7 +95,7 @@ const MORPION = {
 
 const W = 7, H = 6;
 const P4 = {
-  title: 'Puissance 4', marks: ['(rouge)', '(jaune)'],
+  title: 'Puissance 4', marks: ['(R)', '(J)'],
   make: () => Array.from({ length: H }, () => Array(W).fill(0)),
   play: (b, id, p) => { const c = Number(id.slice(3)); if (!(c >= 0 && c < W)) return false; for (let r = H - 1; r >= 0; r--) if (!b[r][c]) { b[r][c] = p; return true; } return false; },
   winner: b => {
@@ -108,7 +108,7 @@ const P4 = {
     }
     return b[0].every(Boolean) ? 'nul' : 0;
   },
-  render: b => [b.map(r => r.map(v => (v === 1 ? '🔴' : v === 2 ? '🟡' : '⚫')).join('')).join('\n') + '\n1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣'],
+  render: b => ['```\n' + b.map(r => r.map(v => (v === 1 ? 'R' : v === 2 ? 'J' : '.')).join(' ')).join('\n') + '\n1 2 3 4 5 6 7\n```'],
   rows: (b, done) => [row(...[0, 1, 2, 3].map(c => btn(`p4_${c}`, String(c + 1), ButtonStyle.Secondary, done || Boolean(b[0][c])))), row(...[4, 5, 6].map(c => btn(`p4_${c}`, String(c + 1), ButtonStyle.Secondary, done || Boolean(b[0][c]))))],
 };
 
