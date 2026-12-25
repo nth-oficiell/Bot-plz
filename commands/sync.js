@@ -78,6 +78,11 @@ module.exports = {
     const idleStarts = [];
     let kept = 0;
     const errors = [];
+    // Les modules manquants d'abord : les bots relances juste apres peuvent en avoir besoin.
+    const deps = require('../utils/deps');
+    if (deps.missing().length) setProgress('Installation des modules manquants...');
+    const modules = await deps.ensure();
+    if (modules.error) errors.push(`Module ${modules.error}`);
     // Compare chaque copie client avec le modele du bot : seuls les bots modifies sont relances.
     for (const s of subs) {
       try {
@@ -160,6 +165,7 @@ module.exports = {
           `**Bots mis à jour :** ${refreshed}/${subs.length}\n` +
           `**Bots redémarrés :** ${restarted}${changed.length ? `/${changed.length}` : ''}\n` +
           `**Bots laissés actifs (déjà à jour) :** ${kept}` +
+          (modules.installed.length ? `\n**Modules installés :** ${modules.installed.join(', ')}` : '') +
           (startedIdle ? `\n**Bots relancés (arrêtés, déjà à jour) :** ${startedIdle}` : '') +
           (errors.length ? `\n\n**Échecs :**\n${errors.slice(0, 15).map(e => `- ${e}`).join('\n')}` : '') +
           `\n\n-# ${footer}`
