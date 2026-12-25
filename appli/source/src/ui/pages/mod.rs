@@ -8,6 +8,7 @@ mod manager;
 mod sales;
 mod watch;
 mod team;
+mod messages;
 
 use super::{fmt::*, kit::*, *};
 use egui::{pos2, vec2, Align2, Color32, Rect, Sense, Ui, Vec2};
@@ -91,6 +92,7 @@ impl App {
             "manager" => self.page_manager(ui),
             "blacklist" => self.page_blacklist(ui),
             "tickets" => self.page_tickets(ui),
+            "messages" => self.page_messages(ui),
             "files" => self.page_files(ui),
             "account" => self.page_account(ui),
             _ => self.page_app(ui),
