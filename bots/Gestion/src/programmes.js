@@ -1,10 +1,10 @@
 // Messages programmés (+programmer) et compte à rebours (+rebours) qui se met à jour tout seul.
 const store = require('./store');
 const { PermissionFlagsBits, MessageFlags, ChannelType } = require('discord.js');
-const { td, sep, V2, ContainerBuilder } = require('./ui');
+const { card, V2 } = require('./ui');
 const { parse } = require('./social');
 
-const box = (color, parts) => { const c = new ContainerBuilder().setAccentColor(color); for (const p of parts) p === '-' ? c.addSeparatorComponents(sep()) : c.addTextDisplayComponents(td(p)); return { components: [c], flags: V2, allowedMentions: { parse: [] } }; };
+const box = (color, parts) => ({ components: [card(color, parts)], flags: V2, allowedMentions: { parse: [] } });
 const bad = t => ({ ...box(0xef4444, [t]), flags: V2 | MessageFlags.Ephemeral });
 const can = i => i.memberPermissions?.has(PermissionFlagsBits.ManageMessages);
 const ts = (t, f = 'F') => `<t:${Math.floor(t / 1000)}:${f}>`;

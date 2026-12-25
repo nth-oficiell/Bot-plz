@@ -299,7 +299,7 @@ defs.filtre = {
     if (a === 'vider') s.words = [];
     store.save();
     const list = s.words.length ? s.words.map(w => `||${w}||`).join(', ') : 'aucun';
-    return respond(i, { body: `## Filtre de mots\n**Mots interdits (${s.words.length}) :** ${list}\n\n**Paliers sur 24 h :** 1re fois message effacé, 2e exclu 10 min, 3e exclu 1 h, 4e et plus exclu 1 jour\n-# Le staff (Gérer les messages) n’est pas filtré.`, ephemeral: true });
+    return i.reply({ components: [require('../ui').card(0x5865F2, `## Filtre de mots\n**Mots interdits (${s.words.length}) :** ${list}\n\n**Paliers sur 24 h :** 1re fois message effacé, 2e exclu 10 min, 3e exclu 1 h, 4e et plus exclu 1 jour\n-\n-# Le staff (Gérer les messages) n’est pas filtré.`.split('\n'))], flags: require('../ui').V2 | require('discord.js').MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
   }
 };
 

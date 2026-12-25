@@ -1,7 +1,7 @@
 // Économie par serveur : pièces, +daily, +pay, +solde, +riches, et boutique de rôles (+boutique).
 const store = require('./store');
 const { PermissionFlagsBits, MessageFlags } = require('discord.js');
-const { td, sep, V2, ContainerBuilder } = require('./ui');
+const { card, V2 } = require('./ui');
 
 const KEY = 'economie';
 const DAY = 24 * 3600_000;
@@ -10,9 +10,7 @@ const data = gid => store.get(gid, KEY, { users: {}, shop: [] });
 const acct = (d, uid) => (d.users[uid] ??= { coins: 0, last: 0, streak: 0 });
 const fmt = n => Number(n).toLocaleString('fr-FR');
 function box(color, ...parts) {
-  const c = new ContainerBuilder().setAccentColor(color);
-  for (const p of parts) p === '-' ? c.addSeparatorComponents(sep()) : c.addTextDisplayComponents(td(p));
-  return { components: [c], flags: V2, allowedMentions: { parse: [] } };
+  return { components: [card(color, parts)], flags: V2, allowedMentions: { parse: [] } };
 }
 const ok = (...p) => box(0x22c55e, ...p);
 const bad = t => ({ ...box(0xef4444, t), flags: V2 | MessageFlags.Ephemeral });

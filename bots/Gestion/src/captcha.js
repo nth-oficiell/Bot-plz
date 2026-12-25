@@ -5,7 +5,7 @@ const { PassThrough } = require('stream');
 const P = require('pureimage');
 const store = require('./store');
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits, AttachmentBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
-const { td, sep, V2, ContainerBuilder } = require('./ui');
+const { card, V2 } = require('./ui');
 
 const CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const pending = new Map();
@@ -27,7 +27,7 @@ async function image(code) {
   return Buffer.concat(parts);
 }
 
-const box = (parts, rows = []) => { const c = new ContainerBuilder().setAccentColor(0x8b5cf6); for (const p of parts) p === '-' ? c.addSeparatorComponents(sep()) : c.addTextDisplayComponents(td(p)); for (const r of rows) c.addActionRowComponents(r); return c; };
+const box = (parts, rows = []) => card(0x5865F2, parts, rows);
 const secret = t => ({ components: [box([t])], flags: V2 | MessageFlags.Ephemeral });
 
 async function setup(i) {
