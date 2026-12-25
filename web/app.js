@@ -409,6 +409,7 @@
     if (S.view === 'bot') return S.detail ? (S.detail.name || S.detail.product) : 'Bot';
     if (S.view === 'blacklist') return 'Blacklist';
     if (S.view === 'tickets') return 'Tickets';
+    if (S.view === 'createur') return 'Créateur de messages';
     if (S.view === 'audit') return 'Historique';
     if (S.view === 'files') return 'Fichiers';
     if (S.view === 'sales') return 'Ventes';
@@ -889,6 +890,42 @@
     return `<div class="global-search">${html || `<p class="muted">Rien ne correspond à « ${esc(q)} ».</p>`}</div>`;
   }
 
+  // Créateur de messages : on écrit à gauche, l'aperçu façon Discord se met à jour à droite.
+  function mkPreview() {
+    const m = S.mk || {};
+    const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<i>$1</i>').replace(/^-# (.*)$/gm, '<small style="opacity:.7">$1</small>').replace(/^## (.*)$/gm, '<b style="font-size:1.15em">$1</b>').replace(/\n/g, '<br>');
+    const color = /^#[0-9a-f]{6}$/i.test(m.color || '') ? m.color : '#5865F2';
+    if (!m.title && !m.text && !m.image) return '<p class="muted">L’aperçu apparaît ici dès que tu écris.</p>';
+    return `<div style="background:#2b2d31;color:#dbdee1;border-radius:8px;border-left:4px solid ${color};padding:14px 16px;font-family:system-ui,sans-serif;line-height:1.4">
+      ${m.title ? `<div style="font-size:1.25em;font-weight:700;color:#fff">${esc(m.title)}</div>` : ''}
+      ${m.title && (m.text || m.image) ? '<hr style="border:0;border-top:1px solid #3f4147;margin:10px 0">' : ''}
+      ${m.text ? `<div>${md(m.text)}</div>` : ''}
+      ${m.image && /^https:\/\//.test(m.image) ? `<img src="${esc(m.image)}" alt="" style="max-width:100%;border-radius:6px;margin-top:10px">` : ''}
+      ${m.label ? `<div style="margin-top:10px"><span style="display:inline-block;background:#4e5058;color:#fff;border-radius:4px;padding:6px 14px">${esc(m.label)}</span></div>` : ''}
+    </div>`;
+  }
+  function createurHtml() {
+    const m = (S.mk ||= { bot: '', guild: '', channel: '', title: '', text: '', color: '#5865F2', image: '', label: '', link: '', guilds: [], channels: [] });
+    const bots = (S.bots || []).filter(b => b.state === 'online');
+    const opt = (v, l, sel) => `<option value="${esc(v)}" ${String(v) === String(sel) ? 'selected' : ''}>${esc(l)}</option>`;
+    return `<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px">
+      <div class="card" style="padding:18px">
+        <form data-form="mk-send" style="display:flex;flex-direction:column;gap:10px">
+          <div class="field"><label for="mk-bot">Bot</label><select id="mk-bot" data-mk-pick="bot" required><option value="">Choisis un bot en ligne</option>${bots.map(b => opt(b.id, b.name || b.product, m.bot)).join('')}</select></div>
+          <div class="field"><label for="mk-guild">Serveur</label><select id="mk-guild" data-mk-pick="guild" required ${m.guilds.length ? '' : 'disabled'}><option value="">Choisis un serveur</option>${m.guilds.map(g => opt(g.id, g.name, m.guild)).join('')}</select></div>
+          <div class="field"><label for="mk-channel">Salon</label><select id="mk-channel" data-mk-pick="channel" required ${m.channels.length ? '' : 'disabled'}><option value="">Choisis un salon</option>${m.channels.map(c => opt(c.id, '#' + c.name, m.channel)).join('')}</select></div>
+          <div class="field"><label for="mk-title">Titre</label><input id="mk-title" data-mk="title" maxlength="200" value="${esc(m.title)}"></div>
+          <div class="field"><label for="mk-text">Texte</label><textarea id="mk-text" data-mk="text" rows="6" maxlength="3800" placeholder="**gras**, *italique*, -# petit texte">${esc(m.text)}</textarea></div>
+          <div class="field"><label for="mk-color">Couleur</label><input id="mk-color" data-mk="color" type="color" value="${esc(m.color)}"></div>
+          <div class="field"><label for="mk-image">Image (lien https)</label><input id="mk-image" data-mk="image" value="${esc(m.image)}" placeholder="https://…"></div>
+          <div class="field"><label for="mk-label">Bouton lien (facultatif)</label><input id="mk-label" data-mk="label" maxlength="80" value="${esc(m.label)}" placeholder="Texte du bouton"><input data-mk="link" value="${esc(m.link)}" placeholder="https://…" style="margin-top:6px" aria-label="Lien du bouton"></div>
+          <button class="btn" type="submit">Envoyer</button>
+        </form>
+      </div>
+      <div class="card" style="padding:18px"><h2 style="margin:0 0 12px">Aperçu</h2><div id="mk-preview">${mkPreview()}</div></div>
+    </div>`;
+  }
+
   function contentHtml() {
     if (S.search.trim() && !['bots', 'servers', 'errors', 'blacklist', 'audit', 'files'].includes(S.view)) return globalSearchHtml(S.search.trim());
     if (APP && APP.views[S.view]) return APP.views[S.view]();
@@ -901,6 +938,7 @@
     if (S.view === 'errors') return errorsHtml();
     if (S.view === 'blacklist') return blacklistHtml();
     if (S.view === 'tickets') return ticketsHtml();
+    if (S.view === 'createur') return createurHtml();
     if (S.view === 'audit') return auditHtml();
     if (S.view === 'monitor') return monitorHtml();
     if (S.view === 'bot') return botPageHtml();
@@ -922,11 +960,12 @@
       ...(me.files ? [['files', 'Fichiers']] : []),
       ...(me.isOwner || can('sales') ? [['sales', 'Ventes']] : []),
       ...(me.isOwner ? [['manager', 'Manager'], ['live', 'En direct']] : []),
+      ['createur', 'Messages'],
       ['monitor', 'Performances'],
       ['audit', 'Historique'],
       ['account', 'Mon compte'],
     ];
-    const navIcons = {overview: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',bots: 'M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01',servers: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',errors: 'M12 3l10 18H2zM12 10v5M12 18h.01',blacklist: 'M12 3a9 9 0 100 18 9 9 0 000-18zM6 6l12 12',tickets: 'M4 6h16v12H4zM4 7l8 6 8-6',files: 'M3 6h7l2 3h9v10H3z',sales: 'M4 20V10M10 20V4M16 20v-7M21 20H3',manager: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',live: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c.6-7 12.4-7 13 0M16 4.5a3.5 3.5 0 010 6M18 14c2.2.8 3.3 3 3.5 6',monitor: 'M3 12h4l3-8 4 16 3-8h4', audit: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2',account: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0'};
+    const navIcons = {overview: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',bots: 'M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01',servers: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',errors: 'M12 3l10 18H2zM12 10v5M12 18h.01',blacklist: 'M12 3a9 9 0 100 18 9 9 0 000-18zM6 6l12 12',tickets: 'M4 6h16v12H4zM4 7l8 6 8-6',files: 'M3 6h7l2 3h9v10H3z',sales: 'M4 20V10M10 20V4M16 20v-7M21 20H3',manager: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',live: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c.6-7 12.4-7 13 0M16 4.5a3.5 3.5 0 010 6M18 14c2.2.8 3.3 3 3.5 6',createur: 'M4 5h16v11H8l-4 4zM8 9h8M8 12h5',monitor: 'M3 12h4l3-8 4 16 3-8h4', audit: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2',account: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0'};
     const navHtml = views.map(([id, label]) => `<button type="button" class="nav-item" data-view="${id}" ${S.view === id || (S.view === 'bot' && id === 'bots') ? 'aria-current="page"' : ''}><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${navIcons[id]}"/></svg>${label}</button>`).join('');
     return `
       <div class="layout" data-view="${esc(S.view)}">
@@ -2188,7 +2227,7 @@
 
   function goView(id) {
     if (!S.me || !id) return;
-    const views = ['overview', 'bots', 'servers', 'errors', 'audit', 'account', 'monitor'];
+    const views = ['overview', 'bots', 'servers', 'errors', 'audit', 'account', 'monitor', 'createur'];
     if (S.me.isOwner) views.push('blacklist', 'live', 'sales', 'tickets');
     for (const r of ['blacklist', 'sales', 'tickets']) if (can(r)) views.push(r);
     if (APP) views.push('app');
@@ -2429,6 +2468,11 @@
         toast(res.message || 'Bot renommé.', 'success');
         await loadAll();
         await openDetail(id);
+      } else if (kind === 'mk-send') {
+        const m = S.mk || {};
+        if (!m.bot || !m.guild || !m.channel) return toast('Choisis le bot, le serveur et le salon.', 'error');
+        const res = await api(`/api/bots/${m.bot}/send`, { method: 'POST', body: { guild: m.guild, channel: m.channel, title: m.title, text: m.text, color: m.color, image: m.image, label: m.label, link: m.link } });
+        toast(res.message || 'Message envoyé.', 'success');
       } else if (kind === 'share') {
         const userId = String(form.querySelector('[name=userId]')?.value || '').trim();
         const res = await api(`/api/bots/${id}/share`, { method: 'POST', body: { userId } });
@@ -2701,6 +2745,10 @@
       if (Number(nums.dataset.count) !== count) { nums.dataset.count = count; nums.textContent = lineNumbers(target.value); nums.scrollTop = target.scrollTop; }
       document.querySelector('[data-action="file-save"]').disabled = !fileDirty();
     }
+    if (target && target.dataset && target.dataset.mk && S.mk) {
+      S.mk[target.dataset.mk] = target.value;
+      const p = document.getElementById('mk-preview'); if (p) p.innerHTML = mkPreview();
+    }
     if (target && target.id === 'search') {
       S.picked.clear();
       S.search = target.value;
@@ -2717,6 +2765,16 @@
     const target = e.target;
     if (!target || !target.dataset) return;
     const ds = target.dataset;
+    if (ds.mkPick && S.mk) {
+      const m = S.mk, v = target.value;
+      try {
+        if (ds.mkPick === 'bot') { Object.assign(m, { bot: v, guild: '', channel: '', guilds: [], channels: [] }); if (v) m.guilds = (await api(`/api/bots/${v}`)).servers || []; }
+        else if (ds.mkPick === 'guild') { Object.assign(m, { guild: v, channel: '', channels: [] }); if (v) m.channels = (await api(`/api/bots/${m.bot}/channels?guild=${encodeURIComponent(v)}`)).channels || []; }
+        else m.channel = v;
+      } catch (err) { toast(err.message || 'Erreur.', 'error'); }
+      renderContent();
+      return;
+    }
     if (ds.alert) {
       const next = { ...S.alerts, [ds.alert]: target.checked };
       try { S.alerts = (await api('/api/alerts', { method: 'POST', body: next })).prefs; toast('Alertes enregistrées.', 'success'); }

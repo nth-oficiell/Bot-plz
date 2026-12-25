@@ -1123,6 +1123,31 @@ async function actRefund(body, actor) {
   return { ok: true, message: 'Commande remboursée, client prévenu.' };
 }
 
+// Créateur de messages : envoie un container (titre, texte, image, bouton lien) dans un salon d'un serveur du bot.
+async function actSend(sub, b, actor) {
+  const c = runner.get(sub.id);
+  const ch = c?.channels?.cache?.get(String(b?.channel || ''));
+  if (!ch || !ch.isTextBased?.() || ch.guild?.id !== String(b?.guild || '')) return { ok: false, error: 'Salon introuvable (le bot doit être en ligne).' };
+  const title = String(b.title || '').trim().slice(0, 200), text = String(b.text || '').trim().slice(0, 3800);
+  const image = String(b.image || '').trim(), label = String(b.label || '').trim().slice(0, 80), link = String(b.link || '').trim();
+  if (!title && !text && !image) return { ok: false, error: 'Écris au moins un titre, un texte ou une image.' };
+  if (image && !/^https:\/\/\S+$/.test(image)) return { ok: false, error: 'Le lien de l’image doit commencer par https://' };
+  if ((label || link) && !(label && /^https?:\/\/\S+$/.test(link))) return { ok: false, error: 'Pour le bouton, il faut un texte et un lien http(s).' };
+  const color = /^#?[0-9a-f]{6}$/i.test(String(b.color || '')) ? parseInt(String(b.color).replace('#', ''), 16) : 0x5865F2;
+  const D = require('discord.js');
+  const k = new D.ContainerBuilder().setAccentColor(color);
+  const tx = s => new D.TextDisplayBuilder().setContent(s);
+  if (title) k.addTextDisplayComponents(tx(`## ${title}`));
+  if (title && (text || image)) k.addSeparatorComponents(new D.SeparatorBuilder());
+  if (text) k.addTextDisplayComponents(tx(text));
+  if (image) k.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL(image)));
+  if (label) k.addActionRowComponents(new D.ActionRowBuilder().addComponents(new D.ButtonBuilder().setStyle(D.ButtonStyle.Link).setLabel(label).setURL(link)));
+  try { await ch.send({ components: [k], flags: D.MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } }); }
+  catch (e) { return { ok: false, error: `Discord a refusé : ${String(e.message || e).slice(0, 120)}` }; }
+  logAudit(actor, 'message', `Bot n°${sub.id} : message envoyé dans #${ch.name}`, targetOf(sub));
+  return { ok: true, message: 'Message envoyé.' };
+}
+
 async function botDetail(s, isOwnerView) {
   const view = botView(s, { recoveryCode: true, owner: true });
   const c = runner.get(s.id);
@@ -1735,6 +1760,13 @@ async function handle(req, res) {
     const sub = findBot(m[1]);
     if (!sub) return json(res, 404, { error: 'Bot introuvable.' });
     if (!isOwner && !canSee(sub, uid)) return json(res, 403, { error: 'Accès refusé.' });
+    if (method === 'GET' && m[2] === 'channels') {
+      const c = runner.get(sub.id), g = c?.guilds?.cache?.get(String(url.searchParams.get('guild') || ''));
+      if (!g) return json(res, 404, { error: 'Serveur introuvable (le bot doit être en ligne).' });
+      const list = [...g.channels.cache.values()].filter(ch => ch.isTextBased?.() && !ch.isThread?.() && ch.type !== 2)
+        .sort((a, b) => (a.rawPosition || 0) - (b.rawPosition || 0)).map(ch => ({ id: ch.id, name: ch.name }));
+      return json(res, 200, { channels: list });
+    }
     if (method === 'GET' && !m[2]) {
       const d = await botDetail(sub, isOwner);
       d.canShare = isOwner || String(sub.ownerId) === String(uid);
@@ -1755,6 +1787,7 @@ async function handle(req, res) {
       const actor = await actorOf(uid);
       let result;
       if (m[2] === 'share') { const r = await actShare(sub, body, actor); return json(res, r.ok ? 200 : 400, r); }
+      if (m[2] === 'send') { const r = await actSend(sub, body, actor); return json(res, r.ok ? 200 : 400, r); }
       if (m[2] === 'start') result = await actStart(sub, actor);
       else if (m[2] === 'stop') result = actStop(sub, actor);
       else if (m[2] === 'restart') result = await actStart(sub, actor, 'restart');
