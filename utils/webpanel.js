@@ -1180,6 +1180,27 @@ function errorsPayload(uid, isOwner, botFilter = '') {
   };
 }
 
+// Page publique « Tout marche ? » : un résumé par type de bot, sans nom, sans identifiant, sans serveur.
+function statusPage() {
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const groups = {};
+  for (const s of data.subs) {
+    if (s.expired || s.suspended || !s.token) continue;
+    const v = botView(s);
+    const g = (groups[s.product] ??= { up: 0, all: 0 });
+    g.all++;
+    if (v.state === 'online' || v.state === 'starting') g.up++;
+  }
+  const rows = Object.entries(groups).sort(([a], [b]) => a.localeCompare(b, 'fr'));
+  const bad = rows.filter(([, g]) => g.up < g.all).length;
+  const head = !rows.length ? 'Aucun bot en service pour l’instant.' : bad ? 'Certains bots ont un souci, on s’en occupe.' : 'Tout marche ✨';
+  const list = rows.map(([n, g]) => `<li><span>${esc(n)}</span><b class="${g.up === g.all ? 'ok' : 'ko'}">${g.up === g.all ? 'En ligne' : `${g.up} sur ${g.all}`}</b></li>`).join('');
+  const at = new Date().toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' });
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="60"><title>Glow Bots · Tout marche ?</title>
+<style>body{margin:0;font:16px system-ui,sans-serif;background:#0e0d1a;color:#f2efff;display:grid;place-items:center;min-height:100vh}main{width:min(92vw,520px)}h1{font-size:28px;margin:0 0 6px}p{color:#b9b3d9;margin:0 0 22px}ul{list-style:none;padding:0;margin:0;background:#1a1830;border:2px solid #2c2950;border-radius:18px}li{display:flex;justify-content:space-between;padding:14px 18px;border-top:1px solid #2c2950}li:first-child{border-top:0}.ok{color:#5ce68c}.ko{color:#ffb040}small{display:block;margin-top:14px;color:#8d87b3}</style></head>
+<body><main><h1>${esc(head)}</h1><p>L’état des bots Glow Bots, mis à jour chaque minute.</p><ul>${list}</ul><small>Vérifié le ${esc(at)}</small></main></body></html>`;
+}
+
 function overviewPayload(uid, isOwner) {
   const now = Date.now();
   const views = visibleSubs(uid, isOwner).map(s => botView(s));
@@ -1317,6 +1338,7 @@ async function handle(req, res) {
     return json(res, 405, { error: 'Méthode non autorisée.' });
   }
   if (method === 'GET' && pathname === '/api/state') return json(res, 200, await statePayload(req));
+  if (method === 'GET' && (pathname === '/statut' || pathname === '/status')) return html(res, 200, statusPage());
   if (method === 'POST' && pathname === '/api/app/session') {
     const session = appSession(await readJson(req, 4096));
     return session ? json(res, 200, session) : json(res, 400, { error: 'Connexion expirée, recommence.' });

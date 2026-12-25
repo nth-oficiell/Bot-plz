@@ -192,6 +192,18 @@ module.exports = {
     // Le reçu en PDF, puis les cadeaux (fidélité, parrainage) à chaque personne concernée.
     await dm(i.client, o.userId, { content: '🧾 Ton reçu :', files: [new AttachmentBuilder(rewards.receipt(o, granted), { name: `recu-${o.id}.pdf` })] });
     for (const e of extras) await dm(i.client, e.to, { content: e.text });
+    if (granted.some(g => !g.renewed)) await dm(i.client, o.userId, v2([
+      text('## 🚀 Guide de démarrage'), sep(),
+      text([
+        '**1.** Va sur <https://discord.com/developers/applications> et clique sur **New Application**.',
+        '**2.** Onglet **Bot** : clique sur **Reset Token**, puis copie le token. Ne le donne à personne.',
+        '**3.** Toujours dans **Bot**, active les trois **Privileged Gateway Intents**.',
+        '**4.** Ici, fais `/changetoken`, choisis ton nouveau bot et colle le token.',
+        '**5.** Invite ton bot sur ton serveur avec le lien que je t’envoie, puis fais `+help` (ou `/help`).',
+        '',
+        '-# Un souci ? Ouvre un ticket avec `/ticket`. Tu peux suivre l’état des bots sur la page publique `/statut` du panel.'
+      ].join('\n'))
+    ]));
     return i.update(v2(S.proofView(o, 'accepted', i.user.id)));
   },
 
