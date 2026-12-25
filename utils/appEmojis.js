@@ -107,6 +107,7 @@ async function sync(client, maps) {
 // À appeler juste après new Client(), avant login().
 function attach(client) {
   const maps = { byRootId: new Map(), byChar: new Map() };
+  client.emo = rootId => maps.byRootId.get(rootId);
   const request = client.rest.request.bind(client.rest);
   client.rest.request = options => request(
     options.body && (maps.byRootId.size || maps.byChar.size)
