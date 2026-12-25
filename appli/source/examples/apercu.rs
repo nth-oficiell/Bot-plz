@@ -95,7 +95,10 @@ fn main() {
             "molette" => { let p = pos2(w * 0.7, h * 0.6); x.step(vec![Event::PointerMoved(p), Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, -arg.parse::<f32>().unwrap()), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: Modifiers::NONE }], 0.05); for _ in 0..3 { x.settle(); } }
             "photo" => {
                 let (pw, ph) = ((w * Z) as usize, (h * Z) as usize);
-                let px: Vec<u8> = x.paint.draw(Z, pw, ph, &x.last).iter().flat_map(|c| c.map(|v| v.round().clamp(0.0, 255.0) as u8)).collect();
+                let t = Instant::now();
+                let image = x.paint.draw(Z, pw, ph, &x.last);
+                println!("{arg} : peint en {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
+                let px: Vec<u8> = image.iter().flat_map(|c| c.map(|v| v.round().clamp(0.0, 255.0) as u8)).collect();
                 image::RgbImage::from_raw(pw as u32, ph as u32, px).unwrap().save(format!("{dir}/{arg}.png")).unwrap();
             }
             _ if s.starts_with('#') => { x.app.go(Route::read(s)); x.settle(); }

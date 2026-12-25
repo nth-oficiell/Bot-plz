@@ -185,13 +185,15 @@ impl App {
     }
 }
 
-/// La carte d'accueil : un verre violet et bleu.
+/// La carte d'accueil : le même verre, teinté violet et bleu. Toujours sombre dessous, son texte est blanc.
 fn hello_glass(ui: &Ui, r: Rect) -> Vec<egui::Shape> {
-    let mut out = vec![shadow(r, 34.0, 14.0, 44.0, rgba(24, 10, 90, 0.34))];
     let (a, b, c) = (rgb(88, 64, 212), rgb(104, 80, 218), rgb(28, 104, 146));
-    out.push(egui::epaint::RectShape::filled(r, 34, Color32::WHITE).with_texture(hello_texture(ui.ctx(), a, b, c), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))).into());
-    out.push(rim(r, 34.0));
-    out
+    vec![
+        shadow(r, 34.0, 12.0, 40.0, rgba(24, 10, 90, 0.34)),
+        sheet(ui.ctx(), r, 34.0, soft::under(true, false)),
+        egui::epaint::RectShape::filled(r, 34, Color32::WHITE.gamma_multiply(0.58)).with_texture(hello_texture(ui.ctx(), a, b, c), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))).into(),
+        rim(r, 34.0),
+    ]
 }
 fn hello_texture(ctx: &egui::Context, a: Color32, b: Color32, c: Color32) -> TextureId {
     let id = egui::Id::unique("accueil-verre");

@@ -59,7 +59,7 @@ impl App {
         let r = ui.max_rect();
         paint_back(ui.painter(), r);
         let url = s(&self.state["banner"]);
-        if let Some((t, z)) = self.img(&url, 1360) { paint_banner(ui.painter(), Rect::from_min_size(r.min, vec2(r.width(), (r.height() * 0.42).min(380.0))), t, z); }
+        if let Some((t, z)) = self.img(&url, 1360) { paint_banner(ui.painter(), r, t, z); }
         // Le contour des boutons ne se montre que si on se sert du clavier.
         let keys = ctx.input(|i| {
             if i.key_pressed(Key::Tab) || i.key_pressed(Key::ArrowDown) || i.key_pressed(Key::ArrowUp) { Some(true) } else if i.pointer.any_pressed() { Some(false) } else { None }
@@ -77,12 +77,9 @@ impl App {
     }
     fn paint_setup(&mut self, ctx: &egui::Context) {
         let dark = self.dark();
-        let url = s(&self.state["banner"]);
-        let banner = !url.is_empty() && self.img(&url, 1360).is_some();
-        if self.back.is_none() || self.back_for != Some((dark, banner)) {
-            let i = BANNER.with(|b| backdrop(dark, b.borrow().as_ref().filter(|_| banner)));
-            self.back = Some(ctx.load_texture("fond", i, egui::TextureOptions::LINEAR));
-            self.back_for = Some((dark, banner));
+        if self.back.is_none() || self.back_for != Some(dark) {
+            self.back = Some(ctx.load_texture("fond", backdrop(dark), egui::TextureOptions::LINEAR));
+            self.back_for = Some(dark);
         }
         let back = self.back.as_ref().map(|t| t.id()).unwrap_or_default();
         set_skin(ctx, Skin::new(dark, self.set.on("animations"), back));
