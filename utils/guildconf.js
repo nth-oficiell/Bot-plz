@@ -81,8 +81,33 @@ function logUse(conf, ctx, name, why) {
   })).catch(() => {});
 }
 
+// Commandes personnalisées : le premier mot du message, s'il en est une, reçoit le texte choisi sur le site.
+function customReply(conf, message) {
+  const list = conf.cmdCustom;
+  if (!list?.length || !message.content) return null;
+  const word = message.content.trim().split(/\s+/)[0].toLowerCase();
+  const c = list.find(x => x.name === word);
+  if (!c) return null;
+  const g = message.guild, u = message.author;
+  const text = c.reply.replace(/\{user\}/gi, `<@${u.id}>`).replace(/\{user\.name\}/gi, message.member?.displayName || u.username)
+    .replace(/\{server\}/gi, g.name).replace(/\{members\}/gi, String(g.memberCount));
+  return { c, text: text.slice(0, 2000) };
+}
+
 function attach(client, sub, dir) {
   client.panelConf = gid => get(dir, gid);
+  if (!client.__glowCustom) {
+    client.__glowCustom = true;
+    client.on('messageCreate', async message => {
+      if (!message.guild || message.author?.bot) return;
+      const conf = get(dir, message.guild.id);
+      const hit = customReply(conf, message);
+      if (!hit) return;
+      if ((conf.cmdBlockUsers || []).includes(message.author.id)) return;
+      await message.channel.send({ content: hit.text, allowedMentions: { parse: [], users: [message.author.id] } }).catch(() => {});
+      if (hit.c.del) message.delete().catch(() => {});
+    });
+  }
   require('./botlook').attach(client, sub, gid => get(dir, gid).look);
   client.commandGate = async (ctx, rawName) => {
     if (!ctx?.guild) return true;
@@ -107,4 +132,4 @@ function attach(client, sub, dir) {
   };
 }
 
-module.exports = { get, set, attach, refusal, HIDDEN };
+module.exports = { get, set, attach, refusal, customReply, HIDDEN };

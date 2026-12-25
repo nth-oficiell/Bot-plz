@@ -78,6 +78,19 @@ function commonSections({ sub, dir, conf }, guild) {
       }],
     },
     {
+      id: 'cmdcustom', group: 'Commandes', title: 'Personnalisées',
+      desc: 'Le bot répond ton texte quand un membre écrit le mot choisi. Variables : {user}, {user.name}, {server}, {members}.',
+      fields: [{
+        key: 'cmd.Custom', label: 'Commandes personnalisées', type: 'list', maxItems: 50, itemLabel: 'Commande', addLabel: 'Ajouter une commande',
+        fields: [
+          { key: 'name', label: 'Mot qui la lance', type: 'text', maxLength: 32, value: '', placeholder: 'Ex. +regles', hint: 'Avec ton préfixe si tu veux. Majuscules sans importance.' },
+          { key: 'reply', label: 'Réponse du bot', type: 'textarea', maxLength: 2000, value: '' },
+          { key: 'del', label: 'Effacer le message du membre', type: 'bool', value: false },
+        ],
+        value: list(conf.cmdCustom),
+      }],
+    },
+    {
       id: 'cmdreply', group: 'Commandes', title: 'Réponses et suivi',
       fields: [
         num('cmd.Wait', 'Attente entre deux fois la même commande (secondes)', 0, 86400, conf.cmdWait || 0, { hint: 'Par membre. 0 = aucune.' }),
@@ -102,6 +115,15 @@ function commonSections({ sub, dir, conf }, guild) {
 function checkCommon(v) {
   const rules = v['cmd.Rules'];
   if (rules && new Set(rules.map(r => r.cmd)).size !== rules.length) throw fail(400, 'Deux règles visent la même commande.');
+  const custom = v['cmd.Custom'];
+  if (custom) {
+    for (const c of custom) {
+      c.name = String(c.name || '').trim().toLowerCase(); c.reply = String(c.reply || '').trim();
+      if (!c.name || /\s/.test(c.name)) throw fail(400, 'Le mot d’une commande personnalisée doit être un seul mot, sans espace.');
+      if (!c.reply) throw fail(400, `La commande « ${c.name} » n’a pas de réponse.`);
+    }
+    if (new Set(custom.map(c => c.name)).size !== custom.length) throw fail(400, 'Deux commandes personnalisées ont le même mot.');
+  }
 }
 
 // ------------------------------------------------------------------ statut (tous les bots)
