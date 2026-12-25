@@ -1085,6 +1085,12 @@
           </form>
         </div>
       </div>
+      ${d.sharedWithMe ? `<p class="hint">Ce bot t’a été partagé par ${esc(d.owner?.globalName || d.owner?.username || 'son propriétaire')}. Tu peux le gérer, mais pas changer son token.</p>` : ''}
+      ${d.canShare ? `<div class="card"><h3 class="card-title">Partager l’accès</h3>
+        <p class="hint">Un ami peut gérer ce bot sur le panel avec son compte Discord (démarrer, régler, voir les erreurs). Il ne peut pas changer le token ni le partager. 5 personnes au plus.</p>
+        ${(d.shared || []).length ? `<div class="list">${d.shared.map(u => `<div class="list-row"><div class="list-main"><div class="list-name">${esc(u.name)} <span class="muted small">${esc(u.id)}</span></div></div><div class="list-side"><button class="btn small danger" data-action="share-remove" data-id="${esc(d.id)}" data-user="${esc(u.id)}">Retirer</button></div></div>`).join('')}</div>` : ''}
+        <form data-form="share" data-id="${esc(d.id)}" style="margin-top:10px"><div class="field"><label for="shu">Identifiant Discord de ton ami</label><div class="inline-form"><input id="shu" name="userId" inputmode="numeric" maxlength="20" placeholder="Ex. 123456789012345678" required><button class="btn small" type="submit">Partager</button></div></div></form>
+      </div>` : ''}
       ${isOwner ? `<div class="card"><h3 class="card-title">Options owner</h3>
         <div class="owner-tools">
           <div class="tool-block"><div class="tool-title">Prolonger l'abonnement</div>
@@ -2396,6 +2402,11 @@
         toast(res.message || 'Bot renommé.', 'success');
         await loadAll();
         await openDetail(id);
+      } else if (kind === 'share') {
+        const userId = String(form.querySelector('[name=userId]')?.value || '').trim();
+        const res = await api(`/api/bots/${id}/share`, { method: 'POST', body: { userId } });
+        toast(res.message || 'Accès partagé.', 'success');
+        await openDetail(id);
       } else if (kind === 'extend') {
         const days = Number(form.querySelector('[name=days]')?.value);
         if (!Number.isFinite(days)) return toast('Nombre de jours invalide.', 'error');
@@ -2619,6 +2630,10 @@
       } else if (action === 'maintenance-off') {
         S.confirm = { kind: 'maintenance-off', title: 'Désactiver la maintenance', text: 'Les achats et renouvellements seront de nouveau disponibles.', label: 'Désactiver', danger: false };
         renderModal();
+      } else if (action === 'share-remove') {
+        const res = await api(`/api/bots/${actionBtn.dataset.id}/share`, { method: 'POST', body: { userId: actionBtn.dataset.user, remove: true } });
+        toast(res.message || 'Accès retiré.', 'success');
+        await openDetail(actionBtn.dataset.id);
       } else if (action === 'team-edit') {
         S.teamEdit = actionBtn.dataset.id; renderContent();
       } else if (action === 'team-remove') {

@@ -589,9 +589,32 @@ function effectiveOwner(req, uid) {
   return isOwnerId(uid) && !clientView(req);
 }
 
+// Le client du bot, ou un ami avec qui il l'a partagé.
+function canSee(s, uid) {
+  return String(s.ownerId) === String(uid) || (Array.isArray(s.shared) && s.shared.includes(String(uid)));
+}
+const isShared = (s, uid) => String(s.ownerId) !== String(uid) && canSee(s, uid);
+
+async function actShare(s, body, actor) {
+  const id = String(body.userId || '').trim();
+  if (!/^\d{17,20}$/.test(id)) return { ok: false, error: 'Identifiant Discord invalide.' };
+  if (id === String(s.ownerId)) return { ok: false, error: 'C’est déjà le propriétaire du bot.' };
+  const list = Array.isArray(s.shared) ? s.shared : [];
+  if (body.remove) s.shared = list.filter(x => x !== id);
+  else {
+    if (list.includes(id)) return { ok: false, error: 'Cette personne a déjà accès.' };
+    if (list.length >= 5) return { ok: false, error: '5 personnes au plus.' };
+    s.shared = [...list, id];
+  }
+  save();
+  const pub = await publicUser(id);
+  logAudit(actor, 'share', `Bot n°${s.id} : accès ${body.remove ? 'retiré à' : 'partagé avec'} ${pub?.username || id}`, targetOf(s));
+  return { ok: true, message: body.remove ? 'Accès retiré.' : 'Accès partagé. Cette personne voit le bot en se connectant au panel.' };
+}
+
 function visibleSubs(uid, isOwner) {
   const subs = Array.isArray(data.subs) ? data.subs : [];
-  return isOwner ? subs.slice() : subs.filter(s => String(s.ownerId) === String(uid));
+  return isOwner ? subs.slice() : subs.filter(s => canSee(s, uid));
 }
 
 function findBot(id) {
@@ -1627,7 +1650,7 @@ async function handle(req, res) {
   if (am) {
     const sub = findBot(am[1]);
     if (!sub) return json(res, 404, { error: 'Bot introuvable.' });
-    if (!isOwner && String(sub.ownerId) !== String(uid)) return json(res, 403, { error: 'Accès refusé.' });
+    if (!isOwner && !canSee(sub, uid)) return json(res, 403, { error: 'Accès refusé.' });
     if (method !== 'POST') return json(res, 405, { error: 'Méthode non autorisée.' });
     const parsed = await readBody();
     if (!parsed) return;
@@ -1646,7 +1669,7 @@ async function handle(req, res) {
   if (pm) {
     const sub = findBot(pm[1]);
     if (!sub) return json(res, 404, { error: 'Bot introuvable.' });
-    if (!isOwner && String(sub.ownerId) !== String(uid)) return json(res, 403, { error: 'Accès refusé.' });
+    if (!isOwner && !canSee(sub, uid)) return json(res, 403, { error: 'Accès refusé.' });
     if (method !== 'GET') return json(res, 405, { error: 'Méthode non autorisée.' });
     return json(res, 200, require('./monitor').botPerf(sub.id));
   }
@@ -1656,7 +1679,7 @@ async function handle(req, res) {
   if (stm) {
     const sub = findBot(stm[1]);
     if (!sub) return json(res, 404, { error: 'Bot introuvable.' });
-    if (!isOwner && String(sub.ownerId) !== String(uid)) return json(res, 403, { error: 'Accès refusé.' });
+    if (!isOwner && !canSee(sub, uid)) return json(res, 403, { error: 'Accès refusé.' });
     if (botsettings.BLOCKED.has(sub.product)) return json(res, 400, { error: 'Pas de statistiques pour ce bot.' });
     if (method !== 'GET') return json(res, 405, { error: 'Méthode non autorisée.' });
     const bot = runner.get(sub.id);
@@ -1678,7 +1701,7 @@ async function handle(req, res) {
   if (sm) {
     const sub = findBot(sm[1]);
     if (!sub) return json(res, 404, { error: 'Bot introuvable.' });
-    if (!isOwner && String(sub.ownerId) !== String(uid)) return json(res, 403, { error: 'Accès refusé.' });
+    if (!isOwner && !canSee(sub, uid)) return json(res, 403, { error: 'Accès refusé.' });
     const gid = sm[2];
     const read = () => (gid ? botsettings.getGuildSettings(sub, runner, gid) : botsettings.getBotSettings(sub, runner, isOwner));
     try {
@@ -1710,8 +1733,14 @@ async function handle(req, res) {
   if (m) {
     const sub = findBot(m[1]);
     if (!sub) return json(res, 404, { error: 'Bot introuvable.' });
-    if (!isOwner && String(sub.ownerId) !== String(uid)) return json(res, 403, { error: 'Accès refusé.' });
-    if (method === 'GET' && !m[2]) return json(res, 200, await botDetail(sub, isOwner));
+    if (!isOwner && !canSee(sub, uid)) return json(res, 403, { error: 'Accès refusé.' });
+    if (method === 'GET' && !m[2]) {
+      const d = await botDetail(sub, isOwner);
+      d.canShare = isOwner || String(sub.ownerId) === String(uid);
+      d.sharedWithMe = !isOwner && isShared(sub, uid);
+      if (d.canShare) d.shared = await Promise.all((sub.shared || []).map(async id => { const p = await publicUser(id); return { id, name: p?.globalName || p?.username || id }; }));
+      return json(res, 200, d);
+    }
     if (method === 'POST' && m[2]) {
       const parsed = await readBody();
       if (!parsed) return;
@@ -1719,8 +1748,12 @@ async function handle(req, res) {
       if ((['extend', 'suspend', 'unsuspend', 'delete'].includes(m[2]) && !isOwner) || (asTeam && ['extend', 'suspend', 'unsuspend', 'delete', 'token'].includes(m[2]))) {
         return json(res, 403, { ok: false, error: 'Action réservée aux owners.' });
       }
+      if (!isOwner && isShared(sub, uid) && ['token', 'share'].includes(m[2])) {
+        return json(res, 403, { ok: false, error: 'Seul le propriétaire du bot peut faire ça.' });
+      }
       const actor = await actorOf(uid);
       let result;
+      if (m[2] === 'share') { const r = await actShare(sub, body, actor); return json(res, r.ok ? 200 : 400, r); }
       if (m[2] === 'start') result = await actStart(sub, actor);
       else if (m[2] === 'stop') result = actStop(sub, actor);
       else if (m[2] === 'restart') result = await actStart(sub, actor, 'restart');
