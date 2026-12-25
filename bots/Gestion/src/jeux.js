@@ -69,7 +69,7 @@ async function duel(i, game) {
     ...game.render(g, end),
     end === 'nul' ? '🤝 Match nul !' : end ? `🏆 **${nameOf(P[end - 1])}** gagne !` : `C’est à **${nameOf(P[turn])}** ${game.marks[turn]} de jouer.`,
     ...game.rows(g, Boolean(end))]);
-  const msg = await post(i, { ...screen(), allowedMentions: { users: [p2.id] }, content: undefined });
+  const msg = await post(i, { ...screen(), allowedMentions: { users: [p2.id] } });
   const col = msg.createMessageComponentCollector({ idle: IDLE });
   col.on('collect', async x => {
     if (![p1.id, p2.id].includes(x.user.id)) return x.reply(secret('Cette partie ne te concerne pas.')).catch(() => {});
