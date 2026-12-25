@@ -237,8 +237,8 @@ function mergeConfigBuffer(localBuffer, remoteBuffer) {
   if (Object.keys(remoteChannels).length || Object.keys(localChannels).length) {
     merged.channels = { ...remoteChannels, ...localChannels };
   }
-  // Un salon vide sur le serveur ne doit pas cacher celui du depot.
-  if (merged.channels) for (const [k, v] of Object.entries(remoteChannels)) if (v && !localChannels[k]) merged.channels[k] = v;
+  // Salon des achats vide sur le serveur : reprendre celui du depot (les autres salons vides restent desactives volontairement).
+  if (merged.channels && remoteChannels.paiement && !localChannels.paiement) merged.channels.paiement = remoteChannels.paiement;
   // Moyens de paiement : garder ceux du serveur, mais reprendre le lien du depot quand le serveur n'en a pas.
   if (Array.isArray(local.paymentMethods) && Array.isArray(remote.paymentMethods)) {
     merged.paymentMethods = local.paymentMethods.map(m => {
