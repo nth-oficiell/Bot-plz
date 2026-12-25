@@ -187,6 +187,29 @@ defs.loupgarou = {
   }
 };
 
+defs.pendu = {
+  name: 'pendu',
+  description: 'Jouer au pendu avec tout le salon',
+  category: 'fun',
+  execute: i => require('../jeux').pendu(i)
+};
+
+defs.morpion = {
+  name: 'morpion',
+  description: 'Défier un membre au morpion',
+  category: 'fun',
+  options: b => b.addUserOption(o => o.setName('adversaire').setDescription('Le membre à défier').setRequired(true)),
+  execute: i => require('../jeux').morpion(i)
+};
+
+defs.puissance4 = {
+  name: 'puissance4',
+  description: 'Défier un membre au puissance 4',
+  category: 'fun',
+  options: b => b.addUserOption(o => o.setName('adversaire').setDescription('Le membre à défier').setRequired(true)),
+  execute: i => require('../jeux').puissance4(i)
+};
+
 defs.stats = {
   name: 'stats',
   description: 'Tes statistiques vocales (ou celles d’un membre)',
