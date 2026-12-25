@@ -228,6 +228,10 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-3); 
 }
 .bot-card:hover { border-color: var(--border-2); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08); }
 .bot-head { display: flex; align-items: center; gap: 10px; }
+.fav-btn { margin-left: auto; background: none; border: 0; padding: 4px 6px; font-size: 20px; line-height: 1; color: var(--muted, #8d87b3); cursor: pointer; border-radius: 8px; }
+.fav-btn.on { color: #ffc94d; }
+.fav-btn:hover { color: #ffc94d; }
+.fav-btn:focus-visible { outline: 2px solid var(--accent, #8b7cff); }
 .product-badge {
   width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; flex: none;
   font-weight: 600; font-size: 14px; color: color-mix(in srgb, var(--pc, var(--accent)) 78%, var(--text));
