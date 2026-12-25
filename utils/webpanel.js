@@ -1124,29 +1124,74 @@ async function actRefund(body, actor) {
 }
 
 // Créateur de messages : envoie un container (titre, texte, image, bouton lien) dans un salon d'un serveur du bot.
-async function actSend(sub, b, actor) {
+// Créateur de messages : container (titre, texte, image, bouton lien) ou message classique, tout de suite ou plus tard.
+function checkMsg(b) {
+  const m = {
+    guild: String(b?.guild || ''), channel: String(b?.channel || ''),
+    title: String(b?.title || '').trim().slice(0, 200), text: String(b?.text || '').trim().slice(0, 3800),
+    image: String(b?.image || '').trim(), label: String(b?.label || '').trim().slice(0, 80), link: String(b?.link || '').trim(),
+    color: /^#?[0-9a-f]{6}$/i.test(String(b?.color || '')) ? String(b.color).replace('#', '') : '5865F2', plain: !!b?.plain,
+  };
+  if (!m.title && !m.text && !m.image) return { error: 'Écris au moins un titre, un texte ou une image.' };
+  if (m.image && !/^https:\/\/\S+$/.test(m.image)) return { error: 'Le lien de l’image doit commencer par https://' };
+  if ((m.label || m.link) && !(m.label && /^https?:\/\/\S+$/.test(m.link))) return { error: 'Pour le bouton, il faut un texte et un lien http(s).' };
+  return { m };
+}
+async function deliver(sub, m) {
   const c = runner.get(sub.id);
-  const ch = c?.channels?.cache?.get(String(b?.channel || ''));
-  if (!ch || !ch.isTextBased?.() || ch.guild?.id !== String(b?.guild || '')) return { ok: false, error: 'Salon introuvable (le bot doit être en ligne).' };
-  const title = String(b.title || '').trim().slice(0, 200), text = String(b.text || '').trim().slice(0, 3800);
-  const image = String(b.image || '').trim(), label = String(b.label || '').trim().slice(0, 80), link = String(b.link || '').trim();
-  if (!title && !text && !image) return { ok: false, error: 'Écris au moins un titre, un texte ou une image.' };
-  if (image && !/^https:\/\/\S+$/.test(image)) return { ok: false, error: 'Le lien de l’image doit commencer par https://' };
-  if ((label || link) && !(label && /^https?:\/\/\S+$/.test(link))) return { ok: false, error: 'Pour le bouton, il faut un texte et un lien http(s).' };
-  const color = /^#?[0-9a-f]{6}$/i.test(String(b.color || '')) ? parseInt(String(b.color).replace('#', ''), 16) : 0x5865F2;
+  const ch = c?.channels?.cache?.get(m.channel);
+  if (!ch || !ch.isTextBased?.() || ch.guild?.id !== m.guild) return { ok: false, error: 'Salon introuvable (le bot doit être en ligne).' };
   const D = require('discord.js');
-  const k = new D.ContainerBuilder().setAccentColor(color);
-  const tx = s => new D.TextDisplayBuilder().setContent(s);
-  if (title) k.addTextDisplayComponents(tx(`## ${title}`));
-  if (title && (text || image)) k.addSeparatorComponents(new D.SeparatorBuilder());
-  if (text) k.addTextDisplayComponents(tx(text));
-  if (image) k.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL(image)));
-  if (label) k.addActionRowComponents(new D.ActionRowBuilder().addComponents(new D.ButtonBuilder().setStyle(D.ButtonStyle.Link).setLabel(label).setURL(link)));
-  try { await ch.send({ components: [k], flags: D.MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } }); }
-  catch (e) { return { ok: false, error: `Discord a refusé : ${String(e.message || e).slice(0, 120)}` }; }
-  logAudit(actor, 'message', `Bot n°${sub.id} : message envoyé dans #${ch.name}`, targetOf(sub));
+  const button = m.label ? [new D.ActionRowBuilder().addComponents(new D.ButtonBuilder().setStyle(D.ButtonStyle.Link).setLabel(m.label).setURL(m.link))] : [];
+  let payload;
+  if (m.plain) {
+    const content = [m.title && `## ${m.title}`, m.text].filter(Boolean).join('\n').slice(0, 2000);
+    payload = { content: content || undefined, components: button, allowedMentions: { parse: [] } };
+    if (m.image) payload.files = [{ attachment: m.image, name: /\.gif(\?|$)/i.test(m.image) ? 'image.gif' : 'image.png' }];
+  } else {
+    const k = new D.ContainerBuilder().setAccentColor(parseInt(m.color, 16));
+    const tx = s => new D.TextDisplayBuilder().setContent(s);
+    if (m.title) k.addTextDisplayComponents(tx(`## ${m.title}`));
+    if (m.title && (m.text || m.image)) k.addSeparatorComponents(new D.SeparatorBuilder());
+    if (m.text) k.addTextDisplayComponents(tx(m.text));
+    if (m.image) k.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL(m.image)));
+    for (const r of button) k.addActionRowComponents(r);
+    payload = { components: [k], flags: D.MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
+  }
+  try { await ch.send(payload); } catch (e) { return { ok: false, error: `Discord a refusé : ${String(e.message || e).slice(0, 120)}` }; }
+  return { ok: true, channelName: ch.name };
+}
+async function actSend(sub, b, actor) {
+  const { m, error } = checkMsg(b);
+  if (error) return { ok: false, error };
+  const at = Number(b?.at) || 0;
+  if (at) {
+    if (at < Date.now() + 30_000 || at > Date.now() + 365 * 86400_000) return { ok: false, error: 'Choisis une date dans le futur (moins d’un an).' };
+    const ch = runner.get(sub.id)?.channels?.cache?.get(m.channel);
+    if (!ch) return { ok: false, error: 'Salon introuvable (le bot doit être en ligne).' };
+    data.msgQueue ||= [];
+    if (data.msgQueue.filter(x => x.subId === sub.id).length >= 50) return { ok: false, error: '50 messages programmés maximum par bot.' };
+    data.msgQueue.push({ id: `${Date.now()}${Math.random().toString(36).slice(2, 6)}`, subId: sub.id, at, msg: m, by: actor?.name || '', channelName: ch.name });
+    save();
+    logAudit(actor, 'message', `Bot n°${sub.id} : message programmé dans #${ch.name}`, targetOf(sub));
+    return { ok: true, message: 'Message programmé.' };
+  }
+  const r = await deliver(sub, m);
+  if (!r.ok) return r;
+  logAudit(actor, 'message', `Bot n°${sub.id} : message envoyé dans #${r.channelName}`, targetOf(sub));
   return { ok: true, message: 'Message envoyé.' };
 }
+// Envoie les messages programmés à l'heure (vérifié toutes les 20 s). Un bot hors ligne réessaie pendant une heure.
+setInterval(async () => {
+  const due = (data.msgQueue || []).filter(x => x.at <= Date.now());
+  if (!due.length) return;
+  for (const q of due) {
+    const s = (data.subs || []).find(x => x.id === q.subId);
+    const r = s ? await deliver(s, q.msg).catch(() => ({ ok: false })) : { ok: false };
+    if (r.ok || Date.now() - q.at > 3600_000) data.msgQueue = data.msgQueue.filter(x => x.id !== q.id);
+  }
+  save();
+}, 20_000).unref?.();
 
 async function botDetail(s, isOwnerView) {
   const view = botView(s, { recoveryCode: true, owner: true });
@@ -1507,6 +1552,40 @@ async function handle(req, res) {
   const OWNER_ONLY = new Set(['/api/tickets/reply', '/api/tickets/close', '/api/refund', '/api/maintenance', '/api/errors/clear', '/api/blacklist', '/api/blacklist/remove']);
   if (method === 'POST' && OWNER_ONLY.has(pathname) && !isOwner) return json(res, 403, { ok: false, error: 'Action réservée aux owners.' });
 
+  // Modèles de messages (par personne) et messages programmés.
+  if (pathname === '/api/messages') {
+    if (method === 'GET') {
+      const mine = (data.msgTemplates || {})[uid] || [];
+      const subsOk = new Set((data.subs || []).filter(s => isOwner || canSee(s, uid)).map(s => s.id));
+      const queue = (data.msgQueue || []).filter(q => subsOk.has(q.subId)).sort((a, b) => a.at - b.at).map(q => ({ id: q.id, subId: q.subId, at: q.at, channelName: q.channelName, title: q.msg.title || q.msg.text.slice(0, 60) }));
+      return json(res, 200, { templates: mine, queue });
+    }
+    if (method === 'POST') {
+      const parsed = await readBody(); if (!parsed) return;
+      const b = parsed.body || {};
+      data.msgTemplates ||= {};
+      const list = (data.msgTemplates[uid] ||= []);
+      if (b.action === 'save') {
+        const name = String(b.name || '').trim().slice(0, 60);
+        if (!name) return json(res, 400, { ok: false, error: 'Donne un nom au modèle.' });
+        const { m, error } = checkMsg({ ...b.msg, guild: 'x', channel: 'x' });
+        if (error) return json(res, 400, { ok: false, error });
+        delete m.guild; delete m.channel;
+        const k = list.findIndex(x => x.name === name);
+        if (k >= 0) list[k] = { name, msg: m }; else { if (list.length >= 20) return json(res, 400, { ok: false, error: '20 modèles maximum.' }); list.push({ name, msg: m }); }
+        save(); return json(res, 200, { ok: true, message: 'Modèle enregistré.', templates: list });
+      }
+      if (b.action === 'delete') { data.msgTemplates[uid] = list.filter(x => x.name !== b.name); save(); return json(res, 200, { ok: true, message: 'Modèle supprimé.', templates: data.msgTemplates[uid] }); }
+      if (b.action === 'cancel') {
+        const q = (data.msgQueue || []).find(x => x.id === b.id);
+        const s = q && (data.subs || []).find(x => x.id === q.subId);
+        if (!q || !s || !(isOwner || canSee(s, uid))) return json(res, 404, { ok: false, error: 'Message introuvable.' });
+        data.msgQueue = data.msgQueue.filter(x => x.id !== b.id); save();
+        return json(res, 200, { ok: true, message: 'Envoi annulé.' });
+      }
+      return json(res, 400, { ok: false, error: 'Action inconnue.' });
+    }
+  }
   if (method === 'POST' && pathname === '/api/team') {
     if (!isOwner || asTeam) return json(res, 403, { ok: false, error: 'Réservé aux owners.' });
     const parsed = await readBody();

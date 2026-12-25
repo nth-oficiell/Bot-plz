@@ -896,6 +896,10 @@
     const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<i>$1</i>').replace(/^-# (.*)$/gm, '<small style="opacity:.7">$1</small>').replace(/^## (.*)$/gm, '<b style="font-size:1.15em">$1</b>').replace(/\n/g, '<br>');
     const color = /^#[0-9a-f]{6}$/i.test(m.color || '') ? m.color : '#5865F2';
     if (!m.title && !m.text && !m.image) return '<p class="muted">L’aperçu apparaît ici dès que tu écris.</p>';
+    if (m.plain) return `<div style="background:#313338;color:#dbdee1;border-radius:8px;padding:12px 14px;font-family:system-ui,sans-serif;line-height:1.4">
+      ${m.title ? `<div style="font-size:1.25em;font-weight:700;color:#fff">${esc(m.title)}</div>` : ''}${m.text ? `<div>${md(m.text)}</div>` : ''}
+      ${m.image && /^https:\/\//.test(m.image) ? `<img src="${esc(m.image)}" alt="" style="max-width:100%;border-radius:6px;margin-top:8px">` : ''}
+      ${m.label ? `<div style="margin-top:8px"><span style="display:inline-block;background:#4e5058;color:#fff;border-radius:4px;padding:6px 14px">${esc(m.label)}</span></div>` : ''}</div>`;
     return `<div style="background:#2b2d31;color:#dbdee1;border-radius:8px;border-left:4px solid ${color};padding:14px 16px;font-family:system-ui,sans-serif;line-height:1.4">
       ${m.title ? `<div style="font-size:1.25em;font-weight:700;color:#fff">${esc(m.title)}</div>` : ''}
       ${m.title && (m.text || m.image) ? '<hr style="border:0;border-top:1px solid #3f4147;margin:10px 0">' : ''}
@@ -903,6 +907,25 @@
       ${m.image && /^https:\/\//.test(m.image) ? `<img src="${esc(m.image)}" alt="" style="max-width:100%;border-radius:6px;margin-top:10px">` : ''}
       ${m.label ? `<div style="margin-top:10px"><span style="display:inline-block;background:#4e5058;color:#fff;border-radius:4px;padding:6px 14px">${esc(m.label)}</span></div>` : ''}
     </div>`;
+  }
+  async function loadMk() {
+    try { S.mkData = await api('/api/messages'); } catch { S.mkData = { templates: [], queue: [] }; }
+    if (S.view === 'createur') renderContent();
+  }
+  function mkFields() { const m = S.mk || {}; return { title: m.title, text: m.text, color: m.color, image: m.image, label: m.label, link: m.link, plain: !!m.plain }; }
+  function mkExtrasHtml() {
+    const d = S.mkData || { templates: [], queue: [] };
+    const tpl = d.templates || [], q = d.queue || [];
+    const botName = id => { const b = (S.bots || []).find(x => Number(x.id) === Number(id)); return b ? (b.name || b.product) : `Bot n°${id}`; };
+    return `<div class="card" style="padding:18px">
+        <h2 style="margin:0 0 10px">Modèles</h2>
+        ${tpl.length ? tpl.map(t => `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><span style="flex:1">${esc(t.name)}</span><button class="btn small" data-action="mk-tpl-use" data-name="${esc(t.name)}">Utiliser</button><button class="btn small ghost" data-action="mk-tpl-del" data-name="${esc(t.name)}">Supprimer</button></div>`).join('') : '<p class="muted">Aucun modèle. Écris un message puis enregistre-le ici.</p>'}
+        <div class="inline-form" style="margin-top:8px"><input id="mk-tpl-name" maxlength="60" placeholder="Nom du modèle" aria-label="Nom du modèle"><button class="btn small" data-action="mk-tpl-save">Enregistrer le message actuel</button></div>
+      </div>
+      <div class="card" style="padding:18px">
+        <h2 style="margin:0 0 10px">Messages programmés</h2>
+        ${q.length ? q.map(x => `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><span style="flex:1"><b>${esc(new Date(x.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }))}</b> · ${esc(botName(x.subId))} · #${esc(x.channelName || '')}<br><span class="muted">${esc(x.title || '')}</span></span><button class="btn small ghost" data-action="mk-cancel" data-id="${esc(x.id)}">Annuler</button></div>`).join('') : '<p class="muted">Rien de programmé.</p>'}
+      </div>`;
   }
   function createurHtml() {
     const m = (S.mk ||= { bot: '', guild: '', channel: '', title: '', text: '', color: '#5865F2', image: '', label: '', link: '', guilds: [], channels: [] });
@@ -919,10 +942,13 @@
           <div class="field"><label for="mk-color">Couleur</label><input id="mk-color" data-mk="color" type="color" value="${esc(m.color)}"></div>
           <div class="field"><label for="mk-image">Image (lien https)</label><input id="mk-image" data-mk="image" value="${esc(m.image)}" placeholder="https://…"></div>
           <div class="field"><label for="mk-label">Bouton lien (facultatif)</label><input id="mk-label" data-mk="label" maxlength="80" value="${esc(m.label)}" placeholder="Texte du bouton"><input data-mk="link" value="${esc(m.link)}" placeholder="https://…" style="margin-top:6px" aria-label="Lien du bouton"></div>
-          <button class="btn" type="submit">Envoyer</button>
+          <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-mk-check="plain" ${m.plain ? 'checked' : ''}> Sans container (texte et image classiques)</label>
+          <div class="field"><label for="mk-at">Programmer (facultatif)</label><input id="mk-at" data-mk="at" type="datetime-local" value="${esc(m.at || '')}"></div>
+          <button class="btn" type="submit">${m.at ? 'Programmer' : 'Envoyer'}</button>
         </form>
       </div>
       <div class="card" style="padding:18px"><h2 style="margin:0 0 12px">Aperçu</h2><div id="mk-preview">${mkPreview()}</div></div>
+      ${mkExtrasHtml()}
     </div>`;
   }
 
@@ -2243,6 +2269,7 @@
     if (c) { c.classList.add('enter'); setTimeout(() => c.classList.remove('enter'), 900); }
     if (!S.overview) loadAll();
     if (id === 'tickets') loadTickets();
+    if (id === 'createur') loadMk();
     if (id === 'account' && S.me.isOwner) loadTeam();
     loadMonitor();
   }
@@ -2471,8 +2498,10 @@
       } else if (kind === 'mk-send') {
         const m = S.mk || {};
         if (!m.bot || !m.guild || !m.channel) return toast('Choisis le bot, le serveur et le salon.', 'error');
-        const res = await api(`/api/bots/${m.bot}/send`, { method: 'POST', body: { guild: m.guild, channel: m.channel, title: m.title, text: m.text, color: m.color, image: m.image, label: m.label, link: m.link } });
+        const at = m.at ? new Date(m.at).getTime() : 0;
+        const res = await api(`/api/bots/${m.bot}/send`, { method: 'POST', body: { guild: m.guild, channel: m.channel, ...mkFields(), at } });
         toast(res.message || 'Message envoyé.', 'success');
+        if (at) { m.at = ''; await loadMk(); }
       } else if (kind === 'share') {
         const userId = String(form.querySelector('[name=userId]')?.value || '').trim();
         const res = await api(`/api/bots/${id}/share`, { method: 'POST', body: { userId } });
@@ -2677,6 +2706,23 @@
         try { localStorage.setItem('gp_theme', t); } catch {}
         document.documentElement.dataset.theme = t;
         render();
+      } else if (action === 'mk-tpl-save' || action === 'mk-tpl-del' || action === 'mk-tpl-use' || action === 'mk-cancel') {
+        try {
+          if (action === 'mk-tpl-use') {
+            const tp = ((S.mkData && S.mkData.templates) || []).find(x => x.name === actionBtn.dataset.name);
+            if (tp) { const mm = tp.msg; Object.assign(S.mk, { title: mm.title || '', text: mm.text || '', color: '#' + (mm.color || '5865F2'), image: mm.image || '', label: mm.label || '', link: mm.link || '', plain: !!mm.plain }); renderContent(); toast('Modèle chargé.', 'success'); }
+          } else if (action === 'mk-tpl-save') {
+            const name = (document.getElementById('mk-tpl-name') || {}).value || '';
+            const r = await api('/api/messages', { method: 'POST', body: { action: 'save', name, msg: mkFields() } });
+            toast(r.message || 'Modèle enregistré.', 'success'); await loadMk();
+          } else if (action === 'mk-tpl-del') {
+            const r = await api('/api/messages', { method: 'POST', body: { action: 'delete', name: actionBtn.dataset.name } });
+            toast(r.message || 'Modèle supprimé.', 'success'); await loadMk();
+          } else {
+            const r = await api('/api/messages', { method: 'POST', body: { action: 'cancel', id: actionBtn.dataset.id } });
+            toast(r.message || 'Envoi annulé.', 'success'); await loadMk();
+          }
+        } catch (err) { toast(err.message || 'Erreur.', 'error'); }
       } else if (action === 'logout') {
         if (APP) APP.logout(); else window.location.href = '/auth/logout';
       } else if (action === 'refresh') {
@@ -2765,6 +2811,7 @@
     const target = e.target;
     if (!target || !target.dataset) return;
     const ds = target.dataset;
+    if (ds.mkCheck && S.mk) { S.mk[ds.mkCheck] = target.checked; const p = document.getElementById('mk-preview'); if (p) p.innerHTML = mkPreview(); return; }
     if (ds.mkPick && S.mk) {
       const m = S.mk, v = target.value;
       try {
