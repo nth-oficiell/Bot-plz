@@ -25,7 +25,6 @@ const KINDS = {
 };
 
 let timer = null;
-let clientRef = null;
 const shown = new Map(); // `${guildId}:${kind}` -> dernier contenu affiché
 const sentAt = new Map(); // `${guildId}:${kind}` -> dernier envoi
 const busy = new Map();  // guildId -> mise à jour en cours
@@ -115,11 +114,10 @@ function tickGuild(guild) {
 }
 
 function start(client) {
-  clientRef = client;
   clearInterval(timer);
   const mine = timer = setInterval(() => {
     // Bot arrêté ou relancé : ce minuteur ne doit pas lui survivre.
-    if (!client.token || client.ws?.destroyed) { clearInterval(mine); if (clientRef === client) img.close(); return; }
+    if (!client.token || client.ws?.destroyed) { clearInterval(mine); return; }
     voicestats.flush();
     for (const g of client.guilds.cache.values()) if (store.peek(g.id, KEY)?.enabled) tickGuild(g);
   }, INTERVAL);

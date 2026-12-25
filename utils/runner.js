@@ -9,6 +9,7 @@ const op = require('./op');
 const blacklist = require('./blacklist');
 const guildstats = require('./guildstats');
 const guildconf = require('./guildconf');
+const memory = require('./memory');
 
 const root = path.join(__dirname, '..');
 const botsDir = path.join(root, config.botsFolder);
@@ -235,7 +236,8 @@ async function start(sub) {
     const intents = await op.adaptIntents(sub.token, (botCfg.intents || ['Guilds']).map(n => (typeof n === 'string' ? GatewayIntentBits[n] : n)).filter(n => n !== undefined));
     if (!isCurrent()) return supersededError;
     const partials = (botCfg.partials || []).map(n => (typeof n === 'string' ? Partials[n] : n)).filter(n => n !== undefined);
-    client = new Client({ intents, partials });
+    client = new Client({ intents, partials, ...memory.options() });
+    memory.track(client);
     // Suivi immediat : un stop() ou un nouveau start() peut l'arreter pendant la connexion.
     running.set(id, client);
     blacklist.register(`sub:${id}`, client);

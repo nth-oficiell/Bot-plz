@@ -18,7 +18,6 @@ const W = 1600, H = 902;
 const MEDALS = [[255, 205, 84], [206, 216, 232], [232, 158, 104]];
 const WHITE = [255, 255, 255];
 const FALLBACK = [[124, 108, 240], [0, 168, 132], [30, 136, 229], [226, 108, 84], [219, 70, 140], [0, 158, 170]];
-const pictures = new Map();
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const isPng = b => b.length > 24 && b[0] === 0x89 && b[1] === 0x50;
@@ -29,18 +28,8 @@ async function decode(buf) {
   return isPng(buf) ? P.decodePNGFromStream(s) : P.decodeJPEGFromStream(s, { maxResolutionInMP: 20, maxMemoryUsageInMB: 256 });
 }
 
-async function picture(url) {
-  if (!url) return null;
-  if (pictures.has(url)) return pictures.get(url);
-  let img = null;
-  try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(5000) });
-    if (r.ok) img = await decode(Buffer.from(await r.arrayBuffer()));
-  } catch {}
-  if (pictures.size > 200) pictures.clear();
-  // Une photo ratée n'est pas gardée : on réessaie à l'image suivante.
-  if (img) pictures.set(url, img);
-  return img;
+async function picture(photo) {
+  try { return photo ? await decode(Buffer.from(photo)) : null; } catch { return null; }
 }
 
 // Moyenne des pixels couverts : une photo réduite reste nette.
@@ -174,33 +163,28 @@ function still(c, bg, opacity, accent) {
 }
 // Un GIF deux fois plus petit que l'image fixe : il repart sur Discord à chaque mise à jour.
 const GIF_FRAMES = [20, 12, 7], GIF_MAX = 3.5e6;
-const fits = new Map(); // fond -> nombre d'images qui a donné un fichier assez léger
-function animate(c, file, opacity) {
+// `fit` : par quel nombre d'images commencer ; renvoie celui qui a donné un fichier assez léger.
+function animate(c, file, opacity, fit) {
   const w = W / 2, h = H / 2, top = new Float32Array(w * h * 3), see = new Float32Array(w * h);
   for (let y = 0, k = 0; y < h; y++) for (let x = 0; x < w; x++, k++) for (const q of [0, 1, W, W + 1]) {
     const o = y * 2 * W + x * 2 + q;
     for (let i = 0; i < 3; i++) top[k * 3 + i] += c.d[o * 4 + i] / 4;
     see[k] += c.see[o] / 4;
   }
-  const key = `${file.length}:${file.readUInt32LE(file.length >> 1 & ~3)}:${opacity}`;
-  let out = null;
-  for (let n = fits.get(key) || 0; n < GIF_FRAMES.length; n++) {
+  for (let n = fit; ; n++) {
     const frames = [], delays = [];
     gif.play(file, GIF_FRAMES[n], (img, delay) => {
       const f = new Uint8ClampedArray(w * h * 3);
       cover(img, w, h, opacity, (k, p) => { for (let i = 0; i < 3; i++) f[k * 3 + i] = top[k * 3 + i] + p[i] * see[k]; });
       frames.push(f); delays.push(delay);
     });
-    out = gif.encode(frames, delays, w, h);
-    if (fits.size > 100) fits.clear();
-    fits.set(key, n);
-    if (out.length <= GIF_MAX) break;
+    const image = gif.encode(frames, delays, w, h);
+    if (image.length <= GIF_MAX || n === GIF_FRAMES.length - 1) return { image, fit: n };
   }
-  return out;
 }
 
 // Disposition du modèle de Mélanie : le 1er à gauche, les 2e et 3e à droite, les 12 suivants dessous sur trois colonnes.
-async function draw({ rows, accent, bgFile, opacity = 72, empty }) {
+async function draw({ rows, accent, bgFile, opacity = 72, empty, photos = {}, fit = 0 }) {
   const c = canvas(H);
   const file = bgFile ? fs.readFileSync(bgFile) : null;
   const moving = file && gif.isGif(file) && gif.parse(file).frames.length > 1;
@@ -212,7 +196,7 @@ async function draw({ rows, accent, bgFile, opacity = 72, empty }) {
   const who = async (row, rank, x, cy, r, size, room) => {
     const list = row.people, duo = list.length > 1, rr = duo ? r * 0.74 : r, medal = MEDALS[rank - 1];
     for (let i = 0; i < list.length; i++) {
-      const p = list[i], off = duo ? (i ? r - rr : rr - r) : 0, cx = x + r + off, y = cy + off, img = await picture(p.avatar);
+      const p = list[i], off = duo ? (i ? r - rr : rr - r) : 0, cx = x + r + off, y = cy + off, img = await picture(photos[p.avatar]);
       const color = FALLBACK[[...p.name].reduce((a, ch) => a + ch.codePointAt(0), 0) % FALLBACK.length];
       if (i) c.box(cx - rr - 3, y - rr - 3, rr * 2 + 6, rr * 2 + 6, rr + 3, [24, 25, 38], 1);
       c.disc(cx, y, rr, img, color, null);
@@ -248,13 +232,10 @@ async function draw({ rows, accent, bgFile, opacity = 72, empty }) {
     await who(row, k + 4, x, cy, 37, 20, 196);
     c.text(row.value, x + 452, cy + 10, 21, { font: 'F600', color: soft, align: 'right' });
   }
-  return moving ? animate(c, file, opacity / 100) : still(c, bg, opacity / 100, accent);
+  return moving ? { moving: true, ...animate(c, file, opacity / 100, fit) } : { moving: false, image: still(c, bg, opacity / 100, accent) };
 }
 
-let queue = Promise.resolve();
-parentPort.on('message', ({ id, spec }) => {
-  queue = queue.then(async () => {
-    try { const image = await draw(spec); parentPort.postMessage({ id, image, moving: gif.isGif(image) }); }
-    catch (e) { parentPort.postMessage({ id, error: e.message }); }
-  });
+parentPort.on('message', async spec => {
+  try { parentPort.postMessage(await draw(spec)); }
+  catch (e) { parentPort.postMessage({ error: e.message }); }
 });
