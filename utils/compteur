@@ -8,7 +8,7 @@ const countBots = () => data.subs.filter(s => !s.expired).length;
 // Renomme le salon seulement si le nombre a changé.
 async function update(client, channelId) {
   const channel = await client.channels.fetch(channelId);
-  const name = `🔎：Bots: ${countBots()}`;
+  const name = `🔎・Bots: ${countBots()}`;
   if (channel.name !== name) await channel.setName(name, 'Compteur de bots');
 }
 
