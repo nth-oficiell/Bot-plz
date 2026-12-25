@@ -1083,14 +1083,16 @@ async function actRefund(body, actor) {
     const s = (data.subs || []).find(x => x.id === it.renewSubId);
     if (s) { const d = new Date(s.expiresAt); d.setMonth(d.getMonth() - (it.months || 0)); s.expiresAt = d.getTime(); }
   }
-  for (const s of (data.subs || []).filter(x => x.orderId === o.id)) { runner.stop(s.id); s.expired = true; s.expiresAt = Date.now(); }
+  const stopped = (data.subs || []).filter(x => x.orderId === o.id);
+  const renewed = (o.items || []).some(it => it.renewSubId);
+  for (const s of stopped) { runner.stop(s.id); s.expired = true; s.expiresAt = Date.now(); }
   o.status = 'refunded';
   o.refundedAt = Date.now();
   save();
   logAudit(actor, 'refund', `Commande ${o.id} remboursée (${o.total} €)${reason ? ` : ${reason}` : ''}`, { ownerId: String(o.userId) });
   try {
     const u = await clientRef?.users?.fetch?.(o.userId);
-    if (u?.send) await u.send({ content: `## Commande remboursée\nTa commande \`${o.id}\` a été remboursée (${o.total} €).${reason ? `\nRaison : ${reason}` : ''}\nLes bots de cette commande sont arrêtés.`, allowedMentions: { parse: [] } });
+    if (u?.send) await u.send({ content: `## Commande remboursée\nTa commande \`${o.id}\` a été remboursée (${o.total} €).${reason ? `\nRaison : ${reason}` : ''}${renewed ? '\nLes mois ajoutés par cette commande sont retirés.' : ''}${stopped.length ? '\nLes bots de cette commande sont arrêtés.' : ''}`, allowedMentions: { parse: [] } });
   } catch {}
   return { ok: true, message: 'Commande remboursée, client prévenu.' };
 }

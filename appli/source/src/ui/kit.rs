@@ -124,7 +124,7 @@ pub fn paint_banner(p: &Painter, r: Rect, tex: TextureId, size: [usize; 2]) {
     } }
     m.indices.extend([0, 1, 2, 1, 3, 2]);
     p.add(Shape::mesh(m));
-    if !dark { p.rect_filled(r, 0.0, rgba(255, 255, 255, 0.55)); }
+    if !dark { p.rect_filled(r, 0.0, rgba(255, 255, 255, 0.66)); }
 }
 
 /// La partie du fond qui est sous ce rectangle.

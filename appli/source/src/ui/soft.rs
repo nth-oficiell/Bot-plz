@@ -45,7 +45,7 @@ fn frost(out: &[[f32; 3]], z: f32, w: usize, h: usize, dark: bool) -> Tex {
 
 pub struct Tex { w: usize, h: usize, px: Vec<Color32>, sx: f32, sy: f32 }
 #[derive(Default)]
-pub struct Paint { pub tex: HashMap<TextureId, Tex> }
+pub struct Paint { pub tex: HashMap<TextureId, Tex>, out: Vec<[f32; 3]> }
 impl Paint {
     pub fn set(&mut self, id: TextureId, d: &ImageDelta) {
         let egui::ImageData::Color(i) = &d.image;
@@ -56,8 +56,11 @@ impl Paint {
         }
     }
     /// L'image est coupée en bandes, partagées entre les cœurs du PC. Le verre a besoin de tout ce qui est dessous : on s'arrête juste avant pour le flouter.
-    pub fn draw(&self, z: f32, w: usize, h: usize, list: &[egui::ClippedPrimitive]) -> Vec<[f32; 3]> {
-        let mut out = vec![[0.0f32; 3]; w * h];
+    /// L'image d'avant sert de brouillon : demander des dizaines de Mo au système à chaque fois prenait plus de temps que de peindre.
+    pub fn draw(&mut self, z: f32, w: usize, h: usize, list: &[egui::ClippedPrimitive]) -> &[[f32; 3]] {
+        let mut out = std::mem::take(&mut self.out);
+        out.clear();
+        out.resize(w * h, [0.0; 3]);
         let mut back: Option<(TextureId, Tex)> = None;
         let mut ready: Vec<(&egui::Mesh, usize, [i32; 4])> = vec![];
         // Les textures de verre faites depuis la dernière bande : `back` d'abord, puis une par menu ou fenêtre.
@@ -87,7 +90,8 @@ impl Paint {
             ready.push((m, from, clip));
         }
         self.fill(&mut out, w, z, &ready, back.as_ref().map(|b| &b.1), fresh.as_ref());
-        out
+        self.out = out;
+        &self.out
     }
     fn fill(&self, out: &mut [[f32; 3]], w: usize, z: f32, list: &[(&egui::Mesh, usize, [i32; 4])], back: Option<&Tex>, fresh: Option<&Tex>) {
         if list.is_empty() || w == 0 { return; }

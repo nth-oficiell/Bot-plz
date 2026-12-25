@@ -1713,7 +1713,7 @@
     const gap = d.month.total - d.lastMonth.total;
     const STATE = { awaiting_payment: 'Pas encore payée', awaiting_proof: 'Attend la capture', proof_sent: 'À accepter sur Discord' };
     const line = o => `<div class="list-row">${o.user.avatar ? `<img class="avatar" src="${esc(o.user.avatar)}" alt="">` : ''}<div class="list-main"><div class="list-name">${esc(o.user.name)}</div><div class="list-sub">${esc(o.items.map(i => `${i.product} (${i.label}${i.qty > 1 ? `, x${i.qty}` : ''})`).join(', '))}${o.renew ? ', renouvellement' : ''}${o.coupon ? `, code ${esc(o.coupon)}` : ''}</div></div>
-      <div class="list-side"><b>${esc(euros(o.total))}</b>${o.status === 'accepted' ? `${esc(o.method)}, ${esc(fmtAgo(o.at))}` : esc(STATE[o.status] || '')}${o.status === 'accepted' && S.me && S.me.isOwner ? `<button class="btn ghost small" data-refund="${esc(o.id)}">Rembourser</button>` : ''}</div></div>`;
+      <div class="list-side"><b>${esc(euros(o.total))}</b>${o.status === 'accepted' ? `${esc(o.method)}, ${esc(fmtAgo(o.at))}` : esc(STATE[o.status] || '')}${o.status === 'accepted' && S.me && S.me.isOwner ? `<button class="btn ghost small" data-refund="${esc(o.id)}"${o.renew ? ' data-renew' : ''}>Rembourser</button>` : ''}</div></div>`;
     const best = Math.max(1, ...d.products.map(p => p.total));
     return `
       <div class="stats-grid">
@@ -1737,7 +1737,7 @@
   document.addEventListener('click', async (e) => {
     const b = e.target.closest && e.target.closest('[data-refund]');
     if (!b) return;
-    const reason = window.prompt('Rembourser cette commande ? Ses bots seront arrêtés et le client prévenu.\nRaison (facultatif) :', '');
+    const reason = window.prompt(`Rembourser cette commande ? ${b.hasAttribute('data-renew') ? 'Les mois ajoutés seront retirés' : 'Ses bots seront arrêtés'} et le client prévenu.\nRaison (facultatif) :`, '');
     if (reason === null) return;
     try {
       const res = await api('/api/refund', { method: 'POST', body: { id: b.dataset.refund, reason } });

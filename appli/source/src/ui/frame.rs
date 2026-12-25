@@ -4,7 +4,12 @@ use egui::{pos2, vec2, Align2, Color32, Key, Margin, Modifiers, Rect, Sense, Ui,
 
 const GAP: f32 = 12.0;
 /// La plus récente en premier. À compléter à chaque version.
-const NEWS: [(&str, &[(&str, &str, &str)]); 4] = [
+const NEWS: [(&str, &[(&str, &str, &str)]); 5] = [
+    ("3.1.0", &[
+        (ico::PICTURE, "Du vrai verre", "Les volets floutent ta bannière, la courbent au bord et brillent dans les coins, comme sur un iPhone. Les menus floutent aussi ce qu’il y a dessous."),
+        (ico::STAR, "Bots favoris", "L’étoile sur la ligne d’un bot l’épingle en haut de la liste."),
+        (ico::PULSE, "Plus rapide", "L’appli se dessine avec tous les cœurs du PC."),
+    ]),
     ("3.0.1", &[
         (ico::STAR, "Rembourser une vente", "Sur la page Ventes, un bouton rembourse une commande : ses bots s’arrêtent et le client est prévenu."),
     ]),
@@ -57,9 +62,8 @@ impl App {
         if self.me.is_some() { self.arrive(); }
         self.tick();
         let r = ui.max_rect();
-        paint_back(ui.painter(), r);
         let url = s(&self.state["banner"]);
-        if let Some((t, z)) = self.img(&url, 1360) { paint_banner(ui.painter(), r, t, z); }
+        match self.img(&url, 1360) { Some((t, z)) => paint_banner(ui.painter(), r, t, z), None => paint_back(ui.painter(), r) }
         // Le contour des boutons ne se montre que si on se sert du clavier.
         let keys = ctx.input(|i| {
             if i.key_pressed(Key::Tab) || i.key_pressed(Key::ArrowDown) || i.key_pressed(Key::ArrowUp) { Some(true) } else if i.pointer.any_pressed() { Some(false) } else { None }
@@ -180,12 +184,15 @@ impl App {
     }
 
     fn shown_bots(&self) -> Vec<Value> {
-        self.bots.iter().filter(|x| match (self.filter.as_str(), x["state"].as_str().unwrap_or("")) {
+        let mut all: Vec<Value> = self.bots.iter().filter(|x| match (self.filter.as_str(), x["state"].as_str().unwrap_or("")) {
             ("online", s) => matches!(s, "online" | "starting"),
             ("stopped", s) => matches!(s, "stopped" | "offline" | "no_token"),
             ("expired", s) => matches!(s, "expired" | "suspended"),
             _ => true,
-        } && has(&self.find_bot, &[&x["name"], &x["product"], &x["id"], &x["tag"], &x["owner"]["username"], &x["owner"]["id"]])).cloned().collect()
+        } && has(&self.find_bot, &[&x["name"], &x["product"], &x["id"], &x["tag"], &x["owner"]["username"], &x["owner"]["id"]])).cloned().collect();
+        // Les favoris d'abord, sans toucher à l'ordre du reste.
+        all.sort_by_key(|x| !self.set.is_fav(i(&x["id"])));
+        all
     }
     fn bot_list(&mut self, ui: &mut Ui, r: Rect) {
         ui.painter().extend(glass(ui.ctx(), r, 28.0, Glass::Card));
@@ -206,18 +213,28 @@ impl App {
         let (r, _) = ui.allocate_exact_size(vec2(w, 52.0), Sense::hover());
         let on = self.route.view == "bot" && self.route.id == id;
         let (say, tone) = state_of(x);
-        let resp = hit(ui, r, ("bot", id), &format!("{}, {say}", name_of(x)), on);
+        let fav = self.set.is_fav(id);
+        let resp = hit(ui, r, ("bot", id), &format!("{}, {say}{}", name_of(x), if fav { ", favori" } else { "" }), on);
         let h = warmth(ui, &resp);
         if on { ui.painter().extend(glass(ui.ctx(), r, 18.0, Glass::On)); } else if h > 0.0 { ui.painter().rect_filled(r, 18.0, fade(k.hover, h)); }
         self.badge(ui.painter(), Rect::from_min_size(r.min + vec2(8.0, 7.0), Vec2::splat(38.0)), &s(&x["product"]), &s(&x["avatar"]), awake(x));
         let left = if b(&x["expired"]) { ", expiré".into() } else if x["remainingMs"].is_number() { format!(", {}", remaining(i(&x["remainingMs"]))) } else { String::new() };
-        let t = Rect::from_min_max(pos2(r.left() + 56.0, r.top() + 7.0), pos2(r.right() - 26.0, r.bottom()));
+        let t = Rect::from_min_max(pos2(r.left() + 56.0, r.top() + 7.0), pos2(r.right() - 48.0, r.bottom()));
         put_text(ui.painter(), Rect::from_min_size(t.min, vec2(t.width(), 20.0)), Align2::LEFT_CENTER, &name_of(x), strong(14.0), k.text);
         put_text(ui.painter(), Rect::from_min_size(t.min + vec2(0.0, 19.0), vec2(t.width(), 18.0)), Align2::LEFT_CENTER, &format!("{}{left}", s(&x["product"])), body(12.0), k.muted);
         let c = pos2(r.right() - 15.0, r.center().y);
         // Un rond plein quand il tourne, un anneau sinon : la couleur n'est pas seule à le dire.
         if awake(x) { ui.painter().circle_filled(c, 4.5, tone.color(k)); } else { ui.painter().circle_stroke(c, 4.0, egui::Stroke::new(1.8, tone.color(k))); }
         focus(ui.painter(), &resp, r, 18.0);
+        // L'étoile : toujours là pour un favori, sinon quand la souris passe sur la ligne.
+        let q = Rect::from_center_size(pos2(r.right() - 36.0, r.center().y), Vec2::splat(24.0));
+        if fav || resp.contains_pointer() || on {
+            let say = if fav { "Retirer des favoris" } else { "Épingler en favori" };
+            let star = hit(ui, q, ("favori", id), say, fav).on_hover_text(say);
+            icon(ui.painter(), ico::STAR, q.shrink(4.0), if fav { k.warn } else if star.hovered() { k.text } else { k.muted }, if fav { 2.6 } else { 1.6 });
+            focus(ui.painter(), &star, q, 12.0);
+            if star.clicked() { let l = self.set.flip_fav(id); self.put("favoris", l); }
+        }
         if resp.clicked() { let tab = if self.route.view == "bot" { self.route.tab.clone() } else { "apercu".into() }; self.go(Route::bot(id, &tab)); }
         egui::Popup::context_menu(&resp).frame(egui::Frame::NONE).width(216.0).show(|ui| { ui.set_width(216.0); float_box(ui, 20.0, 8.0, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
@@ -226,6 +243,7 @@ impl App {
                 if menu_row(ui, "Redémarrer", Some(ico::TURN), false, can, false).clicked() { self.act("restart", id); }
                 if menu_row(ui, "Arrêter", Some(ico::STOP), false, true, false).clicked() { self.act("stop", id); }
             } else if menu_row(ui, "Démarrer", Some(ico::PLAY), false, can, false).clicked() { self.act("start", id); }
+            if menu_row(ui, if fav { "Retirer des favoris" } else { "Épingler en favori" }, Some(ico::STAR), false, true, false).clicked() { let l = self.set.flip_fav(id); self.put("favoris", l); }
             ui.add_space(3.0);
             let mut go = vec![("apercu", "Aperçu"), ("reglages", "Réglages"), ("config", "Configuration"), ("perf", "Performances"), ("erreurs", "Erreurs")];
             if self.owner() && !off_limits(&s(&x["product"])) { go.push(("debug", "Débogage")); }
