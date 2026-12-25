@@ -944,3 +944,10 @@ h1, h2, h3, .btn, .btn-discord, .tab, .nav-item, .stat-value, .brand-name, .list
 .commit-bar input { flex: 1 1 240px; min-height: 40px; padding: 0 14px; border-radius: 12px; border: 2px solid var(--border-2); background: var(--surface); color: var(--text); }
 .commit-bar input:focus-visible { outline: 0; border-color: var(--accent); }
 .file-image { max-width: 100%; max-height: 60vh; border-radius: 14px; display: block; }
+
+/* ================= En direct (owners) ================= */
+.live-row .avatar { width: 40px; height: 40px; }
+.live-places { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex: 1 1 180px; }
+.live-place { display: inline-flex; gap: 6px; padding: 5px 11px; border-radius: 10px; background: var(--surface-3); color: var(--text-2); font-size: 12.5px; }
+.live-place b { color: var(--accent); font-weight: 600; }
+@media (max-width: 560px) { .live-places { justify-content: flex-start; } }

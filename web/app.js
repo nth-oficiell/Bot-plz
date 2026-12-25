@@ -6,6 +6,8 @@
   // - /api/errors   : total = nombre d'erreurs filtrees, errors = les 80 premieres.
   // - /api/servers  : servers[].bots = un nombre (owner) ou une liste de bots (client).
   const app = document.getElementById('app');
+  // L'appli Windows embarque ce fichier avec sa propre interface : elle remplace le cadre, l'accueil et la connexion.
+  const APP = window.GLOW_APP || null;
   const modalRoot = document.getElementById('modal-root');
   // Infobulle du graphique des statistiques (survol ou focus clavier d'un jour).
   const showStatTip = e => {
@@ -370,7 +372,7 @@
   }
 
   async function api(path, opts) {
-    const options = { method: opts && opts.method ? opts.method : 'GET', credentials: 'same-origin', headers: {} };
+    const options = { method: opts && opts.method ? opts.method : 'GET', credentials: 'same-origin', headers: APP ? APP.headers() : {} };
     if (opts && opts.body !== undefined) {
       options.headers['Content-Type'] = 'application/json';
       options.body = JSON.stringify(opts.body);
@@ -397,6 +399,8 @@
     if (S.view === 'servers') return 'Serveurs';
     if (S.view === 'errors') return 'Erreurs';
     if (S.view === 'monitor') return 'Performances';
+    if (S.view === 'live') return 'En direct';
+    if (S.view === 'app') return 'Réglages de l’appli';
     if (S.view === 'bot') return S.detail ? (S.detail.name || S.detail.product) : 'Bot';
     if (S.view === 'blacklist') return 'Blacklist';
     if (S.view === 'audit') return 'Historique';
@@ -469,6 +473,18 @@
     return `${fmtNum(on)} bot${on > 1 ? 's' : ''} au travail, ${fmtNum(off)} qui dor${off > 1 ? 'ment' : 't'}.`;
   }
 
+  function foldMaintenance(o) {
+    const mt = o.maintenance || {};
+    const body = mt.enabled
+      ? `<p class="hint">Les clients ne peuvent plus acheter ni renouveler. Message montré : « ${esc(mt.message)} »${mt.since ? ` · depuis ${esc(fmtAgo(mt.since))}` : ''}</p>
+         <button class="btn small danger" data-action="maintenance-off">Arrêter la maintenance</button>`
+      : `<form data-form="maintenance" class="inline-form">
+           <input name="message" maxlength="300" placeholder="Message montré aux clients (facultatif)" aria-label="Message montré aux clients">
+           <button class="btn small danger" type="submit">Activer</button>
+         </form>`;
+    return foldHtml('maintenance', `Maintenance de la boutique <span class="pill ${mt.enabled ? 'warn' : 'ok'}"><i class="dot"></i>${mt.enabled ? 'Activée' : 'Désactivée'}</span>`, body, mt.enabled);
+  }
+
   function overviewHtml() {
     const o = S.overview;
     const name = S.me ? (S.me.globalName || S.me.username) : '';
@@ -485,18 +501,7 @@
       : [statCard(fmtCount(b.total), 'Bots'), statCard(fmtCount(b.online), 'En ligne', 'ok'), statCard(fmtCount(notOnline), 'Pas en ligne', 'muted'), statCard(fmtCount(expiringTotal), 'Expirent bientôt', expiringTotal ? 'warn' : 'muted')]
     ).join('');
 
-    let maintBlock = '';
-    if (owner) {
-      const mt = o.maintenance || {};
-      const body = mt.enabled
-        ? `<p class="hint">Les clients ne peuvent plus acheter ni renouveler. Message montré : « ${esc(mt.message)} »${mt.since ? ` · depuis ${esc(fmtAgo(mt.since))}` : ''}</p>
-           <button class="btn small danger" data-action="maintenance-off">Arrêter la maintenance</button>`
-        : `<form data-form="maintenance" class="inline-form">
-             <input name="message" maxlength="300" placeholder="Message montré aux clients (facultatif)" aria-label="Message montré aux clients">
-             <button class="btn small danger" type="submit">Activer</button>
-           </form>`;
-      maintBlock = foldHtml('maintenance', `Maintenance de la boutique <span class="pill ${mt.enabled ? 'warn' : 'ok'}"><i class="dot"></i>${mt.enabled ? 'Activée' : 'Désactivée'}</span>`, body, mt.enabled);
-    }
+    const maintBlock = owner ? foldMaintenance(o) : '';
 
     const expiringHtml = expiring.length
       ? `<div class="card">
@@ -763,7 +768,9 @@
   };
 
   function contentHtml() {
+    if (APP && APP.views[S.view]) return APP.views[S.view]();
     if (S.view === 'overview') return overviewHtml();
+    if (S.view === 'live') return liveHtml();
     if (S.view === 'bots') return botsHtml();
     if (S.view === 'servers') return serversHtml();
     if (S.view === 'errors') return errorsHtml();
@@ -786,11 +793,12 @@
       ['errors', 'Erreurs'],
       ...(me.isOwner ? [['blacklist', 'Blacklist']] : []),
       ...(me.files ? [['files', 'Fichiers']] : []),
+      ...(me.isOwner ? [['live', 'En direct']] : []),
       ['monitor', 'Performances'],
       ['audit', 'Historique'],
       ['account', 'Mon compte'],
     ];
-    const navIcons = {overview: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',bots: 'M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01',servers: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',errors: 'M12 3l10 18H2zM12 10v5M12 18h.01',blacklist: 'M12 3a9 9 0 100 18 9 9 0 000-18zM6 6l12 12',files: 'M3 6h7l2 3h9v10H3z',monitor: 'M3 12h4l3-8 4 16 3-8h4', audit: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2',account: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0'};
+    const navIcons = {overview: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',bots: 'M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01',servers: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',errors: 'M12 3l10 18H2zM12 10v5M12 18h.01',blacklist: 'M12 3a9 9 0 100 18 9 9 0 000-18zM6 6l12 12',files: 'M3 6h7l2 3h9v10H3z',live: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c.6-7 12.4-7 13 0M16 4.5a3.5 3.5 0 010 6M18 14c2.2.8 3.3 3 3.5 6',monitor: 'M3 12h4l3-8 4 16 3-8h4', audit: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2',account: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0'};
     const navHtml = views.map(([id, label]) => `<button type="button" class="nav-item" data-view="${id}" ${S.view === id || (S.view === 'bot' && id === 'bots') ? 'aria-current="page"' : ''}><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${navIcons[id]}"/></svg>${label}</button>`).join('');
     return `
       <div class="layout">
@@ -828,17 +836,21 @@
 
   function render() {
     if (!S.me) {
-      app.innerHTML = loginHtml();
+      app.innerHTML = APP ? APP.login() : loginHtml();
       return;
     }
-    app.innerHTML = shellHtml();
+    app.innerHTML = APP ? APP.shell() : shellHtml();
+    if (APP) APP.drawn();
     if (S.view === 'bot') { collect(true); collect(); showTab(); }
   }
 
   function renderContent() {
     const el = document.getElementById('content');
     if (el) el.innerHTML = contentHtml();
+    if (APP) APP.drawn();
   }
+
+  const toTop = () => (APP ? APP.toTop() : window.scrollTo(0, 0));
 
   // ---------------------------------- modales ----------------------------------
 
@@ -1386,7 +1398,7 @@
     const old = S.page;
     const p = S.page = r.page;
     S.view = 'bot';
-    if (old && scopeOf(old) === scopeOf(p) && S.cfg) { renderBotBody(); window.scrollTo(0, 0); return; }
+    if (old && scopeOf(old) === scopeOf(p) && S.cfg) { renderBotBody(); toTop(); return; }
     S.cfg = null; S.cfgError = ''; S.base = {}; S.draft = {}; S.stats = null; S.perf = null;
     const fresh = !S.detail || Number(S.detail.id) !== p.id;
     if (fresh) S.detail = null;
@@ -1421,6 +1433,7 @@
     const el = document.getElementById('content');
     if (!el || S.view !== 'bot') return;
     el.innerHTML = botPageHtml();
+    if (APP) APP.drawn();
     collect(true);
     collect();
     showTab();
@@ -1545,6 +1558,8 @@
     if (!S.me || document.hidden || document.querySelector('.lc-wrap:hover')) return;
     try {
       if (S.view === 'bot' && S.page && S.page.tab === 'perf' && S.detail) return await loadBotPerf();
+      if (S.view === 'live') return await loadLive();
+      if (APP && S.view === 'overview') return await APP.tick();
       if (S.view !== 'monitor') return;
       S.monitor = await api('/api/monitor');
       const el = document.getElementById('content');
@@ -1557,6 +1572,52 @@
     } catch {}
   }
   setInterval(loadMonitor, 5000);
+
+  // ---------------------------------- en direct (owners) ----------------------------------
+
+  function liveHtml() {
+    const d = S.live;
+    if (!d) return '<div class="card muted">Chargement…</div>';
+    const face = p => `<img class="avatar" src="${esc(p.avatar)}" alt="">`;
+    const who = p => `<div class="list-name">${esc(p.name)}${p.owner ? ' <span class="pill warn">Owner</span>' : ''}</div>`;
+    const bots = p => (p.bots ? `${fmtNum(p.bots)} bot${p.bots > 1 ? 's' : ''}` : 'aucun bot');
+    const rows = d.online.map(p => `<div class="list-row live-row">${face(p)}<div class="list-main">${who(p)}<div class="list-sub">@${esc(p.username || p.id)}, ${bots(p)}</div></div>
+      <div class="live-places">${p.places.map(x => `<span class="live-place"><b>${x.app ? 'Appli' : 'Site'}</b>${esc(x.page)}</span>`).join('')}</div>
+      <div class="list-side"><b>${esc(duration(d.at - p.since))}</b>connecté</div></div>`).join('');
+    const gone = d.gone.map(p => `<div class="list-row">${face(p)}<div class="list-main">${who(p)}<div class="list-sub">@${esc(p.username || p.id)}, ${bots(p)}</div></div><div class="list-side">parti ${esc(fmtAgo(p.last))}</div></div>`).join('');
+    const apps = d.online.filter(p => p.places.some(x => x.app)).length;
+    return `
+      <div class="stats-grid">
+        ${statCard(fmtNum(d.online.length), 'Connectés maintenant', d.online.length ? 'ok' : 'muted')}
+        ${statCard(fmtNum(apps), 'Sur l’appli', 'muted')}
+        ${statCard(fmtNum(d.visitors), 'Visiteurs sans compte', 'muted')}
+      </div>
+      <div class="card"><h3 class="card-title">En ligne</h3>${rows ? `<div class="list">${rows}</div>` : '<p class="hint">Personne en ce moment.</p>'}</div>
+      ${gone ? `<div class="card"><h3 class="card-title">Partis dans les dernières 24 heures</h3><div class="list">${gone}</div></div>` : ''}
+      <p class="hint">La liste se met à jour toutes les 5 secondes et repart de zéro quand le manager redémarre.</p>`;
+  }
+
+  async function loadLive() {
+    if (lastView !== S.view) { lastPing = 0; await ping(); }
+    S.live = await api('/api/live');
+    const el = document.getElementById('content');
+    if (el && S.view === 'live') el.innerHTML = liveHtml();
+  }
+
+  // Signe de vie : dit au serveur quelle page est ouverte (jamais ce qui est écrit dedans).
+  const pageId = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
+  let lastPing = 0, lastView = '';
+  function ping(bye) {
+    if (!bye && (document.hidden || Date.now() - lastPing < 1000)) return;
+    lastPing = Date.now();
+    lastView = S.view;
+    const body = JSON.stringify({ id: pageId, view: S.view, bot: S.page ? S.page.id : null, tab: S.page ? S.page.tab : null, bye: Boolean(bye) });
+    return fetch('/api/ping', { method: 'POST', credentials: 'same-origin', keepalive: Boolean(bye), headers: { ...(APP ? APP.headers() : {}), 'Content-Type': 'application/json' }, body }).catch(() => {});
+  }
+  setInterval(ping, 15000);
+  window.addEventListener('hashchange', () => setTimeout(ping, 1100));
+  window.addEventListener('pagehide', () => ping(true));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
 
   // ---------- Statistiques d'un serveur ----------
   async function openStats(gid, days) {
@@ -1748,7 +1809,8 @@
   function goView(id) {
     if (!S.me || !id) return;
     const views = ['overview', 'bots', 'servers', 'errors', 'audit', 'account', 'monitor'];
-    if (S.me.isOwner) views.push('blacklist');
+    if (S.me.isOwner) views.push('blacklist', 'live');
+    if (APP) views.push('app');
     if (S.me.files) views.push('files');
     if (!views.includes(id)) id = 'overview';
     S.view = id;
@@ -1776,7 +1838,8 @@
       S.errors = errorsData;
       S.audit = auditData;
       if (S.me.isOwner) S.blacklist = blData || { items: [] };
-      if (S.view !== 'bot' && S.view !== 'files') renderContent();
+      if (S.view !== 'bot' && S.view !== 'files' && S.view !== 'app') renderContent();
+      else if (APP) APP.drawn();
     } catch (e) {
       if (S.me) toast(e.message, 'error');
     }
@@ -2030,6 +2093,7 @@
         const mode = action === 'view-client' ? 'client' : 'owner';
         const r = await api('/api/view', { method: 'POST', body: { mode } });
         if (r && r.ok) {
+          S.asClient = r.mode === 'client';
           await boot();
           toast(r.message, 'success');
         }
@@ -2082,7 +2146,7 @@
         document.documentElement.dataset.theme = t;
         render();
       } else if (action === 'logout') {
-        window.location.href = '/auth/logout';
+        if (APP) APP.logout(); else window.location.href = '/auth/logout';
       } else if (action === 'refresh') {
         if (S.view === 'files') {
           if (fileDirty()) return toast('Enregistre d’abord tes changements.', 'error');
@@ -2248,6 +2312,7 @@
       const st = await api('/api/state');
       S.brand = st.brand || 'Glow Bots';
       S.configured = Boolean(st.configured);
+      S.app = Number(st.app) || 0;
       S.shop = st.shop;
       S.brandAvatar = st.brandAvatar || null;
       S.me = st.user || null;
@@ -2269,6 +2334,7 @@
       S.modal = null;
       await Promise.all([applyRoute(), loadAll()]);
     } catch (e) {
+      if (APP) { app.innerHTML = APP.lost(e.message); return; }
       app.innerHTML = `<div class="boot"><p>Impossible de charger le panneau : ${esc(e.message)}</p><button class="btn" onclick="location.reload()">Réessayer</button></div>`;
     }
   }
@@ -2282,10 +2348,16 @@
   }
 
   setInterval(() => {
-    if (S.me && !document.hidden && S.view !== 'bot' && S.view !== 'monitor' && S.view !== 'files' && !S.confirm && !panelBusy()) loadAll();
+    if (S.me && !document.hidden && S.view !== 'bot' && S.view !== 'monitor' && S.view !== 'live' && S.view !== 'app' && S.view !== 'files' && !S.confirm && !panelBusy()) loadAll();
   }, 20000);
 
-  boot();
+  if (APP) {
+    APP.start({
+      S, esc, api, go, boot, render, toast, productBadge, statePill, colorOf, helloText, filteredBots, viewTitle, handleBotAction, askBulk, loadAll, renderContent,
+      fmtNum, fmtCount, fmtRemaining, fmtDate, fmtAgo, duration, mo, lineChart, viewSwitchBtn, themeSwitchHtml, ICONS, STATE_META, foldMaintenance,
+    });
+  } else boot();
+  setTimeout(ping, 1500);
   // Halo qui suit la souris sur les cartes
   document.addEventListener('pointermove', (e) => {
     const card = e.target.closest && e.target.closest('.bot-card, .stat-card, .card, .hero-card, .login-card');
