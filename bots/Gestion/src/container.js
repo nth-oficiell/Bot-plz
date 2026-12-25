@@ -498,7 +498,8 @@ function homeContainer(userId, ctx, accent, sep) {
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(`**${cats.length}** thèmes  ·  **${total}** commandes  ·  préfixe \`${prefix}\``))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(cats.map((k) => `▸ **${k.label}**\n-# ${k.description}`).join('\n')))
+    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
+      new MediaGalleryItemBuilder().setURL(HELP_HOME_IMAGE || config.helpGif)))
     .addSeparatorComponents(sep())
     .addSectionComponents(footerSection(userId, 'home', ctx.client, `-# Astuce : \`${prefix}helpall\` liste ce que tu peux utiliser · \`<x>\` obligatoire · \`[x]\` facultatif`));
 
@@ -506,6 +507,9 @@ function homeContainer(userId, ctx, accent, sep) {
   if (ctx.client?.user?.id) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Inviter le bot').setURL(ownerMod.inviteUrl(ctx.client)));
   return c.addActionRowComponents(new ActionRowBuilder().addComponents(links));
 }
+
+// Image de l'accueil (lien direct). Vide : on reprend l'image du help.
+const HELP_HOME_IMAGE = '';
 
 // Boutons liste et home : emojis du bot racine (copiés sur ce bot), sinon emoji classique.
 const HELP_LIST_EMOJI = '1585976947056574605';
@@ -577,7 +581,8 @@ function renderHelp(userId, key = 'home', ctx = {}) {
   }
 
   return {
-    components: [banner, container, ...rows],
+    // Sur l'accueil, l'image est déjà dans la carte : pas de bannière en double.
+    components: [...(cat.home ? [] : [banner]), container, ...rows],
     flags: MessageFlags.IsComponentsV2,
     allowedMentions: { parse: [] },
   };
