@@ -4,7 +4,10 @@ use egui::{pos2, vec2, Align2, Color32, Key, Margin, Modifiers, Rect, Sense, Ui,
 
 const GAP: f32 = 12.0;
 /// La plus récente en premier. À compléter à chaque version.
-const NEWS: [(&str, &[(&str, &str, &str)]); 11] = [
+const NEWS: [(&str, &[(&str, &str, &str)]); 12] = [
+    ("3.5.2", &[
+        (ico::SLIDERS, "Image du statut Discord", "L’appli redemande l’icône du serveur si elle n’est pas encore arrivée."),
+    ]),
     ("3.5.1", &[
         (ico::SLIDERS, "Image dans le statut Discord", "Le statut Discord de l’appli montre maintenant l’icône du serveur Glow Bots."),
     ]),
