@@ -72,17 +72,12 @@ function menuRows(m) {
   return rows;
 }
 
+// +msgrole envoie un message classique, sans container : l'image (en pièce jointe) puis les boutons ou le sélecteur.
 function autoPayload(m) {
-  let c;
-  if (m.mode === 'container' && m.container.length) {
-    c = containerFrom(m.container);
-    if (m.image) c.components.unshift(gallery(m.image));
-  } else {
-    c = new ContainerBuilder().setAccentColor(0x5865f2);
-    if (m.image) c.addMediaGalleryComponents(gallery(m.image));
-    c.addTextDisplayComponents(td(`Choisis un rôle\n${m.options.map((o) => `${o.emoji || '▫️'} • <@&${o.roleId}>`).join('\n')}`));
-  }
-  return { components: [c, ...menuRows(m)], flags: V2, allowedMentions: NONE };
+  const p = { components: menuRows(m), allowedMentions: NONE };
+  if (m.image) p.files = [{ attachment: m.image, name: /\.gif(\?|$)/i.test(m.image) ? 'image.gif' : 'image.png' }];
+  else p.content = m.options.map((o) => `${o.emoji ? o.emoji + ' ' : ''}<@&${o.roleId}>`).join('\n') || 'Choisis un rôle';
+  return p;
 }
 
 async function publish(i) {
@@ -142,8 +137,7 @@ function renderMain(guild, uid) {
     .addTextDisplayComponents(td('**Message**'))
     .addActionRowComponents(row(channel))
     .addActionRowComponents(row(pick('msg', 'Choisir le message du panel', m.mode === 'message')))
-    .addActionRowComponents(row(pick('auto', 'Envoyer un message automatique', m.mode === 'auto')))
-    .addActionRowComponents(row(pick('cont', `Container personnalisé (${costOf(m.container)}/${MAX_COST})`, m.mode === 'container')))
+    .addActionRowComponents(row(pick('auto', 'Envoyer l’image avec les options', m.mode !== 'message')))
     .addTextDisplayComponents(td('**Type**'))
     .addActionRowComponents(row(pick('type_buttons', 'Boutons', m.type === 'buttons'), pick('type_select', 'Sélecteur', m.type === 'select'), pick('type_reaction', 'Réaction', m.type === 'reaction')))
     .addTextDisplayComponents(td('**Style**'))
@@ -395,4 +389,4 @@ async function onReaction(reaction, user, added) {
   await apply(member, menu, [opt], action).catch((e) => console.error('[rolemenu]', e));
 }
 
-module.exports = { open, openWithImage, onInteraction, onReaction };
+module.exports = { open, openWithImage, onInteraction, onReaction, _test: { autoPayload } };
