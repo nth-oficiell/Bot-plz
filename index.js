@@ -237,6 +237,15 @@ function mergeConfigBuffer(localBuffer, remoteBuffer) {
   if (Object.keys(remoteChannels).length || Object.keys(localChannels).length) {
     merged.channels = { ...remoteChannels, ...localChannels };
   }
+  // Un salon vide sur le serveur ne doit pas cacher celui du depot.
+  if (merged.channels) for (const [k, v] of Object.entries(remoteChannels)) if (v && !localChannels[k]) merged.channels[k] = v;
+  // Moyens de paiement : garder ceux du serveur, mais reprendre le lien du depot quand le serveur n'en a pas.
+  if (Array.isArray(local.paymentMethods) && Array.isArray(remote.paymentMethods)) {
+    merged.paymentMethods = local.paymentMethods.map(m => {
+      const r = remote.paymentMethods.find(x => x && m && x.id === m.id);
+      return r && r.link && !m.link ? { ...m, link: r.link } : m;
+    });
+  }
   if (JSON.stringify(merged) === JSON.stringify(local)) return localBuffer;
   return Buffer.from(`module.exports = ${JSON.stringify(merged, null, 2)};\n`, 'utf8');
 }
