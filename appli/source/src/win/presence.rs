@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use std::{fs::{File, OpenOptions}, io::{Read, Write}, sync::Condvar, time::Duration};
 
 #[derive(Clone, Default, PartialEq)]
-pub struct Want { pub on: bool, pub app: String, pub text: String, pub since: i64, pub button: bool }
+pub struct Want { pub on: bool, pub app: String, pub icon: String, pub text: String, pub since: i64, pub button: bool }
 
 static WANT: Mutex<Option<Want>> = Mutex::new(None);
 static BELL: Condvar = Condvar::new();
@@ -47,6 +47,8 @@ fn join(app: &str) -> Option<File> {
 
 fn activity(w: &Want) -> Value {
     let mut a = json!({ "details": if w.text.is_empty() { "Sur le panel de Glow Bots" } else { &w.text } });
+    // L'image du serveur Glow Bots, par son lien (Discord accepte une image https).
+    if !w.icon.is_empty() { a["assets"] = json!({ "large_image": w.icon, "large_text": "Glow Bots" }); }
     if w.since > 0 { a["timestamps"] = json!({ "start": w.since / 1000 }); }
     if w.button { a["buttons"] = json!([{ "label": "Rejoindre Glow Bots", "url": "https://discord.gg/glowbots" }]); }
     a

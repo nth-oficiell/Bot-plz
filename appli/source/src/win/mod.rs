@@ -35,6 +35,7 @@ pub enum Event {
     NoUpdate(String),
     Ready(PathBuf, Offer, bool),
     Say(String, bool),
+    Icon(String),
     Image(String, Option<egui::ColorImage>),
 }
 

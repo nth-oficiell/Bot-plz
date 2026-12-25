@@ -1405,6 +1405,7 @@ async function statePayload(req) {
     shop: { ...require('./shop').shopCatalog(), avatars: productPictures() },
     brandAvatar: pictureOf(clientRef?.user),
     banner: await require('./banner').url(clientRef),
+    serverIcon: require('./banner').icon(),
     configured: info.ok,
     app: 1, // version de l'API que lit l'appli Windows
     info: { appId: info.appId, mode: info.mode, auth: info.auth, redirectUri: info.redirectUri, missing: info.missing },

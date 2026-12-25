@@ -34,6 +34,7 @@ mod desk {
         fresh: bool,
         failed: bool,
         discord: String,
+        icon: String,
         log: Vec<String>,
         update: String,
         alert: String,
@@ -75,7 +76,7 @@ mod desk {
     fn status() {
         let w = with(|a| {
             let on = a.s.on("statut") && !a.token.is_empty() && a.since > 0;
-            presence::Want { on, app: a.discord.clone(), text: if a.s.on("statut_page") { route::activity(&a.hash).into() } else { String::new() }, since: if a.s.on("statut_temps") { a.since } else { 0 }, button: a.s.on("statut_bouton") }
+            presence::Want { on, app: a.discord.clone(), icon: a.icon.clone(), text: if a.s.on("statut_page") { route::activity(&a.hash).into() } else { String::new() }, since: if a.s.on("statut_temps") { a.since } else { 0 }, button: a.s.on("statut_bouton") }
         });
         presence::set(w);
     }
@@ -85,6 +86,8 @@ mod desk {
         std::thread::spawn(move || {
             if let Ok(r) = net::request("GET", &panel, "/api/state", &[], &[], 20) {
                 let v: Value = serde_json::from_slice(&r.body).unwrap_or_default();
+                // L'icône du serveur, pour l'image du statut Discord (seulement une image de Discord).
+                if let Some(u) = v["serverIcon"].as_str().filter(|u| u.starts_with("https://cdn.discordapp.com/")) { win::send(Event::Icon(u.into())); }
                 if let Some(id) = v["info"]["appId"].as_str().filter(|t| t.len() >= 17 && t.bytes().all(|b| b.is_ascii_digit())) { win::send(Event::Say(id.into(), false)); }
             }
         });
@@ -284,6 +287,7 @@ mod desk {
             }
             Event::Say(t, true) => { tray::alert(hwnd(), "Glow Bots", &t, false); island::say("Glow Bots", &t, island::Mood::Info); }
             Event::Say(id, false) => { with(|a| a.discord = id); status(); }
+            Event::Icon(u) => { with(|a| a.icon = u); status(); }
         }
     }
 
