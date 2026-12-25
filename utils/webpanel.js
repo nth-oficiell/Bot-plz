@@ -1073,6 +1073,28 @@ function actMaintenance(body, actor) {
 }
 
 
+// Remboursement : la commande sort des ventes, ses bots s'arrêtent (ou perdent les mois renouvelés) et le client est prévenu.
+async function actRefund(body, actor) {
+  const o = (data.orders || []).find(x => String(x.id) === String(body?.id || ''));
+  if (!o || o.status !== 'accepted') return { ok: false, error: 'Commande introuvable ou pas encore payée.' };
+  const reason = String(body?.reason ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, 300);
+  for (const it of o.items || []) {
+    if (!it.renewSubId) continue;
+    const s = (data.subs || []).find(x => x.id === it.renewSubId);
+    if (s) { const d = new Date(s.expiresAt); d.setMonth(d.getMonth() - (it.months || 0)); s.expiresAt = d.getTime(); }
+  }
+  for (const s of (data.subs || []).filter(x => x.orderId === o.id)) { runner.stop(s.id); s.expired = true; s.expiresAt = Date.now(); }
+  o.status = 'refunded';
+  o.refundedAt = Date.now();
+  save();
+  logAudit(actor, 'refund', `Commande ${o.id} remboursée (${o.total} €)${reason ? ` : ${reason}` : ''}`, { ownerId: String(o.userId) });
+  try {
+    const u = await clientRef?.users?.fetch?.(o.userId);
+    if (u?.send) await u.send({ content: `## Commande remboursée\nTa commande \`${o.id}\` a été remboursée (${o.total} €).${reason ? `\nRaison : ${reason}` : ''}\nLes bots de cette commande sont arrêtés.`, allowedMentions: { parse: [] } });
+  } catch {}
+  return { ok: true, message: 'Commande remboursée, client prévenu.' };
+}
+
 async function botDetail(s, isOwnerView) {
   const view = botView(s, { recoveryCode: true, owner: true });
   const c = runner.get(s.id);
@@ -1415,7 +1437,7 @@ async function handle(req, res) {
     else clearCookie(res, 'gp_view');
     return json(res, 200, { ok: true, mode, message: mode === 'client' ? 'Mode client activé : tu ne vois plus que tes bots.' : 'Retour en mode owner.' });
   }
-  const OWNER_ONLY = new Set(['/api/maintenance', '/api/errors/clear', '/api/blacklist', '/api/blacklist/remove']);
+  const OWNER_ONLY = new Set(['/api/refund', '/api/maintenance', '/api/errors/clear', '/api/blacklist', '/api/blacklist/remove']);
   if (method === 'POST' && OWNER_ONLY.has(pathname) && !isOwner) return json(res, 403, { ok: false, error: 'Action réservée aux owners.' });
 
   if (method === 'POST' && pathname === '/api/bulk') {
@@ -1423,6 +1445,12 @@ async function handle(req, res) {
     if (!parsed) return;
     const result = await actBulk(uid, isOwner, String(parsed.body.action || ''), await actorOf(uid));
     return json(res, result.ok ? 200 : 400, result);
+  }
+  if (method === 'POST' && pathname === '/api/refund') {
+    const parsed = await readBody();
+    if (!parsed) return;
+    const r = await actRefund(parsed.body, await actorOf(uid));
+    return json(res, r.ok ? 200 : 400, r);
   }
   if (method === 'POST' && pathname === '/api/maintenance') {
     const parsed = await readBody();
