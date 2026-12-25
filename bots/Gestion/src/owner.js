@@ -13,7 +13,7 @@ const { td, sep, V2, ContainerBuilder } = require('./ui');
 const NOMENT = { parse: [] };
 const ID = /^\d{17,20}$/;
 const PAGE = 10;
-const SUPPORT = 'https://discord.gg/qc66WNmGfx';
+const SUPPORT = 'https://discord.gg/glowbots';
 
 // ---------- Aides ----------
 const isStaff = (userId) => owners.isOwner(userId) || buyers.isBuyer(userId);
