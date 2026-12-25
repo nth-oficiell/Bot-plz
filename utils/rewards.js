@@ -143,4 +143,20 @@ function startCartReminders(client, sessions) {
   }, 15 * 60 * 1000).unref?.();
 }
 
-module.exports = { codeOf, useCode, afterOrder, redeem, receipt, startCartReminders, user, REFERRAL_DAYS, POINTS_FOR_MONTH };
+// Enquête de satisfaction : un MP, 7 jours après l'achat d'un bot (pas pour un essai).
+function startSurvey(client) {
+  setInterval(async () => {
+    const now = Date.now(), week = 7 * DAY;
+    for (const s of data.subs) {
+      if (s.surveyed || s.trial || !s.createdAt || now - s.createdAt < week || now - s.createdAt > week + 3 * DAY) continue;
+      s.surveyed = true;
+      save();
+      try {
+        const u = client.users.cache.get(s.ownerId) ?? await client.users.fetch(s.ownerId);
+        await u.send(`👋 Ça fait une semaine que tu as **${s.product}**. Tout se passe bien ? Dis-nous ce que tu en penses avec \`/avis\`, et si quelque chose ne va pas, ouvre un ticket avec \`/ticket\`.`);
+      } catch {}
+    }
+  }, 60 * 60 * 1000).unref?.();
+}
+
+module.exports = { startSurvey, codeOf, useCode, afterOrder, redeem, receipt, startCartReminders, user, REFERRAL_DAYS, POINTS_FOR_MONTH };

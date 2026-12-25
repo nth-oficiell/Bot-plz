@@ -92,6 +92,7 @@ module.exports = {
     const syncRole = () => clientRole.sync(client).catch(e => console.error('[clientrole]', e.message));
     syncRole();
     try { require('../utils/rewards').startCartReminders(client, require('../utils/shop').sessions); } catch (e) { console.error('[panier]', e.message); }
+    try { require('../utils/rewards').startSurvey(client); } catch (e) { console.error('[enquete]', e.message); }
     try { require('../utils/gifts').startScheduler(client); } catch (e) { console.error('[drops]', e.message); }
     // Le role client change rarement : une verification toutes les 5 minutes suffit.
     setInterval(syncRole, 5 * 60 * 1000);

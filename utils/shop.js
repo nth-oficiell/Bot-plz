@@ -93,8 +93,14 @@ const couponDiscount = (coupon, base) => {
   const raw = coupon.type === 'percent' ? base * (coupon.value / 100) : coupon.value;
   return Math.max(0, Math.min(base, Math.round(raw * 100) / 100));
 };
+// Prix dégressif : -10 % sur la commande dès 3 bots neufs (les renouvellements ne comptent pas).
+const BULK_FROM = 3, BULK_PCT = 10;
+const bulkOff = items => {
+  const n = items.filter(i => !i.renewSubId).reduce((a, i) => a + i.qty, 0);
+  return n >= BULK_FROM ? Math.round(subtotal(items) * BULK_PCT) / 100 : 0;
+};
 const total = (items, coupon = null) => {
-  const base = subtotal(items);
+  const base = subtotal(items) - bulkOff(items);
   const c = typeof coupon === 'string' ? resolveCoupon(coupon) : coupon;
   return Math.max(0, Math.round((base - couponDiscount(c, base)) * 100) / 100);
 };
@@ -105,12 +111,16 @@ const maintenanceBanner = () => {
   return m ? text(`> ${E.off} **Maintenance en cours :** ${m.message || 'Les achats et renouvellements sont temporairement suspendus.'}`) : null;
 };
 const priceSummary = (items, coupon) => {
-  const base = subtotal(items);
+  const full = subtotal(items);
+  const bulk = bulkOff(items);
+  const base = full - bulk;
   const st = coupon ? couponState(coupon) : null;
   const applied = st?.ok ? st.coupon : null;
   const discount = couponDiscount(applied, base);
   const final = Math.max(0, base - discount);
-  const lines = [`**Sous-total :** \`${fmt(base)}\``];
+  const lines = [`**Sous-total :** \`${fmt(full)}\``];
+  if (bulk) lines.push(`**-${BULK_PCT} % dès ${BULK_FROM} bots :** \`-${fmt(bulk)}\``);
+  else if (items.length) lines.push(`-# -${BULK_PCT} % sur toute la commande dès ${BULK_FROM} bots.`);
   if (applied) lines.push(`**Code promo \`${normalizeCode(coupon)}\` :** \`-${fmt(discount)}\``);
   lines.push(`**Total :** \`${fmt(final)}\``);
   return { base, applied, discount, final, text: lines.join('\n') };
