@@ -487,7 +487,7 @@ function homeContainer(userId, ctx, accent, sep) {
   const td = (t) => new TextDisplayBuilder().setContent(t);
 
   const head = new SectionBuilder().addTextDisplayComponents(
-    td(`# Glow Bots\nBienvenue <@${userId}> ! Choisis un thème dans le menu ci-dessous.`),
+    td(`# __Glow Bots__\nBienvenue <@${userId}> ! Choisis un thème dans le menu ci-dessous.`),
   );
   // Le bouton liste prend la place de la photo du bot, en haut à droite.
   head.setButtonAccessory(helpButton(userId, 'all', ctx.client));
@@ -498,7 +498,7 @@ function homeContainer(userId, ctx, accent, sep) {
     .addTextDisplayComponents(td(`· **${cats.length}** thèmes\n· **${total}** commandes\n· préfixe \`${prefix}\``))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td([
-      '### ・Commandes utiles',
+      '### __・Commandes utiles__',
       `> - \`${prefix}set <property>\``,
       `> - \`${prefix}search <mots>\``,
       `> - \`${prefix}help <commande>\``,
@@ -543,7 +543,7 @@ function footerSection(userId, key, client, content) {
 function allCommandsText(prefix) {
   return Object.values(HELP_CATEGORIES).filter((c) => !c.home && c.commands.length).map((c) => {
     const names = [...new Set(c.commands.map((x) => String(x.name).replace(/^\+/, '').split(' ')[0]))];
-    return `**${c.label}**\n${names.map((n) => (n.startsWith('/') ? n : prefix + n)).join(' · ')}`;
+    return `__**${c.label}**__\n${names.map((n) => (n.startsWith('/') ? n : prefix + n)).join(' · ')}`;
   }).join('\n');
 }
 
@@ -565,13 +565,13 @@ function renderHelp(userId, key = 'home', ctx = {}) {
       new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(HELP_HOME_IMAGE || config.helpGif)),
     );
   } else {
-    banner.addTextDisplayComponents(new TextDisplayBuilder().setContent('## ✨ Glow Bots'));
+    banner.addTextDisplayComponents(new TextDisplayBuilder().setContent('## __✨ Glow Bots__'));
   }
 
   const container = cat.home
     ? homeContainer(userId, ctx, accent, sep)
     : paint(accent)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${cat.label}`))
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## __${cat.label}__`))
       .addSeparatorComponents(sep())
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(list.slice(0, 3900)))
       .addSeparatorComponents(sep())
