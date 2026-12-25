@@ -71,6 +71,7 @@ module.exports = {
   cart_remove_modal: i => {
     const s = S.getS(i.user.id);
     s.cart.splice(Number(i.fields.getStringSelectValues('item')[0]), 1);
+    s.touched = Date.now(); s.reminded = false;
     if (!s.cart.length) s.coupon = null;
     return i.update(v2(S.buildCart(s.cart, s.coupon)));
   },

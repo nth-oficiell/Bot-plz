@@ -1,5 +1,5 @@
 const { SlashCommandBuilder } = require('discord.js');
-const { data, save } = require('../utils/db');
+const { data, save, genCode } = require('../utils/db');
 const { text, sep, v2, v2e } = require('../utils/ui');
 
 module.exports = {
@@ -19,6 +19,8 @@ module.exports = {
     if (friend.bot || friend.id === i.user.id) return i.reply(v2e([text('Choisis un ami, pas toi ni un bot.')]));
     s.ownerId = friend.id;
     s.giftedBy = i.user.id;
+    // Nouveau code de récupération : l'ancien, connu de celui qui offre, ne marche plus.
+    s.code = genCode();
     save();
     const word = i.options.getString('mot');
     let told = true;
