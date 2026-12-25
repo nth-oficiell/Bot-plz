@@ -119,6 +119,8 @@
     errors: null,
     audit: null,
     blacklist: null,
+    tickets: null,
+    ticket: null,
     errorBot: '',
     loading: true,
     filter: 'all',
@@ -406,6 +408,7 @@
     if (S.view === 'app') return 'Réglages de l’appli';
     if (S.view === 'bot') return S.detail ? (S.detail.name || S.detail.product) : 'Bot';
     if (S.view === 'blacklist') return 'Blacklist';
+    if (S.view === 'tickets') return 'Tickets';
     if (S.view === 'audit') return 'Historique';
     if (S.view === 'files') return 'Fichiers';
     if (S.view === 'sales') return 'Ventes';
@@ -682,6 +685,45 @@
       </div>`).join('')}</div>`;
   }
 
+  function ticketsHtml() {
+    if (!S.tickets) return `<div class="empty">Chargement des tickets…</div>`;
+    const T = S.ticket;
+    const list = S.tickets.length ? `<div class="list">${S.tickets.map(t => `
+        <button type="button" class="list-row" data-action="ticket-open" data-id="${esc(t.channelId)}" ${T?.ticket?.channelId === t.channelId ? 'aria-current="true"' : ''} style="text-align:left;width:100%;cursor:pointer">
+          <div class="list-main">
+            <div class="list-name">${esc(t.title || t.type)} <span class="muted small">n°${esc(t.id)}</span></div>
+            <div class="list-sub">${esc(t.type)}, ouvert par ${esc(t.user)} ${esc(fmtAgo(t.createdAt))}${t.claimedBy ? `, pris par ${esc(t.claimedBy)}` : ''}</div>
+          </div>
+        </button>`).join('')}</div>`
+      : `<div class="empty"><b>Aucun ticket ouvert</b>Les tickets ouverts sur ton serveur de support apparaîtront ici.</div>`;
+    const conv = !T ? '' : `
+      <div class="card">
+        <h3 class="card-title">${esc(T.ticket?.title || 'Ticket')} <span class="muted small">n°${esc(T.ticket?.id || '')}</span></h3>
+        <div class="list" style="max-height:420px;overflow:auto">${(T.messages || []).map(m => `
+          <div class="list-row" style="align-items:flex-start"><div class="list-main">
+            <div class="list-name">${esc(m.author)}${m.bot ? ' <span class="muted small">bot</span>' : ''} <span class="muted small">${esc(fmtAgo(m.at))}</span></div>
+            <div class="list-sub" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(m.text || '…')}</div>
+          </div></div>`).join('') || '<div class="empty">Pas encore de message.</div>'}</div>
+        <form data-form="ticket-reply" style="margin-top:12px;display:flex;flex-direction:column;gap:8px">
+          <label class="field" style="margin:0"><textarea name="text" rows="3" maxlength="1800" placeholder="Ta réponse, envoyée par le bot avec ton nom" aria-label="Ta réponse"></textarea></label>
+          <div style="display:flex;gap:8px;justify-content:flex-end">
+            <button type="button" class="btn danger" data-action="ticket-close">Fermer le ticket</button>
+            <button class="btn primary">Envoyer</button>
+          </div>
+        </form>
+      </div>`;
+    return `<div class="cols"><div class="card"><h3 class="card-title">Tickets ouverts <span class="muted small">(${S.tickets.length})</span></h3>${list}</div>${conv}</div>`;
+  }
+
+  async function loadTickets(openId) {
+    try {
+      S.tickets = (await api('/api/tickets')).tickets || [];
+      const id = openId || S.ticket?.ticket?.channelId;
+      S.ticket = id && S.tickets.some(t => t.channelId === id) ? await api('/api/tickets?id=' + encodeURIComponent(id)) : null;
+      if (S.view === 'tickets') renderContent();
+    } catch (e) { toast(e.message, 'error'); }
+  }
+
   function blacklistHtml() {
     const d = S.blacklist;
     if (!d) return `<div class="empty">Chargement de la blacklist...</div>`;
@@ -810,6 +852,7 @@
     if (S.view === 'servers') return serversHtml();
     if (S.view === 'errors') return errorsHtml();
     if (S.view === 'blacklist') return blacklistHtml();
+    if (S.view === 'tickets') return ticketsHtml();
     if (S.view === 'audit') return auditHtml();
     if (S.view === 'monitor') return monitorHtml();
     if (S.view === 'bot') return botPageHtml();
@@ -826,14 +869,14 @@
       ['bots', me.isOwner ? 'Tous les bots' : 'Mes bots'],
       ['servers', 'Serveurs'],
       ['errors', 'Erreurs'],
-      ...(me.isOwner ? [['blacklist', 'Blacklist']] : []),
+      ...(me.isOwner ? [['blacklist', 'Blacklist'], ['tickets', 'Tickets']] : []),
       ...(me.files ? [['files', 'Fichiers']] : []),
       ...(me.isOwner ? [['sales', 'Ventes'], ['manager', 'Manager'], ['live', 'En direct']] : []),
       ['monitor', 'Performances'],
       ['audit', 'Historique'],
       ['account', 'Mon compte'],
     ];
-    const navIcons = {overview: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',bots: 'M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01',servers: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',errors: 'M12 3l10 18H2zM12 10v5M12 18h.01',blacklist: 'M12 3a9 9 0 100 18 9 9 0 000-18zM6 6l12 12',files: 'M3 6h7l2 3h9v10H3z',sales: 'M4 20V10M10 20V4M16 20v-7M21 20H3',manager: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',live: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c.6-7 12.4-7 13 0M16 4.5a3.5 3.5 0 010 6M18 14c2.2.8 3.3 3 3.5 6',monitor: 'M3 12h4l3-8 4 16 3-8h4', audit: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2',account: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0'};
+    const navIcons = {overview: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',bots: 'M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01',servers: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',errors: 'M12 3l10 18H2zM12 10v5M12 18h.01',blacklist: 'M12 3a9 9 0 100 18 9 9 0 000-18zM6 6l12 12',tickets: 'M4 6h16v12H4zM4 7l8 6 8-6',files: 'M3 6h7l2 3h9v10H3z',sales: 'M4 20V10M10 20V4M16 20v-7M21 20H3',manager: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',live: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c.6-7 12.4-7 13 0M16 4.5a3.5 3.5 0 010 6M18 14c2.2.8 3.3 3 3.5 6',monitor: 'M3 12h4l3-8 4 16 3-8h4', audit: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2',account: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0'};
     const navHtml = views.map(([id, label]) => `<button type="button" class="nav-item" data-view="${id}" ${S.view === id || (S.view === 'bot' && id === 'bots') ? 'aria-current="page"' : ''}><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${navIcons[id]}"/></svg>${label}</button>`).join('');
     return `
       <div class="layout" data-view="${esc(S.view)}">
@@ -2080,7 +2123,7 @@
   function goView(id) {
     if (!S.me || !id) return;
     const views = ['overview', 'bots', 'servers', 'errors', 'audit', 'account', 'monitor'];
-    if (S.me.isOwner) views.push('blacklist', 'live', 'sales');
+    if (S.me.isOwner) views.push('blacklist', 'live', 'sales', 'tickets');
     if (APP) views.push('app');
     if (S.me.files) views.push('files');
     if (!views.includes(id)) id = 'overview';
@@ -2093,6 +2136,7 @@
     const c = document.getElementById('content');
     if (c) { c.classList.add('enter'); setTimeout(() => c.classList.remove('enter'), 900); }
     if (!S.overview) loadAll();
+    if (id === 'tickets') loadTickets();
     loadMonitor();
   }
 
@@ -2205,6 +2249,11 @@
         const res = await api('/api/errors/clear', { method: 'POST', body: {} });
         toast(res.message || 'Journal vidé.', 'success');
         await loadAll();
+      } else if (c.kind === 'ticket-close') {
+        const res = await api('/api/tickets/close', { method: 'POST', body: { id: c.id } });
+        toast(res.message || 'Ticket fermé.', 'success');
+        S.ticket = null;
+        await loadTickets();
       } else if (c.kind === 'unbl') {
         const res = await api('/api/blacklist/remove', { method: 'POST', body: { userId: c.id } });
         toast(res.message || 'Retiré de la blacklist.', 'success');
@@ -2256,6 +2305,14 @@
         const res = await api('/api/maintenance', { method: 'POST', body: { enabled: true, message } });
         toast(res.message || 'Maintenance activée.', 'success');
         await loadAll();
+        return;
+      }
+      if (kind === 'ticket-reply') {
+        const text = String(form.querySelector('[name=text]')?.value || '').trim();
+        if (!text) return toast('Écris un message.', 'error');
+        const res = await api('/api/tickets/reply', { method: 'POST', body: { id: S.ticket?.ticket?.channelId, text } });
+        toast(res.message || 'Réponse envoyée.', 'success');
+        await loadTickets();
         return;
       }
       if (kind === 'blacklist') {
@@ -2499,6 +2556,7 @@
           await loadFiles(true);
         }
         await loadAll();
+        if (S.view === 'tickets') await loadTickets();
         if (S.page) await openDetail(S.page.id);
         toast('Données actualisées.', 'info');
       } else if (action === 'ask-delete') {
@@ -2517,6 +2575,11 @@
         renderModal();
       } else if (action === 'maintenance-off') {
         S.confirm = { kind: 'maintenance-off', title: 'Désactiver la maintenance', text: 'Les achats et renouvellements seront de nouveau disponibles.', label: 'Désactiver', danger: false };
+        renderModal();
+      } else if (action === 'ticket-open') {
+        await loadTickets(actionBtn.dataset.id);
+      } else if (action === 'ticket-close') {
+        S.confirm = { kind: 'ticket-close', id: S.ticket?.ticket?.channelId, title: 'Fermer le ticket', text: 'Le salon du ticket sera supprimé sur Discord. Ça ne peut pas être annulé.', label: 'Fermer', danger: true };
         renderModal();
       } else if (action === 'unbl') {
         const userId = actionBtn.dataset.id;

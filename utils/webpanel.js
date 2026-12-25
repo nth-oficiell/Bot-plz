@@ -15,6 +15,7 @@ const blacklist = require('./blacklist');
 const botsettings = require('./botsettings');
 const guildstats = require('./guildstats');
 const live = require('./live');
+const ptickets = require('./paneltickets');
 
 const ROOT = path.join(__dirname, '..');
 const WEB_DIR = path.join(ROOT, 'web');
@@ -1411,6 +1412,12 @@ async function handle(req, res) {
     return json(res, 200, await livePayload());
   }
   if (method === 'GET' && pathname === '/api/audit') return json(res, 200, auditPayload(uid, isOwner));
+  if (method === 'GET' && pathname === '/api/tickets') {
+    if (!isOwner) return json(res, 403, { error: 'Réservé aux owners.' });
+    const id = url.searchParams.get('id');
+    if (id) { const r = await ptickets.messages(clientRef, id); return json(res, r.ok ? 200 : 404, r); }
+    return json(res, 200, { tickets: ptickets.list(clientRef) });
+  }
   if (method === 'GET' && pathname === '/api/blacklist') {
     if (!isOwner) return json(res, 403, { error: 'Réservé aux owners.' });
     return json(res, 200, blacklistPayload());
@@ -1439,7 +1446,7 @@ async function handle(req, res) {
     else clearCookie(res, 'gp_view');
     return json(res, 200, { ok: true, mode, message: mode === 'client' ? 'Mode client activé : tu ne vois plus que tes bots.' : 'Retour en mode owner.' });
   }
-  const OWNER_ONLY = new Set(['/api/refund', '/api/maintenance', '/api/errors/clear', '/api/blacklist', '/api/blacklist/remove']);
+  const OWNER_ONLY = new Set(['/api/tickets/reply', '/api/tickets/close', '/api/refund', '/api/maintenance', '/api/errors/clear', '/api/blacklist', '/api/blacklist/remove']);
   if (method === 'POST' && OWNER_ONLY.has(pathname) && !isOwner) return json(res, 403, { ok: false, error: 'Action réservée aux owners.' });
 
   if (method === 'POST' && pathname === '/api/bulk') {
@@ -1458,6 +1465,15 @@ async function handle(req, res) {
     const parsed = await readBody();
     if (!parsed) return;
     return json(res, 200, actMaintenance(parsed.body, await actorOf(uid)));
+  }
+  if (method === 'POST' && (pathname === '/api/tickets/reply' || pathname === '/api/tickets/close')) {
+    const parsed = await readBody();
+    if (!parsed) return;
+    const actor = await actorOf(uid);
+    const cid = String(parsed.body.id || '');
+    const r = pathname.endsWith('reply') ? await ptickets.reply(clientRef, cid, parsed.body.text, actor) : await ptickets.close(clientRef, cid, actor);
+    if (r.ok) logAudit(actor, pathname.endsWith('reply') ? 'ticket_reply' : 'ticket_close', `Ticket ${cid}`);
+    return json(res, r.ok ? 200 : 400, r);
   }
   if (method === 'POST' && pathname === '/api/errors/clear') {
     errorlog.clear?.();
