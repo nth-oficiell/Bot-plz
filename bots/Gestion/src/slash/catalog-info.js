@@ -265,8 +265,13 @@ defs.vc = {
       Mute: muted,
     };
     const lines = Object.entries(stats).map(([k, v]) => `${k} : **${v}**`).join('\n');
-    const box = new ContainerBuilder().setAccentColor(COLORS.brand ?? 0x8b7cff)
-      .addTextDisplayComponents(td(`## Statistiques de ${g.name.replace(/[*_~`|]/g, '')}${emoji ? ' ' + emoji : ''}\n${lines}`));
+    const { SectionBuilder, ThumbnailBuilder } = require('discord.js');
+    const body = td(`## Statistiques de ${g.name.replace(/[*_~`|]/g, '')}${emoji ? ' ' + emoji : ''}\n${lines}`);
+    const icon = g.iconURL?.({ size: 256, extension: 'png', forceStatic: false });
+    const box = new ContainerBuilder().setAccentColor(0x8b7cff);
+    // La photo du serveur à droite, s'il en a une.
+    if (icon) box.addSectionComponents(new SectionBuilder().addTextDisplayComponents(body).setThumbnailAccessory(new ThumbnailBuilder().setURL(icon)));
+    else box.addTextDisplayComponents(body);
     return i.reply({ components: [box], flags: V2, allowedMentions: { parse: [] } });
   }
 };
