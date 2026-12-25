@@ -250,6 +250,11 @@ defs.rebours = { name: 'rebours', description: 'Lancer un compte à rebours', ca
 defs.profil = { name: 'profil', description: 'Ta carte de profil en image', category: 'fun',
   options: b => b.addUserOption(o => o.setName('membre').setDescription('Le membre')), execute: i => require('../profil').profil(i) };
 
+defs.annonces = { name: 'annonces', description: 'Annoncer les lives Twitch et les vidéos YouTube', category: 'fun',
+  options: b => b.addStringOption(o => o.setName('action').setDescription('Que faire').setRequired(true).addChoices({ name: 'twitch', value: 'twitch' }, { name: 'youtube', value: 'youtube' }, { name: 'voir', value: 'voir' }, { name: 'retirer', value: 'retirer' }))
+    .addStringOption(o => o.setName('cible').setDescription('Pseudo Twitch, chaîne YouTube ou numéro à retirer')).addChannelOption(o => o.setName('salon').setDescription('Salon (sinon ici)')).addRoleOption(o => o.setName('role').setDescription('Rôle à mentionner')),
+  execute: i => require('../annonces').command(i) };
+
 defs.stats = {
   name: 'stats',
   description: 'Tes statistiques vocales (ou celles d’un membre)',
