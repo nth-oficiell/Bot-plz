@@ -356,7 +356,7 @@ function grantOrder(order) {
 }
 
 module.exports = {
-  getS, products, allProducts, isHiddenProduct, price, durLabel, fmt, subtotal, total, count, methodLabel, orderId,
+  sessions, getS, products, allProducts, isHiddenProduct, price, durLabel, fmt, subtotal, total, count, methodLabel, orderId,
   coupons, normalizeCode, couponState, couponDiscount, couponLabel, couponModal, maintenanceInfo,
   buildCart, addModal, removeModal, buildRecap, buildValidation, buildRenewPick, buildRenewDur, proofView, grantOrder, shopCatalog
 };
