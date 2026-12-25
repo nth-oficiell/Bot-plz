@@ -121,7 +121,7 @@ pub struct App {
     state: Rc<Value>,
     me: Option<Rc<Value>>,
     as_client: bool,
-    overview: Rc<Value>, bots: Rc<Vec<Value>>, servers: Rc<Value>, errors: Rc<Value>, audit: Rc<Value>, blacklist: Rc<Value>, tickets: Rc<Value>, ticket: Rc<Value>, mk: Rc<Value>, team: Rc<Value>, monitor: Rc<Value>, live: Rc<Value>, sales: Rc<Value>, alerts: Rc<Value>, backups: Rc<Value>,
+    overview: Rc<Value>, bots: Rc<Vec<Value>>, servers: Rc<Value>, errors: Rc<Value>, audit: Rc<Value>, blacklist: Rc<Value>, tickets: Rc<Value>, ticket: Rc<Value>, mk: Rc<Value>, mkx: Rc<Value>, team: Rc<Value>, monitor: Rc<Value>, live: Rc<Value>, sales: Rc<Value>, alerts: Rc<Value>, backups: Rc<Value>,
     due_all: f64, due_fast: f64, due_ping: f64, due_sales: f64, due_back: f64, back_left: u32,
 
     // la page ouverte
@@ -174,7 +174,7 @@ impl App {
             set, known, route: route.clone(), shown: Route::default(), gate: false, gate_error: String::new(), auto: true, booting: false, lost: None, lost_at: 0.0, address_say: String::new(), ready: String::new(), look_say: String::new(), updating: false, news: false,
             after_boot: if failed { Some("failed") } else if fresh { Some("fresh") } else { None }, ping: None,
             out: vec![], waiting: HashMap::new(), next: 1, loading: HashSet::new(), busy: HashSet::new(), time: 0.0, images: HashMap::new(), ctx: None, back: None, back_for: None,
-            state: nil(), me: None, as_client: false, overview: nil(), bots: Rc::new(vec![]), servers: nil(), errors: nil(), audit: nil(), blacklist: nil(), tickets: nil(), ticket: nil(), mk: nil(), team: nil(), monitor: nil(), live: nil(), sales: nil(), alerts: nil(), backups: nil(),
+            state: nil(), me: None, as_client: false, overview: nil(), bots: Rc::new(vec![]), servers: nil(), errors: nil(), audit: nil(), blacklist: nil(), tickets: nil(), ticket: nil(), mk: nil(), mkx: nil(), team: nil(), monitor: nil(), live: nil(), sales: nil(), alerts: nil(), backups: nil(),
             due_all: 0.0, due_fast: 0.0, due_ping: 0.0, due_sales: 0.0, due_back: 0.0, back_left: 0,
             entered: 0.0, top: false, leave: None, find: String::new(), find_bot: String::new(), filter: "all".into(), error_bot: String::new(), by_month: false,
             detail: nil(), cfg: nil(), cfg_error: String::new(), draft: Map::new(), typing: HashMap::new(), stats: nil(), stats_days: 7, perf: nil(), debug: nil(), dbg_file: None, form: HashMap::new(), form_for: 0, code_open: false, picking: String::new(),
