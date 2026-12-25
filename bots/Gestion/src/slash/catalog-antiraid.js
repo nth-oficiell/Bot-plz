@@ -303,4 +303,13 @@ defs.filtre = {
   }
 };
 
+defs.captcha = {
+  name: 'captcha',
+  description: 'Installer la vérification par image (captcha)',
+  category: 'protection',
+  perms: P.ManageRoles,
+  options: b => b.addRoleOption(o => o.setName('role').setDescription('Rôle donné après la vérification').setRequired(true)).addChannelOption(o => o.setName('salon').setDescription('Salon du message (sinon ici)')),
+  execute: i => require('../captcha').setup(i)
+};
+
 module.exports = defs;
