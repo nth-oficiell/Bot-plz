@@ -5,9 +5,17 @@ const buyers = require('./buyers');
 const logs = require('./logs');
 
 const KEY = 'automod';
-const DEFAULTS = { antilink: false, antiinvite: false };
+const DEFAULTS = { antilink: false, antiinvite: false, antiscam: true };
 const LINKS = /(https?:\/\/|www\.)\S+/i;
 const INVITES = /(discord\.(gg|com\/invite|me)\/|discordapp\.com\/invite\/)\S+/i;
+// Liens d'arnaque connus : faux Nitro, faux Steam, faux Discord. Bloqués partout, sauf si +antiscam off.
+const SCAM = [
+  /(?:free|gratuit)\S*\s*(?:discord\s*)?nitro/i,
+  /https?:\/\/(?!(?:www\.)?(?:discord\.com|discord\.gg|discordapp\.com|discord\.gift)\b)[^\s\/]*d[il1]s?c[o0]r?d[^\s\/]*\.(?!com\b|gg\b)[a-z]{2,}/i,
+  /https?:\/\/(?!(?:www\.|store\.|help\.)?(?:steamcommunity\.com|steampowered\.com)\b)[^\s\/]*st[e3]a?m[^\s\/]*\.[a-z]{2,}/i,
+  /(?:nitro|airdrop|giveaway).{0,40}https?:\/\/\S+\.(?:ru|xyz|click|top|gift|shop)\b/i,
+];
+const isScam = t => SCAM.some(r => r.test(t));
 const settings = guildId => store.get(guildId, KEY, DEFAULTS);
 
 function isExempt(message) {
@@ -34,10 +42,14 @@ async function punish(message, reason) {
 
 async function onMessage(message) {
   if (!message.guild || message.author?.bot || !message.author) return false;
-  const s = store.peek(message.guild.id, KEY);
-  if (!s || isExempt(message)) return false;
+  const s = { ...DEFAULTS, ...(store.peek(message.guild.id, KEY) || {}) };
   const content = message.content || '';
-  if (!content && message.mentions.users.size < 5) return false;
+  if (!content || isExempt(message)) return false;
+
+  if (s.antiscam && isScam(content)) {
+    await punish(message, 'Lien d’arnaque (faux Nitro, faux Steam…)');
+    return true;
+  }
 
   if (s.antiinvite && INVITES.test(content)) {
     await punish(message, 'Invitation Discord interdite');
@@ -50,4 +62,4 @@ async function onMessage(message) {
   return false;
 }
 
-module.exports = { KEY, DEFAULTS, settings, onMessage };
+module.exports = { KEY, DEFAULTS, settings, onMessage, isScam };

@@ -209,10 +209,21 @@ async function onGuildUpdate(oldGuild, newGuild) {
   await punish(newGuild, entry.executorId, 'Modification des paramètres du serveur');
 }
 
+// Un admin de confiance qui bannit beaucoup d'un coup : on ne le punit pas, on prévient dans les logs.
+const burst = new Map();
+async function watchAdmin(guild, userId, what) {
+  const k = `${guild.id}:${userId}`, now = Date.now();
+  const list = (burst.get(k) || []).filter(t => now - t < 2 * 60 * 1000);
+  list.push(now);
+  burst.set(k, list);
+  if (list.length === 5) await raidLog(guild, `⚠️ <@${userId}> a fait **5 ${what} en moins de 2 minutes**. Vérifie que tout est normal.`);
+}
+
 async function onBanAdd(ban) {
   const guild = ban.guild;
-  if (!isOn(guild.id, 'antiban')) return;
   const entry = await executorOf(guild, AuditLogEvent.MemberBanAdd, ban.user.id);
+  if (entry && isTrusted(guild, entry.executorId)) await watchAdmin(guild, entry.executorId, 'bannissements').catch(() => {});
+  if (!isOn(guild.id, 'antiban')) return;
   if (!entry || isTrusted(guild, entry.executorId)) return;
   await guild.members.unban(ban.user.id, 'Antiraid : bannissement non autorisé').catch(() => {});
   await punish(guild, entry.executorId, `Bannissement de **${ban.user.tag}**`);
