@@ -179,4 +179,26 @@ defs.loupgarou = {
   }
 };
 
+defs.stats = {
+  name: 'stats',
+  description: 'Statistiques vocales du serveur (temps passé en vocal)',
+  category: 'fun',
+  options: b => b.addUserOption(o => o.setName('membre').setDescription('Voir le temps d’un membre')),
+  execute: i => {
+    const vs = require('../voicestats');
+    const users = vs.totals(i.guildId);
+    const total = Object.values(users).reduce((a, b) => a + b, 0);
+    const inVoice = i.guild.voiceStates.cache.filter(s => s.channelId && !s.member?.user.bot).size;
+    const top = Object.entries(users).sort((a, b) => b[1] - a[1]).slice(0, 10)
+      .map(([id, ms], n) => `**${n + 1}.** <@${id}> : ${vs.fmt(ms)}`).join('\n') || 'Personne n’est encore passé en vocal.';
+    const who = i.options.getUser?.('membre');
+    const mine = who ? `\n\n<@${who.id}> : **${vs.fmt(users[who.id] || 0)}** en vocal` : `\n\nToi : **${vs.fmt(users[i.user.id] || 0)}** en vocal`;
+    return respond(i, {
+      title: 'Statistiques vocales',
+      body: `**En vocal maintenant :** ${inVoice}\n**Temps total du serveur :** ${vs.fmt(total)}\n\n**Top 10**\n${top}${mine}`,
+      color: COLORS.blue, ephemeral: false,
+    });
+  },
+};
+
 module.exports = defs;

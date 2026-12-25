@@ -1713,7 +1713,7 @@
     const gap = d.month.total - d.lastMonth.total;
     const STATE = { awaiting_payment: 'Pas encore payée', awaiting_proof: 'Attend la capture', proof_sent: 'À accepter sur Discord' };
     const line = o => `<div class="list-row">${o.user.avatar ? `<img class="avatar" src="${esc(o.user.avatar)}" alt="">` : ''}<div class="list-main"><div class="list-name">${esc(o.user.name)}</div><div class="list-sub">${esc(o.items.map(i => `${i.product} (${i.label}${i.qty > 1 ? `, x${i.qty}` : ''})`).join(', '))}${o.renew ? ', renouvellement' : ''}${o.coupon ? `, code ${esc(o.coupon)}` : ''}</div></div>
-      <div class="list-side"><b>${esc(euros(o.total))}</b>${o.status === 'accepted' ? `${esc(o.method)}, ${esc(fmtAgo(o.at))}` : esc(STATE[o.status] || '')}</div></div>`;
+      <div class="list-side"><b>${esc(euros(o.total))}</b>${o.status === 'accepted' ? `${esc(o.method)}, ${esc(fmtAgo(o.at))}` : esc(STATE[o.status] || '')}${o.status === 'accepted' && S.me && S.me.isOwner ? `<button class="btn ghost small" data-refund="${esc(o.id)}">Rembourser</button>` : ''}</div></div>`;
     const best = Math.max(1, ...d.products.map(p => p.total));
     return `
       <div class="stats-grid">
@@ -1733,6 +1733,18 @@
       ${d.waiting.list.length ? `<div class="card"><h3 class="card-title">Commandes en attente</h3><div class="list">${d.waiting.list.map(line).join('')}</div></div>` : ''}
       <p class="hint">Seules les commandes acceptées comptent. Un bot offert avec <code>/add bot</code>, <code>/drop</code> ou <code>/calendrier</code> n’est pas une vente.</p>`;
   }
+
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest && e.target.closest('[data-refund]');
+    if (!b) return;
+    const reason = window.prompt('Rembourser cette commande ? Ses bots seront arrêtés et le client prévenu.\nRaison (facultatif) :', '');
+    if (reason === null) return;
+    try {
+      const res = await api('/api/refund', { method: 'POST', body: { id: b.dataset.refund, reason } });
+      toast(res.message || 'Commande remboursée.', 'success');
+      S.salesAt = 0; await loadSales();
+    } catch (err) { toast(err.message, 'error'); }
+  });
 
   async function loadSales() {
     if (S.sales && Date.now() - S.salesAt < 30000) { const el = document.getElementById('content'); if (el && !el.childElementCount) el.innerHTML = salesHtml(); return; }
