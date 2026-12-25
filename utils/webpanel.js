@@ -40,6 +40,9 @@ const STATIC_FILES = new Map([
   ['/app.js', 'app.js'],
   ['/favicon.svg', 'favicon.svg'],
   ['/fredoka.woff2', 'fredoka.woff2'],
+  ['/manifest.webmanifest', 'manifest.webmanifest'],
+  ['/apple-touch-icon.png', 'apple-touch-icon.png'],
+  ['/icon-512.png', 'icon-512.png'],
 ]);
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -49,6 +52,7 @@ const MIME = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json',
 };
 
 const STATUS_TYPES = ['Playing', 'Watching', 'Listening', 'Competing', 'Streaming', 'Custom'];
