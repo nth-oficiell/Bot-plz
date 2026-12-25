@@ -24,7 +24,7 @@ async function daily(i) {
   a.streak = now - a.last < 2 * DAY ? a.streak + 1 : 1;
   const gain = 100 + Math.min(a.streak - 1, 6) * 25;
   a.coins += gain; a.last = now; store.save();
-  return i.reply(ok(`##Récompense du jour`, `Tu gagnes **${fmt(gain)}** pièces.`, `Série : **${a.streak} jour${a.streak > 1 ? 's' : ''}** · Solde : **${fmt(a.coins)}**`));
+  return i.reply(ok(`## Récompense du jour`, `Tu gagnes **${fmt(gain)}** pièces.`, `Série : **${a.streak} jour${a.streak > 1 ? 's' : ''}** · Solde : **${fmt(a.coins)}**`));
 }
 
 async function solde(i) {
