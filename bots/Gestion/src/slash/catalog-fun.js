@@ -169,4 +169,14 @@ defs.quote = {
   execute: i => respond(i, { title: 'Citation', body: `*« ${pick(QUOTES)} »*`, color: COLORS.blue, ephemeral: false })
 };
 
+defs.loupgarou = {
+  name: 'loupgarou',
+  description: 'Lancer une partie de loup-garou dans ce salon (4 à 16 joueurs)',
+  category: 'fun',
+  execute: i => {
+    if (!i.isChatInputCommand?.()) return respond(i, { body: 'Lance la partie avec la commande slash `/loupgarou`.' });
+    return require('../loupgarou').start(i);
+  }
+};
+
 module.exports = defs;
