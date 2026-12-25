@@ -474,6 +474,8 @@ async function main() {
   }
   process.on('exit', releaseManagerLock);
   const startupSync = await syncFromGithub();
+  // Un module ajoute dans package.json s'installe tout seul, avant de charger la suite.
+  await require('./utils/deps').ensure();
   // La fusion de config.js a pu ajouter des prix ou le salon GitHub : on vide le cache avant de charger la suite.
   try { delete require.cache[require.resolve('./config')]; } catch {}
   // Journal GitHub : le resultat du pull de demarrage est envoye des que le client Discord est pret.
