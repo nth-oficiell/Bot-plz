@@ -1,8 +1,9 @@
 //! Le style de l'appli : couleurs, verre, icônes, boutons et champs.
-//! Le fond est une image déjà floue ; chaque volet est posé dessus, translucide : même effet que le vrai flou, sans travail pour le PC.
+//! Le verre est un vrai flou de ce qui est déjà peint dessous (voir soft.rs), courbé au bord, avec un reflet qui suit la lumière.
 
 use egui::{epaint::{PathStroke, RectShape}, pos2, vec2, Align, Align2, Color32, CornerRadius, CursorIcon, FontFamily, FontId, Id, Margin, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, TextureId, Ui, Vec2};
 use std::{cell::RefCell, collections::HashMap, sync::Arc};
+use super::soft;
 
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -10,8 +11,7 @@ pub struct Skin {
     pub dark: bool, pub moving: bool,
     pub bg: Color32, pub text: Color32, pub text2: Color32, pub muted: Color32, pub accent: Color32, pub fill: Color32,
     pub ok: Color32, pub warn: Color32, pub bad: Color32,
-    pub cell: Color32, pub cell2: Color32, pub field: Color32, pub hover: Color32, pub on: Color32, pub float: Color32,
-    pub line: Color32, pub edge: Color32,
+    pub cell2: Color32, pub field: Color32, pub hover: Color32, pub on: Color32, pub line: Color32,
     pub back: TextureId,
 }
 pub const fn rgb(r: u8, g: u8, b: u8) -> Color32 { Color32::from_rgb(r, g, b) }
@@ -20,16 +20,14 @@ pub fn fade(c: Color32, a: f32) -> Color32 { c.gamma_multiply(a) }
 pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 { a.lerp_to_gamma(b, t) }
 
 impl Skin {
-    /// Les couleurs du site : « Aurore » (violet sombre) ou « Clair ». Les volets sont pleins, seule la bannière bouge derrière.
+    /// Les couleurs du site : « Aurore » (violet sombre) ou « Clair ». Les blocs dans un volet sont translucides : ils laissent passer le verre.
     pub fn new(dark: bool, moving: bool, back: TextureId) -> Skin {
         if dark {
-            Skin { dark, moving, back, bg: rgb(14, 13, 26), text: rgb(245, 245, 247), text2: rgb(209, 209, 214), muted: rgb(164, 162, 180), accent: rgb(179, 166, 255), fill: rgb(106, 86, 224), ok: rgb(74, 217, 122), warn: rgb(255, 178, 66), bad: rgb(255, 135, 126),
-                cell: rgb(26, 24, 48), cell2: rgb(36, 33, 64), field: rgb(20, 18, 38), hover: rgba(179, 166, 255, 0.10), on: rgb(58, 52, 104), float: rgb(26, 24, 48),
-                line: rgba(160, 150, 230, 0.18), edge: rgba(160, 150, 230, 0.26) }
+            Skin { dark, moving, back, bg: rgb(14, 13, 26), text: rgb(250, 250, 252), text2: rgb(222, 221, 232), muted: rgb(199, 197, 215), accent: rgb(204, 195, 255), fill: rgb(106, 86, 224), ok: rgb(104, 236, 150), warn: rgb(255, 199, 116), bad: rgb(255, 180, 173),
+                cell2: rgba(255, 255, 255, 0.075), field: rgba(6, 4, 22, 0.30), hover: rgba(255, 255, 255, 0.09), on: rgba(255, 255, 255, 0.19), line: rgba(255, 255, 255, 0.13) }
         } else {
-            Skin { dark, moving, back, bg: rgb(244, 243, 251), text: rgb(29, 29, 31), text2: rgb(66, 66, 69), muted: rgb(98, 96, 110), accent: rgb(94, 67, 204), fill: rgb(107, 79, 216), ok: rgb(24, 108, 48), warn: rgb(146, 74, 0), bad: rgb(190, 0, 24),
-                cell: rgb(255, 255, 255), cell2: rgb(246, 245, 252), field: rgb(255, 255, 255), hover: rgba(107, 79, 216, 0.08), on: rgb(228, 222, 250), float: rgb(255, 255, 255),
-                line: rgba(60, 60, 90, 0.15), edge: rgba(60, 60, 90, 0.20) }
+            Skin { dark, moving, back, bg: rgb(236, 234, 248), text: rgb(24, 24, 30), text2: rgb(54, 53, 62), muted: rgb(80, 78, 92), accent: rgb(82, 54, 190), fill: rgb(107, 79, 216), ok: rgb(14, 92, 38), warn: rgb(122, 60, 0), bad: rgb(168, 0, 22),
+                cell2: rgba(255, 255, 255, 0.42), field: rgba(255, 255, 255, 0.62), hover: rgba(255, 255, 255, 0.40), on: rgba(255, 255, 255, 0.80), line: rgba(40, 30, 90, 0.13) }
         }
     }
 }
@@ -93,65 +91,40 @@ pub fn fonts(f: Fonts) -> egui::FontDefinitions {
 
 const FW: usize = 192;
 const FH: usize = 120;
-/// Le fond de la page : la bannière du serveur, floue et très voilée. Sans bannière, l'aurore violette.
-pub fn backdrop(dark: bool, banner: Option<&egui::ColorImage>) -> egui::ColorImage {
+/// Le fond quand le serveur n'a pas de bannière : l'aurore violette, assez vive pour se voir dans le verre.
+pub fn backdrop(dark: bool) -> egui::ColorImage {
     let k = Skin::new(dark, false, TextureId::default());
     let bg = [k.bg.r() as f32, k.bg.g() as f32, k.bg.b() as f32];
-    let glow: [([f32; 2], [f32; 2], [f32; 3], f32); 3] = [
-        ([0.12, 0.18], [0.53, 0.48], [139.0, 124.0, 255.0], 0.42), ([0.88, 0.12], [0.45, 0.42], [34.0, 211.0, 238.0], 0.19), ([0.70, 0.92], [0.59, 0.53], [236.0, 72.0, 153.0], if dark { 0.23 } else { 0.14 }),
+    let glow: [([f32; 2], [f32; 2], [f32; 3], f32); 4] = [
+        ([0.10, 0.12], [0.58, 0.62], [124.0, 92.0, 255.0], 0.80), ([0.92, 0.08], [0.50, 0.56], [22.0, 168.0, 214.0], 0.66), ([0.74, 0.96], [0.60, 0.58], [226.0, 62.0, 146.0], 0.62), ([0.16, 0.98], [0.44, 0.46], [66.0, 84.0, 226.0], 0.55),
     ];
-    let soft = banner.map(blur);
     let px = (0..FW * FH).map(|q| {
         let (x, y) = (((q % FW) as f32 + 0.5) / FW as f32, ((q / FW) as f32 + 0.5) / FH as f32);
         let mut c = bg;
-        if let Some(s) = &soft { for k in 0..3 { c[k] += (s[q][k] - c[k]) * 0.14; } }
-        else { for (o, r, col, a) in &glow {
+        for (o, r, col, a) in &glow {
             let f = (1.0 - (((x - o[0]) / r[0]).powi(2) + ((y - o[1]) / r[1]).powi(2)).sqrt()).clamp(0.0, 1.0);
-            for k in 0..3 { c[k] += (col[k] - c[k]) * a * f; }
-        } }
+            let f = f * f * (3.0 - 2.0 * f) * a;
+            for k in 0..3 { c[k] += (col[k] - c[k]) * f; }
+        }
         rgb(c[0].round() as u8, c[1].round() as u8, c[2].round() as u8)
     }).collect();
     egui::ColorImage::new([FW, FH], px)
 }
-/// La bannière nette, en haut, qui se fond dans le fond de la page.
+/// La bannière du serveur en fond d'écran, sur toute la fenêtre, un peu voilée pour que le texte posé dessus se lise.
 pub fn paint_banner(p: &Painter, r: Rect, tex: TextureId, size: [usize; 2]) {
     let (w, h) = (size[0] as f32, size[1] as f32);
     let z = (r.width() / w).max(r.height() / h);
     let (u, v) = (r.width() / z / w / 2.0, r.height() / z / h / 2.0);
+    // Le voile est dans la couleur des sommets : une seule passe. Le thème clair ajoute du blanc par-dessus.
+    let dark = skin(p.ctx()).dark;
     let mut m = egui::Mesh::with_texture(tex);
-    for k in 0..=8 {
-        let t = k as f32 / 8.0;
-        let a = 1.0 - ((t - 0.38) / 0.62).clamp(0.0, 1.0);
-        for x in [0.0, 1.0] { m.vertices.push(egui::epaint::Vertex { pos: pos2(r.left() + r.width() * x, r.top() + r.height() * t), uv: pos2(0.5 + u * (2.0 * x - 1.0), 0.5 + v * (2.0 * t - 1.0)), color: Color32::WHITE.gamma_multiply(a) }); }
-        if k > 0 { let i = k as u32 * 2; m.indices.extend([i - 2, i - 1, i, i - 1, i + 1, i]); }
-    }
+    for y in [0.0, 1.0] { for x in [0.0, 1.0] {
+        let g = if dark { if y == 0.0 { 124 } else { 134 } } else { 255 };
+        m.vertices.push(egui::epaint::Vertex { pos: pos2(r.left() + r.width() * x, r.top() + r.height() * y), uv: pos2(0.5 + u * (2.0 * x - 1.0), 0.5 + v * (2.0 * y - 1.0)), color: Color32::from_gray(g) });
+    } }
+    m.indices.extend([0, 1, 2, 1, 3, 2]);
     p.add(Shape::mesh(m));
-}
-/// Remplit le fond (comme « cover »), puis floute fort en trois passages.
-fn blur(img: &egui::ColorImage) -> Vec<[f32; 3]> {
-    let [w, h] = img.resolution();
-    let z = (w as f32 / FW as f32).min(h as f32 / FH as f32);
-    let (ox, oy) = ((w as f32 - FW as f32 * z) / 2.0, (h as f32 - FH as f32 * z) / 2.0);
-    let mut p: Vec<[f32; 3]> = (0..FW * FH).map(|k| {
-        let c = img.pixels()[((oy + (k / FW) as f32 * z) as usize).min(h - 1) * w + ((ox + (k % FW) as f32 * z) as usize).min(w - 1)];
-        [c.r() as f32, c.g() as f32, c.b() as f32]
-    }).collect();
-    const R: i32 = 7;
-    for _ in 0..3 {
-        for across in [true, false] {
-            let old = p.clone();
-            let (len, lines) = if across { (FW, FH) } else { (FH, FW) };
-            let at = |l: usize, k: i32| { let k = k.clamp(0, len as i32 - 1) as usize; if across { l * FW + k } else { k * FW + l } };
-            for l in 0..lines {
-                for k in 0..len as i32 {
-                    let mut sum = [0.0; 3];
-                    for d in -R..=R { let c = old[at(l, k + d)]; for q in 0..3 { sum[q] += c[q]; } }
-                    p[at(l, k)] = sum.map(|x| x / (2 * R + 1) as f32);
-                }
-            }
-        }
-    }
-    p
+    if !dark { p.rect_filled(r, 0.0, rgba(255, 255, 255, 0.66)); }
 }
 
 /// La partie du fond qui est sous ce rectangle.
@@ -166,23 +139,70 @@ pub fn paint_back(p: &Painter, r: Rect) { let s = skin(p.ctx()); p.add(RectShape
 fn radius(r: Rect, k: f32) -> f32 { k.min(r.width() / 2.0).min(r.height() / 2.0) }
 fn cr(k: f32) -> CornerRadius { CornerRadius::same(k.round().clamp(0.0, 255.0) as u8) }
 
-/// Un filet blanc, pour ce qui a sa propre couleur.
-pub fn rim(r: Rect, k: f32) -> Shape { RectShape::stroke(r, cr(radius(r, k)), Stroke::new(1.0, rgba(255, 255, 255, 0.24)), StrokeKind::Inside).into() }
+/// Le tour d'un rectangle arrondi : chaque point avec sa direction vers l'extérieur.
+fn contour(r: Rect, k: f32) -> Vec<(Pos2, Vec2)> {
+    const ARC: usize = 9;
+    const SIDE: usize = 6;
+    let c = r.shrink(k);
+    let mut out: Vec<(Pos2, Vec2)> = Vec::with_capacity(4 * (ARC + SIDE));
+    for (q, o) in [c.left_top(), c.right_top(), c.right_bottom(), c.left_bottom()].into_iter().enumerate() {
+        let at = |j: usize| { let a = std::f32::consts::FRAC_PI_2 * (q as f32 + 2.0 + j as f32 / (ARC - 1) as f32); let n = vec2(a.cos(), a.sin()); (o + n * k, n) };
+        if let Some(&(from, _)) = out.last() { let (to, n) = at(0); for j in 1..SIDE { out.push((from.lerp(to, j as f32 / SIDE as f32), n)); } }
+        out.extend((0..ARC).map(at));
+    }
+    let ((from, n), to) = (out[out.len() - 1], out[0].0);
+    for j in 1..SIDE { out.push((from.lerp(to, j as f32 / SIDE as f32), n)); }
+    out
+}
+/// Des anneaux emboîtés, collés deux par deux ; `full` remplit le milieu du dernier.
+fn rings(tex: TextureId, all: &[Vec<egui::epaint::Vertex>], full: bool) -> Shape {
+    let mut m = egui::Mesh::with_texture(tex);
+    let n = all[0].len() as u32;
+    for a in all { m.vertices.extend_from_slice(a); }
+    for ring in 1..all.len() as u32 { for i in 0..n {
+        let (a, b, j) = ((ring - 1) * n, ring * n, (i + 1) % n);
+        m.indices.extend([a + i, a + j, b + i, a + j, b + j, b + i]);
+    } }
+    if full { let b = (all.len() as u32 - 1) * n; for i in 1..n - 1 { m.indices.extend([b, b + i, b + i + 1]); } }
+    Shape::mesh(m)
+}
+fn dot(pos: Pos2, uv: Pos2, color: Color32) -> egui::epaint::Vertex { egui::epaint::Vertex { pos, uv, color } }
+/// Le reflet du bord : vif en haut à gauche et en bas à droite, presque rien entre les deux, comme sur un iPhone.
+fn shine(r: Rect, k: f32, wide: f32, force: f32) -> Shape {
+    let pts = contour(r, k);
+    let lit = |p: Pos2| { let t = ((p.x - r.left()) / r.width().max(1.0) + (p.y - r.top()) / r.height().max(1.0)) / 2.0; let e = (2.0 * t - 1.0).abs().powf(1.8); (0.16 + if t < 0.5 { 0.66 } else { 0.44 } * e) * force };
+    let ring = |d: f32, a: f32| pts.iter().map(|(p, n)| dot(*p - *n * d, egui::epaint::WHITE_UV, rgba(255, 255, 255, a * lit(*p)))).collect::<Vec<_>>();
+    rings(TextureId::default(), &[ring(-0.3, 0.0), ring(0.3, 1.0), ring(wide, 1.0), ring(wide + 0.7, 0.0)], false)
+}
+/// Une plaque de verre : ce qui est dessous, flou, et comprimé près du bord comme à travers une lentille.
+pub fn sheet(ctx: &egui::Context, r: Rect, k: f32, tex: TextureId) -> Shape {
+    let s = ctx.viewport_rect();
+    let k = radius(r, k);
+    let pts = contour(r, k);
+    let deep = (k * 0.8).min(16.0);
+    let uv = |p: Pos2| pos2((p.x - s.left()) / s.width(), (p.y - s.top()) / s.height());
+    let ring = |d: f32, bend: f32, c: Color32| pts.iter().map(|(p, n)| dot(*p - *n * d, uv(*p - *n * d + *n * bend), c)).collect::<Vec<_>>();
+    let w = Color32::WHITE;
+    rings(tex, &[ring(-0.3, 26.0, Color32::TRANSPARENT), ring(0.3, 26.0, w), ring(deep * 0.45, 8.0, w), ring(deep, 0.0, w)], true)
+}
+/// Un filet de lumière, pour ce qui a sa propre couleur.
+pub fn rim(r: Rect, k: f32) -> Shape { shine(r, radius(r, k), 0.8, 0.75) }
 pub fn shadow(r: Rect, k: f32, dy: f32, blur: f32, c: Color32) -> Shape { RectShape::filled(r.translate(vec2(0.0, dy)).expand(1.0), cr(k), c).with_blur_width(blur).into() }
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Glass { Card, Inner, Float, On }
-/// Un volet plein : carte, bloc dans une carte, volet posé par-dessus, ligne choisie.
+/// Un volet de verre : carte, bloc dans une carte, volet posé par-dessus tout, ligne choisie.
 pub fn glass(ctx: &egui::Context, r: Rect, k: f32, kind: Glass) -> Vec<Shape> {
     let s = skin(ctx);
     let k = radius(r, k);
-    let line = |c| -> Shape { RectShape::stroke(r, cr(k), Stroke::new(2.0, c), StrokeKind::Inside).into() };
     let fill = |c| -> Shape { RectShape::filled(r, cr(k), c).into() };
+    let dim = |a: f32| if s.dark { rgba(4, 2, 20, a) } else { rgba(60, 45, 130, a * 0.45) };
+    let force = if s.dark { 0.85 } else { 1.2 };
     match kind {
-        Glass::Card => vec![fill(s.cell), line(s.line)],
-        Glass::Inner => vec![fill(s.cell2)],
-        Glass::On => vec![fill(s.on)],
-        Glass::Float => vec![shadow(r, k, 14.0, 60.0, if s.dark { rgba(4, 2, 20, 0.60) } else { rgba(60, 45, 130, 0.26) }), fill(s.float), line(s.edge)],
+        Glass::Card => vec![shadow(r, k, 6.0, 26.0, dim(0.28)), sheet(ctx, r, k, soft::under(s.dark, false)), shine(r, k, 1.1, force)],
+        Glass::Inner => vec![fill(s.cell2), shine(r, k, 0.6, force * 0.35)],
+        Glass::On => vec![fill(s.on), shine(r, k, 0.8, force * 0.8)],
+        Glass::Float => vec![shadow(r, k, 14.0, 60.0, dim(0.55)), sheet(ctx, r, k, soft::under(s.dark, true)), shine(r, k, 1.2, force * 1.1)],
     }
 }
 /// Le contenu d'abord, puis le verre glissé dessous à la bonne taille.
@@ -371,7 +391,7 @@ impl<'a> Btn<'a> {
         let h = ctx.animate_bool_with_time(resp.id.with("h"), resp.hovered() && on, if s.moving { 0.14 } else { 0.0 });
         let d = ctx.animate_bool_with_time(resp.id.with("d"), resp.is_pointer_button_down_on() && on, if s.moving { 0.09 } else { 0.0 });
         let r = Rect::from_center_size(r.center(), r.size() * (1.0 - 0.045 * d));
-        let k = if self.small { 10.0 } else { 12.0 };
+        let k = r.height() / 2.0;
         let a = if on { 1.0 } else { 0.45 };
         let mut p = ui.painter().clone();
         p.set_opacity(p.opacity() * a);
@@ -380,7 +400,7 @@ impl<'a> Btn<'a> {
                 let g = gradient(ctx);
                 if h > 0.0 { p.add(shadow(r, k, 6.0, 18.0, fade(s.accent, 0.35 * h))); }
                 p.add(RectShape::filled(r, cr(k), Color32::WHITE).with_texture(g, Rect::from_min_max(pos2(0.25, 0.0), pos2(0.75, 1.0))));
-                push_edge(&p, r, k, &s);
+                p.add(shine(r, k, 1.0, 1.1));
                 rgb(20, 18, 43)
             }
             Look::White => { p.add(shadow(r, k, 3.0, 12.0, rgba(10, 4, 50, 0.30))); p.add(RectShape::filled(r, cr(k), mix(rgb(255, 255, 255), rgb(226, 220, 255), h))); rgb(52, 36, 150) }
@@ -388,8 +408,8 @@ impl<'a> Btn<'a> {
             Look::Clear => { p.add(RectShape::filled(r, cr(k), mix(rgba(20, 10, 70, 0.42), rgba(20, 10, 70, 0.62), h))); p.add(rim(r, k)); Color32::WHITE }
             Look::Ghost => { if h > 0.0 { p.add(RectShape::filled(r, cr(k), fade(s.hover, h))); } s.text2 }
             _ => {
-                p.add(RectShape::filled(r, cr(k), if self.look == Look::Danger { mix(s.cell2, s.bad, 0.10 + 0.08 * h) } else { mix(if s.dark { rgb(47, 43, 82) } else { rgb(235, 233, 246) }, s.on, h) }));
-                push_edge(&p, r, k, &s);
+                p.add(RectShape::filled(r, cr(k), if self.look == Look::Danger { fade(s.bad, 0.13 + 0.09 * h) } else { mix(if s.dark { rgba(255, 255, 255, 0.13) } else { rgba(255, 255, 255, 0.55) }, s.on, h) }));
+                p.add(shine(r, k, 0.8, if s.dark { 0.7 } else { 1.1 }));
                 if self.look == Look::Danger { s.bad } else { s.text }
             }
         };
@@ -402,11 +422,6 @@ impl<'a> Btn<'a> {
         focus(&p, &resp, r, k);
         resp
     }
-}
-/// Le bord du bas, plus sombre : le bouton a l'air de pouvoir s'enfoncer.
-fn push_edge(p: &Painter, r: Rect, k: f32, s: &Skin) {
-    let q = Rect::from_min_max(pos2(r.left(), r.bottom() - 3.0), r.max);
-    p.with_clip_rect(q.intersect(p.clip_rect())).add(RectShape::filled(r, cr(k), if s.dark { rgba(0, 0, 0, 0.36) } else { rgba(40, 24, 110, 0.18) }));
 }
 /// Le dégradé lilas et cyan des boutons principaux.
 fn gradient(ctx: &egui::Context) -> TextureId {
@@ -905,10 +920,16 @@ mod tests {
         let ratio = |a: Color32, b: Color32| { let (a, b) = (lum(a), lum(b)); (a.max(b) + 0.05) / (a.min(b) + 0.05) };
         for dark in [true, false] {
             let s = Skin::new(dark, false, TextureId::default());
-            for (on, bg) in [("carte", s.cell), ("bloc", s.cell2), ("champ", s.field), ("page", s.bg)] {
+            let over = |c: Color32, b: Color32| { let t = 1.0 - c.a() as f32 / 255.0; let f = |c: u8, b: u8| (c as f32 + b as f32 * t).round() as u8; rgb(f(c.r(), b.r()), f(c.g(), b.g()), f(c.b(), b.b())) };
+            // Le verre au-dessus des pires bannières : blanche, noire, et chaque couleur vive.
+            for under in [[255.0; 3], [0.0; 3], [128.0; 3], [255.0, 0.0, 0.0], [0.0, 255.0, 0.0], [0.0, 0.0, 255.0], [255.0, 255.0, 0.0], [0.0, 255.0, 255.0], [255.0, 0.0, 255.0]] {
+              let g = soft::tint(under, s.dark).map(|x| x.round() as u8);
+              let g = rgb(g[0], g[1], g[2]);
+              for (on, bg) in [("verre", g), ("bloc", over(s.cell2, g)), ("champ", over(s.field, g)), ("champ dans un bloc", over(s.field, over(s.cell2, g)))] {
                 for (what, c) in [("texte", s.text), ("texte2", s.text2), ("discret", s.muted), ("accent", s.accent), ("ok", s.ok), ("attention", s.warn), ("erreur", s.bad)] {
-                    assert!(ratio(c, bg) >= 4.5, "{what} sur {on}, sombre={dark} : {:.2}", ratio(c, bg));
+                    assert!(ratio(c, bg) >= 4.5, "{what} sur {on}, dessous {under:?}, sombre={dark} : {:.2}", ratio(c, bg));
                 }
+              }
             }
         }
     }

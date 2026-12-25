@@ -97,7 +97,7 @@ pub struct App {
     images: HashMap<String, Img>,
     ctx: Option<egui::Context>,
     back: Option<TextureHandle>,
-    back_for: Option<(bool, bool)>,
+    back_for: Option<bool>,
 
     // l'appli
     pub set: Settings,
@@ -257,7 +257,6 @@ impl App {
                     a.lost = None;
                     a.me = v["user"].is_object().then(|| Rc::new(v["user"].clone()));
                     a.state = Rc::new(v);
-                    a.back_for = None;
                     a.back_left = 0;
                     if a.me.is_none() { a.forget(); return a.first_login(); }
                     a.gate = false;
@@ -488,9 +487,7 @@ impl App {
     }
     pub fn image_in(&mut self, url: &str, img: Option<ColorImage>) {
         let Some(ctx) = &self.ctx else { return };
-        let banner = Some(url) == self.state["banner"].as_str().map(|b| format!("{b}@1360")).as_deref();
-        if banner && img.is_some() { self.back_for = None; }
-        self.images.insert(url.into(), match img { Some(i) => { let z = i.resolution(); if banner { BANNER.with(|b| *b.borrow_mut() = Some(i.clone())); } Img::Ready(ctx.load_texture(url, i, egui::TextureOptions::LINEAR), z) } None => Img::Bad });
+        self.images.insert(url.into(), match img { Some(i) => { let z = i.resolution(); Img::Ready(ctx.load_texture(url, i, egui::TextureOptions::LINEAR), z) } None => Img::Bad });
     }
     /// L'image si elle est là ; sinon elle est demandée, une seule fois.
     fn img(&mut self, url: &str, max: u32) -> Option<(TextureId, [usize; 2])> {
@@ -514,7 +511,6 @@ impl App {
     fn dark(&self) -> bool { self.set.set.get("theme").and_then(Value::as_str) != Some("clair") }
     fn put(&mut self, k: &str, v: Value) { if self.set.put(k, &v) { self.out.push(Out::Set(k.into(), v)); } }
 }
-thread_local! { static BANNER: std::cell::RefCell<Option<ColorImage>> = const { std::cell::RefCell::new(None) }; }
 
 #[cfg(test)]
 mod tests {

@@ -13,7 +13,7 @@ pub struct Settings {
 fn defaults() -> Map<String, Value> {
     json!({
         "windows": true, "ranger": true, "dessus": false, "ouvrir": "overview", "taille": 100, "animations": true, "verre": 45, "theme": "aurore",
-        "ile": true, "ile_taille": "normale", "ile_notifs": true, "ile_texte": true, "ile_couleur": "nuit", "ile_pochette": true, "ile_bluetooth": true, "alertes": true, "statut": true, "statut_page": true, "statut_temps": true, "statut_bouton": true, "maj": true,
+        "ile": true, "ile_taille": "normale", "ile_notifs": true, "ile_texte": true, "ile_couleur": "nuit", "ile_pochette": true, "ile_bluetooth": true, "alertes": true, "statut": true, "statut_page": true, "statut_temps": true, "statut_bouton": true, "maj": true, "favoris": [],
     }).as_object().unwrap().clone()
 }
 
@@ -26,6 +26,7 @@ fn valid(key: &str, v: &Value) -> bool {
         "theme" => matches!(v.as_str(), Some("aurore" | "clair")),
         "ile_couleur" => matches!(v.as_str(), Some("nuit" | "violet" | "ocean" | "menthe" | "rose" | "braise" | "noir")),
         "verre" => v.as_i64().is_some_and(|n| (0..=100).contains(&n)),
+        "favoris" => v.as_array().is_some_and(|l| l.len() <= 500 && l.iter().all(Value::is_i64)),
         _ => defaults().contains_key(key) && v.is_boolean(),
     }
 }
@@ -57,6 +58,13 @@ impl Settings {
     }
     pub fn on(&self, key: &str) -> bool { self.set.get(key).and_then(Value::as_bool).unwrap_or(false) }
     pub fn num(&self, key: &str) -> i64 { self.set.get(key).and_then(Value::as_i64).unwrap_or(0) }
+    pub fn is_fav(&self, id: i64) -> bool { self.set.get("favoris").and_then(Value::as_array).is_some_and(|l| l.iter().any(|x| x.as_i64() == Some(id))) }
+    /// La liste des favoris une fois ce bot ajouté, ou enlevé s'il y était.
+    pub fn flip_fav(&self, id: i64) -> Value {
+        let mut l = self.set.get("favoris").and_then(Value::as_array).cloned().unwrap_or_default();
+        if self.is_fav(id) { l.retain(|x| x.as_i64() != Some(id)); } else { l.push(id.into()); }
+        l.into()
+    }
     /// La page d'ouverture, sous la forme « #/bots ».
     pub fn start(&self) -> String {
         match self.set.get("ouvrir").and_then(Value::as_str) {
@@ -100,6 +108,15 @@ mod tests {
         assert!(!s.put("taille", &json!(9000)) && !s.put("verre", &json!(101)) && !s.put("ile", &json!("oui")) && !s.put("inconnu", &json!(true)));
         assert_eq!(Settings::parse(&s.text()), s);
         assert_eq!(Settings::parse("pas du json"), Settings::default());
+    }
+    #[test]
+    fn favourites() {
+        let mut s = Settings::default();
+        let l = s.flip_fav(7);
+        assert!(s.put("favoris", &l) && s.is_fav(7) && !s.is_fav(8));
+        assert!(Settings::parse(&s.text()).is_fav(7));
+        assert_eq!(s.flip_fav(7), json!([]));
+        assert!(!s.put("favoris", &json!(["7"])) && !s.put("favoris", &json!(true)));
     }
     #[test]
     fn opening_page() {

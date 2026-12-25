@@ -167,31 +167,37 @@ impl App {
     /// La page des bots sans bot choisi.
     pub(super) fn page_pick(&mut self, ui: &mut Ui) {
         let any = !self.bots.is_empty();
-        ui.vertical_centered(|ui| {
-            let k = sk(ui);
-            ui.add_space((ui.available_height() * 0.30).max(40.0));
-            text(ui, if any { "Choisis un bot dans la liste" } else if self.overview.is_null() { "Chargement…" } else { "Pas encore de bot" }, title(22.0), k.text);
-            hint(ui, if any { "Clic droit sur un bot pour le démarrer, l’arrêter ou le redémarrer." } else { "Tes bots apparaîtront ici dès que tu en auras un." });
-        });
-        if !any { return; }
-        ui.add_space(10.0);
-        let all = [btn("Tout démarrer"), btn("Tout redémarrer"), btn("Tout arrêter").danger()];
-        let w: f32 = all.iter().map(|b| b.size(ui.ctx()).x + 8.0).sum();
-        let free = !self.is_busy("bulk");
-        ui.horizontal(|ui| {
-            ui.add_space(((ui.available_width() - w) / 2.0).max(0.0));
-            for (b, what) in all.into_iter().zip(["start", "restart", "stop"]) { if b.enabled(free).show(ui).clicked() { self.bulk(what); } }
-        });
+        ui.add_space((ui.available_height() * 0.28).max(40.0));
+        let w = ui.available_width();
+        let side = ((w - 520.0) / 2.0).max(0.0);
+        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(side.min(127.0) as i8, 0)).show(ui, |ui| boxed(ui, Glass::Card, 30.0, 26.0, |ui| {
+            ui.vertical_centered(|ui| {
+                let k = sk(ui);
+                text(ui, if any { "Choisis un bot dans la liste" } else if self.overview.is_null() { "Chargement…" } else { "Pas encore de bot" }, title(22.0), k.text);
+                hint(ui, if any { "Clic droit sur un bot pour le démarrer, l’arrêter ou le redémarrer." } else { "Tes bots apparaîtront ici dès que tu en auras un." });
+            });
+            if !any { return; }
+            ui.add_space(10.0);
+            let all = [btn("Tout démarrer"), btn("Tout redémarrer"), btn("Tout arrêter").danger()];
+            let w: f32 = all.iter().map(|b| b.size(ui.ctx()).x + 8.0).sum();
+            let free = !self.is_busy("bulk");
+            ui.horizontal(|ui| {
+                ui.add_space(((ui.available_width() - w) / 2.0).max(0.0));
+                for (b, what) in all.into_iter().zip(["start", "restart", "stop"]) { if b.enabled(free).show(ui).clicked() { self.bulk(what); } }
+            });
+        }));
     }
 }
 
-/// La carte d'accueil : un verre violet et bleu.
+/// La carte d'accueil : le même verre, teinté violet et bleu. Toujours sombre dessous, son texte est blanc.
 fn hello_glass(ui: &Ui, r: Rect) -> Vec<egui::Shape> {
-    let mut out = vec![shadow(r, 34.0, 14.0, 44.0, rgba(24, 10, 90, 0.34))];
     let (a, b, c) = (rgb(88, 64, 212), rgb(104, 80, 218), rgb(28, 104, 146));
-    out.push(egui::epaint::RectShape::filled(r, 34, Color32::WHITE).with_texture(hello_texture(ui.ctx(), a, b, c), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))).into());
-    out.push(rim(r, 34.0));
-    out
+    vec![
+        shadow(r, 34.0, 12.0, 40.0, rgba(24, 10, 90, 0.34)),
+        sheet(ui.ctx(), r, 34.0, soft::under(true, false)),
+        egui::epaint::RectShape::filled(r, 34, Color32::WHITE.gamma_multiply(0.58)).with_texture(hello_texture(ui.ctx(), a, b, c), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))).into(),
+        rim(r, 34.0),
+    ]
 }
 fn hello_texture(ctx: &egui::Context, a: Color32, b: Color32, c: Color32) -> TextureId {
     let id = egui::Id::unique("accueil-verre");

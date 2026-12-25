@@ -197,7 +197,7 @@ pub fn frame(h: HWND) -> Vec<Out> {
         let copy: Vec<String> = out.platform_output.commands.iter().filter_map(|c| match c { egui::OutputCommand::CopyText(t) => Some(t.clone()), _ => None }).collect();
         if g.shown {
             let list = g.ctx.tessellate(out.shapes, out.pixels_per_point);
-            g.px = bgra(&g.paint.draw(z, w as usize, hh as usize, &list));
+            g.px = bgra(g.paint.draw(z, w as usize, hh as usize, &list));
             (g.pw, g.ph) = (w, hh);
         }
         let delay = out.viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.repaint_delay).unwrap_or(std::time::Duration::MAX);
