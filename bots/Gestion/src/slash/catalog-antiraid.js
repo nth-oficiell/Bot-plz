@@ -66,6 +66,58 @@ function groupToggle(name, label, prefixKey) {
 groupToggle('antichannel', 'antichannel', 'antichannel');
 groupToggle('antirole', 'antirole', 'antirole');
 
+// Rapport de sécurité : ce qui est protégé, ce qui ne l'est pas, et les rôles dangereux.
+defs.securite = {
+  name: 'securite',
+  description: 'Rapport de sécurité du serveur',
+  category: 'protection',
+  perms: P.Administrator,
+  execute: async i => {
+    if (!panelAllowed(i)) return deny(i);
+    const g = i.guild;
+    const flags = ['antiadmin', 'antiban', 'antibot', 'antieveryone', 'antiwebhook', 'antiupdate', 'antichanneldelete', 'antiroledelete'];
+    const on = flags.filter(f => antiraid.isOn(g.id, f));
+    const off = flags.filter(f => !antiraid.isOn(g.id, f));
+    const am = { ...require('../automod').DEFAULTS, ...(require('../store').peek(g.id, 'automod') || {}) };
+    const risky = g.roles.cache.filter(r => r.id !== g.id && !r.managed && r.permissions.has(P.Administrator));
+    const everyone = g.roles.everyone.permissions;
+    const warns = [];
+    if (everyone.has(P.Administrator)) warns.push('🔴 @everyone a la permission **Administrateur** !');
+    if (everyone.has(P.MentionEveryone)) warns.push('🟠 Tout le monde peut mentionner @everyone.');
+    if (everyone.has(P.ManageWebhooks)) warns.push('🟠 Tout le monde peut créer des webhooks.');
+    if (g.verificationLevel < 2) warns.push('🟡 Niveau de vérification bas : passe-le au moins à « Moyen ».');
+    if (g.mfaLevel === 0) warns.push('🟡 La double authentification n’est pas exigée pour les modérateurs.');
+    if (risky.size > 3) warns.push(`🟡 ${risky.size} rôles ont la permission Administrateur.`);
+    const score = Math.max(0, Math.round(100 * on.length / flags.length) - warns.length * 8 + (am.antiscam ? 5 : 0));
+    const body = [
+      `**Note : ${Math.min(100, score)}/100**`,
+      '',
+      `**Protections actives :** ${on.length ? on.map(f => `\`${f}\``).join(' ') : 'aucune'}`,
+      `**À activer :** ${off.length ? off.map(f => `\`${f}\``).join(' ') : 'rien, tout est actif'}`,
+      `**Antiscam :** ${am.antiscam ? 'actif' : 'désactivé'} · **Antilink :** ${antiraid.antilinkMode(g.id)}`,
+      '',
+      warns.length ? warns.join('\n') : '✅ Aucun réglage dangereux trouvé.',
+    ].join('\n');
+    return respond(i, { title: 'Rapport de sécurité', body, ephemeral: true });
+  }
+};
+
+defs.antiscam = {
+  name: 'antiscam',
+  description: "Bloquer les liens d'arnaque (faux Nitro, faux Steam), activé de base",
+  category: 'protection',
+  perms: P.Administrator,
+  options: b => b.addStringOption(o => o.setName('etat').setDescription('Activer ou désactiver').setRequired(true).addChoices(...ONOFF)),
+  execute: i => {
+    if (!panelAllowed(i)) return deny(i);
+    const on = i.options.getString('etat') === 'on';
+    const store = require('../store');
+    const automod = require('../automod');
+    store.set(i.guildId, automod.KEY, { ...automod.DEFAULTS, ...(store.peek(i.guildId, automod.KEY) || {}), antiscam: on });
+    return respond(i, { body: `**L'Antiscam** est maintenant **${word(on)}**`, ephemeral: false });
+  }
+};
+
 defs.antilink = {
   name: 'antilink',
   description: "Configurer l'antilink (all, invite, off)",
