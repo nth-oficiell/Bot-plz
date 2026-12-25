@@ -68,4 +68,29 @@ add('lockinvite', 'Permet de verrouiller ou déverrouiller les invitations du se
 
 add('topinvites', 'Leaderboard des invitations du serveur', async (i) => i.reply(await invites.list(i.guild, 'top', 0, i.user.id)));
 
+defs.recompenses = {
+  name: 'recompenses',
+  description: 'Rôles gagnés en invitant des membres',
+  category: 'invites',
+  options: b => b.addStringOption(o => o.setName('action').setDescription('Que faire').setRequired(true).addChoices({ name: 'voir', value: 'voir' }, { name: 'ajouter', value: 'ajouter' }, { name: 'retirer', value: 'retirer' }))
+    .addIntegerOption(o => o.setName('invitations').setDescription('Nombre d’invitations').setMinValue(1)).addRoleOption(o => o.setName('role').setDescription('Rôle à donner')),
+  execute: async i => {
+    const d = invites.data(i.guildId); d.rewards ||= [];
+    const a = i.options.getString('action'), n = i.options.getInteger('invitations'), role = i.options.getRole('role');
+    const { ContainerBuilder, TextDisplayBuilder, MessageFlags } = require('discord.js');
+    const say = (t, eph) => i.reply({ components: [new ContainerBuilder().setAccentColor(0x8b5cf6).addTextDisplayComponents(new TextDisplayBuilder().setContent(t))], flags: MessageFlags.IsComponentsV2 | (eph ? MessageFlags.Ephemeral : 0), allowedMentions: { parse: [] } });
+    if (a !== 'voir') {
+      if (!manage(i)) return deny(i);
+      if (a === 'ajouter') {
+        if (!n || !role) return say('Donne le nombre et le rôle : `+recompenses ajouter 5 @rôle`.', true);
+        if (role.managed || role.position >= i.guild.members.me.roles.highest.position) return say('Je ne peux pas donner ce rôle (il est au-dessus du mien).', true);
+        d.rewards = d.rewards.filter(r => r.n !== n).concat({ n, role: role.id }).slice(0, 20);
+      } else d.rewards = d.rewards.filter(r => (n ? r.n !== n : true) && (role ? r.role !== role.id : true) && (n || role));
+      require('../store').save();
+    }
+    const list = d.rewards.slice().sort((x, y) => x.n - y.n);
+    return say(`## Récompenses d’invitations\n${list.length ? list.map(r => `**${r.n}** invitation${r.n > 1 ? 's' : ''} : <@&${r.role}>`).join('\n') : 'Aucune récompense pour l’instant.'}\n-# Admins : \`+recompenses ajouter 5 @rôle\`, \`+recompenses retirer 5\``);
+  }
+};
+
 module.exports = defs;
