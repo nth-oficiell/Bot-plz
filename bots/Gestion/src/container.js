@@ -306,6 +306,7 @@ const HELP_CATEGORIES = {
       { name: '+editblacklist <@user/ID> <newReason>', desc: "Modifie la raison d'un utilisateur blacklisté" },
       { name: '+leave <ID>', desc: 'Fait quitter le bot du serveur indiqué' },
       { name: '+maincolor [default/hex/couleur/random/discord]', desc: 'Change la couleur globale du bot (tous les serveurs par défaut)' },
+      { name: '+mainhelpbanner <lien/image/default/off>', desc: 'Change la bannière du +help sur tous les serveurs' },
       { name: '+mainprefix <prefix>', desc: 'Change le préfixe global du bot (tous les serveurs par défaut)' },
       { name: '+dm [@user/ID] <message>', desc: 'Envoie un message privé à une personne avec le bot' },
       { name: '+permdesac <ban/guild/role/kick/admin/move/mute/deaf/everyone/webhook>', desc: 'Désactive une permission dangereuse pour tous les rôles du serveur' },
@@ -323,6 +324,7 @@ const HELP_CATEGORIES = {
       { name: '+botconfig', desc: "Modifie d'un coup le profil du bot" },
       { name: '+clearactivity', desc: "Retire immédiatement l'activité actuelle du bot" },
       { name: '+color [default/hex/couleur/random/discord]', desc: 'Change la couleur du bot ou affiche la couleur actuelle' },
+      { name: '+helpbanner <lien/image/default/off>', desc: 'Change la bannière du +help sur ce serveur' },
       { name: '+compet [texte]', desc: 'Définit le statut du bot en compétition' },
       { name: '+dnd [texte]', desc: 'Change le statut du bot en ne pas déranger' },
       { name: '+helptype', desc: "Configure le menu d'aide" },
@@ -557,9 +559,11 @@ function renderHelp(userId, key = 'home', ctx = {}) {
   const sep = () => new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true);
   const accent = ownerMod.accentFor(ctx.guild?.id); // couleur uniquement si +maincolor / +color
   const banner = paint(accent);
-  if (HELP_HOME_IMAGE || config.helpGif) {
+  const chosen = ownerMod.helpBannerFor(ctx.guild?.id); // +helpbanner / +mainhelpbanner
+  const image = chosen === undefined ? (HELP_HOME_IMAGE || config.helpGif) : chosen;
+  if (image) {
     banner.addMediaGalleryComponents(
-      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(HELP_HOME_IMAGE || config.helpGif)),
+      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(image)),
     );
   } else {
     banner.addTextDisplayComponents(new TextDisplayBuilder().setContent('## __✨ Glow Bots__'));

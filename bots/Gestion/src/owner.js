@@ -365,6 +365,33 @@ async function cmdColor(message, args, global) {
   return reply(message, `Couleur ${global ? 'globale' : 'du serveur'} : **${colorLabel(parsed.value)}**`);
 }
 
+// Bannière du +help : un lien d'image, une image jointe, « default » (celle de Glow Bots) ou « off » (aucune).
+async function cmdHelpBanner(message, args, global) {
+  const cmd = global ? 'mainhelpbanner' : 'helpbanner';
+  const cur = global ? globalcfg.get().helpBanner : store.peek(message.guild.id, 'helpBanner')?.value;
+  const att = message.attachments?.first();
+  const arg = (args[0] || '').trim();
+  if (!arg && !att) return reply(message, `Bannière actuelle : **${cur === undefined || cur === null ? 'par défaut' : cur === 'off' ? 'aucune' : cur}**\n-# Utilisation : ${guildPrefix(message.guild.id)}${cmd} <lien d'image | image jointe | default | off>`);
+  let value;
+  if (/^(default|defaut|défaut|reset)$/i.test(arg)) value = null;
+  else if (/^(off|aucune|none)$/i.test(arg)) value = 'off';
+  else if (att && att.contentType?.startsWith('image/')) value = att.url;
+  else if (/^https:\/\/\S+$/i.test(arg)) value = arg;
+  else return reply(message, 'Donne un lien d’image qui commence par https://, joins une image, ou écris default ou off.');
+  if (global) globalcfg.set({ helpBanner: value });
+  else store.set(message.guild.id, 'helpBanner', { value });
+  const tip = att ? '\n-# Discord peut faire expirer les liens d’images jointes : un lien d’hébergeur (imgur…) dure plus longtemps.' : '';
+  return reply(message, `Bannière du help ${global ? 'globale' : 'du serveur'} : **${value === null ? 'par défaut' : value === 'off' ? 'aucune' : 'changée'}**${tip}`);
+}
+
+/** La bannière à afficher : celle du serveur, sinon la globale, sinon `undefined` (celle de base). `null` = aucune. */
+function helpBannerFor(guildId) {
+  const local = guildId ? store.peek(guildId, 'helpBanner')?.value : undefined;
+  const v = local !== undefined && local !== null ? local : globalcfg.get().helpBanner;
+  if (v === 'off') return null;
+  return v || undefined;
+}
+
 function accentFor(guildId) {
   const local = guildId ? store.peek(guildId, 'color')?.value : undefined;
   if (local !== undefined && local !== null) return local;
@@ -814,11 +841,11 @@ async function notifyNewGuild(guild) {
 // ---------- Aiguillage ----------
 const OWNER_COMMANDS = new Set([
   'blacklist', 'blacklistinfo', 'blacklistlove', 'blpic', 'blplainte', 'blreport', 'blsticker', 'cmd', 'cooldown',
-  'default', 'editblacklist', 'leave', 'maincolor', 'mainprefix', 'dm', 'permdesac', 'prefix', 'serverlist', 'settings',
+  'default', 'editblacklist', 'leave', 'maincolor', 'mainhelpbanner', 'mainprefix', 'dm', 'permdesac', 'prefix', 'serverlist', 'settings',
   'unblacklist',
 ]);
 const CONFIG_COMMANDS = new Set([
-  'activity', 'botconfig', 'clearactivity', 'color', 'compet', 'dnd', 'helptype', 'idle', 'invisible', 'listen',
+  'activity', 'botconfig', 'clearactivity', 'color', 'compet', 'helpbanner', 'dnd', 'helptype', 'idle', 'invisible', 'listen',
   'online', 'playto', 'set', 'stream', 'watch',
 ]);
 const handles = (cmd) => OWNER_COMMANDS.has(cmd) || CONFIG_COMMANDS.has(cmd);
@@ -837,6 +864,8 @@ async function run(message, cmd, args) {
     case 'leave': return cmdLeave(message, args);
     case 'maincolor': return cmdColor(message, args, true);
     case 'color': return cmdColor(message, args, false);
+    case 'mainhelpbanner': return cmdHelpBanner(message, args, true);
+    case 'helpbanner': return cmdHelpBanner(message, args, false);
     case 'mainprefix': return cmdPrefix(message, args, true);
     case 'prefix': return cmdPrefix(message, args, false);
     case 'dm': return cmdDm(message, args);
@@ -895,5 +924,5 @@ function withPrefix(text, guildId) {
 
 module.exports = {
   withPrefix, handles, run, onInteraction, start, enforceBlacklist, onGuildCreate, checkCooldown, logCommand,
-  guildPrefix, globalPrefix, accentFor, inviteUrl, SUPPORT, defaultsState, isSystemBlacklisted, OWNER_COMMANDS, CONFIG_COMMANDS,
+  guildPrefix, globalPrefix, accentFor, helpBannerFor, inviteUrl, SUPPORT, defaultsState, isSystemBlacklisted, OWNER_COMMANDS, CONFIG_COMMANDS,
 };
