@@ -504,9 +504,6 @@ function homeContainer(userId, ctx, accent, sep) {
       `> - \`${prefix}help <commande>\``,
     ].join('\n')))
     .addSeparatorComponents(sep())
-    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
-      new MediaGalleryItemBuilder().setURL(HELP_HOME_IMAGE || config.helpGif)))
-    .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(`-# Tape \`${prefix}helpall\` pour voir tes commandes`));
 
   const links = [new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Support').setURL(ownerMod.SUPPORT)];
@@ -594,8 +591,8 @@ function renderHelp(userId, key = 'home', ctx = {}) {
   }
 
   return {
-    // Sur l'accueil, l'image est déjà dans la carte : pas de bannière en double.
-    components: [...(cat.home ? [] : [banner]), container, ...rows],
+    // La bannière a son propre bloc, au-dessus de la carte, sur toutes les pages.
+    components: [banner, container, ...rows],
     flags: MessageFlags.IsComponentsV2,
     allowedMentions: { parse: [] },
   };
