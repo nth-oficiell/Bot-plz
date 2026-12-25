@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { COLORS, respond, fail } = require('../slash-core');
+const { COLORS, respond, fail, P } = require('../slash-core');
 
 const pick = arr => arr[crypto.randomInt(0, arr.length)];
 const scoreOf = str => crypto.createHash('md5').update(String(str)).digest().readUInt32BE(0) % 101;
@@ -181,23 +181,73 @@ defs.loupgarou = {
 
 defs.stats = {
   name: 'stats',
-  description: 'Statistiques vocales du serveur (temps passé en vocal)',
+  description: 'Tes statistiques vocales (ou celles d’un membre)',
   category: 'fun',
-  options: b => b.addUserOption(o => o.setName('membre').setDescription('Voir le temps d’un membre')),
+  options: b => b.addUserOption(o => o.setName('membre').setDescription('Voir les stats d’un membre')),
   execute: i => {
     const vs = require('../voicestats');
+    const target = i.options.getUser?.('membre') || i.user;
     const users = vs.totals(i.guildId);
-    const total = Object.values(users).reduce((a, b) => a + b, 0);
-    const inVoice = i.guild.voiceStates.cache.filter(s => s.channelId && !s.member?.user.bot).size;
-    const top = Object.entries(users).sort((a, b) => b[1] - a[1]).slice(0, 10)
-      .map(([id, ms], n) => `**${n + 1}.** <@${id}> : ${vs.fmt(ms)}`).join('\n') || 'Personne n’est encore passé en vocal.';
-    const who = i.options.getUser?.('membre');
-    const mine = who ? `\n\n<@${who.id}> : **${vs.fmt(users[who.id] || 0)}** en vocal` : `\n\nToi : **${vs.fmt(users[i.user.id] || 0)}** en vocal`;
+    const mine = users[target.id] || 0;
+    const ranked = Object.entries(users).filter(([, ms]) => ms > 0).sort((a, b) => b[1] - a[1]);
+    const rank = ranked.findIndex(([id]) => id === target.id) + 1;
+    // Le meilleur binôme vocal de la personne.
+    const duos = vs.duoTotals(i.guildId);
+    let best = null;
+    for (const [pk, ms] of Object.entries(duos)) {
+      const ids = pk.split('|');
+      if (!ids.includes(target.id)) continue;
+      const other = ids[0] === target.id ? ids[1] : ids[0];
+      if (!best || ms > best.ms) best = { other, ms };
+    }
+    const lines = [
+      `**Temps en vocal :** ${vs.fmt(mine)}`,
+      rank > 0 ? `**Classement :** ${rank}ᵉ sur ${ranked.length}` : '**Classement :** pas encore classé',
+      best ? `**Meilleur binôme :** <@${best.other}> (${vs.fmt(best.ms)} ensemble)` : null,
+    ].filter(Boolean);
     return respond(i, {
-      title: 'Statistiques vocales',
-      body: `**En vocal maintenant :** ${inVoice}\n**Temps total du serveur :** ${vs.fmt(total)}\n\n**Top 10**\n${top}${mine}`,
+      title: target.id === i.user.id ? 'Tes stats vocales' : `Stats de ${target.username}`,
+      body: lines.join('\n'),
       color: COLORS.blue, ephemeral: false,
     });
+  },
+};
+
+defs.live = {
+  name: 'live',
+  description: 'Classements en direct : catégorie + salons top-voc / top-msgs / top-duos',
+  category: 'fun',
+  perms: P.Administrator,
+  options: b => b
+    .addStringOption(o => o.setName('action').setDescription('créer, arrêter ou fond').addChoices(
+      { name: 'Créer les salons', value: 'create' },
+      { name: 'Arrêter', value: 'stop' },
+      { name: 'Changer le fond', value: 'bg' },
+    ))
+    .addStringOption(o => o.setName('fond').setDescription('Lien d’une image de fond (https, png ou jpg) — vide pour enlever'))
+    .addStringOption(o => o.setName('classement').setDescription('Quel classement pour le fond').addChoices(
+      { name: 'Tous', value: 'all' }, { name: 'Vocal', value: 'voc' }, { name: 'Messages', value: 'msgs' }, { name: 'Duos', value: 'duos' },
+    )),
+  execute: async i => {
+    const member = i.member;
+    const allowed = require('../owners').isOwner(i.user.id) || member?.permissions?.has(P.Administrator);
+    if (!allowed) return fail(i, "Tu n'as pas la permission.");
+    const live = require('../live');
+    const action = (i.options.getString?.('action')) || 'create';
+    if (action === 'stop') { live.stop(i.guildId); return respond(i, { body: 'Classements en direct arrêtés. Les salons restent, tu peux les supprimer à la main.', ephemeral: false }); }
+    if (action === 'bg') {
+      const url = (i.options.getString?.('fond') || '').trim();
+      const kind = i.options.getString?.('classement') || 'all';
+      if (url && !/^https:\/\/.+\.(png|jpe?g)(\?.*)?$/i.test(url)) return fail(i, 'Donne un lien https qui finit par .png, .jpg ou .jpeg.');
+      live.setBg(i.guildId, kind, url);
+      return respond(i, { body: url ? `Fond mis à jour (${kind === 'all' ? 'tous les classements' : kind}). Il s’appliquera à la prochaine mise à jour.` : 'Fond enlevé.', ephemeral: false });
+    }
+    await (i.deferReply?.({}).catch(() => {}));
+    const extra = !live.imageAvailable() ? '\n-# (Les images ont besoin du module `pureimage` côté hébergeur ; en attendant, les classements s’affichent en texte.)' : '';
+    const r = await live.create(i.guild);
+    if (!r.ok) return i.editReply ? i.editReply(r.error) : respond(i, { body: r.error, ephemeral: false });
+    const msg = `Classements en direct créés dans **${live.CAT_NAME}** : les salons **top-voc**, **top-msgs** et **top-duos** se mettent à jour toutes les 30 secondes. Change le fond avec \`/live\` action « Changer le fond ».${extra}`;
+    return i.editReply ? i.editReply(msg) : respond(i, { body: msg, ephemeral: false });
   },
 };
 

@@ -4,6 +4,7 @@
 // Un bot donné avec /add bot, /drop ou /calendrier n'est pas une vente.
 const { data } = require('./db');
 const S = require('./shop');
+const config = require('../config');
 
 const ZONE = 'Europe/Paris';
 const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -23,7 +24,9 @@ function lastMonths(n) {
 
 function payload(knownUser) {
   const orders = Array.isArray(data.orders) ? data.orders : [];
-  const paid = orders.filter(o => o.status === 'accepted').sort((a, b) => paidAt(b) - paidAt(a));
+  // Seuls les vrais clients comptent : on exclut les commandes des owners (achats de test).
+  const owners = new Set((config.ownerIds || []).map(String));
+  const paid = orders.filter(o => o.status === 'accepted' && !owners.has(String(o.userId))).sort((a, b) => paidAt(b) - paidAt(a));
   const sum = list => cents(list.reduce((n, o) => n + (Number(o.total) || 0), 0));
   const group = key => {
     const m = new Map();
