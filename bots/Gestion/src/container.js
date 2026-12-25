@@ -495,7 +495,7 @@ function homeContainer(userId, ctx, accent, sep) {
   const c = paint(accent)
     .addSectionComponents(head)
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(`· **${cats.length}** thèmes\n· **${total}** commandes\n· préfixe \`${prefix}\``))
+    .addTextDisplayComponents(td(`**${cats.length}** thèmes · **${total}** commandes · préfixe \`${prefix}\``))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td([
       '### __・Commandes utiles__',
@@ -516,7 +516,7 @@ function homeContainer(userId, ctx, accent, sep) {
 }
 
 // Image du help (lien direct). Vide : on reprend l'image réglée dans le bot.
-const HELP_HOME_IMAGE = 'https://cdn.discordapp.com/attachments/1582771623763771626/1585344620185788558/Reve_cosmique_de_nuages_neon.png?ex=6b2f4cfb&is=6b2dfb7b&hm=6328fec2855aef29b7d229e836583435a892bc2ae3c6cb5f180e3daa0085befa';
+const HELP_HOME_IMAGE = 'https://cdn.discordapp.com/attachments/1582771623763771626/1586015959418937396/IMG_9103.png?ex=6b2fc3f7&is=6b2e7277&hm=62ab0b28929dda9350db700fe08d5d10f21471e4bb0228728ea122cefe78dfd7&';
 
 // Boutons liste et home : emojis du bot racine (copiés sur ce bot), sinon emoji classique.
 const HELP_LIST_EMOJI = '1585976947056574605';
