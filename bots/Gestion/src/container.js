@@ -513,7 +513,7 @@ function homeContainer(userId, ctx, accent, sep) {
 }
 
 // Image du help (lien direct). Vide : on reprend l'image réglée dans le bot.
-const HELP_HOME_IMAGE = 'https://cdn.discordapp.com/attachments/1582771623763771626/1586042146702762185/C69BF04E-E8EB-477D-9195-6D26BBAAEAEB.png?ex=6b2fdc5b&is=6b2e8adb&hm=53bae856a6e37d7ac7457a3594d46dd31301530ab2cedde83409b8772c6725e9&';
+const HELP_HOME_IMAGE = 'https://cdn.discordapp.com/attachments/1582771623763771626/1586043375990341652/9CC8CC83-B682-4DCD-9D16-F33F05EFCB6E.png?ex=6b2fdd80&is=6b2e8c00&hm=e615aa273f4afb88096972c72f0e07dc5613cc1dd3d07a036449ec26d09de809&';
 
 // Boutons liste et home : emojis du bot racine (copiés sur ce bot), sinon emoji classique.
 const HELP_LIST_EMOJI = '1585976947056574605';
