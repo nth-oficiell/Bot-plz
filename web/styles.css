@@ -138,8 +138,8 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-3); 
 .user-meta { min-width: 0; }
 .user-name { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .user-role {
-  display: inline-block; margin-top: 2px; font-size: 10px; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;
-  padding: 1px 5px; border-radius: 4px; background: var(--surface-3); color: var(--muted); border: 1px solid var(--border);
+  display: inline-block; margin-top: 2px; font-size: 11.5px; font-weight: 600;
+  padding: 1px 7px; border-radius: 4px; background: var(--surface-3); color: var(--muted); border: 1px solid var(--border);
 }
 .user-role.owner { background: color-mix(in srgb, var(--warn) 12%, transparent); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
 
@@ -704,14 +704,37 @@ body::before {
 
 /* ================= Bannière du serveur Discord en fond =================
  * L'image remplace l'aurore. Un voile de la couleur du thème garde le texte lisible. */
+/* Deux couches : l'image nette en haut, qui se fond dans son propre écho très voilé sur le reste de la page. */
+:root.has-banner body::before, :root.has-banner body::after { content: ""; position: fixed; z-index: -1; pointer-events: none; animation: none; }
 :root.has-banner body::before {
-  inset: 0; animation: none;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--bg) 64%, transparent), color-mix(in srgb, var(--bg) 84%, transparent) 60%),
-    var(--banner) center / cover no-repeat;
+  inset: -60px; filter: blur(28px);
+  background: linear-gradient(color-mix(in srgb, var(--bg) 88%, transparent), color-mix(in srgb, var(--bg) 88%, transparent)), var(--banner) center / cover no-repeat;
 }
-:root.has-banner .toolbar > .muted, :root.has-banner #content > .hint { color: var(--text); }
-:root.has-banner .toolbar > .muted, :root.has-banner #content > .hint, :root.has-banner .back-link { text-shadow: 0 0 10px var(--bg), 0 0 3px var(--bg); }
+:root.has-banner body::after {
+  inset: 0 0 auto; height: min(52vh, 480px);
+  background: var(--banner) center / cover no-repeat;
+  -webkit-mask-image: linear-gradient(#000 38%, transparent); mask-image: linear-gradient(#000 38%, transparent);
+}
+/* En haut de page, la barre s'efface : le titre a sa propre plaque. Dès qu'on descend, elle redevient pleine. */
+:root.has-banner:not(.scrolled) .topbar { background: none; border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root.has-banner .topbar-title { padding: 7px 18px; margin-left: -4px; border-radius: 16px; background: var(--surface); }
+:root.has-banner .layout[data-view="bot"] .topbar-title { padding-left: 8px; }
+:root.has-banner .sidebar { background: color-mix(in srgb, var(--bg) 88%, transparent); }
+:root.has-banner .topbar [data-action="refresh"] { background: var(--surface); }
+:root.has-banner .topbar .search { background: var(--surface); border-color: var(--border-2); }
+:root.has-banner .layout[data-view="overview"] .content { padding-top: clamp(84px, 15vh, 150px); }
+/* Un texte hors d'une carte a son propre fond : il se lit sur n'importe quelle image. */
+:root.has-banner .toolbar > .muted, :root.has-banner #content > .hint, :root.has-banner .back-link {
+  align-self: flex-start; padding: 7px 13px; border-radius: 12px; color: var(--text); background: color-mix(in srgb, var(--bg) 88%, transparent);
+}
+:root.has-banner .back-link { color: var(--accent); }
+@media (max-width: 760px) {
+  :root.has-banner body::after { height: 38vh; }
+  :root.has-banner .topbar-title { flex: 0 1 auto; margin-right: auto; }
+  :root.has-banner .layout[data-view="bot"] .topbar-title { padding-left: 18px; }
+  :root.has-banner .sidebar { background: var(--modal); }
+  :root.has-banner .layout[data-view="overview"] .content { padding-top: 13vh; }
+}
 
 /* ================= Page d'un bot ================= */
 [hidden] { display: none !important; }
@@ -795,8 +818,8 @@ body::before {
 }
 @media (max-width: 560px) { .sec-card { padding: 16px; } .li-items.compact .li { flex-direction: column; align-items: stretch; } }
 :root[data-motion="off"] { .save-bar, .field input.switch, .field input.switch::after { transition: none; } }
-@media (forced-colors: active) { :root.has-banner body::before { display: none; } .field input.switch { -webkit-appearance: auto; appearance: auto; } .field input.switch::after { display: none; } .lc-line { stroke: CanvasText; } }
-@media (prefers-reduced-transparency: reduce) { :root.has-banner body::before { display: none; } }
+@media (forced-colors: active) { :root.has-banner body::before, :root.has-banner body::after { display: none; } .field input.switch { -webkit-appearance: auto; appearance: auto; } .field input.switch::after { display: none; } .lc-line { stroke: CanvasText; } }
+@media (prefers-reduced-transparency: reduce) { :root.has-banner body::before, :root.has-banner body::after { display: none; } }
 
 /* ================= Style ludique =================
  * Fredoka (police ronde, licence SIL dans fredoka-LICENSE.txt) pour les titres, les boutons et les chiffres.
@@ -1014,6 +1037,7 @@ h1, h2, h3, .btn, .btn-discord, .tab, .nav-item, .stat-value, .brand-name, .list
   .modal { border-radius: 26px 26px 0 0; max-height: 90vh; width: 100%; max-width: none; padding-bottom: calc(22px + env(safe-area-inset-bottom)); }
   .stats-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
   .cols { grid-template-columns: minmax(0, 1fr); }
+  .bot-hero .bot-title h3, .bot-hero .bot-title h2, .bot-hero .bot-title .sub { white-space: normal; flex-wrap: wrap; }
 }
 :root[data-motion="off"] .sidebar, :root[data-motion="off"] .menu-scrim { transition: none; }
 
@@ -1026,3 +1050,11 @@ h1, h2, h3, .btn, .btn-discord, .tab, .nav-item, .stat-value, .brand-name, .list
 .sale-row strong { grid-column: 3; grid-row: 1 / 3; font: 600 16px var(--fun); }
 .sale-row .meter { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
 .sale-row .meter i { display: block; height: 100%; border-radius: 3px; background: var(--series-1); }
+
+/* ---------------- sauvegardes et alertes ---------------- */
+.stack { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.stack .f-label small { display: block; margin-top: 2px; }
+.backup-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.backup-form { margin-top: 10px; }
+#backups-card .list { margin-top: 10px; }
+@media (max-width: 600px) { #backups-card .list-row { flex-wrap: wrap; } .backup-acts { justify-content: flex-start; } }

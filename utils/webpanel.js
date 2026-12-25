@@ -1299,6 +1299,7 @@ function readJson(req, max = BODY_MAX) {
   });
 }
 
+const alertTests = new Map();
 async function handle(req, res) {
   const method = String(req.method || 'GET').toUpperCase();
   const url = new URL(req.url || '/', 'http://localhost');
@@ -1438,6 +1439,46 @@ async function handle(req, res) {
     } catch (e) {
       if (!e.status) throw e;
       return json(res, e.status, { error: e.message });
+    }
+  }
+
+  // Alertes en message privé : chacun règle les siennes.
+  if (pathname === '/api/alerts') {
+    const alerts = require('./alerts');
+    if (method === 'GET') return json(res, 200, alerts.prefs(uid));
+    if (method !== 'POST') return json(res, 405, { error: 'Méthode non autorisée.' });
+    const parsed = await readBody();
+    if (!parsed) return;
+    if (parsed.body.test !== true) return json(res, 200, { ok: true, message: 'Alertes enregistrées.', prefs: alerts.setPrefs(uid, parsed.body) });
+    if (Date.now() - (alertTests.get(uid) || 0) < 30000) return json(res, 429, { error: 'Attends 30 secondes avant un nouvel essai.' });
+    alertTests.set(uid, Date.now());
+    try { await alerts.test(clientRef, uid); return json(res, 200, { ok: true, message: 'Message envoyé : regarde ton téléphone.' }); }
+    catch (e) { return json(res, 400, { error: e.code === 50007 ? 'Discord refuse le message : ouvre tes messages privés aux membres d’un serveur où se trouve le bot.' : `Envoi impossible : ${e.message}` }); }
+  }
+
+  // Sauvegardes (owners).
+  if (pathname === '/api/manager/backups') {
+    if (!isOwner) return json(res, 403, { error: 'Réservé aux owners.' });
+    const backups = require('./backups');
+    try {
+      if (method === 'GET') return json(res, 200, url.searchParams.has('name') ? { bots: await backups.bots(url.searchParams.get('name')) } : backups.payload());
+      if (method !== 'POST') return json(res, 405, { error: 'Méthode non autorisée.' });
+      const parsed = await readBody();
+      if (!parsed) return;
+      const { action, name, bot, confirm } = parsed.body;
+      let message = '';
+      if (action === 'make') { const made = await backups.make(); message = `Sauvegarde faite : ${made.files} fichiers.`; }
+      else if (action === 'settings') { backups.configure(parsed.body); message = 'Réglages enregistrés.'; }
+      else if (action === 'send') { await backups.send(clientRef, uid, name); message = 'Envoyée en message privé sur Discord.'; }
+      else if (action === 'delete' && confirm === true) { backups.remove(name); message = 'Sauvegarde supprimée.'; }
+      else if (action === 'restore' && confirm === true) { await backups.restore(name, bot); message = 'Le manager redémarre avec cette sauvegarde. Il revient dans une minute environ.'; }
+      else return json(res, 400, { error: 'Action inconnue.' });
+      if (action !== 'send') logAudit(await actorOf(uid), 'manager', `Sauvegardes : ${{ make: 'nouvelle sauvegarde', settings: 'réglages changés', delete: `${name} supprimée`, restore: `${name} remise${bot ? ` pour le bot n°${bot}` : ''}` }[action]}`);
+      else logAudit(await actorOf(uid), 'manager', `Sauvegardes : ${name} envoyée en message privé`);
+      return json(res, 200, { ok: true, message, backups: backups.payload() });
+    } catch (e) {
+      if (!e.status) console.error('[panel] sauvegardes :', e);
+      return json(res, e.status || 500, { error: e.status ? e.message : 'La sauvegarde a échoué. Regarde la console.' });
     }
   }
 
