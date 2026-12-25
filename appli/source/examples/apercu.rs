@@ -80,6 +80,7 @@ fn main() {
     ctx.set_fonts(kit::fonts(kit::Fonts { body: vec![read(&format!("{inter}Inter-Regular.otf")), read("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")], strong: Some(read(&format!("{inter}Inter-SemiBold.otf"))), mono: Some(read("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")) }));
     let mut set = Settings::default();
     set.put("theme", &theme.as_str().into());
+    if std::env::var("LANGUE").as_deref() == Ok("en") { set.put("langue", &"en".into()); }
     let token = String::from_utf8(http("GET", "/test/token", None, "", false).1).unwrap();
     let banner = std::env::var("BANNIERE").map(|p| read(&p)).unwrap_or_default();
     let mut x = Host { app: App::new(set, true, false, false), ctx, paint: Paint::default(), size: vec2(w, h), time: 1.0, token, mouse: Pos2::ZERO, names: vec![], last: vec![], banner, slow: 0.0 };

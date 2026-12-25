@@ -12,7 +12,7 @@ pub struct Settings {
 
 fn defaults() -> Map<String, Value> {
     json!({
-        "windows": true, "ranger": true, "dessus": false, "ouvrir": "overview", "taille": 100, "animations": true, "verre": 45, "theme": "aurore",
+        "windows": true, "ranger": true, "dessus": false, "ouvrir": "overview", "taille": 100, "animations": true, "verre": 45, "theme": "aurore", "langue": "fr",
         "ile": true, "ile_taille": "normale", "ile_notifs": true, "ile_texte": true, "ile_couleur": "nuit", "ile_pochette": true, "ile_bluetooth": true, "alertes": true, "statut": true, "statut_page": true, "statut_temps": true, "statut_bouton": true, "maj": true, "favoris": [],
     }).as_object().unwrap().clone()
 }
@@ -24,6 +24,7 @@ fn valid(key: &str, v: &Value) -> bool {
         "taille" => v.as_i64().is_some_and(|n| (50..=200).contains(&n)),
         "ile_taille" => matches!(v.as_str(), Some("petite" | "normale" | "grande")),
         "theme" => matches!(v.as_str(), Some("aurore" | "clair")),
+        "langue" => matches!(v.as_str(), Some("fr" | "en")),
         "ile_couleur" => matches!(v.as_str(), Some("nuit" | "violet" | "ocean" | "menthe" | "rose" | "braise" | "noir")),
         "verre" => v.as_i64().is_some_and(|n| (0..=100).contains(&n)),
         "favoris" => v.as_array().is_some_and(|l| l.len() <= 500 && l.iter().all(Value::is_i64)),

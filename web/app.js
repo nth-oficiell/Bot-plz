@@ -2138,7 +2138,16 @@
             <div class="table-scroll"><table><thead><tr><th>Jour</th><th>Arrivées</th><th>Départs</th><th>Messages</th><th>Bans</th><th>Kicks</th><th>Mutes</th></tr></thead><tbody>${rows}</tbody></table></div>
           </details>
           <p class="muted small" style="margin:10px 0 0">Comptés depuis le ${esc(c.since.split('-').reverse().join('/'))}. Gardés 30 jours. Les bans et kicks ne sont comptés que si le bot voit le journal de modération.</p>`}
-      </div>`;
+      </div>${(() => {
+        // Le graphique des commandes (bot Gestion), comme +graphique sur Discord.
+        const cm = c.commands; if (!cm) return '';
+        const total = cm.days.reduce((a, x) => a + x.total, 0);
+        if (!total) return '<div class="card" style="margin-top:14px"><h3 class="card-title">Commandes</h3><div class="muted small">Aucune commande utilisée sur cette période.</div></div>';
+        const max = Math.max(1, ...cm.days.map(x => x.total));
+        const bars = cm.days.map(x => `<div title="${esc(x.day.split('-').reverse().join('/'))} : ${x.total}" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px"><div style="width:70%;min-height:2px;height:${Math.round(120 * x.total / max)}px;background:var(--accent,#5865F2);border-radius:4px 4px 0 0"></div><span class="muted small">${esc(x.day.slice(8))}</span></div>`).join('');
+        const top = cm.top.map(x => `<div class="list-row"><div class="list-main"><div class="list-name">+${esc(x.name)}</div></div><b>${fmtNum(x.count)}</b></div>`).join('');
+        return `<div class="card" style="margin-top:14px"><h3 class="card-title">Commandes</h3><div style="display:flex;gap:2px;height:150px;align-items:stretch;margin:8px 0 12px">${bars}</div><div class="list">${top}</div><p class="muted small" style="margin:10px 0 0">${plural(total, 'commande')} sur la période.</p></div>`;
+      })()}`;
   }
 
   // Thème du site : « Aurore » (sombre violet) par défaut, « Clair » au choix, retenu sur cet appareil.

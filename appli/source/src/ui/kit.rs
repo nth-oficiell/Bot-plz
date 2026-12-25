@@ -226,14 +226,15 @@ pub fn row_box<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R { boxed(ui, 
 
 // ------------------------------------------------------------------ textes
 
-pub fn heading(ui: &mut Ui, t: &str) -> Response { let c = sk(ui).text; let r = ui.add(egui::Label::new(egui::RichText::new(t).font(title(17.0)).color(c))); r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, t)); r }
-pub fn text(ui: &mut Ui, t: impl Into<String>, f: FontId, c: Color32) -> Response { ui.add(egui::Label::new(egui::RichText::new(t).font(f).color(c)).wrap()) }
+pub fn heading(ui: &mut Ui, t: &str) -> Response { let t = &*super::lang::tr(t); let c = sk(ui).text; let r = ui.add(egui::Label::new(egui::RichText::new(t).font(title(17.0)).color(c))); r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, t)); r }
+pub fn text(ui: &mut Ui, t: impl Into<String>, f: FontId, c: Color32) -> Response { let t: String = t.into(); let t = super::lang::tr(&t).into_owned(); ui.add(egui::Label::new(egui::RichText::new(t).font(f).color(c)).wrap()) }
 pub fn hint(ui: &mut Ui, t: impl Into<String>) -> Response { let c = sk(ui).muted; text(ui, t, body(13.0), c) }
 /// Une seule ligne, coupée par « … ».
-pub fn line(ui: &mut Ui, t: impl Into<String>, f: FontId, c: Color32) -> Response { ui.add(egui::Label::new(egui::RichText::new(t).font(f).color(c)).truncate()) }
-pub fn sized(ctx: &egui::Context, t: &str, f: FontId) -> Vec2 { ctx.fonts_mut(|x| x.layout_no_wrap(t.into(), f, Color32::WHITE).size()) }
+pub fn line(ui: &mut Ui, t: impl Into<String>, f: FontId, c: Color32) -> Response { let t: String = t.into(); let t = super::lang::tr(&t).into_owned(); ui.add(egui::Label::new(egui::RichText::new(t).font(f).color(c)).truncate()) }
+pub fn sized(ctx: &egui::Context, t: &str, f: FontId) -> Vec2 { let t = super::lang::tr(t); ctx.fonts_mut(|x| x.layout_no_wrap(t.into_owned(), f, Color32::WHITE).size()) }
 /// Écrit dans un rectangle, coupé par « … » s'il est trop long.
 pub fn put_text(p: &Painter, r: Rect, al: Align2, t: &str, f: FontId, c: Color32) -> Rect {
+    let t = &*super::lang::tr(t);
     let mut job = egui::text::LayoutJob::simple_singleline(t.replace('\n', " "), f, c);
     job.wrap = egui::text::TextWrapping { max_width: r.width().max(0.0), max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
     let g = p.layout_job(job);
@@ -541,7 +542,7 @@ pub fn field(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, t: &mut St
     let e = if f.rows > 1 { egui::TextEdit::multiline(t).desired_rows(f.rows) } else { egui::TextEdit::singleline(t) };
     let pad = if f.rows > 1 { 9 } else { ((36.0 - ui.fonts_mut(|x| x.row_height(&font))) / 2.0).max(0.0) as i8 };
     let out = e.id(fid).font(font).frame(egui::Frame::NONE.inner_margin(Margin { left, right: 13, top: pad, bottom: pad }))
-        .hint_text(egui::RichText::new(f.hint).color(fade(s.muted, 0.82))).password(f.secret).char_limit(f.max).interactive(f.on)
+        .hint_text(egui::RichText::new(super::lang::tr(f.hint).into_owned()).color(fade(s.muted, 0.82))).password(f.secret).char_limit(f.max).interactive(f.on)
         .desired_width(w).min_size(vec2(w, if f.rows > 1 { 0.0 } else { 36.0 })).show(ui);
     let resp = out.response.response;
     let name = if f.name.is_empty() { f.hint } else { f.name };
@@ -760,7 +761,7 @@ pub fn ring(ui: &mut Ui, on: i64, total: i64) {
         for t in [0.0, 1.0] { p.circle_filled(at(t), 6.0, c); }
     }
     p.text(r.center() - vec2(0.0, 7.0), Align2::CENTER_CENTER, on.to_string(), title(34.0), Color32::WHITE);
-    p.text(r.center() + vec2(0.0, 18.0), Align2::CENTER_CENTER, format!("sur {total}"), strong(12.5), rgba(255, 255, 255, 0.92));
+    p.text(r.center() + vec2(0.0, 18.0), Align2::CENTER_CENTER, super::lang::tr(&format!("sur {total}")).into_owned(), strong(12.5), rgba(255, 255, 255, 0.92));
 }
 pub fn spark(p: &Painter, r: Rect, v: &[f64], c: Color32) {
     if v.len() < 2 { return; }
