@@ -536,8 +536,17 @@
       ${maintBlock ? `<div class="fold-stack">${maintBlock}</div>` : ''}`;
   }
 
+  // Bots favoris : gardés sur cet appareil, toujours en haut de la liste.
+  const favs = new Set((() => { try { return JSON.parse(localStorage.getItem('glow-favs') || '[]'); } catch { return []; } })().map(Number));
+  const isFav = id => favs.has(Number(id));
+  function toggleFav(id) {
+    id = Number(id);
+    if (favs.has(id)) favs.delete(id); else favs.add(id);
+    try { localStorage.setItem('glow-favs', JSON.stringify([...favs])); } catch {}
+  }
+
   function filteredBots() {
-    let list = (S.bots || []).slice();
+    let list = (S.bots || []).slice().sort((a, b) => isFav(b.id) - isFav(a.id));
     if (S.filter === 'online') list = list.filter(b => b.state === 'online' || b.state === 'starting');
     else if (S.filter === 'stopped') list = list.filter(b => ['stopped', 'offline', 'no_token'].includes(b.state));
     else if (S.filter === 'expired') list = list.filter(b => b.state === 'expired' || b.state === 'suspended');
@@ -564,6 +573,7 @@
             <h3>${esc(b.name || b.product)}</h3>
             <div class="sub">${esc(b.product)} · n°${esc(b.id)}${b.tag ? ` · ${esc(b.tag)}` : ''}</div>
           </div>
+          <button class="fav-btn${isFav(b.id) ? ' on' : ''}" data-fav="${esc(b.id)}" aria-pressed="${isFav(b.id)}" aria-label="${isFav(b.id) ? 'Retirer des favoris' : 'Épingler en favori'}" title="${isFav(b.id) ? 'Retirer des favoris' : 'Épingler en favori'}">${isFav(b.id) ? '★' : '☆'}</button>
           ${statePill(b.state)}
         </div>
         ${ownerLine}
@@ -2308,6 +2318,9 @@
       go(`#/${viewBtn.dataset.view}`);
       return;
     }
+
+    const favBtn = target.closest('[data-fav]');
+    if (favBtn) { toggleFav(favBtn.dataset.fav); render(); return; }
 
     const actBtn = target.closest('[data-act]');
     if (actBtn) {
