@@ -199,7 +199,7 @@ module.exports = {
         '**2.** Onglet **Bot** : clique sur **Reset Token**, puis copie le token. Ne le donne à personne.',
         '**3.** Toujours dans **Bot**, active les trois **Privileged Gateway Intents**.',
         '**4.** Ici, fais `/changetoken`, choisis ton nouveau bot et colle le token.',
-        '**5.** Invite ton bot sur ton serveur avec le lien que je t’envoie, puis fais `+help` (ou `/help`).',
+        '**5.** Invite-le : onglet **OAuth2**, puis **URL Generator**, coche `bot`, `applications.commands` et **Administrator**, ouvre le lien. Ensuite fais `+help` sur ton serveur.',
         '',
         '-# Un souci ? Ouvre un ticket avec `/ticket`. Tu peux suivre l’état des bots sur la page publique `/statut` du panel.'
       ].join('\n'))
