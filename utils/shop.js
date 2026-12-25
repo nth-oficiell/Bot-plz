@@ -55,14 +55,22 @@ const readProducts = includeHidden => {
         .map(d => d.name).slice(0, 25)
       : [];
   }
-  const names = productsCache.names || [];
+  const names = [...(productsCache.names || []), ...Object.keys(PACKS)];
   return { names, list: includeHidden ? names : names.filter(n => !isHiddenProduct(n)) };
 };
 // Bots achetables (boutique /buybot) : les bots retires de la vente sont masques.
 const products = () => readProducts(false).list;
 // Tous les bots, y compris ceux retires de la vente (/add bot pour les owners).
-const allProducts = () => readProducts(true).names;
-const price = (p, m) => { refreshConfig(); return config.prices[p]?.[m] ?? 0; };
+const allProducts = () => readProducts(true).names.filter(n => !isPack(n));
+// Packs : plusieurs bots vendus ensemble. À l'achat, chaque bot du pack devient un abonnement à part.
+const PACKS = {
+  'Pack Complet': {
+    bots: ['Shield', 'Gestion', 'Sanction', 'Blacklist', 'Giveaway', 'Voice Master'],
+    prices: { 1: 4.5, 2: 9, 3: 13.5, 6: 27, 12: 54 },
+  },
+};
+const isPack = p => Object.prototype.hasOwnProperty.call(PACKS, p);
+const price = (p, m) => { refreshConfig(); if (isPack(p)) return PACKS[p].prices[m] ?? 0; return config.prices[p]?.[m] ?? 0; };
 const durLabel = m => { refreshConfig(); return config.durations.find(d => d.months === m)?.label ?? `${m} mois`; };
 const fmt = n => `${Number(Number(n || 0).toFixed(2))}€`;
 const lineTotal = i => price(i.product, i.months) * i.qty;
@@ -347,11 +355,11 @@ function grantOrder(order) {
       s.reminded1 = false;
       out.push({ sub: s, renewed: true });
     } else {
-      for (let k = 0; k < it.qty; k++) {
+      for (let k = 0; k < it.qty; k++) for (const product of isPack(it.product) ? PACKS[it.product].bots : [it.product]) {
         const s = {
-          id: data.counter++, orderId: order.id, ownerId: order.userId, product: it.product,
+          id: data.counter++, orderId: order.id, ownerId: order.userId, product, pack: isPack(it.product) ? it.product : undefined,
           expiresAt: addMonths(Date.now(), it.months), token: null, name: null, appId: null,
-          code: genCode(), status: runner.metaOf(it.product).defaultStatus ?? { type: 'Playing', text: '', presence: 'online' },
+          code: genCode(), status: runner.metaOf(product).defaultStatus ?? { type: 'Playing', text: '', presence: 'online' },
           expired: false, createdAt: Date.now()
         };
         data.subs.push(s);
@@ -368,7 +376,7 @@ function grantOrder(order) {
 }
 
 module.exports = {
-  bulkOff, sessions, getS, products, allProducts, isHiddenProduct, price, durLabel, fmt, subtotal, total, count, methodLabel, orderId,
+  PACKS, isPack, bulkOff, sessions, getS, products, allProducts, isHiddenProduct, price, durLabel, fmt, subtotal, total, count, methodLabel, orderId,
   coupons, normalizeCode, couponState, couponDiscount, couponLabel, couponModal, maintenanceInfo,
   buildCart, addModal, removeModal, buildRecap, buildValidation, buildRenewPick, buildRenewDur, proofView, grantOrder, shopCatalog
 };

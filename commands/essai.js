@@ -13,11 +13,11 @@ module.exports = {
     .addStringOption(o => o.setName('bot').setDescription('Le bot à essayer').setRequired(true).setAutocomplete(true)),
   autocomplete: i => {
     const q = i.options.getFocused().toString().toLowerCase();
-    return i.respond(S.products().filter(p => p.toLowerCase().includes(q)).slice(0, 25).map(p => ({ name: p, value: p }))).catch(() => {});
+    return i.respond(S.products().filter(p => !S.isPack(p) && p.toLowerCase().includes(q)).slice(0, 25).map(p => ({ name: p, value: p }))).catch(() => {});
   },
   execute: i => {
     const product = i.options.getString('bot');
-    if (!S.products().includes(product)) return i.reply(v2e([text('Ce bot n’est pas disponible à l’essai.')]));
+    if (!S.products().includes(product) || S.isPack(product)) return i.reply(v2e([text('Ce bot n’est pas disponible à l’essai.')]));
     const trials = (data.trials ??= {});
     if (trials[i.user.id]) return i.reply(v2e([text('Tu as déjà utilisé ton essai gratuit. Tu peux acheter un bot avec `/buybot`.')]));
     if (data.subs.some(s => s.ownerId === i.user.id)) return i.reply(v2e([text('L’essai est réservé aux personnes qui n’ont pas encore de bot.')]));
