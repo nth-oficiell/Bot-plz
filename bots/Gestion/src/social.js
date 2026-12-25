@@ -21,33 +21,33 @@ async function marier(i) {
   if (!u || u.bot || u.id === i.user.id) return i.reply(bad('Choisis un autre membre (pas un bot).'));
   if (d.pairs[i.user.id]) return i.reply(bad(`Tu es déjà marié·e avec <@${d.pairs[i.user.id].with}>.`));
   if (d.pairs[u.id]) return i.reply(bad(`<@${u.id}> est déjà marié·e.`));
-  const row = () => new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('wed_yes').setLabel('Oui 💍').setStyle(ButtonStyle.Success), new ButtonBuilder().setCustomId('wed_no').setLabel('Non').setStyle(ButtonStyle.Secondary));
-  const msg = await post(i, { ...box(0xec4899, ['## 💍 Demande en mariage', `<@${i.user.id}> demande <@${u.id}> en mariage !`, '-# Réponse dans les 2 minutes.'], [row()]), allowedMentions: { users: [u.id] } });
+  const row = () => new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('wed_yes').setLabel('Oui ').setStyle(ButtonStyle.Success), new ButtonBuilder().setCustomId('wed_no').setLabel('Non').setStyle(ButtonStyle.Secondary));
+  const msg = await post(i, { ...box(0xec4899, ['## Demande en mariage', `<@${i.user.id}> demande <@${u.id}> en mariage !`, '-# Réponse dans les 2 minutes.'], [row()]), allowedMentions: { users: [u.id] } });
   const col = msg.createMessageComponentCollector({ time: 120_000 });
   col.on('collect', async b => {
     if (b.user.id !== u.id) return b.reply(bad('Seul·e la personne demandée peut répondre.'));
     col.stop('done');
-    if (b.customId === 'wed_no') return b.update(box(0x6b7280, ['## 💔 Demande refusée', `<@${u.id}> a dit non à <@${i.user.id}>.`]));
+    if (b.customId === 'wed_no') return b.update(box(0x6b7280, ['## Demande refusée', `<@${u.id}> a dit non à <@${i.user.id}>.`]));
     const now = Date.now(), dd = wed(i.guildId);
     if (dd.pairs[i.user.id] || dd.pairs[u.id]) return b.update(box(0x6b7280, ['L’un de vous s’est marié entre-temps.']));
     dd.pairs[i.user.id] = { with: u.id, since: now }; dd.pairs[u.id] = { with: i.user.id, since: now }; store.save();
-    return b.update(box(0xec4899, ['## 💒 Vive les mariés !', `<@${i.user.id}> et <@${u.id}> sont maintenant marié·es 🎉`]));
+    return b.update(box(0xec4899, ['## Vive les mariés !', `<@${i.user.id}> et <@${u.id}> sont maintenant marié·es `]));
   });
-  col.on('end', (_, why) => { if (why !== 'done') msg.edit(box(0x6b7280, ['## 💍 Demande expirée', `<@${u.id}> n’a pas répondu.`])).catch(() => {}); });
+  col.on('end', (_, why) => { if (why !== 'done') msg.edit(box(0x6b7280, ['## Demande expirée', `<@${u.id}> n’a pas répondu.`])).catch(() => {}); });
 }
 
 async function divorcer(i) {
   const d = wed(i.guildId), p = d.pairs[i.user.id];
   if (!p) return i.reply(bad('Tu n’es pas marié·e.'));
   delete d.pairs[i.user.id]; delete d.pairs[p.with]; store.save();
-  return i.reply(box(0x6b7280, ['## 💔 Divorce', `<@${i.user.id}> et <@${p.with}> ne sont plus marié·es.`]));
+  return i.reply(box(0x6b7280, ['## Divorce', `<@${i.user.id}> et <@${p.with}> ne sont plus marié·es.`]));
 }
 
 async function couple(i) {
   const u = i.options.getUser('membre') || i.user, p = wed(i.guildId).pairs[u.id];
   if (!p) return i.reply(box(0x6b7280, [`<@${u.id}> n’est pas marié·e.`]));
   const days = Math.floor((Date.now() - p.since) / 86400_000);
-  return i.reply(box(0xec4899, ['## 💞 Couple', `<@${u.id}> ❤️ <@${p.with}>`, `Marié·es depuis le ${day(p.since)} (${days} jour${days > 1 ? 's' : ''})`]));
+  return i.reply(box(0xec4899, ['## Couple', `<@${u.id}> et <@${p.with}>`, `Marié·es depuis le ${day(p.since)} (${days} jour${days > 1 ? 's' : ''})`]));
 }
 
 // ------------------------------------------------------------------ rappels
@@ -64,7 +64,7 @@ async function fire(client, gid, r) {
   timers.delete(r.id);
   store.set(gid, KEY, list(gid).filter(x => x.id !== r.id));
   const ch = await client.channels.fetch(r.channel).catch(() => null);
-  const p = { ...box(0xf59e0b, ['## ⏰ Rappel', r.text, `-# Demandé ${`<t:${Math.floor(r.at / 1000)}:R>`}`]), allowedMentions: { users: [r.user] } };
+  const p = { ...box(0xf59e0b, ['## Rappel', r.text, `-# Demandé ${`<t:${Math.floor(r.at / 1000)}:R>`}`]), allowedMentions: { users: [r.user] } };
   p.components.unshift(new ContainerBuilder().addTextDisplayComponents(td(`<@${r.user}>`)));
   if (ch?.isTextBased?.()) await ch.send(p).catch(() => {});
 }
@@ -83,7 +83,7 @@ async function rappel(i) {
   const r = { id: `${Date.now()}${Math.random().toString(36).slice(2, 6)}`, user: i.user.id, channel: i.channelId, text, at: Date.now(), when: Date.now() + ms };
   store.set(i.guildId, KEY, list(i.guildId).concat(r));
   arm(i.client, i.guildId, r);
-  return i.reply(box(0xf59e0b, ['## ⏰ Rappel noté', `Je te le rappelle <t:${Math.floor(r.when / 1000)}:R> ici.`, `> ${text.replace(/\n/g, '\n> ')}`]));
+  return i.reply(box(0xf59e0b, ['## Rappel noté', `Je te le rappelle <t:${Math.floor(r.when / 1000)}:R> ici.`, `> ${text.replace(/\n/g, '\n> ')}`]));
 }
 
 async function rappels(i) {
@@ -93,7 +93,7 @@ async function rappels(i) {
     store.set(i.guildId, KEY, list(i.guildId).filter(x => x.user !== i.user.id));
     return i.reply(box(0x6b7280, ['Tes rappels sont effacés.']));
   }
-  return i.reply({ ...box(0xf59e0b, ['## ⏰ Tes rappels', mine.length ? mine.map(r => `<t:${Math.floor(r.when / 1000)}:R> — ${r.text.slice(0, 80)}`).join('\n') : 'Aucun rappel.', '-# `+rappels effacer` pour tout effacer.']), flags: V2 | MessageFlags.Ephemeral });
+  return i.reply({ ...box(0xf59e0b, ['## Tes rappels', mine.length ? mine.map(r => `<t:${Math.floor(r.when / 1000)}:R> — ${r.text.slice(0, 80)}`).join('\n') : 'Aucun rappel.', '-# `+rappels effacer` pour tout effacer.']), flags: V2 | MessageFlags.Ephemeral });
 }
 
 module.exports = { marier, divorcer, couple, rappel, rappels, restore, parse };

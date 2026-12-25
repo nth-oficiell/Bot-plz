@@ -41,9 +41,9 @@ async function pendu(i) {
   const menus = () => ['abcdefghijklm', 'nopqrstuvwxyz'].map((set, k) => row(new StringSelectMenuBuilder().setCustomId(`pd_${k}`).setPlaceholder(k ? 'Lettres N à Z' : 'Lettres A à M')
     .addOptions([...set].filter(c => !found.has(c) && !wrong.has(c)).map(c => ({ label: c.toUpperCase(), value: c }))).setDisabled(![...set].some(c => !found.has(c) && !wrong.has(c)))));
   const screen = (end) => view(end === 'win' ? 0x2fa36b : end === 'lose' ? 0xd94a4a : 0x8b7cff, [
-    `## 🪢 Pendu\n${end ? '' : 'Tout le salon peut jouer : choisis une lettre.'}`, '-', STEPS[wrong.size], `# ${shown()}`,
+    `## Pendu\n${end ? '' : 'Tout le salon peut jouer : choisis une lettre.'}`, '-', STEPS[wrong.size], `# ${shown()}`,
     wrong.size ? `-# Lettres fausses : ${[...wrong].join(' ').toUpperCase()} (${wrong.size}/6)` : '-# Aucune erreur pour l’instant.',
-    end === 'win' ? `🎉 Gagné ! Le mot était **${word.toUpperCase()}**.` : end === 'lose' ? `💀 Perdu… Le mot était **${word.toUpperCase()}**.` : null,
+    end === 'win' ? `Gagné ! Le mot était **${word.toUpperCase()}**.` : end === 'lose' ? `Perdu… Le mot était **${word.toUpperCase()}**.` : null,
     ...(end ? [] : menus())]);
   const msg = await post(i, screen());
   const col = msg.createMessageComponentCollector({ idle: IDLE });
@@ -55,7 +55,7 @@ async function pendu(i) {
     await x.update(screen(end)).catch(() => {});
     if (end) col.stop('end');
   });
-  col.on('end', (_, why) => { if (why !== 'end') msg.edit(view(0x6b7280, ['## 🪢 Pendu', `Partie abandonnée. Le mot était **${word.toUpperCase()}**.`])).catch(() => {}); });
+  col.on('end', (_, why) => { if (why !== 'end') msg.edit(view(0x6b7280, ['## Pendu', `Partie abandonnée. Le mot était **${word.toUpperCase()}**.`])).catch(() => {}); });
 }
 
 // ------------------------------------------------------------------ duels (morpion, puissance 4)
@@ -67,7 +67,7 @@ async function duel(i, game) {
   const screen = (end) => view(end ? (end === 'nul' ? 0x6b7280 : 0x2fa36b) : 0x8b7cff, [
     `## ${game.title}\n${nameOf(p1)} ${game.marks[0]}  contre  ${game.marks[1]} ${nameOf(p2)}`, '-',
     ...game.render(g, end),
-    end === 'nul' ? '🤝 Match nul !' : end ? `🏆 **${nameOf(P[end - 1])}** gagne !` : `C’est à **${nameOf(P[turn])}** ${game.marks[turn]} de jouer.`,
+    end === 'nul' ? 'Match nul !' : end ? `**${nameOf(P[end - 1])}** gagne !` : `C’est à **${nameOf(P[turn])}** ${game.marks[turn]} de jouer.`,
     ...game.rows(g, Boolean(end))]);
   const msg = await post(i, { ...screen(), allowedMentions: { users: [p2.id] } });
   const col = msg.createMessageComponentCollector({ idle: IDLE });
@@ -85,17 +85,17 @@ async function duel(i, game) {
 
 const LINES3 = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 const MORPION = {
-  title: '❌ Morpion ⭕', marks: ['❌', '⭕'],
+  title: 'Morpion', marks: ['(X)', '(O)'],
   make: () => Array(9).fill(0),
   play: (b, id, p) => { const k = Number(id.slice(3)); if (!(k >= 0 && k < 9) || b[k]) return false; b[k] = p; return true; },
   winner: b => { for (const [a, c, d] of LINES3) if (b[a] && b[a] === b[c] && b[a] === b[d]) return b[a]; return b.every(Boolean) ? 'nul' : 0; },
   render: () => [],
-  rows: (b, done) => [0, 1, 2].map(r => row(...[0, 1, 2].map(c => { const k = r * 3 + c; return btn(`mp_${k}`, b[k] === 1 ? '❌' : b[k] === 2 ? '⭕' : '·', b[k] === 1 ? ButtonStyle.Danger : b[k] === 2 ? ButtonStyle.Primary : ButtonStyle.Secondary, done || Boolean(b[k])); }))),
+  rows: (b, done) => [0, 1, 2].map(r => row(...[0, 1, 2].map(c => { const k = r * 3 + c; return btn(`mp_${k}`, b[k] === 1 ? 'X' : b[k] === 2 ? 'O' : '·', b[k] === 1 ? ButtonStyle.Danger : b[k] === 2 ? ButtonStyle.Primary : ButtonStyle.Secondary, done || Boolean(b[k])); }))),
 };
 
 const W = 7, H = 6;
 const P4 = {
-  title: '🔴 Puissance 4 🟡', marks: ['🔴', '🟡'],
+  title: 'Puissance 4', marks: ['(rouge)', '(jaune)'],
   make: () => Array.from({ length: H }, () => Array(W).fill(0)),
   play: (b, id, p) => { const c = Number(id.slice(3)); if (!(c >= 0 && c < W)) return false; for (let r = H - 1; r >= 0; r--) if (!b[r][c]) { b[r][c] = p; return true; } return false; },
   winner: b => {

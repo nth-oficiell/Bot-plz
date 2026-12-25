@@ -276,8 +276,30 @@ defs.lockdown = {
       s.lockdown = null;
     }
     store.save();
-    const body = on ? `🔒 **Lockdown activé** : ${done} salon${done > 1 ? 's' : ''} bloqué${done > 1 ? 's' : ''}. Fais \`${prefix(i)}lockdown off\` pour rouvrir.` : `🔓 **Lockdown terminé** : ${done} salon${done > 1 ? 's' : ''} rouvert${done > 1 ? 's' : ''}.`;
+    const body = on ? `**Lockdown activé** : ${done} salon${done > 1 ? 's' : ''} bloqué${done > 1 ? 's' : ''}. Fais \`${prefix(i)}lockdown off\` pour rouvrir.` : `**Lockdown terminé** : ${done} salon${done > 1 ? 's' : ''} rouvert${done > 1 ? 's' : ''}.`;
     return respond(i, { body, ephemeral: false });
+  }
+};
+
+defs.filtre = {
+  name: 'filtre',
+  description: 'Filtre de mots interdits (sanctions de plus en plus fortes)',
+  category: 'protection',
+  perms: P.Administrator,
+  options: b => b.addStringOption(o => o.setName('action').setDescription('Que faire').setRequired(true).addChoices({ name: 'voir', value: 'voir' }, { name: 'ajouter', value: 'ajouter' }, { name: 'retirer', value: 'retirer' }, { name: 'vider', value: 'vider' }))
+    .addStringOption(o => o.setName('mots').setDescription('Mots séparés par des virgules')),
+  execute: i => {
+    if (!panelAllowed(i)) return deny(i);
+    const s = require('../automod').settings(i.guildId);
+    s.words = Array.isArray(s.words) ? s.words : [];
+    const a = i.options.getString('action'), given = (i.options.getString('mots') || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean).slice(0, 50);
+    if ((a === 'ajouter' || a === 'retirer') && !given.length) return fail(i, 'Donne au moins un mot, par exemple : `ajouter mot1, mot2`.');
+    if (a === 'ajouter') s.words = [...new Set([...s.words, ...given])].slice(0, 200);
+    if (a === 'retirer') s.words = s.words.filter(w => !given.includes(w));
+    if (a === 'vider') s.words = [];
+    store.save();
+    const list = s.words.length ? s.words.map(w => `||${w}||`).join(', ') : 'aucun';
+    return respond(i, { body: `## Filtre de mots\n**Mots interdits (${s.words.length}) :** ${list}\n\n**Paliers sur 24 h :** 1re fois message effacé, 2e exclu 10 min, 3e exclu 1 h, 4e et plus exclu 1 jour\n-# Le staff (Gérer les messages) n’est pas filtré.`, ephemeral: true });
   }
 };
 
