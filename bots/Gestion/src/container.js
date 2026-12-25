@@ -306,7 +306,6 @@ const HELP_CATEGORIES = {
       { name: '+editblacklist <@user/ID> <newReason>', desc: "Modifie la raison d'un utilisateur blacklisté" },
       { name: '+leave <ID>', desc: 'Fait quitter le bot du serveur indiqué' },
       { name: '+maincolor [default/hex/couleur/random/discord]', desc: 'Change la couleur globale du bot (tous les serveurs par défaut)' },
-      { name: '+mainhelpbanner <lien/image/default/off>', desc: 'Change la bannière du +help sur tous les serveurs' },
       { name: '+mainprefix <prefix>', desc: 'Change le préfixe global du bot (tous les serveurs par défaut)' },
       { name: '+dm [@user/ID] <message>', desc: 'Envoie un message privé à une personne avec le bot' },
       { name: '+permdesac <ban/guild/role/kick/admin/move/mute/deaf/everyone/webhook>', desc: 'Désactive une permission dangereuse pour tous les rôles du serveur' },
@@ -324,7 +323,6 @@ const HELP_CATEGORIES = {
       { name: '+botconfig', desc: "Modifie d'un coup le profil du bot" },
       { name: '+clearactivity', desc: "Retire immédiatement l'activité actuelle du bot" },
       { name: '+color [default/hex/couleur/random/discord]', desc: 'Change la couleur du bot ou affiche la couleur actuelle' },
-      { name: '+helpbanner <lien/image/default/off>', desc: 'Change la bannière du +help sur ce serveur' },
       { name: '+compet [texte]', desc: 'Définit le statut du bot en compétition' },
       { name: '+dnd [texte]', desc: 'Change le statut du bot en ne pas déranger' },
       { name: '+helptype', desc: "Configure le menu d'aide" },
@@ -515,7 +513,7 @@ function homeContainer(userId, ctx, accent, sep) {
 }
 
 // Image du help (lien direct). Vide : on reprend l'image réglée dans le bot.
-const HELP_HOME_IMAGE = 'https://cdn.discordapp.com/attachments/1582771623763771626/1586015959418937396/IMG_9103.png?ex=6b2fc3f7&is=6b2e7277&hm=62ab0b28929dda9350db700fe08d5d10f21471e4bb0228728ea122cefe78dfd7&';
+const HELP_HOME_IMAGE = 'https://cdn.discordapp.com/attachments/1582771623763771626/1586042146702762185/C69BF04E-E8EB-477D-9195-6D26BBAAEAEB.png?ex=6b2fdc5b&is=6b2e8adb&hm=53bae856a6e37d7ac7457a3594d46dd31301530ab2cedde83409b8772c6725e9&';
 
 // Boutons liste et home : emojis du bot racine (copiés sur ce bot), sinon emoji classique.
 const HELP_LIST_EMOJI = '1585976947056574605';
@@ -559,11 +557,9 @@ function renderHelp(userId, key = 'home', ctx = {}) {
   const sep = () => new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true);
   const accent = ownerMod.accentFor(ctx.guild?.id); // couleur uniquement si +maincolor / +color
   const banner = paint(accent);
-  const chosen = ownerMod.helpBannerFor(ctx.guild?.id); // +helpbanner / +mainhelpbanner
-  const image = chosen === undefined ? (HELP_HOME_IMAGE || config.helpGif) : chosen;
-  if (image) {
+  if (HELP_HOME_IMAGE || config.helpGif) {
     banner.addMediaGalleryComponents(
-      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(image)),
+      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(HELP_HOME_IMAGE || config.helpGif)),
     );
   } else {
     banner.addTextDisplayComponents(new TextDisplayBuilder().setContent('## __✨ Glow Bots__'));
