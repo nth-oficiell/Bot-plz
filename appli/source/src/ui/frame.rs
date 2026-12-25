@@ -4,7 +4,12 @@ use egui::{pos2, vec2, Align2, Color32, Key, Margin, Modifiers, Rect, Sense, Ui,
 
 const GAP: f32 = 12.0;
 /// La plus récente en premier. À compléter à chaque version.
-const NEWS: [(&str, &[(&str, &str, &str)]); 7] = [
+const NEWS: [(&str, &[(&str, &str, &str)]); 8] = [
+    ("3.3.1", &[
+        (ico::SLIDERS, "Plus fluide", "Le fond et son flou ne sont plus redessinés à chaque image : l’appli rame beaucoup moins."),
+        (ico::SLIDERS, "Clic droit sur l’île", "Il ouvre directement les réglages de l’île."),
+        (ico::SLIDERS, "Si l’appli plante", "Une fenêtre montre l’erreur : envoie une capture pour qu’on corrige."),
+    ]),
     ("3.3.0", &[
         (ico::PEN, "Créateur de messages", "Nouvelle page Messages : écris un message (titre, texte, couleur, image, bouton), regarde l’aperçu, puis le bot l’envoie dans le salon choisi."),
     ]),

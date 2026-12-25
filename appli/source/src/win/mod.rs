@@ -82,6 +82,11 @@ pub fn random<const N: usize>() -> [u8; N] {
 }
 
 /// Depuis un autre fil : ramène la fenêtre devant.
+/// Ouvre la fenêtre sur les réglages de l'appli (là où est l'île).
+pub fn send_settings() {
+    let h = HWND(UI.load(Ordering::SeqCst) as *mut _);
+    if !h.is_invalid() { unsafe { let _ = PostMessageW(Some(h), WM_SHOW, WPARAM(1), LPARAM(0)); } }
+}
 pub fn send_show() {
     let h = HWND(UI.load(Ordering::SeqCst) as *mut _);
     if !h.is_invalid() { unsafe { let _ = PostMessageW(Some(h), WM_SHOW, WPARAM(0), LPARAM(0)); } }

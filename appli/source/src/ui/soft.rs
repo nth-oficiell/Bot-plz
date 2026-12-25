@@ -18,10 +18,12 @@ pub fn tint(c: [f32; 3], dark: bool) -> [f32; 3] {
     let c = c.map(|x| (x * z).min(150.0));
     if dark { [c[0] + 5.0, c[1] + 4.0, c[2] + 11.0] } else { c.map(|x| 255.0 - x) }
 }
-fn frost(out: &[[f32; 3]], z: f32, w: usize, h: usize, dark: bool) -> Tex {
+/// `p` et `old` : des brouillons gardés d'une image à l'autre, pour ne pas reprendre de la mémoire à chaque fois.
+fn frost(out: &[[f32; 3]], z: f32, w: usize, h: usize, dark: bool, p: &mut Vec<[f32; 3]>, old: &mut Vec<[f32; 3]>, mut px: Vec<Color32>) -> Tex {
     let f = ((4.0 * z).round() as usize).max(2);
     let (tw, th) = (w.div_ceil(f), h.div_ceil(f));
-    let mut p = vec![[0.0f32; 3]; tw * th];
+    p.clear();
+    p.resize(tw * th, [0.0; 3]);
     for y in 0..th { for x in 0..tw {
         // Un pixel sur deux suffit : le flou lisse le reste.
         let (mut sum, mut n) = ([0.0; 3], 0.0);
@@ -30,7 +32,8 @@ fn frost(out: &[[f32; 3]], z: f32, w: usize, h: usize, dark: bool) -> Tex {
     } }
     const R: i32 = 2;
     for _ in 0..3 { for across in [true, false] {
-        let old = p.clone();
+        old.clear();
+        old.extend_from_slice(p);
         let (len, lines) = if across { (tw, th) } else { (th, tw) };
         let at = |l: usize, k: i32| { let k = k.clamp(0, len as i32 - 1) as usize; if across { l * tw + k } else { k * tw + l } };
         for l in 0..lines { for k in 0..len as i32 {
@@ -39,17 +42,20 @@ fn frost(out: &[[f32; 3]], z: f32, w: usize, h: usize, dark: bool) -> Tex {
             p[at(l, k)] = sum.map(|x| x / (2 * R + 1) as f32);
         } }
     } }
-    let px = p.into_iter().map(|c| { let c = tint(c, dark).map(|x| x.round() as u8); Color32::from_rgb(c[0], c[1], c[2]) }).collect();
+    px.clear();
+    px.extend(p.iter().map(|&c| { let c = tint(c, dark).map(|x| x.round() as u8); Color32::from_rgb(c[0], c[1], c[2]) }));
     Tex { w: tw, h: th, px, sx: w as f32 / f as f32, sy: h as f32 / f as f32 }
 }
 
+#[derive(Clone)]
 pub struct Tex { w: usize, h: usize, px: Vec<Color32>, sx: f32, sy: f32 }
 #[derive(Default)]
-pub struct Paint { pub tex: HashMap<TextureId, Tex>, out: Vec<[f32; 3]> }
+pub struct Paint { pub tex: HashMap<TextureId, Tex>, out: Vec<[f32; 3]>, p: Vec<[f32; 3]>, old: Vec<[f32; 3]>, spare: Vec<Vec<Color32>>, bg_key: u64, bg: Vec<[f32; 3]>, bg_frost: Option<Tex> }
 impl Paint {
     pub fn set(&mut self, id: TextureId, d: &ImageDelta) {
         let egui::ImageData::Color(i) = &d.image;
         let [w, h] = i.resolution();
+        self.bg_key = 0;
         match d.pos {
             None => { self.tex.insert(id, Tex { w, h, px: i.pixels().to_vec(), sx: w as f32, sy: h as f32 }); }
             Some([x, y]) => if let Some(t) = self.tex.get_mut(&id) { for j in 0..h { for k in 0..w { t.px[(y + j) * t.w + x + k] = i.pixels()[j * w + k]; } } }
@@ -72,17 +78,36 @@ impl Paint {
             if clip[0] >= clip[2] || clip[1] >= clip[3] { continue; }
             let from = match m.texture_id {
                 TextureId::User(n) if n < 2 => {
-                    if back.as_ref().is_none_or(|b| b.0 != m.texture_id) {
+                    if back.is_none() && fresh.is_none() {
+                        // Le fond sous les premières cartes ne bouge presque jamais : on le garde, avec son flou, d'une image à l'autre.
+                        let key = sum(&ready, m.texture_id, w, h, z);
+                        if key == self.bg_key && self.bg.len() == out.len() && self.bg_frost.is_some() {
+                            out.copy_from_slice(&self.bg);
+                            back = self.bg_frost.clone().map(|t| (m.texture_id, t));
+                        } else {
+                            self.fill(&mut out, w, z, &ready, None, None);
+                            let px = self.spare.pop().unwrap_or_default();
+                            let t = frost(&out, z, w, h, n == 1, &mut self.p, &mut self.old, px);
+                            self.bg.clear();
+                            self.bg.extend_from_slice(&out);
+                            self.bg_frost = Some(t.clone());
+                            self.bg_key = key;
+                            back = Some((m.texture_id, t));
+                        }
+                        ready.clear();
+                    } else if back.as_ref().is_none_or(|b| b.0 != m.texture_id) {
                         self.fill(&mut out, w, z, &ready, back.as_ref().map(|b| &b.1), fresh.as_ref());
                         ready.clear();
-                        back = Some((m.texture_id, frost(&out, z, w, h, n == 1)));
+                        let px = back.take().map(|b| b.1.px).or_else(|| self.spare.pop()).unwrap_or_default();
+                        back = Some((m.texture_id, frost(&out, z, w, h, n == 1, &mut self.p, &mut self.old, px)));
                     }
                     1
                 }
                 TextureId::User(n) => {
                     self.fill(&mut out, w, z, &ready, back.as_ref().map(|b| &b.1), fresh.as_ref());
                     ready.clear();
-                    fresh = Some(frost(&out, z, w, h, n == 3));
+                    let px = fresh.take().map(|t| t.px).or_else(|| self.spare.pop()).unwrap_or_default();
+                    fresh = Some(frost(&out, z, w, h, n == 3, &mut self.p, &mut self.old, px));
                     2
                 }
                 _ => 0,
@@ -90,6 +115,8 @@ impl Paint {
             ready.push((m, from, clip));
         }
         self.fill(&mut out, w, z, &ready, back.as_ref().map(|b| &b.1), fresh.as_ref());
+        // Les tampons du verre resservent à l'image suivante.
+        self.spare = back.map(|b| b.1.px).into_iter().chain(fresh.map(|t| t.px)).collect();
         self.out = out;
         &self.out
     }
@@ -107,6 +134,19 @@ impl Paint {
         };
         std::thread::scope(|s| { for _ in 1..cores { s.spawn(work); } work(); });
     }
+}
+
+/// Une empreinte de ce qui est peint avant le premier verre, pour savoir si le fond a changé.
+fn sum(list: &[(&egui::Mesh, usize, [i32; 4])], glass: TextureId, w: usize, h: usize, z: f32) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut s = std::collections::hash_map::DefaultHasher::new();
+    (w, h, z.to_bits(), glass).hash(&mut s);
+    for (m, _, clip) in list {
+        (m.texture_id, clip, m.indices.len()).hash(&mut s);
+        m.indices.hash(&mut s);
+        for v in &m.vertices { (v.pos.x.to_bits(), v.pos.y.to_bits(), v.uv.x.to_bits(), v.uv.y.to_bits(), v.color.to_array()).hash(&mut s); }
+    }
+    s.finish().max(1)
 }
 
 /// Peint un maillage dans une bande de l'image, qui commence à la ligne `top`.
@@ -191,6 +231,8 @@ impl Tex {
 }
 
 /// Les pixels en 0x00RRGGBB, pour Windows.
-pub fn bgra(px: &[[f32; 3]]) -> Vec<u32> {
-    px.iter().map(|p| { let c = |x: f32| x.clamp(0.0, 255.0) as u32; c(p[0]) << 16 | c(p[1]) << 8 | c(p[2]) }).collect()
+/// Remplit `to` sans reprendre de mémoire quand la taille ne change pas.
+pub fn bgra(px: &[[f32; 3]], to: &mut Vec<u32>) {
+    to.clear();
+    to.extend(px.iter().map(|p| { let c = |x: f32| x.clamp(0.0, 255.0) as u32; c(p[0]) << 16 | c(p[1]) << 8 | c(p[2]) }));
 }

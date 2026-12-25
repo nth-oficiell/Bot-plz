@@ -24,6 +24,7 @@ static ON: AtomicBool = AtomicBool::new(false);
 static FULL: AtomicBool = AtomicBool::new(false);
 static PLAY: OnceLock<Sender<Do>> = OnceLock::new();
 static OPEN: OnceLock<fn()> = OnceLock::new();
+static SETTINGS: OnceLock<fn()> = OnceLock::new();
 const WM_CHANGED: u32 = WM_APP + 10;
 static ZOOM: AtomicIsize = AtomicIsize::new(100);
 static NOTIFS: AtomicBool = AtomicBool::new(true);
@@ -91,9 +92,11 @@ pub fn tune(size: &str, notifs: bool, words: bool, theme: &str, cover: bool, blu
     if !h.is_invalid() { unsafe { let _ = PostMessageW(Some(h), WM_DISPLAYCHANGE, WPARAM(0), LPARAM(0)); } }
 }
 
-pub fn start(on: bool, open: fn()) {
+/// `settings` : le clic droit sur l'île ouvre ses réglages.
+pub fn start(on: bool, open: fn(), settings: fn()) {
     ON.store(on, Ordering::SeqCst);
     let _ = OPEN.set(open);
+    let _ = SETTINGS.set(settings);
     std::thread::spawn(|| unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         if let Err(e) = run() { let _ = win_log(&format!("île : {e}")); }
@@ -240,6 +243,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             }
             LRESULT(0)
         }
+        WM_RBUTTONUP => { if let Some(o) = SETTINGS.get() { o() } LRESULT(0) }
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
         WM_DISPLAYCHANGE | WM_DPICHANGED | WM_SETTINGCHANGE => { with(&mut |i| { let _ = i.place(); i.minute = 99; i.tick(); }); LRESULT(0) }
         _ => DefWindowProcW(h, m, wp, lp),
