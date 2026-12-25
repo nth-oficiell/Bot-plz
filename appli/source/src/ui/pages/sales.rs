@@ -69,5 +69,13 @@ impl App {
         let end = match o["status"].as_str().unwrap_or("") { "accepted" => format!("{}, {}", s(&o["method"]), ago(i(&o["at"]))), "awaiting_payment" => "Pas encore payée".into(), "awaiting_proof" => "Attend la capture".into(), "proof_sent" => "À accepter sur Discord".into(), _ => String::new() };
         let (name, pic) = (s(&o["user"]["name"]), s(&o["user"]["avatar"]));
         self.list_row(ui, |a, ui| { let (r, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover()); let q = ui.painter().clone(); a.face(&q, r, &pic, &name); }, &name, &sub, 150.0, |_, ui| Self::side(ui, &euros(n(&o["total"])), &end));
+        if o["status"] == "accepted" && self.owner() {
+            let id = s(&o["id"]);
+            if btn("Rembourser").small().danger().enabled(!self.is_busy("refund")).show(ui).clicked() {
+                self.confirm("Rembourser cette commande ?", format!("La commande {id} de {name} sort des ventes, ses bots s’arrêtent et le client reçoit un message. L’argent, tu le rends toi-même."), "Rembourser", true, move |a| {
+                    a.post("refund", "/api/refund", json!({ "id": id }), |a, _| { a.due_sales = 0.0; a.toast("Commande remboursée, client prévenu.", Tone::Ok); });
+                });
+            }
+        }
     }
 }
