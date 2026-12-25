@@ -247,6 +247,12 @@ async function start(sub) {
     globalThis.__glowEmojis = require('./appEmojis');
     if (!require('./botsettings').BLOCKED.has(sub.product)) guildstats.attach(sub, client);
     guildconf.attach(client, sub, dir);
+    // /owner et <préfixe>owner sur tous les bots qui ne les ont pas déjà (Gestion a les siens).
+    if (!/^Gestion$/.test(sub.product) && !require('./botsettings').BLOCKED.has(sub.product)) {
+      const botowners = require('./botowners');
+      if (!commands.has('owner')) commands.set('owner', botowners.slash(sub, dir));
+      botowners.attachPrefix(client, sub, dir);
+    }
     client.slashNames = [...commands.keys()];
     client.supportNotice = (user, channel) => sendSupportOnce(sub, user, channel);
     client.on(Events.Error, e => {
