@@ -1,33 +1,75 @@
 const store = require('./store');
 
-// Temps passé en vocal, par serveur et par membre (en millisecondes).
+// Temps passé en vocal, par serveur et par membre (en millisecondes), et temps passé
+// en vocal à deux (duos). Le salon AFK ne compte pas.
 const KEY = 'voicestats';
-const live = new Map(); // `${guildId}:${userId}` -> début de la session en cours
+const live = new Map();     // `${guildId}:${userId}` -> début de la session en cours
+const chMembers = new Map(); // `${guildId}:${channelId}` -> Set(userId) présents
+const pairLive = new Map();  // `${guildId}:${a}|${b}` -> début du duo en cours
 let saveTimer = null;
 const saveSoon = () => { if (!saveTimer) saveTimer = setTimeout(() => { saveTimer = null; store.save(); }, 30000); };
 
+const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
 function add(guildId, userId, ms) {
   if (ms <= 0) return;
-  const s = store.get(guildId, KEY, { users: {}, since: Date.now() });
+  const s = store.get(guildId, KEY, { users: {}, duos: {}, since: Date.now() });
   s.users[userId] = (s.users[userId] || 0) + ms;
   saveSoon();
+}
+function addDuo(guildId, pk, ms) {
+  if (ms <= 0) return;
+  const s = store.get(guildId, KEY, { users: {}, duos: {}, since: Date.now() });
+  s.duos = s.duos || {};
+  s.duos[pk] = (s.duos[pk] || 0) + ms;
+  saveSoon();
+}
+
+const realChannel = (guild, id) => (id && id !== guild.afkChannelId ? id : null);
+
+function enter(guild, userId, channelId, now) {
+  const setKey = `${guild.id}:${channelId}`;
+  const set = chMembers.get(setKey) || new Set();
+  for (const other of set) if (other !== userId) pairLive.set(`${guild.id}:${pairKey(userId, other)}`, now);
+  set.add(userId);
+  chMembers.set(setKey, set);
+}
+function leave(guild, userId, channelId, now) {
+  const setKey = `${guild.id}:${channelId}`;
+  const set = chMembers.get(setKey);
+  if (!set) return;
+  set.delete(userId);
+  for (const other of set) {
+    const lk = `${guild.id}:${pairKey(userId, other)}`;
+    const start = pairLive.get(lk);
+    if (start != null) { addDuo(guild.id, pairKey(userId, other), now - start); pairLive.delete(lk); }
+  }
+  if (!set.size) chMembers.delete(setKey);
 }
 
 function onVoiceState(oldState, newState) {
   const member = newState.member || oldState.member;
   if (!member || member.user.bot) return;
-  const k = `${member.guild.id}:${member.id}`;
-  const was = !!oldState.channelId && oldState.channelId !== member.guild.afkChannelId;
-  const now = !!newState.channelId && newState.channelId !== member.guild.afkChannelId;
-  if (was && !now) { add(member.guild.id, member.id, Date.now() - (live.get(k) || Date.now())); live.delete(k); }
-  if (now && !live.has(k)) live.set(k, Date.now());
+  const guild = member.guild;
+  const now = Date.now();
+  const k = `${guild.id}:${member.id}`;
+  const from = realChannel(guild, oldState.channelId);
+  const to = realChannel(guild, newState.channelId);
+  if (from === to) return; // simple mute/deaf, rien à changer
+
+  if (from) { add(guild.id, member.id, now - (live.get(k) || now)); live.delete(k); leave(guild, member.id, from, now); }
+  if (to) { live.set(k, now); enter(guild, member.id, to, now); }
 }
 
 // Au démarrage : reprendre les membres déjà en vocal.
 function resume(client) {
+  const now = Date.now();
   for (const g of client.guilds.cache.values()) {
     for (const vs of g.voiceStates.cache.values()) {
-      if (vs.channelId && vs.channelId !== g.afkChannelId && !vs.member?.user.bot) live.set(`${g.id}:${vs.id}`, Date.now());
+      const ch = realChannel(g, vs.channelId);
+      if (!ch || vs.member?.user.bot) continue;
+      live.set(`${g.id}:${vs.id}`, now);
+      enter(g, vs.id, ch, now);
     }
   }
 }
@@ -35,11 +77,17 @@ function resume(client) {
 function totals(guildId) {
   const users = { ...(store.peek(guildId, KEY)?.users || {}) };
   const t = Date.now();
-  for (const [k, start] of live) {
-    const [g, u] = k.split(':');
-    if (g === guildId) users[u] = (users[u] || 0) + (t - start);
-  }
+  for (const [k, start] of live) { const [g, u] = k.split(':'); if (g === guildId) users[u] = (users[u] || 0) + (t - start); }
   return users;
+}
+function duoTotals(guildId) {
+  const duos = { ...(store.peek(guildId, KEY)?.duos || {}) };
+  const t = Date.now();
+  for (const [k, start] of pairLive) {
+    const i = k.indexOf(':'); const g = k.slice(0, i), pk = k.slice(i + 1);
+    if (g === guildId) duos[pk] = (duos[pk] || 0) + (t - start);
+  }
+  return duos;
 }
 
 function fmt(ms) {
@@ -49,4 +97,4 @@ function fmt(ms) {
   return `${m} min`;
 }
 
-module.exports = { onVoiceState, resume, totals, fmt, live };
+module.exports = { onVoiceState, resume, totals, duoTotals, fmt, live };
