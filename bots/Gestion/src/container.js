@@ -341,6 +341,7 @@ const HELP_CATEGORIES = {
     description: 'Rolemenu et rôles automatiques',
     commands: [
       { name: '+rolemenu', desc: 'Crée un menu de rôles (boutons, sélecteur ou réactions) avec container personnalisé' },
+      { name: '+msgrole', desc: 'Pareil que +rolemenu, avec une image ou un GIF en haut du message' },
       { name: '+soutien', desc: 'Configure les rôles donnés selon le statut Discord et le tag du serveur' },
       { name: '+addrole <@user/ID> <rôle>', desc: 'Donne un rôle à un membre' },
       { name: '+antiaddrole <add/remove/clear/list> <@role>', desc: 'Empêche l\'ajout d\'un rôle via addrole' },
@@ -689,6 +690,10 @@ async function runCommand(message, cmd, parts) {
   if (cmd === 'rolemenu') {
     if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id) && !message.member?.permissions?.has(PermissionFlagsBits.ManageRoles)) return;
     return require('./rolemenu').open(message).catch((e) => console.error('[+rolemenu]', e));
+  }
+  if (cmd === 'msgrole') {
+    if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id) && !message.member?.permissions?.has(PermissionFlagsBits.ManageRoles)) return;
+    return require('./rolemenu').openWithImage(message).catch((e) => console.error('[+msgrole]', e));
   }
   if (cmd === 'soutien') {
     if (!isAllowed(message.member, message.author.id)) return;
