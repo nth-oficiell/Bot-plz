@@ -173,9 +173,12 @@ defs.loupgarou = {
   name: 'loupgarou',
   description: 'Lancer une partie de loup-garou dans ce salon (4 à 16 joueurs)',
   category: 'fun',
+  options: b => b.addStringOption(o => o.setName('action').setDescription('Lancer par défaut').addChoices(
+    { name: 'Lancer une partie', value: 'lancer' }, { name: 'Arrêter la partie', value: 'arreter' },
+  )),
   execute: i => {
-    if (!i.isChatInputCommand?.()) return respond(i, { body: 'Lance la partie avec la commande slash `/loupgarou`.' });
-    return require('../loupgarou').start(i);
+    const lg = require('../loupgarou');
+    return i.options.getString('action') === 'arreter' ? lg.stop(i) : lg.start(i);
   }
 };
 
