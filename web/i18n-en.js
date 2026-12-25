@@ -200,7 +200,38 @@ window.GLOW_EN = {
 };
 (function () {
   const EN = window.GLOW_EN;
-  const tr = s => { const k = s.trim(); return EN[k] ? s.replace(k, EN[k]) : null; };
+  // Les phrases avec des nombres ou des noms : des motifs, essayés quand la phrase exacte n'est pas connue.
+  const NOUN = { bot: 'bot', serveur: 'server', membre: 'member', client: 'client', vente: 'sale', erreur: 'error', fichier: 'file', dossier: 'folder', jour: 'day', heure: 'hour', semaine: 'week', mois: 'month', an: 'year', ticket: 'ticket', message: 'message', personne: 'person', commande: 'order', salon: 'channel', 'rôle': 'role', 'cœur': 'core', utilisateur: 'user', sauvegarde: 'backup', image: 'image', minute: 'minute', seconde: 'second', renouvellement: 'renewal', alerte: 'alert', invitation: 'invite', manquante: 'missing', 'vendu': 'sold', 'renouvelé': 'renewed', 'affichée': 'shown', 'connectée': 'online', 'personnes connectées': 'people online', 'personne connectée': 'person online' };
+  const NUM = '(\\d[\\d\\s\\u202f\\u00a0.,]*)';
+  const WORDS = Object.keys(NOUN).sort((a, b) => b.length - a.length).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const UNIT = new RegExp(NUM + '\\s(' + WORDS + ')(?:s|\\(s\\))?(?![\\p{L}])', 'gu');
+  const en = (n, w) => { const one = /^1$/.test(n.replace(/[\s\u202f\u00a0]/g, '')); const x = NOUN[w]; if (/^(sold|renewed|missing|shown|online)$/.test(x) || / /.test(x)) return n + ' ' + (one || !x.startsWith('person') ? x : x); return n + ' ' + (one ? x : x === 'person' ? 'people' : x + 's'); };
+  const units = t => t.replace(UNIT, (_, n, w) => en(n.trim(), w));
+  const AGO = { min: 'min', h: 'h', j: 'd' };
+  const PAT = [
+    [/^il y a (\d+) (min|h|j)$/, (_, n, u) => `${n} ${AGO[u]} ago`],
+    [/^à l['’]instant$/, () => 'just now'],
+    [/^dans (\d+) (min|h|j)$/, (_, n, u) => `in ${n} ${AGO[u]}`],
+    [new RegExp('^' + NUM + ' sur ' + NUM + '$'), (_, a, b) => `${a.trim()} of ${b.trim()}`],
+    [new RegExp('^sur ' + NUM + '$'), (_, a) => `of ${a.trim()}`],
+    [/^(.+) au travail, (.+) qui dor(?:t|ment)\.$/, (_, a, b) => `${units(a)} at work, ${b} asleep.`],
+    [/^Expire le (.+)$/, (_, d) => `Expires on ${d}`],
+    [/^Expiré le (.+)$/, (_, d) => `Expired on ${d}`],
+    [/^(.+) par rapport au mois dernier$/, (_, a) => `${a} vs last month`],
+    [/^(.+) laissés? de côté : trop gros ou illisibles?$/, (_, a) => `${units(a)} skipped: too big or unreadable`],
+    [new RegExp('^dans ' + NUM + ' (serveur)s?$'), (_, n, w) => `in ${en(n.trim(), w)}`],
+    [/^Il reste (.+)$/, (_, a) => `${units(a)} left`],
+    [/^(.+) restants?$/, (_, a) => `${units(a)} left`],
+    [new RegExp('^' + NUM + ' (?:bot|bots|bot\\(s\\)) en ligne$'), (_, n) => `${n.trim()} online`],
+  ];
+  const fallback = k => {
+    for (const [re, f] of PAT) if (re.test(k)) return k.replace(re, f);
+    // Seulement des nombres, des noms connus et de la ponctuation : on traduit chaque morceau.
+    const u = units(k);
+    if (UNIT.test(k) && !/[a-zà-ÿœ]{2,}/i.test(u.replace(new RegExp(Object.values(NOUN).map(x => x + 's?').concat(['people']).join('|'), 'g'), ''))) return u;
+    return null;
+  };
+  const tr = s => { const k = s.trim(); if (!k) return null; const t = EN[k] || (/\d|instant/.test(k) ? fallback(k) : null); return t ? s.replace(k, t) : null; };
   function walk(root) {
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n; (n = w.nextNode());) { const t = tr(n.nodeValue); if (t) n.nodeValue = t; }
