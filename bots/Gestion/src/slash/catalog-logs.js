@@ -38,6 +38,13 @@ setter('boostlog', 'boostlog', 'logs boost');
 setter('embedlog', 'embedlog', 'logs embeds');
 setter('setalerte', 'alerteperm', "salon d'alerte");
 setter('setsuggest', 'suggestions', 'salon suggestions');
+setter('joinlog', 'joinlog', 'logs arrivées et départs');
+setter('voicelog', 'voicelog', 'logs vocal');
+setter('rolelog', 'rolelog', 'logs rôles');
+setter('channellog', 'channellog', 'logs salons');
+setter('memberlog', 'memberlog', 'logs membres');
+setter('invitelog', 'invitelog', 'logs invitations');
+setter('serverlog', 'serverlog', 'logs serveur');
 
 defs.presetlogs = {
   name: 'presetlogs',
@@ -61,6 +68,13 @@ defs.presetlogs = {
       ['logs-boost', 'boostlog'],
       ['logs-ticket', 'ticketlog'],
       ['logs-embed', 'embedlog'],
+      ['logs-arrivees', 'joinlog'],
+      ['logs-vocal', 'voicelog'],
+      ['logs-roles', 'rolelog'],
+      ['logs-salons', 'channellog'],
+      ['logs-membres', 'memberlog'],
+      ['logs-invitations', 'invitelog'],
+      ['logs-serveur', 'serverlog'],
     ];
     for (const [name, type] of channels) {
       const ch = await guild.channels.create({ name: `🗂️・${name}`, type: ChannelType.GuildText, parent: category.id, permissionOverwrites: hidden });

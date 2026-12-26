@@ -1,6 +1,7 @@
 module.exports = {
   name: 'guildMemberAdd',
   async execute(member) {
+    require('../src/morelogs').join(member);
     const safe = async (label, fn) => {
       try { return await fn(); } catch (e) { console.error(`[${label}]`, e); return false; }
     };

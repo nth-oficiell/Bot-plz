@@ -5,6 +5,7 @@ const ticketrun = require('../src/ticketrun');
 module.exports = {
   name: 'guildMemberRemove',
   async execute(member) {
+    require('../src/morelogs').leave(member);
     try { require('../src/salonsroles').onLeave(member); } catch (e) { console.error('[rolesave]', e); }
     try { require('../src/invites').onLeave(member); } catch (e) { console.error('[invites]', e); }
     try { await leave.onLeave(member); } catch (e) { console.error('[leave]', e); }
