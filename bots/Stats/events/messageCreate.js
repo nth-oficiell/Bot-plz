@@ -16,12 +16,13 @@ module.exports = {
     const cmd = ALIASES[(args.shift() || '').toLowerCase()];
     if (!cmd) return;
     if (client.commandGate && !(await client.commandGate(message, { u: 'stats', t: 'serveur', help: 'help' }[cmd]))) return;
-    const send = p => message.channel.send(p).catch(() => {});
+    const send = p => message.channel.send(p).catch(e => console.error('[stats] envoi', e.message));
     if (cmd === 'help') return send(views.help(prefix));
-    if (cmd === 't') return send(views.guild(message.guild, 'g'));
+    if (cmd === 't') { message.channel.sendTyping().catch(() => {}); return send(await views.guild(message.guild, 'g')); }
     const id = args[0]?.match(/^<@!?(\d{17,20})>$|^(\d{17,20})$/);
     const member = id ? await message.guild.members.fetch(id[1] || id[2]).catch(() => null) : message.member;
     if (!member) return send(views.note('Ce membre n’est pas sur le serveur.'));
-    return send(views.user(member, 'g'));
+    message.channel.sendTyping().catch(() => {});
+    return send(await views.user(member, 'g'));
   },
 };
