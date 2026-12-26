@@ -18,6 +18,8 @@ const MENU_OPTIONS = [
   { label: 'Modifier le temps du giveaway', value: 'end' },
   { label: 'Modifier le nombre de gagnants', value: 'winners' },
   { label: 'Modifier le rôle requis', value: 'role' },
+  { label: 'Être en vocal au tirage (oui/non)', value: 'vocal' },
+  { label: 'Modifier le statut requis', value: 'statut' },
   { label: 'Activer/désactiver le lanceur', value: 'onoff' },
   { label: 'Modifier le gagnant imposé', value: 'impose' },
   { label: 'Lancer le giveaway', value: 'send' }
@@ -61,6 +63,8 @@ function buildPanel(guild, customId, disabled = false) {
     `**Se termine dans** : \`${fmtDuration(s.end ?? 12 * 3600 * 1000)}\``,
     `**Nombre de gagnants** : \`${s.winners ?? 1}\``,
     `**Rôle requis** : ${s.roleId ? `<@&${s.roleId}>` : '`Aucun`'}`,
+    `**Être en vocal au tirage** : \`${s.vocal ? 'Oui' : 'Non'}\``,
+    `**Statut requis** : ${s.statut ? `\`${s.statut}\`` : '`Aucun`'}`,
     `**Lanceur du giveaway** : ${s.lanceur ? `<@${s.lanceur}>` : '`Non`'}`,
     `**Gagnant imposé** : ${s.impose ? `<@${s.impose}>` : '`Non`'}`
   ];
@@ -150,6 +154,23 @@ const PROMPTS = {
       s.roleId = r.id;
     }
   },
+  vocal: {
+    question: 'Les gagnants doivent-ils être en vocal au moment du tirage ? (`oui` ou `non`)',
+    apply: (a, s) => {
+      const v = a.content.trim().toLowerCase();
+      if (!['oui', 'non', 'yes', 'no', 'on', 'off'].includes(v)) return 'Réponds `oui` ou `non`.';
+      s.vocal = ['oui', 'yes', 'on'].includes(v);
+    }
+  },
+  statut: {
+    question: 'Quel texte doit être dans le statut personnalisé des gagnants ? (ex : `.gg/monserveur`, `delete` pour supprimer)',
+    apply: (a, s) => {
+      const v = a.content.trim();
+      if (v === 'delete') { delete s.statut; return; }
+      if (!v || v.length > 100) return 'Donne un texte de 1 à 100 caractères.';
+      s.statut = v;
+    }
+  },
   impose: {
     question: 'Qui sera le gagnant du giveaway ? (`delete` pour supprimer)',
     apply: (a, s, { guild }) => {
@@ -221,7 +242,9 @@ async function open(message) {
           description: s.description,
           emoji: s.emoji,
           showHost: !!s.lanceur,
-          imposedId: s.impose
+          imposedId: s.impose,
+          needVoice: !!s.vocal,
+          statusText: s.statut
         });
       } catch (err) {
         console.error('[giveaway]', err);
