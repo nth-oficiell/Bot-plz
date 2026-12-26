@@ -1,6 +1,0 @@
-{
-  "intents": ["Guilds", "GuildMembers", "GuildPresences", "GuildVoiceStates", "GuildMessages", "MessageContent"],
-  "partials": ["Channel", "GuildMember", "Message", "User"],
-  "defaults": { "prefix": "=" },
-  "defaultStatus": { "type": "Playing", "text": "", "presence": "online" }
-}

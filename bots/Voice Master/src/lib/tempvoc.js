@@ -4,73 +4,29 @@ const {
     UserSelectMenuBuilder, StringSelectMenuBuilder
 } = require("discord.js");
 const db = require("./db");
+const { emojis } = require("./emojis");
 const { COLOR, separator: sep, text, card, linkRow, msg, edit, done, fail } = require("./v2");
 
 const creating = new Set();
 const P = PermissionFlagsBits;
 
-const ICONS = {
-    tv_name: "📝",
-    tv_limit: "👥",
-    tv_privacy: "🔒",
-    tv_members: "👤",
-    tv_info: "📋",
-    tv_allow: "🔓",
-    tv_revoke: "🚫",
-    tv_invite: "💌",
-    tv_kick: "👢",
-    tv_region: "🌍",
-    tv_block: "⛔",
-    tv_unblock: "🤝",
-    tv_claim: "🙋",
-    tv_transfer: "👑",
-    tv_delete: "💥",
+const btn = (id, label, style = ButtonStyle.Secondary) => {
+    const b = new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
+    const icon = emojis[id.replace("tv_", "")];
+    return icon ? b.setEmoji(icon) : b;
 };
 
-const btn = (id, label, style = ButtonStyle.Secondary) =>
-    new ButtonBuilder().setCustomId(id).setLabel(label).setEmoji(ICONS[id]).setStyle(style);
+// Réglages retenus pour le prochain salon de ce membre.
+function remember(userId, key, value) {
+    const data = db.get();
+    ((data.prefs ??= {})[userId] ??= {})[key] = value;
+    db.save();
+}
 
 function panelPayload() {
     const container = new ContainerBuilder().setAccentColor(COLOR)
-        .addTextDisplayComponents(text("## 🎙️ Gestion de votre salon vocal\n-# Salons temporaires · Créez votre propre salon vocal puis gérez-le entièrement avec les boutons ci-dessous."))
+        .addTextDisplayComponents(text("## Votre salon vocal\n-# Gérez-le avec les boutons ci-dessous. Son nom et sa limite sont retenus pour la prochaine fois."))
         .addSeparatorComponents(sep())
-        .addTextDisplayComponents(text([
-            "> **1.** Rejoignez le générateur",
-            "> **2.** Votre salon est créé, il est à vous",
-            "> **3.** Gérez-le avec les boutons ci-dessous"
-        ].join("\n")))
-        .addSeparatorComponents(sep())
-        .addTextDisplayComponents(text([
-            "### 🔊 Salon\n-# Personnaliser et consulter votre salon",
-            "> **Nom** : Renommer votre salon.",
-            "> **Limite** : Nombre maximum de membres.",
-            "> **Confidentialité** : Public, privé, verrouillé, masqué.",
-            "> **Membres** : Voir les présents.",
-            "> **Informations** : Propriétaire, réglages, accès."
-        ].join("\n")))
-        .addSeparatorComponents(sep())
-        .addTextDisplayComponents(text([
-            "### 🚪 Accès\n-# Choisir qui peut entrer et rester",
-            "> **Autoriser** : Laisser entrer un membre.",
-            "> **Retirer l'accès** : Annuler une autorisation.",
-            "> **Inviter** : Autoriser et prévenir en MP.",
-            "> **Expulser** : Déconnecter un membre.",
-            "> **Région** : Changer la région vocale."
-        ].join("\n")))
-        .addSeparatorComponents(sep())
-        .addTextDisplayComponents(text([
-            "### 👑 Propriété\n-# Bloquer, reprendre ou fermer le salon",
-            "> **Bloquer** : Interdire le salon à un membre.",
-            "> **Débloquer** : Lever un blocage.",
-            "> **Récupérer** : Reprendre un salon abandonné.",
-            "> **Transférer** : Donner la propriété.",
-            "> **Supprimer** : Fermer définitivement le salon."
-        ].join("\n")))
-        .addSeparatorComponents(sep())
-        .addTextDisplayComponents(text([
-            "### ✨ Votre salon, vos règles",
-            "-# Rejoignez un générateur pour créer votre salon, puis utilisez les boutons ci-dessous. Seul le propriétaire (ou un salon abandonné, via **Récupérer**) peut le gérer."
-        ].join("\n")))
         .addActionRowComponents(new ActionRowBuilder().addComponents(
             btn("tv_name", "Nom"), btn("tv_limit", "Limite"), btn("tv_privacy", "Confidentialité"),
             btn("tv_members", "Membres"), btn("tv_info", "Informations")
@@ -119,9 +75,13 @@ async function createFor(client, state) {
             .filter(o => o.id !== member.id)
             .map(o => ({ id: o.id, type: o.type, allow: o.allow, deny: o.deny }));
         permissionOverwrites.push({ id: member.id, type: OverwriteType.Member, allow: [P.ViewChannel, P.Connect, P.Speak] });
+        const own = permissionOverwrites.findIndex(o => o.id === client.user.id);
+        if (own !== -1) permissionOverwrites.splice(own, 1);
+        permissionOverwrites.push({ id: client.user.id, type: OverwriteType.Member, allow: [P.ViewChannel, P.Connect, P.MoveMembers, P.ManageChannels] });
 
         const channel = await guild.channels.create({
-            name: `Salon de ${member.displayName}`.slice(0, 100),
+            name: (data.prefs?.[member.id]?.name || `Salon de ${member.displayName}`).slice(0, 100),
+            userLimit: data.prefs?.[member.id]?.limit ?? generator.userLimit,
             type: ChannelType.GuildVoice,
             parent: generator.parentId,
             bitrate: generator.bitrate,
@@ -349,6 +309,7 @@ async function handle(client, interaction) {
         }
         if (!ids.length) return interaction.update(edit(fail("Aucun membre valide sélectionné (vous ne pouvez pas vous cibler).")));
 
+        await interaction.deferUpdate();
         let ok = 0, dm = 0;
         for (const uid of ids) {
             try {
@@ -372,7 +333,7 @@ async function handle(client, interaction) {
             } catch { }
         }
         const label = { allow: "autorisé(s)", revoke: "retiré(s)", invite: "invité(s)", kick: "expulsé(s)", block: "bloqué(s)", unblock: "débloqué(s)" }[action];
-        return interaction.update(edit(done("Accès mis à jour", `**${ok}** membre(s) ${label}.${action === "invite" ? ` MP envoyés : ${dm}.` : ""}`)));
+        return interaction.editReply(edit(done("Accès mis à jour", `**${ok}** membre(s) ${label}.${action === "invite" ? ` MP envoyés : ${dm}.` : ""}`)));
     }
 
     if (kind === "m" && interaction.isModalSubmit()) {
@@ -380,15 +341,22 @@ async function handle(client, interaction) {
         if (action === "name") {
             const name = value.slice(0, 100);
             if (!name) return deny(interaction, "Entrez un nom de salon valide.");
-            try { await channel.setName(name); }
-            catch { return deny(interaction, "Impossible de renommer le salon (Discord limite à 2 changements toutes les 10 minutes)."); }
-            return interaction.reply(msg(done("Salon renommé", `Nouveau nom : **${name}**`), { ephemeral: true }));
+            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+            const result = await Promise.race([
+                channel.setName(name).then(() => "ok", () => "error"),
+                new Promise(r => setTimeout(() => r("wait"), 5000))
+            ]);
+            if (result === "error") return interaction.editReply(edit(fail("Impossible de renommer le salon.")));
+            remember(interaction.user.id, "name", name);
+            return interaction.editReply(edit(done(result === "ok" ? "Salon renommé" : "Renommage en attente",
+                result === "ok" ? `Nouveau nom : **${name}**` : "Discord limite à 2 changements par 10 minutes : le nom changera un peu plus tard.")));
         }
         if (action === "limit") {
             const n = parseInt(value, 10);
             if (!Number.isInteger(n) || n < 0 || n > 99) return deny(interaction, "Entrez un nombre entre 0 et 99.");
             try { await channel.setUserLimit(n); }
             catch { return deny(interaction, "Impossible de modifier la limite."); }
+            remember(interaction.user.id, "limit", n);
             return interaction.reply(msg(done("Limite modifiée", `Places : **${n || "illimitées"}**`), { ephemeral: true }));
         }
     }
