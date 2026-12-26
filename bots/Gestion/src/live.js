@@ -102,13 +102,16 @@ async function renderChannel(guild, kind) {
 }
 
 function tickGuild(guild) {
-  if (busy.has(guild.id)) return busy.get(guild.id);
+  const was = busy.get(guild.id);
+  // Un envoi resté bloqué (Discord qui ne répond pas) ne doit pas arrêter les classements pour toujours.
+  if (was && Date.now() - was.at < 3 * 60000) return was;
   const run = (async () => {
     for (const kind of Object.keys(KINDS)) {
       if (!cfg(guild.id).enabled) return;
       try { await renderChannel(guild, kind); } catch (e) { console.error('[live]', kind, e.message); }
     }
-  })().finally(() => busy.delete(guild.id));
+  })().finally(() => { if (busy.get(guild.id) === run) busy.delete(guild.id); });
+  run.at = Date.now();
   busy.set(guild.id, run);
   return run;
 }
