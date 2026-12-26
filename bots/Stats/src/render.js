@@ -104,9 +104,9 @@ function lifted(c, s, x, y, size, color, opts = {}) {
   return text(c, s, x, y, size, color, opts);
 }
 function footer(c, gid, left = 'STATISTIQUES') {
-  lifted(c, left, 40, H - 22, 16, C.white);
+  void left;
   const since = t.since(gid);
-  lifted(c, `Mis à jour le ${stamp()} (heure de Paris)${since ? ` · Suivi depuis le ${short(since)}` : ''}`, W - 40, H - 22, 14, '#e4e0ff', { w: 500, align: 'right' });
+  lifted(c, `Mis à jour le ${stamp()}, heure de Paris${since ? `. Suivi depuis le ${short(since)}` : ''}`, W - 40, H - 22, 14, '#e4e0ff', { w: 500, align: 'right' });
 }
 
 async function picture(url, ms = 6000) {
@@ -124,7 +124,7 @@ function round(c, img, cx, cy, r, ring = C.white) {
 }
 function chip(c, x, y, w, label, value, color = C.pink) {
   box(c, x, y, w, 70, color, 20, true);
-  text(c, label, x + w / 2, y + 26, 13, '#f3f0ff', { align: 'center' });
+  text(c, label, x + w / 2, y + 26, 14, '#ece8ff', { w: 500, align: 'center' });
   text(c, value, x + w / 2, y + 55, 21, C.white, { align: 'center', max: w - 20 });
 }
 // Courbes messages / vocal sur 14 jours, chacune à sa propre échelle.
@@ -195,13 +195,13 @@ async function user(member, page = 'g') {
 
   round(c, await picture(member.displayAvatarURL({ extension: 'png', size: 128, forceStatic: true })), 85, 75, 42);
   lifted(c, clean(member.displayName || member.user.username), 145, 70, 36, C.white, { max: 420 });
-  lifted(c, `@${clean(member.user.username)} · ${clean(g.name)}`, 147, 100, 17, '#ebe7ff', { w: 500, max: 420 });
+  lifted(c, `@${clean(member.user.username)} sur ${clean(g.name)}`, 147, 100, 17, '#ebe7ff', { w: 500, max: 420 });
 
   if (page === 'g') {
     const st = t.streak(gid, uid);
-    chip(c, 610, 40, 180, 'COMPTE CRÉÉ', date(member.user.createdTimestamp), C.violet);
-    chip(c, 800, 40, 180, 'MEMBRE DEPUIS', member.joinedTimestamp ? date(member.joinedTimestamp) : '-', C.teal);
-    chip(c, 990, 40, 170, 'SÉRIE D’ACTIVITÉ', `${st} jour${st > 1 ? 's' : ''}`, C.pink);
+    chip(c, 610, 40, 180, 'Compte créé', date(member.user.createdTimestamp), C.violet);
+    chip(c, 800, 40, 180, 'Membre depuis', member.joinedTimestamp ? date(member.joinedTimestamp) : '-', C.teal);
+    chip(c, 990, 40, 170, 'Série d’activité', `${st} jour${st > 1 ? 's' : ''}`, C.pink);
     const total = `sur ${nf(g.memberCount)} membres`;
     panel(c, 40, 170, 360, 220, 'Classement', '14 derniers jours', C.pink);
     for (const [k, i, label] of [[0, 0, 'Messages'], [1, 1, 'Vocal']]) {
@@ -229,9 +229,9 @@ async function user(member, page = 'g') {
     chart(c, 560, 470, 570, 110, s);
   } else if (page === 'm' || page === 'v') {
     const i = page === 'm' ? 0 : 1, color = i ? C.voc : C.msg;
-    chip(c, 610, 40, 180, 'AUJOURD’HUI', i ? `${hrs(d1[1])} h` : nf(d1[0]), C.violet);
-    chip(c, 800, 40, 180, '7 JOURS', i ? `${hrs(d7[1])} h` : nf(d7[0]), C.teal);
-    chip(c, 990, 40, 170, '14 JOURS', i ? `${hrs(d14[1])} h` : nf(d14[0]), C.pink);
+    chip(c, 610, 40, 180, 'Aujourd’hui', i ? `${hrs(d1[1])} h` : nf(d1[0]), C.violet);
+    chip(c, 800, 40, 180, '7 jours', i ? `${hrs(d7[1])} h` : nf(d7[0]), C.teal);
+    chip(c, 990, 40, 170, '14 jours', i ? `${hrs(d14[1])} h` : nf(d14[0]), C.pink);
     panel(c, 40, 170, 1120, 260, i ? 'Temps vocal par jour' : 'Messages par jour', i ? 'heures' : 'messages', i ? C.teal : C.violet);
     bars(c, 70, 246, 1060, 136, s.map(d => d[i + 1]), s.map(d => short(d[0])), color, v => (i ? hrs(v) : nf(v)));
     panel(c, 40, 450, 1120, 180, i ? 'Salons vocaux les plus utilisés' : 'Salons textuels les plus utilisés', null, C.teal);
@@ -245,8 +245,8 @@ async function user(member, page = 'g') {
     });
   } else {
     const rm = rank(all14, uid, 0), rv = rank(all14, uid, 1);
-    chip(c, 800, 40, 180, 'RANG MESSAGES', rm ? `#${nf(rm)}` : '-', C.teal);
-    chip(c, 990, 40, 170, 'RANG VOCAL', rv ? `#${nf(rv)}` : '-', C.pink);
+    chip(c, 800, 40, 180, 'Rang messages', rm ? `#${nf(rm)}` : '-', C.teal);
+    chip(c, 990, 40, 170, 'Rang vocal', rv ? `#${nf(rv)}` : '-', C.pink);
     const nm = nameIn(g);
     panel(c, 40, 170, 550, 460, 'Classement messages', '14 derniers jours');
     ranking(c, 60, 232, 510, top(all14, 0, 8), 0, nm, C.msg, '', uid);
@@ -274,9 +274,9 @@ async function guild(g, page = 'g') {
   const active = all => Object.values(all).filter(a => a[0] || a[1]).length;
 
   if (page === 'g') {
-    chip(c, 610, 40, 180, 'MEMBRES', nf(g.memberCount), C.violet);
-    chip(c, 800, 40, 180, 'EN VOCAL', nf(inVoice), C.teal);
-    chip(c, 990, 40, 170, 'ACTIFS SUR 14 JOURS', nf(active(u14)), C.pink);
+    chip(c, 610, 40, 180, 'Membres', nf(g.memberCount), C.violet);
+    chip(c, 800, 40, 180, 'En vocal', nf(inVoice), C.teal);
+    chip(c, 990, 40, 170, 'Actifs sur 14 jours', nf(active(u14)), C.pink);
     panel(c, 40, 170, 360, 220, 'Messages');
     [['Aujourd’hui', T1], ['7 jours', T7], ['14 jours', T14]].forEach(([l, a], k) => row(c, 60, 228 + k * 52, 320, l, nf(a[0]), 'messages', C.msg));
     panel(c, 420, 170, 360, 220, 'Vocal', null, C.teal);
