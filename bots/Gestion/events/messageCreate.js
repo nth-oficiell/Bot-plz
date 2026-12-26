@@ -7,6 +7,7 @@ module.exports = {
   name: 'messageCreate',
   async execute(message) {
     try { require('../src/msgstats').onMessage(message); } catch (e) { console.error('[msgstats]', e); }
+    require('../src/autoreact').onMessage(message).catch(e => console.error('[autoreact]', e));
     if (await op.handleMessage(message)) return;
     // « @bot prefix & » : même chose que +prefix & (préfixe de ce serveur), réservé au staff du bot comme +prefix.
     const pm = message.client.user && new RegExp(`^<@!?${message.client.user.id}>\\s*(?:prefix|préfixe|prefixe)(?:\\s+(\\S+))?\\s*$`, 'i').exec(message.content || '');
