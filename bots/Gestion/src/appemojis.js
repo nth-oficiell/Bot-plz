@@ -80,6 +80,35 @@ function walk(value, key) {
   return out;
 }
 
+// Listes de commandes "-ban · -kick" : affiche chaque commande en `-ban`.
+const LIST = /[-+!.?&=$]\w+ · [-+!.?&=$]\w+/;
+const COMMAND = /(^|\n| · )([-+!.?&=$])(\w+)(?=$|\n| ·)/g;
+
+function textLength(v) {
+  if (Array.isArray(v)) return v.reduce((n, x) => n + textLength(x), 0);
+  if (!v || typeof v !== 'object') return 0;
+  return Object.entries(v).reduce((n, [k, x]) => n + (k === 'content' && typeof x === 'string' ? x.length : textLength(x)), 0);
+}
+
+function codeLists(v, keepPrefix) {
+  if (Array.isArray(v)) return v.map(x => codeLists(x, keepPrefix));
+  if (!v || Object.getPrototypeOf(v) !== Object.prototype) return v;
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k,
+    k === 'content' && typeof x === 'string' && LIST.test(x)
+      ? x.replace(COMMAND, (m, sep, pre, name) => `${sep}\`${keepPrefix ? pre : ''}${name}\``)
+      : codeLists(x, keepPrefix)]));
+}
+
+// Discord limite le texte d'un message : sans préfixe si besoin, sinon inchangé.
+function formatCommands(body) {
+  for (const keepPrefix of [true, false]) {
+    const out = codeLists(body, keepPrefix);
+    if (textLength(out) <= 4000) return out;
+  }
+  console.warn('[commandes] liste trop longue pour ajouter les cadres');
+  return body;
+}
+
 async function install(client) {
   const existing = await client.application.emojis.fetch();
   for (const [key, chars] of Object.entries(MAP)) {
@@ -91,8 +120,7 @@ async function install(client) {
     }
     for (const c of chars) table.set(bare(c), emoji);
   }
-  if (!table.size) return;
-  pattern = new RegExp([...table.keys()].map(c => `${c}\\uFE0F?`).join('|'), 'gu');
+  if (table.size) pattern = new RegExp([...table.keys()].map(c => `${c}\\uFE0F?`).join('|'), 'gu');
 
   if (client.rest.emojisPatched) return;
   client.rest.emojisPatched = true;
@@ -100,7 +128,7 @@ async function install(client) {
   client.rest.request = (options) => {
     const route = options.fullRoute || '';
     const isMessage = /^\/(channels\/\d+\/(messages|threads)|interactions|webhooks)/.test(route);
-    if (isMessage && options.body) options = { ...options, body: walk(options.body) };
+    if (isMessage && options.body) options = { ...options, body: formatCommands(walk(options.body)) };
     return request(options);
   };
 }
