@@ -46,7 +46,7 @@ async function tick(client, gid, r) {
     const msg = await ch.messages.fetch(r.message).catch(() => null);
     if (!msg) { put(gid, items(gid).filter(x => x.id !== r.id)); return; }
     await msg.edit(reboursView(r)).catch(() => {});
-    if (done && r.ping) await ch.send({ content: '@everyone', allowedMentions: { parse: ['everyone'] } }).catch(() => {});
+    if (done && r.ping) await ch.send({ components: [card(null, ['## Compte à rebours terminé', '@everyone'])], flags: V2, allowedMentions: { parse: ['everyone'] } }).catch(() => {});
   }
   if (r.kind === 'msg' || done) { put(gid, items(gid).filter(x => x.id !== r.id)); return; }
   arm(client, gid, r);

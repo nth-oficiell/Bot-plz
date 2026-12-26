@@ -10,7 +10,7 @@ const btn = (id, label, style = ButtonStyle.Secondary, disabled = false) => new 
 function view(color, parts) {
   return { components: [card(color, parts)], flags: V2, allowedMentions: { parse: [] } };
 }
-const secret = t => ({ components: [new ContainerBuilder().setAccentColor(0x6b7280).addTextDisplayComponents(td(t))], flags: V2 | MessageFlags.Ephemeral });
+const secret = t => ({ components: [new ContainerBuilder().addTextDisplayComponents(td(t))], flags: V2 | MessageFlags.Ephemeral });
 async function post(i, payload) {
   if (i.viaPrefix) return i.reply(payload);
   const r = await i.reply({ ...payload, withResponse: true });

@@ -181,7 +181,7 @@ async function list(guild, view, page, authorId, target) {
 
 async function onInteraction(i) {
   const [, , view, page, authorId, target] = i.customId.split(':');
-  if (i.user.id !== authorId) return i.reply({ content: "Ce menu ne t'appartient pas.", flags: MessageFlags.Ephemeral });
+  if (i.user.id !== authorId) return i.reply({ components: [require('./ui').card(null, ["Ce menu ne t'appartient pas."])], flags: V2 | MessageFlags.Ephemeral });
   return i.update(await list(i.guild, view, Number(page), authorId, target === '0' ? null : target));
 }
 

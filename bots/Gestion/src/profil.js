@@ -3,7 +3,7 @@ const path = require('path');
 const { PassThrough, Readable } = require('stream');
 const P = require('pureimage');
 const store = require('./store');
-const { AttachmentBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder } = require('discord.js');
+const { AttachmentBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags } = require('discord.js');
 const { V2, ContainerBuilder } = require('./ui');
 
 let fonts = false;
@@ -52,10 +52,10 @@ async function card(member) {
 async function profil(i) {
   const user = i.options.getUser('membre') || i.user;
   const member = await i.guild.members.fetch(user.id).catch(() => null);
-  if (!member) return i.reply({ content: 'Ce membre n’est pas sur le serveur.', ephemeral: true });
+  if (!member) return i.reply({ components: [require('./ui').card(null, ['Ce membre n’est pas sur le serveur.'])], flags: V2 | MessageFlags.Ephemeral });
   if (!i.viaPrefix) await i.deferReply();
   const file = new AttachmentBuilder(await card(member), { name: 'profil.png' });
-  const c = new ContainerBuilder().setAccentColor(0x8b5cf6).addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://profil.png')));
+  const c = new ContainerBuilder().addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://profil.png')));
   const p = { components: [c], files: [file], flags: V2 };
   return i.viaPrefix ? i.reply(p) : i.editReply(p);
 }

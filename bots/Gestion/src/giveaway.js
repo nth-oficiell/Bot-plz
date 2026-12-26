@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits } = require('discord.js');
 const store = require('./store');
-const { td, sep, V2, ContainerBuilder } = require('./ui');
+const { td, sep, V2, ContainerBuilder, card } = require('./ui');
 
 const KEY = 'giveaways';
 const TICK_MS = 5000;
@@ -146,11 +146,11 @@ async function refreshMessage(guild, gw) {
 }
 
 function announce(channel, gw, winners, { reroll = false } = {}) {
-  const content = winners.length
-    ? `🎉 ${reroll ? 'Nouveau tirage : ' : 'Félicitations '}${winners.map((id) => `<@${id}>`).join(', ')} ! ${winners.length > 1 ? 'Vous remportez' : 'Tu remportes'} **${gw.prize}**.`
-    : `😕 Aucun gagnant pour **${gw.prize}** : pas assez de participants valides.`;
+  const text = winners.length
+    ? `${reroll ? 'Nouveau tirage : ' : 'Félicitations '}${winners.map((id) => `<@${id}>`).join(', ')} ! ${winners.length > 1 ? 'Vous remportez' : 'Tu remportes'} **${gw.prize}**.`
+    : `Aucun gagnant pour **${gw.prize}** : pas assez de participants valides.`;
   return channel.send({
-    content,
+    components: [card(null, [`## ${reroll ? 'Giveaway : nouveau tirage' : 'Giveaway terminé'}`, text])], flags: V2,
     allowedMentions: { parse: [], users: winners },
     reply: { messageReference: gw.messageId, failIfNotExists: false }
   }).catch((e) => console.error('[giveaway] annonce impossible :', e.message));
@@ -184,7 +184,7 @@ async function reroll(client, gw, count) {
   if (!channel?.isTextBased()) throw new Error('Salon du giveaway introuvable.');
   if (!winners.length) {
     await channel.send({
-      content: `😕 Impossible de retirer au sort pour **${gw.prize}** : aucun autre participant valide.`,
+      components: [card(null, ['## Giveaway', `Impossible de retirer au sort pour **${gw.prize}** : aucun autre participant valide.`])], flags: V2,
       allowedMentions: NO_MENTIONS,
       reply: { messageReference: gw.messageId, failIfNotExists: false }
     }).catch(() => {});
@@ -276,7 +276,7 @@ function start(client) {
 // ---------- Bouton « Participer » ----------
 
 const reply = (interaction, content) =>
-  interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: NO_MENTIONS }).catch(() => {});
+  interaction.reply({ components: [card(null, [content])], flags: V2 | MessageFlags.Ephemeral, allowedMentions: NO_MENTIONS }).catch(() => {});
 
 // +check : les gagnants respectent-ils encore les conditions ?
 async function checkView(guild, gw, note) {
@@ -290,7 +290,7 @@ async function checkView(guild, gw, note) {
   }
   const conds = [gw.roleId ? `rôle <@&${gw.roleId}>` : null, gw.needVoice ? 'être en vocal' : null, gw.statusText ? `« ${gw.statusText} » dans le statut` : null].filter(Boolean);
   const c = new ContainerBuilder();
-  c.addTextDisplayComponents(td('## ✨ Vérification des gagnants'));
+  c.addTextDisplayComponents(td(`## ${require('./icons')('Vérification des gagnants du giveaway')}`));
   c.addSeparatorComponents(sep());
   c.addTextDisplayComponents(td([
     `**Lot :** ${gw.prize}`,
@@ -344,8 +344,8 @@ async function onInteraction(interaction) {
   saveSoon();
   await interaction.update(render(gw)).catch((e) => console.error('[giveaway]', e.message));
   await interaction.followUp({
-    content: joined ? '✅ Ta participation est enregistrée. Clique à nouveau pour te retirer.' : '❌ Tu ne participes plus à ce giveaway.',
-    flags: MessageFlags.Ephemeral
+    components: [card(null, [joined ? 'Ta participation est enregistrée. Clique à nouveau pour te retirer.' : 'Tu ne participes plus à ce giveaway.'])],
+    flags: V2 | MessageFlags.Ephemeral
   }).catch(() => {});
   return true;
 }
