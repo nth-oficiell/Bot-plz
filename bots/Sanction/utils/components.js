@@ -32,7 +32,7 @@ function buildHelpEmbed(page, userPerm, commands, totalCommands) {
   return card({
     title: `Aide · ${HELP_PAGES[page] || page}`,
     desc: `**Niveau :** Perm ${userPerm} · **Commandes visibles :** ${totalCommands}`,
-    body: list.length ? fit(commandLines(list, '/')) : 'Aucune commande n\'est visible dans cette page.',
+    body: list.length ? fit(commandLines(list, require('./prefix').prefix())) : 'Aucune commande n\'est visible dans cette page.',
     rows: [new ActionRowBuilder().addComponents(buttons)],
   });
 }
