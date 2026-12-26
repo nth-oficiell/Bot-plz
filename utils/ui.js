@@ -17,6 +17,11 @@ function box(parts) {
     else if (p instanceof SectionBuilder) c.addSectionComponents(p);
     else if (p instanceof MediaGalleryBuilder) c.addMediaGalleryComponents(p);
   }
+  // Pied de page commun (sauf panneau déjà proche des 40 composants autorisés).
+  if (parts.filter(Boolean).length < 20) {
+    c.addSeparatorComponents(sep());
+    c.addTextDisplayComponents(text(`-# ${require('../config').brand || 'Glow Bots'}`));
+  }
   return c;
 }
 

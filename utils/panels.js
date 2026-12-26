@@ -68,18 +68,19 @@ function buildManage(sub, note, foreign = false) {
     note ? text(`*${note}*`) : null,
     sep(),
     row(
-      new ButtonBuilder().setCustomId(`bot_start:${id}`).setEmoji(E.start).setStyle(ButtonStyle.Success).setDisabled(!!sub.suspended),
-      new ButtonBuilder().setCustomId(`bot_restart:${id}`).setEmoji(E.restart).setStyle(ButtonStyle.Secondary).setDisabled(!!sub.suspended),
-      new ButtonBuilder().setCustomId(`bot_stop:${id}`).setEmoji(E.stop).setStyle(ButtonStyle.Danger),
-      new ButtonBuilder().setCustomId(`bot_code:${id}`).setEmoji(E.link).setStyle(ButtonStyle.Secondary)
+      new ButtonBuilder().setCustomId(`bot_start:${id}`).setLabel('Démarrer').setEmoji(E.start).setStyle(ButtonStyle.Success).setDisabled(!!sub.suspended),
+      new ButtonBuilder().setCustomId(`bot_restart:${id}`).setLabel('Redémarrer').setEmoji(E.restart).setStyle(ButtonStyle.Secondary).setDisabled(!!sub.suspended),
+      new ButtonBuilder().setCustomId(`bot_stop:${id}`).setLabel('Arrêter').setEmoji(E.stop).setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId(`bot_code:${id}`).setLabel('Code').setEmoji(E.link).setStyle(ButtonStyle.Secondary)
     ),
     sep(),
     row(
-      new ButtonBuilder().setCustomId(`bot_page:0:${sub.ownerId}`).setEmoji(E.back).setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(`bot_page:0:${sub.ownerId}`).setLabel('Retour').setEmoji(E.back).setStyle(ButtonStyle.Secondary),
       ...(foreign ? [] : [
-        new ButtonBuilder().setCustomId(`bot_cart:${id}`).setEmoji(E.cart).setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId(`bot_renew:${id}`).setEmoji(E.renew).setStyle(ButtonStyle.Secondary)
-      ])
+        new ButtonBuilder().setCustomId(`bot_cart:${id}`).setLabel('Panier').setEmoji(E.cart).setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId(`bot_renew:${id}`).setLabel('Renouveler').setEmoji(E.renew).setStyle(ButtonStyle.Secondary)
+      ]),
+      new ButtonBuilder().setCustomId(`bot_update:${id}`).setLabel('Mettre à jour').setEmoji(E.update).setStyle(ButtonStyle.Success)
     ),
     row(
       new ButtonBuilder().setCustomId(`bot_status:${id}`).setLabel('Changer le statut').setEmoji(E.status).setStyle(ButtonStyle.Secondary),
