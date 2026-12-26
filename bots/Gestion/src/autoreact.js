@@ -11,8 +11,15 @@ const canManage = i => i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)
 const btn = (id, label, style = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
 
 // « 👍 ❤️ <:glow:123> » : emojis Unicode et emojis du serveur, séparés par des espaces ou des virgules.
-function parseEmojis(text) {
+// Dans une fenêtre Discord, « :oui: » reste du texte : on retrouve l'emoji par son nom (serveur, puis bot).
+function parseEmojis(text, guild) {
   const out = [];
+  const byName = name => {
+    const pool = [...(guild?.emojis?.cache?.values() || []), ...(guild?.client?.emojis?.cache?.values() || []), ...(guild?.client?.application?.emojis?.cache?.values() || [])];
+    const e = pool.find(x => x.name === name) || pool.find(x => x.name?.toLowerCase() === name.toLowerCase());
+    return e ? `<${e.animated ? 'a' : ''}:${e.name}:${e.id}>` : null;
+  };
+  text = String(text || '').replace(/(^|[^<a\w]):(\w{2,32}):(?!\d)/g, (all, pre, name) => { const e = byName(name); return e ? `${pre} ${e} ` : all; });
   const re = /<a?:\w{2,32}:(\d{17,20})>|(\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*)/gu;
   for (const m of String(text || '').matchAll(re)) {
     const e = m[1] ? m[0] : m[2];
@@ -80,15 +87,15 @@ async function onInteraction(i) {
     const cid = i.values[0];
     const cur = conf(i.guildId).list.find(r => r.channel === cid);
     return i.showModal(modal(`ark_save:${cid}`, 'Réactions automatiques', [
-      ['Emojis (séparés par des espaces)', short('emojis', true, { max: 400, placeholder: '👍 ❤️ <:glow:123456789012345678>', value: cur?.emojis.join(' ') })],
+      ['Emojis (séparés par des espaces)', short('emojis', true, { max: 400, placeholder: '👍 ❤️ :oui:', value: cur?.emojis.join(' ') })],
       ['Messages déjà postés', radio('past', [['oui', 'Réagir aussi aux 100 derniers messages', 'En plus des nouveaux messages'], ['non', 'Seulement les nouveaux messages', 'À partir de maintenant']])],
       ['Messages des bots', radio('bots', [['non', 'Ignorer les bots', 'Seulement les messages des membres'], ['oui', 'Réagir aussi aux bots', 'Tous les messages']])],
     ]));
   }
   if (id.startsWith('ark_save:')) {
     const cid = id.split(':')[1];
-    const emojis = parseEmojis(i.fields.getTextInputValue('emojis'));
-    if (!emojis.length) return i.reply(secret('Aucun emoji reconnu. Mets par exemple « 👍 ❤️ », ou un emoji du serveur.'));
+    const emojis = parseEmojis(i.fields.getTextInputValue('emojis'), i.guild);
+    if (!emojis.length) return i.reply(secret('Aucun emoji reconnu. Mets par exemple « 👍 ❤️ :oui: » (le nom d’un emoji du serveur entre deux-points).'));
     let pastMode = 'non', bots = 'non';
     try { pastMode = i.fields.getRadioGroup('past') || pastMode; } catch {}
     try { bots = i.fields.getRadioGroup('bots') || bots; } catch {}
