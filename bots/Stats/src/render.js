@@ -7,9 +7,9 @@ const t = require('./tracker');
 const W = 1200, H = 680;
 // Thème Aurore (le même que le panel) : fond violet très sombre, aurore violette, cyan et rose,
 // la bannière du serveur derrière à 70 %, cartes violettes, touches de couleur ludiques.
-const C = { panel: '#1a1830', line: '#2f2b52', text: '#f5f5f7', muted: '#aaa6cc', dim: '#7d7a9c', msg: '#b3a6ff', voc: '#67e8f9', teal: '#0891b2', pink: '#db2777', violet: '#6a56e0', chip: '#242140', white: '#ffffff', shadow: '#07060f' };
-const FUN = ['#b3a6ff', '#67e8f9', '#f472b6', '#8b7cff', '#22d3ee', '#c4b5fd'];
-const MEDAL = ['#f5b301', '#a7b0c0', '#d0803c'];
+const C = { panel: '#1a1830', line: '#4a4580', text: '#f5f5f7', muted: '#aaa6cc', dim: '#7d7a9c', msg: '#b3a6ff', voc: '#67e8f9', teal: '#0891b2', pink: '#db2777', violet: '#6a56e0', chip: '#242140', white: '#ffffff', shadow: '#07060f' };
+const dimOf = hex => (hex === '#67e8f9' ? '#3f9fb3' : '#7d70c9'); // la même couleur, plus calme
+const MEDAL = ['#c9a227', '#8f97a8', '#a8693a'];
 
 let fonts = false;
 function loadFonts() {
@@ -68,13 +68,12 @@ function text(c, s, x, y, size, color = C.text, { w = 600, align = 'left', max }
   c.fillText(str, align === 'right' ? x - width : align === 'center' ? x - width / 2 : x, y);
   return width;
 }
-function panel(c, x, y, w, h, title, right, color = C.violet) {
-  box(c, x, y, w, h, C.panel, 22, true);
-  c.font = '18px Sf600';
-  const tw = c.measureText(title).width;
-  box(c, x + 16, y + 14, tw + 32, 34, color, 17);
-  text(c, title, x + 32, y + 38, 18, C.white);
-  if (right) text(c, right, x + w - 20, y + 38, 15, C.muted, { w: 500, align: 'right' });
+// Carte sobre : titre en blanc précédé d'un petit trait de couleur (violet messages, cyan vocal).
+function panel(c, x, y, w, h, title, right, color = C.line) {
+  box(c, x, y, w, h, C.panel, 18, true);
+  box(c, x + 22, y + 22, 4, 20, color, 2);
+  text(c, title, x + 36, y + 39, 19, C.text);
+  if (right) text(c, right, x + w - 22, y + 39, 14, C.muted, { w: 500, align: 'right' });
 }
 // Une ligne « étiquette | valeur » comme une petite pastille.
 function row(c, x, y, w, label, value, unit, color = C.text) {
@@ -117,15 +116,6 @@ async function background(c, guild, img) {
     c.drawImage(b.img, (b.img.width - sw) / 2, (b.img.height - sh) / 2, sw, sh, 0, 0, W, H);
     c.globalAlpha = 1;
   }
-  // Quelques étincelles.
-  let s = 11;
-  const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
-  const colors = ['#b3a6ff', '#67e8f9', '#f9a8d4', '#ffffff'];
-  for (let k = 0; k < 45; k++) {
-    const x = rnd() * W, y = rnd() * H, z = rnd() * 2.2 + 0.8;
-    if (x < 600 && y < 135) continue;
-    c.fillStyle = colors[k % colors.length]; c.beginPath(); c.arc(x, y, z, 0, Math.PI * 2); c.fill();
-  }
   backs.set(guild.id, { url: b.url, at: Date.now(), data: new Uint8Array(img.data) });
 }
 // Texte lisible sur la bannière : une ombre sombre dessous.
@@ -161,10 +151,11 @@ function round(c, img, cx, cy, r, ring = C.white) {
   if (img) { c.save(); c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.clip(); c.drawImage(img, cx - r, cy - r, r * 2, r * 2); c.restore(); }
   else { c.fillStyle = C.chip; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill(); }
 }
-function chip(c, x, y, w, label, value, color = C.pink) {
-  box(c, x, y, w, 70, color, 20, true);
-  text(c, label, x + w / 2, y + 26, 14, '#ece8ff', { w: 500, align: 'center' });
-  text(c, value, x + w / 2, y + 55, 21, C.white, { align: 'center', max: w - 20 });
+function chip(c, x, y, w, label, value, color = C.line) {
+  box(c, x, y, w, 70, C.panel, 16, true);
+  box(c, x, y + 14, 4, 42, color, 2);
+  text(c, label, x + w / 2, y + 27, 14, C.muted, { w: 500, align: 'center' });
+  text(c, value, x + w / 2, y + 55, 21, C.text, { align: 'center', max: w - 24 });
 }
 // Courbes messages / vocal sur 14 jours, chacune à sa propre échelle.
 function chart(c, x, y, w, h, s) {
@@ -191,7 +182,7 @@ function bars(c, x, y, w, h, vals, labels, color, fmt) {
   const max = Math.max(1, ...vals), gap = 10, bw = (w - gap * (vals.length - 1)) / vals.length;
   vals.forEach((v, k) => {
     const bh = Math.max(4, (h * v) / max), bx = x + k * (bw + gap);
-    box(c, bx, y + h - bh, bw, bh, v ? FUN[k % FUN.length] : C.chip, Math.min(12, bw / 2));
+    box(c, bx, y + h - bh, bw, bh, v ? (k === vals.length - 1 ? color : dimOf(color)) : C.chip, Math.min(8, bw / 2));
     if (v) text(c, fmt(v), bx + bw / 2, y + h - bh - 8, 13, C.muted, { w: 500, align: 'center' });
     text(c, labels[k], bx + bw / 2, y + h + 22, 13, C.dim, { w: 500, align: 'center' });
   });
@@ -239,11 +230,11 @@ async function user(member, page = 'g') {
 
   if (page === 'g') {
     const st = t.streak(gid, uid);
-    chip(c, 610, 40, 180, 'Compte créé', date(member.user.createdTimestamp), C.violet);
-    chip(c, 800, 40, 180, 'Membre depuis', member.joinedTimestamp ? date(member.joinedTimestamp) : '-', C.teal);
-    chip(c, 990, 40, 170, 'Série d’activité', `${st} jour${st > 1 ? 's' : ''}`, C.pink);
+    chip(c, 610, 40, 180, 'Compte créé', date(member.user.createdTimestamp), C.msg);
+    chip(c, 800, 40, 180, 'Membre depuis', member.joinedTimestamp ? date(member.joinedTimestamp) : '-', C.voc);
+    chip(c, 990, 40, 170, 'Série d’activité', `${st} jour${st > 1 ? 's' : ''}`, C.line);
     const total = `sur ${nf(g.memberCount)} membres`;
-    panel(c, 40, 170, 360, 220, 'Classement', '14 derniers jours', C.pink);
+    panel(c, 40, 170, 360, 220, 'Classement', '14 derniers jours', C.line);
     for (const [k, i, label] of [[0, 0, 'Messages'], [1, 1, 'Vocal']]) {
       const ry = 228 + k * 78, r = rank(all14, uid, i);
       box(c, 60, ry, 320, 66, C.chip, 12);
@@ -251,11 +242,11 @@ async function user(member, page = 'g') {
       text(c, r ? `#${nf(r)}` : '-', 360, ry + 34, 26, i ? C.voc : C.msg, { align: 'right' });
       text(c, total, 360, ry + 56, 13, C.muted, { w: 500, align: 'right' });
     }
-    panel(c, 420, 170, 360, 220, 'Messages');
+    panel(c, 420, 170, 360, 220, 'Messages', null, C.msg);
     [['Aujourd’hui', d1], ['7 jours', d7], ['14 jours', d14]].forEach(([l, a], k) => row(c, 440, 228 + k * 52, 320, l, nf(a[0]), a[0] > 1 ? 'messages' : 'message', C.msg));
-    panel(c, 800, 170, 360, 220, 'Vocal', null, C.teal);
+    panel(c, 800, 170, 360, 220, 'Vocal', null, C.voc);
     [['Aujourd’hui', d1], ['7 jours', d7], ['14 jours', d14]].forEach(([l, a], k) => row(c, 820, 228 + k * 52, 320, l, hrs(a[1]), 'heures', C.voc));
-    panel(c, 40, 410, 470, 220, 'Salons principaux', null, C.pink);
+    panel(c, 40, 410, 470, 220, 'Salons principaux', null, C.line);
     const fm = top(uc, 0, 1)[0], fv = top(uc, 1, 1)[0], cn = chanName(g);
     for (const [k, label, f, val] of [[0, 'Textuel', fm, fm && `${nf(fm[1][0])} messages`], [1, 'Vocal', fv, fv && `${hrs(fv[1][1])} h`]]) {
       const ry = 466 + k * 74;
@@ -264,17 +255,17 @@ async function user(member, page = 'g') {
       text(c, f ? `${k ? '' : '#'}${cn(f[0])}` : 'Aucune donnée', 160, ry + 39, 18, f ? C.text : C.dim, { max: 200 });
       if (f) text(c, val, 470, ry + 39, 18, k ? C.voc : C.msg, { align: 'right' });
     }
-    panel(c, 530, 410, 630, 220, 'Activité quotidienne', null, C.violet);
+    panel(c, 530, 410, 630, 220, 'Activité quotidienne', null, C.msg);
     legend(c, 950, 444);
     chart(c, 560, 470, 570, 110, s);
   } else if (page === 'm' || page === 'v') {
     const i = page === 'm' ? 0 : 1, color = i ? C.voc : C.msg;
-    chip(c, 610, 40, 180, 'Aujourd’hui', i ? `${hrs(d1[1])} h` : nf(d1[0]), C.violet);
-    chip(c, 800, 40, 180, '7 jours', i ? `${hrs(d7[1])} h` : nf(d7[0]), C.teal);
-    chip(c, 990, 40, 170, '14 jours', i ? `${hrs(d14[1])} h` : nf(d14[0]), C.pink);
-    panel(c, 40, 170, 1120, 260, i ? 'Temps vocal par jour' : 'Messages par jour', i ? 'heures' : 'messages', i ? C.teal : C.violet);
+    chip(c, 610, 40, 180, 'Aujourd’hui', i ? `${hrs(d1[1])} h` : nf(d1[0]), C.msg);
+    chip(c, 800, 40, 180, '7 jours', i ? `${hrs(d7[1])} h` : nf(d7[0]), C.voc);
+    chip(c, 990, 40, 170, '14 jours', i ? `${hrs(d14[1])} h` : nf(d14[0]), C.line);
+    panel(c, 40, 170, 1120, 260, i ? 'Temps vocal par jour' : 'Messages par jour', i ? 'heures' : 'messages', i ? C.voc : C.msg);
     bars(c, 70, 246, 1060, 136, s.map(d => d[i + 1]), s.map(d => short(d[0])), color, v => (i ? hrs(v) : nf(v)));
-    panel(c, 40, 450, 1120, 180, i ? 'Salons vocaux les plus utilisés' : 'Salons textuels les plus utilisés', null, C.teal);
+    panel(c, 40, 450, 1120, 180, i ? 'Salons vocaux les plus utilisés' : 'Salons textuels les plus utilisés', null, C.voc);
     const list = top(uc, i, 6), cn = chanName(g);
     if (!list.length) text(c, 'Aucune donnée sur la période', 60, 540, 17, C.muted, { w: 500 });
     list.forEach(([id, a], k) => {
@@ -285,12 +276,12 @@ async function user(member, page = 'g') {
     });
   } else {
     const rm = rank(all14, uid, 0), rv = rank(all14, uid, 1);
-    chip(c, 800, 40, 180, 'Rang messages', rm ? `#${nf(rm)}` : '-', C.teal);
-    chip(c, 990, 40, 170, 'Rang vocal', rv ? `#${nf(rv)}` : '-', C.pink);
+    chip(c, 800, 40, 180, 'Rang messages', rm ? `#${nf(rm)}` : '-', C.voc);
+    chip(c, 990, 40, 170, 'Rang vocal', rv ? `#${nf(rv)}` : '-', C.line);
     const nm = nameIn(g);
-    panel(c, 40, 170, 550, 460, 'Classement messages', '14 derniers jours');
+    panel(c, 40, 170, 550, 460, 'Classement messages', '14 derniers jours', C.msg);
     ranking(c, 60, 232, 510, top(all14, 0, 8), 0, nm, C.msg, '', uid);
-    panel(c, 610, 170, 550, 460, 'Classement vocal', '14 derniers jours', C.teal);
+    panel(c, 610, 170, 550, 460, 'Classement vocal', '14 derniers jours', C.voc);
     ranking(c, 630, 232, 510, top(all14, 1, 8), 1, nm, C.voc, '', uid);
   }
   footer(c, gid);
@@ -315,16 +306,16 @@ async function guild(g, page = 'g') {
   const active = all => Object.values(all).filter(a => a[0] || a[1]).length;
 
   if (page === 'g') {
-    chip(c, 610, 40, 180, 'Membres', nf(g.memberCount), C.violet);
-    chip(c, 800, 40, 180, 'En vocal', nf(inVoice), C.teal);
-    chip(c, 990, 40, 170, 'Actifs sur 14 jours', nf(active(u14)), C.pink);
-    panel(c, 40, 170, 360, 220, 'Messages');
+    chip(c, 610, 40, 180, 'Membres', nf(g.memberCount), C.msg);
+    chip(c, 800, 40, 180, 'En vocal', nf(inVoice), C.voc);
+    chip(c, 990, 40, 170, 'Actifs sur 14 jours', nf(active(u14)), C.line);
+    panel(c, 40, 170, 360, 220, 'Messages', null, C.msg);
     [['Aujourd’hui', T1], ['7 jours', T7], ['14 jours', T14]].forEach(([l, a], k) => row(c, 60, 228 + k * 52, 320, l, nf(a[0]), 'messages', C.msg));
-    panel(c, 420, 170, 360, 220, 'Vocal', null, C.teal);
+    panel(c, 420, 170, 360, 220, 'Vocal', null, C.voc);
     [['Aujourd’hui', T1], ['7 jours', T7], ['14 jours', T14]].forEach(([l, a], k) => row(c, 440, 228 + k * 52, 320, l, hrs(a[1]), 'heures', C.voc));
-    panel(c, 800, 170, 360, 220, 'Membres actifs', null, C.teal);
+    panel(c, 800, 170, 360, 220, 'Membres actifs', null, C.voc);
     [['Aujourd’hui', u1], ['7 jours', u7], ['14 jours', u14]].forEach(([l, a], k) => row(c, 820, 228 + k * 52, 320, l, nf(active(a)), 'membres'));
-    panel(c, 40, 410, 470, 220, 'Membres les plus actifs', '14 derniers jours', C.pink);
+    panel(c, 40, 410, 470, 220, 'Membres les plus actifs', '14 derniers jours', C.line);
     const nm = nameIn(g);
     for (const [k, i, label] of [[0, 0, 'Messages'], [1, 1, 'Vocal']]) {
       const ry = 466 + k * 74, best = top(u14, i, 1)[0];
@@ -333,20 +324,20 @@ async function guild(g, page = 'g') {
       text(c, best ? nm(best[0]) : 'Aucune donnée', 180, ry + 39, 18, best ? C.text : C.dim, { max: 180 });
       if (best) text(c, i ? `${hrs(best[1][1])} h` : nf(best[1][0]), 470, ry + 39, 18, i ? C.voc : C.msg, { align: 'right' });
     }
-    panel(c, 530, 410, 630, 220, 'Activité quotidienne', null, C.violet);
+    panel(c, 530, 410, 630, 220, 'Activité quotidienne', null, C.msg);
     legend(c, 950, 444);
     chart(c, 560, 470, 570, 110, s);
   } else if (page === 'r') {
     const nm = nameIn(g);
-    panel(c, 40, 170, 550, 460, 'Classement messages', '14 derniers jours');
+    panel(c, 40, 170, 550, 460, 'Classement messages', '14 derniers jours', C.msg);
     ranking(c, 60, 232, 510, top(u14, 0, 8), 0, nm, C.msg);
-    panel(c, 610, 170, 550, 460, 'Classement vocal', '14 derniers jours', C.teal);
+    panel(c, 610, 170, 550, 460, 'Classement vocal', '14 derniers jours', C.voc);
     ranking(c, 630, 232, 510, top(u14, 1, 8), 1, nm, C.voc);
   } else {
     const ch = t.channels(gid, 14), cn = chanName(g);
-    panel(c, 40, 170, 550, 460, 'Salons textuels', '14 derniers jours');
+    panel(c, 40, 170, 550, 460, 'Salons textuels', '14 derniers jours', C.msg);
     ranking(c, 60, 232, 510, top(ch, 0, 8), 0, id => `#${cn(id)}`, C.msg);
-    panel(c, 610, 170, 550, 460, 'Salons vocaux', '14 derniers jours', C.teal);
+    panel(c, 610, 170, 550, 460, 'Salons vocaux', '14 derniers jours', C.voc);
     ranking(c, 630, 232, 510, top(ch, 1, 8), 1, cn, C.voc);
   }
   footer(c, gid);
