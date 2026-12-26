@@ -1,0 +1,23 @@
+# Glow Bots
+
+Bots Discord vendus par abonnement, un manager Node qui les fait tourner, un panel web et une
+appli Windows en Rust. Règles du projet : `.specify/memory/constitution.md` (à lire en premier).
+
+## Carte
+- `index.js`, `commands/`, `events/`, `handlers/` : le manager (bot de vente, `/sync`, owners).
+- `utils/runner.js` : charge chaque bot ; `utils/guildconf.js` : modules par serveur ;
+  `utils/botowners.js` : owners de tous les bots ; `utils/webpanel.js` + `web/` : panel web.
+- `bots/<Nom>/` : un dossier par bot. Gestion : `src/ui.js` (`card`), `src/container.js`
+  (routage des boutons par customId), catalogues slash = commandes préfixe.
+- `appli/source/` : appli Windows (Rust, egui). `appli/version.json` : version servie à l'auto-update.
+- `.specify/`, `.claude/skills/speckit-*` : Spec Kit.
+
+## Règles courtes
+- Français, containers sans emoji pour le bot Gestion.
+- Jamais de token ni de clé privée. Pas d'aide sur Raid, Dmall, Everyone, Boost.
+- Une PR par lot depuis `main` à jour ; fusion directe autorisée après vérification.
+- Après un changement : dire de faire `/sync` puis redémarrer le manager.
+
+## Vérifier
+- Bots : `node -e "require('./bots/Gestion/src/<module>.js')"`.
+- Appli : `cd appli/source && cargo test`.

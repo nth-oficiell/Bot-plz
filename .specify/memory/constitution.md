@@ -1,50 +1,49 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# Glow Bots Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Un seul manager, tous les bots dedans
+Tous les bots tournent dans le processus du manager Node (discord.js v14). `utils/runner.js` charge
+`commands/` et `events/` de chaque bot, copie chaque bot client dans son dossier d'acheteur avec un
+`config.js` généré. Une nouvelle fonction passe par cette structure, sans second processus.
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+### II. Présentation du bot Gestion (NON NÉGOCIABLE)
+Tout nouvel ajout du bot Gestion est un container avec la même présentation que le reste du bot
+(helper `card` dans `bots/Gestion/src/ui.js` : titre, trait, texte, couleurs du bot), sans emoji.
+Les jeux avec plateau s'affichent en image. `+rolemenu` reste tel quel ; `+msgrole` est séparé.
+Les commandes slash et préfixe partagent le même catalogue.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### III. Sécurité (NON NÉGOCIABLE)
+Ne jamais afficher, écrire ni committer un token ou la clé privée de signature de l'appli.
+Aucune aide ni modification sur les bots Raid, Dmall, Everyone et Boost.
+Les permissions owner passent par `utils/botowners.js` et les owners du manager.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### IV. Appli Windows indépendante
+L'appli (`appli/source/`, Rust, egui, rastériseur logiciel) n'utilise que l'API du manager, sans
+moteur web ni code du site. Une fonction du panel web est faite deux fois (site et appli).
+Chaque version de l'appli est signée et publiée dans `appli/`.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### V. Simple et léger
+Le serveur a 4,4 Go de mémoire et 24 Go de disque. Pas de nouvelle dépendance sans raison,
+pas de processus en plus, données dans `data/` en JSON.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+## Contraintes
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+- Node.js, discord.js v14, pureimage pour les images. Panel web : `utils/webpanel.js` + `web/`
+  (anglais via `web/i18n-en.js`).
+- Les modules par serveur passent par `utils/guildconf.js`.
+- Textes visibles en français, avec traduction anglaise pour le panel et l'appli.
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+## Workflow
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+- Une branche `claude/<sujet>` et une PR par lot, partant de `main` à jour. Pas de force-push.
+- La propriétaire a donné son accord permanent pour fusionner directement après vérification.
+- Vérifier avant de fusionner (`node -e` sur les modules touchés, `cargo test` pour l'appli).
+- Après un changement de bot ou du manager : `/sync` puis redémarrer le manager.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+Cette constitution passe avant les autres pratiques. Toute modification se fait par PR et met à
+jour la version ci-dessous. Le guide d'exécution est `CLAUDE.md`.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.0.0 | **Ratified**: 2026-12-26 | **Last Amended**: 2026-12-26
