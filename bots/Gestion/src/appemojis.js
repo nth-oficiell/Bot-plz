@@ -107,7 +107,21 @@ function formatCommands(body) {
   return body;
 }
 
+function patchRest(client) {
+  if (client.rest.emojisPatched) return;
+  client.rest.emojisPatched = true;
+  const request = client.rest.request.bind(client.rest);
+  client.rest.request = (options) => {
+    const route = options.fullRoute || '';
+    const isMessage = /^\/(channels\/\d+\/(messages|threads)|interactions|webhooks)/.test(route);
+    if (isMessage && options.body) options = { ...options, body: formatCommands(walk(options.body)) };
+    return request(options);
+  };
+}
+
 async function install(client) {
+  patchRest(client); // avant les emojis : les cadres marchent dans tous les cas
+  console.log('[commandes] cadres activés');
   const existing = await client.application.emojis.fetch();
   for (const [key, chars] of Object.entries(MAP)) {
     const name = `gl_${key.replace('-', '_')}`;
@@ -119,16 +133,6 @@ async function install(client) {
     for (const c of chars) table.set(bare(c), emoji);
   }
   if (table.size) pattern = new RegExp([...table.keys()].map(c => `${c}\\uFE0F?`).join('|'), 'gu');
-
-  if (client.rest.emojisPatched) return;
-  client.rest.emojisPatched = true;
-  const request = client.rest.request.bind(client.rest);
-  client.rest.request = (options) => {
-    const route = options.fullRoute || '';
-    const isMessage = /^\/(channels\/\d+\/(messages|threads)|interactions|webhooks)/.test(route);
-    if (isMessage && options.body) options = { ...options, body: formatCommands(walk(options.body)) };
-    return request(options);
-  };
 }
 
 module.exports = { install };
