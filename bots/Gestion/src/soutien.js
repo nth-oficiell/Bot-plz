@@ -66,21 +66,29 @@ async function checkMember(member) {
   const s = store.peek(member.guild.id, KEY);
   if (!s) return;
 
+  // Un même rôle peut servir au statut et au tag : on le garde si l'une des deux conditions est remplie,
+  // sinon l'une le donnait et l'autre le retirait juste après.
+  const wants = new Map();
+  const want = (roleId, ok, why) => { if (ok || !wants.has(roleId)) wants.set(roleId, { ok, why }); };
+
   if (s.statusEnabled && s.statusRole) {
     const p = member.presence;
+    // Sans présence (hors ligne, invisible, pas encore reçue) : on ne touche à rien.
     if (p && p.status !== 'offline') {
       const custom = p.activities.find((a) => a.type === ActivityType.Custom);
       const text = (custom?.state || '').toLowerCase();
       const ok = !!text && s.messages.some((m) => text.includes(m.toLowerCase()));
-      await setRole(member, s.statusRole, ok, 'Soutien : message accepté dans le statut');
-    }
+      want(s.statusRole, ok, 'Soutien : message accepté dans le statut');
+    } else if (s.statusRole === s.tagRole) want(s.statusRole, member.roles.cache.has(s.statusRole), '');
   }
 
   if (s.tagEnabled && s.tagRole) {
     const pg = member.user.primaryGuild;
     const ok = !!pg && pg.identityEnabled !== false && pg.identityGuildId === member.guild.id;
-    await setRole(member, s.tagRole, ok, 'Soutien : tag du serveur porté');
+    want(s.tagRole, ok, 'Soutien : tag du serveur porté');
   }
+
+  for (const [roleId, w] of wants) await setRole(member, roleId, w.ok, w.why || 'Soutien');
 }
 
 async function applyGuild(guild) {
