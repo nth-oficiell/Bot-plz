@@ -21,4 +21,12 @@ defs.notes = { name: 'notes', description: 'Voir les notes du staff sur un membr
 defs.sanctions = { name: 'sanctions', description: 'Voir et lever les sanctions en cours', category: 'moderation', perms: P.ModerateMembers, execute: i => st().sanctions(i) };
 defs.raidmode = { name: 'raidmode', description: 'Mode raid doux : ralentit le serveur pendant une vague d’arrivées', category: 'protection', perms: P.ManageGuild, execute: i => st().raidmode(i) };
 
+// Quota vocal du staff.
+const qt = () => require('../quota');
+defs.quota = { name: 'quota', description: 'Régler le quota vocal du staff', category: 'moderation', perms: P.ManageGuild, execute: i => qt().command(i) };
+defs.progression = { name: 'progression', description: 'Ta progression vocale (quota du staff)', category: 'vocal',
+  options: b => b.addUserOption(o => o.setName('membre').setDescription('Un autre membre (staff seulement)')), execute: i => qt().progression(i) };
+defs.joker = { name: 'joker', description: 'Donner ou retirer des jokers de quota', category: 'moderation', perms: P.ManageGuild,
+  options: b => member()(b).addIntegerOption(o => o.setName('nombre').setDescription('Nombre (négatif pour retirer)').setMinValue(-99).setMaxValue(99)), execute: i => qt().joker(i) };
+
 module.exports = defs;
