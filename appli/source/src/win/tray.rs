@@ -80,10 +80,43 @@ pub fn menu(h: HWND, bots: Option<&[Bot]>) -> Option<Pick> {
     }
 }
 
+// Logo du serveur Discord (image brute), qui remplace l'icône Glow Bots dès qu'on l'a.
+static LOGO: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+static MADE: Mutex<Vec<(i32, isize)>> = Mutex::new(Vec::new());
+
+/// Garde le logo du serveur si c'est bien une image. Renvoie false sinon (rien ne change).
+pub fn set_logo(bytes: &[u8]) -> bool {
+    if image::load_from_memory(bytes).is_err() { return false; }
+    let mut l = LOGO.lock().unwrap();
+    if l.as_deref() == Some(bytes) { return false; }
+    *l = Some(bytes.to_vec());
+    for (_, i) in MADE.lock().unwrap().drain(..) { unsafe { let _ = DestroyIcon(HICON(i as *mut _)); } }
+    true
+}
+
+// Le logo en rond, à la taille demandée, en icône Windows.
+fn logo_icon(s: i32) -> Option<HICON> {
+    if let Some(&(_, i)) = MADE.lock().unwrap().iter().find(|(z, _)| *z == s) { return Some(HICON(i as *mut _)); }
+    let b = LOGO.lock().unwrap().clone()?;
+    let mut img = image::load_from_memory(&b).ok()?.resize_to_fill(s as u32, s as u32, image::imageops::FilterType::Lanczos3).to_rgba8();
+    let r = s as f32 / 2.0;
+    for (x, y, p) in img.enumerate_pixels_mut() {
+        let (dx, dy) = (x as f32 + 0.5 - r, y as f32 + 0.5 - r);
+        let a = (r - (dx * dx + dy * dy).sqrt() + 0.5).clamp(0.0, 1.0);
+        p[3] = (p[3] as f32 * a) as u8;
+    }
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
+    let i = unsafe { CreateIconFromResourceEx(&png, true, 0x0003_0000, s, s, LR_DEFAULTCOLOR).ok()? };
+    MADE.lock().unwrap().push((s, i.0 as isize));
+    Some(i)
+}
+
 pub fn icon(h: HWND, big: bool) -> HICON {
     unsafe {
         let dpi = GetDpiForWindow(h).max(96);
         let s = GetSystemMetricsForDpi(if big { SM_CXICON } else { SM_CXSMICON }, dpi);
+        if let Some(i) = logo_icon(s) { return i; }
         let me = windows::Win32::System::LibraryLoader::GetModuleHandleW(None).unwrap_or_default();
         LoadImageW(Some(me.into()), PCWSTR(1 as *const u16), IMAGE_ICON, s, s, LR_SHARED).map(|i| HICON(i.0)).unwrap_or_default()
     }

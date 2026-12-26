@@ -93,6 +93,24 @@ mod desk {
         });
     }
 
+    // Le logo du serveur devient l'icône de la fenêtre, de la barre des tâches et près de l'heure.
+    fn fetch_logo(u: String) {
+        std::thread::spawn(move || {
+            let Some(path) = u.strip_prefix("https://cdn.discordapp.com") else { return };
+            let path = format!("{}?size=256", path.split('?').next().unwrap_or(path));
+            if let Ok(r) = net::request("GET", "https://cdn.discordapp.com", &path, &[], &[], 20) {
+                if r.status == 200 && !r.body.is_empty() { win::send(Event::Logo(r.body)); }
+            }
+        });
+    }
+    fn put_icons(h: HWND) {
+        unsafe {
+            SendMessageW(h, WM_SETICON, Some(WPARAM(ICON_BIG as usize)), Some(LPARAM(tray::icon(h, true).0 as isize)));
+            SendMessageW(h, WM_SETICON, Some(WPARAM(ICON_SMALL as usize)), Some(LPARAM(tray::icon(h, false).0 as isize)));
+        }
+        tray::add(h, tray::icon(h, false), "Glow Bots");
+    }
+
     fn visible() -> bool { let h = hwnd(); unsafe { IsWindowVisible(h).as_bool() && !IsIconic(h).as_bool() } }
 
     fn show() {
@@ -291,7 +309,8 @@ mod desk {
             }
             Event::Say(t, true) => { tray::alert(hwnd(), "Glow Bots", &t, false); island::say("Glow Bots", &t, island::Mood::Info); }
             Event::Say(id, false) => { with(|a| a.discord = id); status(); }
-            Event::Icon(u) => { with(|a| a.icon = u); status(); }
+            Event::Icon(u) => { with(|a| a.icon = u.clone()); status(); fetch_logo(u); }
+            Event::Logo(b) => if tray::set_logo(&b) { let _ = win::save("logo-serveur.img", &b); put_icons(hwnd()); },
         }
     }
 
@@ -423,9 +442,8 @@ mod desk {
             with(|a| { a.hwnd = h; a.taskbar = RegisterWindowMessageW(w!("TaskbarCreated")); });
             win::set_ui(h);
             shell::title_bar(h, true);
-            SendMessageW(h, WM_SETICON, Some(WPARAM(ICON_BIG as usize)), Some(LPARAM(tray::icon(h, true).0 as isize)));
-            SendMessageW(h, WM_SETICON, Some(WPARAM(ICON_SMALL as usize)), Some(LPARAM(tray::icon(h, false).0 as isize)));
-            tray::add(h, tray::icon(h, false), "Glow Bots");
+            if let Ok(b) = std::fs::read(win::data().join("logo-serveur.img")) { tray::set_logo(&b); }
+            put_icons(h);
             if !discreet { placed(h); }
             shell::forget_old();
             shell::with_windows(start_win);
