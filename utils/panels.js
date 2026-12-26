@@ -68,9 +68,9 @@ function buildManage(sub, note, foreign = false) {
     note ? text(`*${note}*`) : null,
     sep(),
     row(
-      new ButtonBuilder().setCustomId(`bot_start:${id}`).setLabel('Démarrer').setEmoji(E.start).setStyle(ButtonStyle.Success).setDisabled(!!sub.suspended),
-      new ButtonBuilder().setCustomId(`bot_restart:${id}`).setLabel('Redémarrer').setEmoji(E.restart).setStyle(ButtonStyle.Secondary).setDisabled(!!sub.suspended),
-      new ButtonBuilder().setCustomId(`bot_stop:${id}`).setLabel('Arrêter').setEmoji(E.stop).setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId(`bot_start:${id}`).setLabel('Démarrer').setEmoji('<:04DE993568E14B12B19BE7EDCA9FB00B:1586377830374318100>').setStyle(ButtonStyle.Success).setDisabled(!!sub.suspended),
+      new ButtonBuilder().setCustomId(`bot_restart:${id}`).setLabel('Redémarrer').setEmoji('<:CA420337FA5546CEA9CF53B9C6296E40:1586377826452508805>').setStyle(ButtonStyle.Secondary).setDisabled(!!sub.suspended),
+      new ButtonBuilder().setCustomId(`bot_stop:${id}`).setLabel('Arrêter').setEmoji('<:67C720AA7756423BAEBB68881DF61BE0:1586377828566433843>').setStyle(ButtonStyle.Danger),
     ),
     sep(),
     row(
