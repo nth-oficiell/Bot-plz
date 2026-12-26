@@ -1,6 +1,19 @@
 {
-  "intents": ["Guilds", "GuildMembers", "GuildInvites", "GuildMessages", "MessageContent"],
+  "intents": [
+    "Guilds",
+    "GuildMembers",
+    "GuildInvites",
+    "GuildMessages",
+    "MessageContent"
+  ],
   "partials": [],
-  "defaults": { "ownerRoleId": "" },
-  "defaultStatus": { "type": "Watching", "text": "/help | Syndicats", "presence": "online" }
+  "defaults": {
+    "prefix": "-",
+    "ownerRoleId": ""
+  },
+  "defaultStatus": {
+    "type": "Watching",
+    "text": "/help | Syndicats",
+    "presence": "online"
+  }
 }
