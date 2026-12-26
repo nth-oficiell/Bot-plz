@@ -80,31 +80,23 @@ function walk(value, key) {
   return out;
 }
 
-// Listes de commandes "-ban · -kick" : affiche chaque commande en `-ban`.
-const LIST = /[-+!.?&=$]\w+ · [-+!.?&=$]\w+/;
-const COMMAND = /(^|\n| · )([-+!.?&=$])(\w+)(?=$|\n| ·)/g;
+// Listes de commandes "-ban · -kick" : affichées `ban` `kick`.
+// Sans les "·", le texte est plus court qu'avant : la limite de Discord est respectée.
+const COMMAND = /^[-+!.?&=$]([\p{L}\p{N}_-]+)$/u;
 
-function textLength(v) {
-  if (Array.isArray(v)) return v.reduce((n, x) => n + textLength(x), 0);
-  if (!v || typeof v !== 'object') return 0;
-  return Object.entries(v).reduce((n, [k, x]) => n + (k === 'content' && typeof x === 'string' ? x.length : textLength(x)), 0);
+function codeLine(line) {
+  const parts = line.split('·').map(x => x.trim()).filter(Boolean);
+  if (!parts.length || !parts.every(x => COMMAND.test(x))) return line;
+  return parts.map(x => `\`${x.match(COMMAND)[1]}\``).join(' ');
 }
 
-function codeLists(v) {
-  if (Array.isArray(v)) return v.map(codeLists);
+function formatCommands(v) {
+  if (Array.isArray(v)) return v.map(formatCommands);
   if (!v || Object.getPrototypeOf(v) !== Object.prototype) return v;
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k,
-    k === 'content' && typeof x === 'string' && LIST.test(x)
-      ? x.replace(COMMAND, (m, sep, pre, name) => `${sep}\`${name}\``)
-      : codeLists(x)]));
-}
-
-// Discord limite le texte d'un message : liste inchangée si les cadres dépassent.
-function formatCommands(body) {
-  const out = codeLists(body);
-  if (textLength(out) <= 4000) return out;
-  console.warn('[commandes] liste trop longue pour ajouter les cadres');
-  return body;
+    k === 'content' && typeof x === 'string' && /[-+!.?&=$][\p{L}\p{N}_-]+\s*·/u.test(x)
+      ? x.split('\n').map(codeLine).join('\n')
+      : formatCommands(x)]));
 }
 
 function patchRest(client) {
