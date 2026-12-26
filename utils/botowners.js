@@ -86,4 +86,27 @@ function attachPrefix(client, sub, dir) {
   });
 }
 
-module.exports = { list, isOwner, slash, attachPrefix, run };
+// « @bot prefix & » : change le préfixe du bot (config.js de la copie), pour les owners du bot.
+// Les bots relisent config.js tout seuls. « @bot prefix » seul montre le préfixe actuel.
+function attachMentionPrefix(client, sub, dir) {
+  client.on('messageCreate', async message => {
+    if (!message.guild || message.author?.bot || !client.user) return;
+    const m = new RegExp(`^<@!?${client.user.id}>\\s*(?:prefix|préfixe|prefixe)(?:\\s+(\\S+))?\\s*$`, 'i').exec(message.content || '');
+    if (!m) return;
+    const file = path.join(dir, 'config.js');
+    let cfg = {};
+    try { delete require.cache[require.resolve(file)]; cfg = require(file) || {}; } catch {}
+    const say = (t, title = 'Préfixe', color) => message.channel.send(card(title, t, color)).catch(() => {});
+    if (!('prefix' in cfg)) return say('Ce bot n’a pas de préfixe : il marche avec les commandes `/`.', 'Préfixe', 0xFEE75C);
+    if (!m[1]) return say(`Le préfixe du bot est \`${cfg.prefix}\`.\n-# Pour le changer : <@${client.user.id}> prefix <nouveau>`);
+    if (!isOwner(sub, dir, message.author.id)) return say('Seuls les owners du bot peuvent changer son préfixe.', 'Préfixe', 0xED4245);
+    const next = m[1];
+    if (next.length > 5 || /[`@#<>]/.test(next)) return say('Le préfixe doit faire 5 caractères au plus, sans espace ni ` @ # < >.', 'Préfixe', 0xED4245);
+    const tmp = `${file}.tmp-${process.pid}`;
+    fs.writeFileSync(tmp, `// Fichier genere automatiquement par le bot manager.\nmodule.exports = ${JSON.stringify({ ...cfg, prefix: next }, null, 2)};\n`);
+    fs.renameSync(tmp, file);
+    return say(`Le nouveau préfixe est \`${next}\`. Exemple : \`${next}help\`.\n-# Un préfixe propre à un serveur, réglé sur le panel, reste prioritaire sur ce serveur.`, 'Préfixe changé', 0x57F287);
+  });
+}
+
+module.exports = { list, isOwner, slash, attachPrefix, attachMentionPrefix, run };
