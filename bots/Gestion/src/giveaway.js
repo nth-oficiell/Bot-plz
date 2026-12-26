@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits } = require('discord.js');
 const store = require('./store');
 const { td, sep, V2, ContainerBuilder } = require('./ui');
 
@@ -75,6 +75,8 @@ function render(gw) {
   lines.push(`**Nombre de gagnants :** ${gw.winnersCount}`);
   lines.push(`**Participants :** ${gw.participants.length}`);
   if (gw.roleId) lines.push(`**Rôle requis :** <@&${gw.roleId}>`);
+  if (gw.needVoice) lines.push('**Condition :** être en vocal au moment du tirage');
+  if (gw.statusText) lines.push(`**Condition :** avoir « ${gw.statusText} » dans son statut`);
   c.addTextDisplayComponents(td(lines.join('\n')));
 
   if (!gw.ended) {
@@ -102,6 +104,20 @@ function shuffle(arr) {
   return a;
 }
 
+// Conditions d'un giveaway : rôle, être en vocal, statut personnalisé qui contient un texte.
+// Renvoie la liste des conditions non remplies (vide = tout est bon).
+function failed(member, gw) {
+  const out = [];
+  if (!member) return ['n’est plus sur le serveur'];
+  if (gw.roleId && !member.roles.cache.has(gw.roleId)) out.push(`n’a pas le rôle <@&${gw.roleId}>`);
+  if (gw.needVoice && !member.voice?.channelId) out.push('n’est pas en vocal');
+  if (gw.statusText) {
+    const st = (member.presence?.activities || []).find(a => a.type === 4)?.state || '';
+    if (!st.toLowerCase().includes(gw.statusText.toLowerCase())) out.push(`n’a pas « ${gw.statusText} » dans son statut`);
+  }
+  return out;
+}
+
 async function pickWinners(guild, gw, count, exclude = []) {
   const winners = [];
   if (gw.imposedId && !exclude.includes(gw.imposedId)) {
@@ -112,7 +128,7 @@ async function pickWinners(guild, gw, count, exclude = []) {
     if (winners.length >= count) break;
     const member = await guild.members.fetch(id).catch(() => null);
     if (!member || member.user.bot) continue;
-    if (gw.roleId && !member.roles.cache.has(gw.roleId)) continue;
+    if (failed(member, gw).length) continue;
     winners.push(id);
   }
   return winners;
@@ -202,7 +218,7 @@ async function unpause(client, gw) {
   if (guild) await refreshMessage(guild, gw);
 }
 
-async function create(i, { channel, prize, durationMs, winnersCount, roleId, title, description, emoji, showHost, imposedId }) {
+async function create(i, { channel, prize, durationMs, winnersCount, roleId, title, description, emoji, showHost, imposedId, needVoice, statusText }) {
   const gw = {
     id: newId(),
     guildId: i.guildId,
@@ -212,6 +228,8 @@ async function create(i, { channel, prize, durationMs, winnersCount, roleId, tit
     prize,
     winnersCount,
     roleId: roleId || null,
+    needVoice: !!needVoice,
+    statusText: statusText || null,
     title: title || null,
     description: description || null,
     emoji: emoji || null,
@@ -260,7 +278,55 @@ function start(client) {
 const reply = (interaction, content) =>
   interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: NO_MENTIONS }).catch(() => {});
 
+// +check : les gagnants respectent-ils encore les conditions ?
+async function checkView(guild, gw, note) {
+  const rows = [];
+  const bad = [];
+  for (const id of gw.winners) {
+    const m = await guild.members.fetch({ user: id, withPresences: true }).catch(() => guild.members.cache.get(id) || null);
+    const f = failed(m, gw);
+    if (f.length) bad.push(id);
+    rows.push(f.length ? `<@${id}> : ne respecte pas (${f.join(', ')})` : `<@${id}> : respecte les conditions`);
+  }
+  const conds = [gw.roleId ? `rôle <@&${gw.roleId}>` : null, gw.needVoice ? 'être en vocal' : null, gw.statusText ? `« ${gw.statusText} » dans le statut` : null].filter(Boolean);
+  const c = new ContainerBuilder();
+  c.addTextDisplayComponents(td('## ✨ Vérification des gagnants'));
+  c.addSeparatorComponents(sep());
+  c.addTextDisplayComponents(td([
+    `**Lot :** ${gw.prize}`,
+    `**Conditions :** ${conds.length ? conds.join(', ') : 'aucune'}`,
+    '',
+    gw.winners.length ? rows.join('\n') : 'Aucun gagnant pour l’instant.',
+  ].join('\n')));
+  if (bad.length) c.addActionRowComponents(new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`gw_fix:${gw.id}`).setStyle(ButtonStyle.Danger).setLabel(`Retirer et remplacer ${bad.length} gagnant${bad.length > 1 ? 's' : ''}`),
+    new ButtonBuilder().setCustomId(`gw_chk:${gw.id}`).setStyle(ButtonStyle.Secondary).setLabel('Revérifier')));
+  else if (gw.winners.length) c.addActionRowComponents(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`gw_chk:${gw.id}`).setStyle(ButtonStyle.Secondary).setLabel('Revérifier')));
+  c.addSeparatorComponents(sep());
+  c.addTextDisplayComponents(td(`-# ${note || `ID : ${gw.id}`}`));
+  return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
+}
+
 async function onInteraction(interaction) {
+  if (interaction.isButton() && /^gw_(fix|chk):/.test(interaction.customId)) {
+    const [kind, gid] = interaction.customId.split(':');
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)) { await reply(interaction, 'Il faut la permission « Gérer les messages ».'); return true; }
+    const gw = list(interaction.guildId).find(g => g.id === gid);
+    if (!gw) { await reply(interaction, 'Ce giveaway est introuvable.'); return true; }
+    await interaction.deferUpdate().catch(() => {});
+    let note;
+    if (kind === 'gw_fix') {
+      const bad = [];
+      for (const id of gw.winners) {
+        const m = await interaction.guild.members.fetch({ user: id, withPresences: true }).catch(() => null);
+        if (failed(m, gw).length) bad.push(id);
+      }
+      const fresh = await replaceWinners(interaction.client, gw, bad);
+      note = `${bad.length} gagnant${bad.length > 1 ? 's' : ''} retiré${bad.length > 1 ? 's' : ''}, ${fresh.length} nouveau${fresh.length > 1 ? 'x' : ''} tiré${fresh.length > 1 ? 's' : ''}.`;
+    }
+    await interaction.editReply(await checkView(interaction.guild, gw, note)).catch(() => {});
+    return true;
+  }
   if (!interaction.isButton() || !interaction.customId.startsWith('gw_join:')) return false;
   if (!interaction.guildId) return true;
   const gw = list(interaction.guildId).find((g) => g.id === interaction.customId.split(':')[1]);
@@ -284,6 +350,21 @@ async function onInteraction(interaction) {
   return true;
 }
 
+// Remplace seulement les gagnants qui ne remplissent plus les conditions.
+async function replaceWinners(client, gw, bad) {
+  const guild = client.guilds.cache.get(gw.guildId);
+  if (!guild) return [];
+  const keep = gw.winners.filter(id => !bad.includes(id));
+  const fresh = await pickWinners(guild, { ...gw, imposedId: null }, bad.length, [...gw.winners]);
+  gw.winners = [...keep, ...fresh];
+  store.save();
+  await refreshMessage(guild, gw).catch(() => {});
+  const channel = await getChannel(guild, gw.channelId);
+  if (fresh.length && channel?.isTextBased()) await announce(channel, gw, fresh, { reroll: true });
+  return fresh;
+}
+
 module.exports = {
+  failed, replaceWinners, checkView,
   list, find, link, render, parseEmoji, create, endGiveaway, reroll, pause, unpause, start, onInteraction
 };

@@ -138,6 +138,24 @@ defs.reroll = {
   }
 };
 
+defs.check = {
+  name: 'check',
+  description: 'Vérifier que les gagnants d’un giveaway respectent les conditions',
+  category: 'giveaway',
+  prefixOnly: true,
+  perms: P.ManageMessages,
+  options: b => b.addStringOption(o => o.setName('giveaway').setDescription('Giveaway (sinon le dernier terminé)').setAutocomplete(true)),
+  autocomplete: complete(ended),
+  execute: async i => {
+    if (!allowed(i)) return deny(i);
+    const ref = i.options.getString('giveaway');
+    const gw = ref ? resolve(i) : giveaway.list(i.guildId).filter(ended).sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0))[0];
+    if (!gw) return fail(i, 'Aucun giveaway terminé sur ce serveur.');
+    const view = await giveaway.checkView(i.guild, gw);
+    return i.reply(view);
+  }
+};
+
 defs.list = {
   name: 'list',
   description: 'Lister les giveaways en cours du serveur',
