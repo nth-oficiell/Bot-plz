@@ -116,9 +116,24 @@ function install(sub) {
   if (!fs.existsSync(dst)) {
     fs.mkdirSync(buyerDir, { recursive: true });
     fs.cpSync(src, dst, { recursive: true, filter: p => !p.split(path.sep).includes('node_modules') });
-  }
+  } else repairMissing(src, dst);
   writeConfig(sub);
   return dst;
+}
+
+// Remet les fichiers du modele absents de la copie (copie coupee en plein milieu, fichier efface
+// a la main). Ne touche jamais un fichier deja present, ni data/ ni node_modules.
+function repairMissing(src, dst) {
+  const walk = (rel = '') => {
+    for (const e of fs.readdirSync(path.join(src, rel), { withFileTypes: true })) {
+      if (!rel && (e.name === 'node_modules' || e.name === 'data')) continue;
+      const r = path.join(rel, e.name);
+      const to = path.join(dst, r);
+      if (e.isDirectory()) { fs.mkdirSync(to, { recursive: true }); walk(r); }
+      else if (!fs.existsSync(to)) fs.copyFileSync(path.join(src, r), to);
+    }
+  };
+  walk();
 }
 
 function snapshot(dir) {
@@ -159,16 +174,29 @@ function refreshSource(sub) {
   const dst = dirOf(sub);
   if (!fs.existsSync(src)) throw new Error(`Dossier du bot introuvable : ${sub.product}`);
   const before = snapshot(dst);
-  if (fs.existsSync(dst)) {
-    const keep = new Set(['data', 'node_modules']);
-    for (const e of fs.readdirSync(dst)) {
-      if (keep.has(e)) continue;
-      if (e === 'config.js' && !templateHasConfig(sub)) continue;
-      fs.rmSync(path.join(dst, e), { recursive: true, force: true });
-    }
-  }
   fs.mkdirSync(buyerDir, { recursive: true });
-  fs.cpSync(src, dst, { recursive: true, force: true, filter: p => !p.split(path.sep).includes('node_modules') });
+  // Copie complete a cote d'abord : si elle echoue (disque plein...), la copie du client reste intacte.
+  const stage = `${dst}.maj`;
+  fs.rmSync(stage, { recursive: true, force: true });
+  try {
+    fs.cpSync(src, stage, { recursive: true, filter: p => { const parts = path.relative(src, p).split(path.sep); return !parts.includes('node_modules') && parts[0] !== 'data'; } });
+  } catch (e) {
+    fs.rmSync(stage, { recursive: true, force: true });
+    throw e;
+  }
+  fs.mkdirSync(dst, { recursive: true });
+  const keep = new Set(['data', 'node_modules']);
+  for (const e of fs.readdirSync(dst)) {
+    if (keep.has(e)) continue;
+    if (e === 'config.js' && !templateHasConfig(sub)) continue;
+    fs.rmSync(path.join(dst, e), { recursive: true, force: true });
+  }
+  for (const e of fs.readdirSync(stage)) {
+    if (keep.has(e) && fs.existsSync(path.join(dst, e))) continue;
+    fs.renameSync(path.join(stage, e), path.join(dst, e));
+  }
+  fs.rmSync(stage, { recursive: true, force: true });
+  repairMissing(src, dst);
   writeConfig(sub);
   return diffSnapshots(snapshot(dst), before, !templateHasConfig(sub));
 }
