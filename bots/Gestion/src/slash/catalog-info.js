@@ -260,7 +260,7 @@ defs.vc = {
     const { SectionBuilder, ThumbnailBuilder } = require('discord.js');
     const body = td(`## Statistiques de ${g.name.replace(/[*_~`|]/g, '')}${emoji ? ' ' + emoji : ''}\n${lines}`);
     const icon = g.iconURL?.({ size: 256, extension: 'png', forceStatic: false });
-    const box = new ContainerBuilder().setAccentColor(0x8b7cff);
+    const box = new ContainerBuilder();
     // La photo du serveur à droite, s'il en a une.
     if (icon) box.addSectionComponents(new SectionBuilder().addTextDisplayComponents(body).setThumbnailAccessory(new ThumbnailBuilder().setURL(icon)));
     else box.addTextDisplayComponents(body);

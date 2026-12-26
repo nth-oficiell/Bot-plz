@@ -72,7 +72,7 @@ function menuRows(m) {
 function autoPayload(m) {
   const c = m.mode === 'container' && m.container.length
     ? containerFrom(m.container)
-    : new ContainerBuilder().setAccentColor(0x5865f2).addTextDisplayComponents(
+    : new ContainerBuilder().addTextDisplayComponents(
       td(`Choisis un rôle\n${m.options.map((o) => `${o.emoji || '▫️'} • <@&${o.roleId}>`).join('\n')}`));
   return { components: [c, ...menuRows(m)], flags: V2, allowedMentions: NONE };
 }

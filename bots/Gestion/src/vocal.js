@@ -50,7 +50,7 @@ async function onInteraction(i) {
   const list = await absents(i.guild, role);
   // Des messages de 90 mentions au plus, sans dépasser la taille d'un message.
   let batch = [];
-  const send = async () => { if (!batch.length) return; await i.channel.send({ content: `Venez en vocal ! ${batch.map(id => `<@${id}>`).join(' ')}`, allowedMentions: { users: batch } }).catch(() => {}); batch = []; };
+  const send = async () => { if (!batch.length) return; await i.channel.send({ components: [card(null, ['## Venez en vocal', batch.map(id => `<@${id}>`).join(' ')])], flags: V2, allowedMentions: { users: batch } }).catch(() => {}); batch = []; };
   for (const m of list) { batch.push(m.id); if (batch.length >= 90) await send(); }
   await send();
   return i.editReply({ components: [view(role, list, list.length ? `${list.length} membre${list.length > 1 ? 's' : ''} mentionné${list.length > 1 ? 's' : ''} par ${i.user.username}.` : null)], flags: V2, allowedMentions: { parse: [] } }).catch(() => {});

@@ -42,7 +42,7 @@ async function autoReply(message) {
   const k = `${message.channel.id}:${hit.trigger}`;
   if (Date.now() - (cool.get(k) || 0) < 5000) return false;
   cool.set(k, Date.now());
-  await message.reply({ content: hit.reply.replaceAll('{user}', `<@${message.author.id}>`), allowedMentions: { users: [message.author.id], repliedUser: false } }).catch(() => {});
+  await message.reply({ components: [card(null, [hit.reply.replaceAll('{user}', `<@${message.author.id}>`)])], flags: V2, allowedMentions: { users: [message.author.id], repliedUser: false } }).catch(() => {});
   return true;
 }
 
@@ -123,7 +123,7 @@ function startBumpTimer(client) {
       if (!b?.on || b.reminded || !b.next || Date.now() < b.next) continue;
       b.reminded = true; store.save();
       const ch = await client.channels.fetch(b.channel).catch(() => null);
-      await ch?.send({ content: b.role ? `<@&${b.role}>` : undefined, components: [card(BLUE, ['## C’est l’heure du bump', 'Le serveur peut être bumpé à nouveau. Tape `/bump` pour le faire remonter sur Disboard.'])], flags: V2, allowedMentions: { roles: b.role ? [b.role] : [] } }).catch(() => {});
+      await ch?.send({ components: [card(BLUE, ['## C’est l’heure du bump', 'Le serveur peut être bumpé à nouveau. Tape `/bump` pour le faire remonter sur Disboard.', b.role ? `<@&${b.role}>` : null])], flags: V2, allowedMentions: { roles: b.role ? [b.role] : [] } }).catch(() => {});
     }
   }, 60_000);
   bumpTimer.unref?.();
