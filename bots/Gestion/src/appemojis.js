@@ -99,6 +99,31 @@ function formatCommands(v) {
       : formatCommands(x)]));
 }
 
+// L'appli mobile n'affiche plus le formatage d'un bloc trop chargé :
+// un bloc de texte par catégorie (40 composants maximum par message).
+function countComponents(v) {
+  if (Array.isArray(v)) return v.reduce((n, x) => n + countComponents(x), 0);
+  if (!v || typeof v !== 'object') return 0;
+  return (typeof v.type === 'number' ? 1 : 0) + countComponents(v.components) + countComponents(v.accessory);
+}
+
+function splitCategories(body) {
+  if (!body || !Array.isArray(body.components)) {
+    return body && body.data ? { ...body, data: splitCategories(body.data) } : body;
+  }
+  let free = 40 - countComponents(body.components);
+  const split = (list) => list.flatMap((c) => {
+    if (c.components) return [{ ...c, components: split(c.components) }];
+    if (c.type !== 10 || (c.content.match(/`/g) || []).length < 60) return [c];
+    const parts = c.content.split(/\n+(?=__\*\*)/);
+    const blocks = parts.splice(0, Math.max(0, free));
+    if (parts.length) blocks.push(parts.join('\n'));
+    free -= blocks.length - 1;
+    return blocks.map(content => ({ type: 10, content }));
+  });
+  return { ...body, components: split(body.components) };
+}
+
 function patchRest(client) {
   if (client.rest.emojisPatched) return;
   client.rest.emojisPatched = true;
@@ -106,7 +131,7 @@ function patchRest(client) {
   client.rest.request = (options) => {
     const route = options.fullRoute || '';
     const isMessage = /^\/(channels\/\d+\/(messages|threads)|interactions|webhooks)/.test(route);
-    if (isMessage && options.body) options = { ...options, body: formatCommands(walk(options.body)) };
+    if (isMessage && options.body) options = { ...options, body: splitCategories(formatCommands(walk(options.body))) };
     return request(options);
   };
 }
