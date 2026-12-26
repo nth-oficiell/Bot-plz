@@ -16,8 +16,16 @@ function write(dir, ids) {
   fs.writeFileSync(`${f}.tmp`, JSON.stringify({ owners: [...new Set(ids)] }, null, 2));
   fs.renameSync(`${f}.tmp`, f);
 }
+// Les owners du manager (config.js à la racine) : owners de tous les bots.
+const managerOwners = () => { try { return (require('../config').ownerIds || []).map(String); } catch { return []; } };
+// Les écrit dans data/owners.json de la copie : chaque bot les lit déjà là (Gestion, Blacklist, Giveaway…).
+function ensureManagerOwners(dir) {
+  const ids = managerOwners();
+  const cur = list(dir);
+  if (ids.some(id => !cur.includes(id))) write(dir, [...cur, ...ids]);
+}
 const isPrimary = (sub, id) => Boolean(sub?.ownerId) && String(id) === String(sub.ownerId);
-const isOwner = (sub, dir, id) => isPrimary(sub, id) || list(dir).includes(String(id));
+const isOwner = (sub, dir, id) => isPrimary(sub, id) || managerOwners().includes(String(id)) || list(dir).includes(String(id));
 
 // Même présentation que le reste des bots : un container, un titre, un trait, le texte.
 const card = (title, body, color = 0x5865F2) => ({
@@ -36,7 +44,7 @@ function run(sub, dir, userId, action, targetId, p) {
   const extra = list(dir);
   if (!action || action === 'list' || action === 'liste') {
     const all = [...new Set([sub.ownerId, ...extra].filter(Boolean).map(String))];
-    return card(`Owners du bot (${all.length})`, `${all.map(id => `- <@${id}> (\`${id}\`)${isPrimary(sub, id) ? ', owner principal' : ''}`).join('\n') || 'Aucun owner.'}\n\n-# ${use}`);
+    return card(`Owners du bot (${all.length})`, `${all.map(id => `- <@${id}> (\`${id}\`)${isPrimary(sub, id) ? ', owner principal' : managerOwners().includes(id) ? ', owner du manager' : ''}`).join('\n') || 'Aucun owner.'}\n\n-# ${use}`);
   }
   if (action === 'add' || action === 'ajouter') {
     if (!targetId) return card('Owners du bot', `Membre introuvable.\n-# Utilisation : \`${p}owner add @membre\``, 0xED4245);
@@ -47,14 +55,17 @@ function run(sub, dir, userId, action, targetId, p) {
   if (action === 'remove' || action === 'retirer' || action === 'del') {
     if (!targetId) return card('Owners du bot', `Membre introuvable.\n-# Utilisation : \`${p}owner remove @membre\``, 0xED4245);
     if (isPrimary(sub, targetId)) return card('Owners du bot', 'Impossible de retirer l’owner principal du bot.', 0xED4245);
+    if (managerOwners().includes(String(targetId))) return card('Owners du bot', 'C’est un owner du manager : il reste owner de tous les bots.', 0xED4245);
     if (!extra.includes(String(targetId))) return card('Owners du bot', `<@${targetId}> n’est pas owner du bot.`, 0xFEE75C);
     write(dir, extra.filter(id => id !== String(targetId)));
     return card('Owner retiré', `<@${targetId}> n’est plus owner du bot.`, 0x57F287);
   }
   if (action === 'clear' || action === 'vider') {
-    if (!extra.length) return card('Owners du bot', 'Aucun owner ajouté à retirer. L’owner principal reste owner.', 0xFEE75C);
-    write(dir, []);
-    return card('Owners retirés', `${extra.length} owner${extra.length > 1 ? 's' : ''} retiré${extra.length > 1 ? 's' : ''}. L’owner principal reste owner.`, 0x57F287);
+    const keep = managerOwners();
+    if (!extra.filter(id => !keep.includes(id)).length) return card('Owners du bot', 'Aucun owner ajouté à retirer. L’owner principal reste owner.', 0xFEE75C);
+    write(dir, extra.filter(id => keep.includes(id)));
+    const n = extra.filter(id => !keep.includes(id)).length;
+    return card('Owners retirés', `${n} owner${n > 1 ? 's' : ''} retiré${n > 1 ? 's' : ''}. L’owner principal et les owners du manager restent owners.`, 0x57F287);
   }
   return card('Owners du bot', `Sous-commande inconnue.\n-# ${use}`, 0xED4245);
 }
@@ -109,4 +120,4 @@ function attachMentionPrefix(client, sub, dir) {
   });
 }
 
-module.exports = { list, isOwner, slash, attachPrefix, attachMentionPrefix, run };
+module.exports = { list, isOwner, ensureManagerOwners, managerOwners, slash, attachPrefix, attachMentionPrefix, run };

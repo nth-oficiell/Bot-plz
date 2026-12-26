@@ -25,5 +25,10 @@ function get() {
 module.exports = {
   prefix: () => get().prefix || '&',
   botName: () => get().botName || 'Better Antiraid',
-  systemIds: () => [get().ownerId].filter(Boolean),
+  // L'owner du bot, et ceux de data/owners.json (owners du manager, /owner add).
+  systemIds: () => {
+    let extra = [];
+    try { const r = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'data', 'owners.json'), 'utf8')); extra = (Array.isArray(r) ? r : r.owners || []).map(String); } catch {}
+    return [get().ownerId, ...extra].filter(Boolean).map(String);
+  },
 };

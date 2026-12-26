@@ -129,11 +129,14 @@ const ALIASES = {
   tarm: 'tarmy', tas: 'tarmysend', tatt: 'tattack'
 };
 
+// Les owners de data/owners.json (owners du manager, /owner add).
+function fileOwners() { try { const r = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'data', 'owners.json'), 'utf8')); return (Array.isArray(r) ? r : r.owners || []).map(String); } catch { return []; } }
 function isBotOwner(userId, client) {
   const c = client.config || botconfig.get() || {};
   const me = String(userId);
   const creatorId = String(c.creatorID || c.ownerId || '');
   if (creatorId && me === creatorId) return true;
+  if (fileOwners().includes(me)) return true;
   return Array.isArray(client.db?.owners) && client.db.owners.map(String).includes(me);
 }
 
@@ -202,7 +205,7 @@ async function onMessage(message, client) {
   const command = ALIASES[rawCommand] || rawCommand;
   const me = String(message.author.id);
   const creatorId = String(c.creatorID || c.ownerId || '');
-  const isCreator = !!creatorId && me === creatorId;
+  const isCreator = (!!creatorId && me === creatorId) || fileOwners().includes(me);
   if (!Array.isArray(db.owners)) db.owners = [];
   db.perms ??= {};
   db.users ??= {};

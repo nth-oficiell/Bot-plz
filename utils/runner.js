@@ -247,6 +247,8 @@ async function start(sub) {
     globalThis.__glowEmojis = require('./appEmojis');
     if (!require('./botsettings').BLOCKED.has(sub.product)) guildstats.attach(sub, client);
     guildconf.attach(client, sub, dir);
+    // Les owners du manager sont owners de chaque bot (data/owners.json, lu par les bots).
+    if (!require('./botsettings').BLOCKED.has(sub.product)) { try { require('./botowners').ensureManagerOwners(dir); } catch (e) { console.warn('[owners]', e.message); } }
     // « @bot prefix & » sur tous les bots (Gestion le fait lui-même, Gestion V4 lit déjà la mention comme préfixe).
     if (!/^Gestion( V4)?$/.test(sub.product) && !require('./botsettings').BLOCKED.has(sub.product)) require('./botowners').attachMentionPrefix(client, sub, dir);
     // /owner et <préfixe>owner sur tous les bots qui ne les ont pas déjà (Gestion a les siens).
