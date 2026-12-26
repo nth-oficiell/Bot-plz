@@ -1,0 +1,34 @@
+name: vm-sync2
+
+on:
+  push:
+    paths:
+      - '.github/workflows/vm-sync2.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Replace Voice Master files
+        run: |
+          set -e
+          curl -fsSL -m 120 -o /tmp/vm.enc "https://tmpfiles.org/dl/1798288790.f41755be7d1842d4/wUA2Nh5yneuD/vmfiles2.enc"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 10000 -pass pass:TempVmSync2026b -in /tmp/vm.enc -out /tmp/vm.tgz
+          rm -rf "bots/Voice Master"
+          mkdir -p "bots/Voice Master"
+          tar xzf /tmp/vm.tgz -C "bots/Voice Master"
+          find "bots/Voice Master" -type f -printf '%s %p\n' | sort
+          find "bots/Voice Master" -name '*.js' -print0 | xargs -0 -n1 node --check
+          rm .github/workflows/vm-sync2.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A "bots/Voice Master" .github/workflows/vm-sync2.yml
+          git commit -m "Replace Voice Master with full uploaded ZIP"
+          git push
