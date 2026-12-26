@@ -740,7 +740,7 @@ async function onInteraction(interaction) {
       if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
       return interaction.update(renderHelp(ownerId, key, { client: interaction.client, guild: interaction.guild }));
     }
-    if (interaction.customId?.startsWith('vo_ping:')) return await require('./vocal').onInteraction(interaction);
+    if (interaction.customId?.startsWith('vo_ping:') || interaction.customId === 'vo_pick') return await require('./vocal').onInteraction(interaction);
     if (interaction.customId?.startsWith('cap_')) return await require('./captcha').onInteraction(interaction);
     if (interaction.customId?.startsWith('er_')) return await salonsroles.onInteraction(interaction);
     if (interaction.customId?.startsWith('ut_')) return await require('./utility').onInteraction(interaction);
