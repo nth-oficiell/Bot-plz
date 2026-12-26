@@ -37,13 +37,17 @@ defs.ban = {
     if (member) { await requireTarget(i, user); checkHierarchy(i, member); }
     if (member && require('../salonsroles').banProtected(member)) return fail(i, 'Ce membre a un rôle protégé contre les bans.');
     else if (user.id === i.user.id) throw new Error("Tu ne peux pas t'appliquer cette action à toi-même.");
-    await user.send(`Tu as été banni de **${i.guild.name}** par ${i.user} pour la raison suivante :\n\n${reason}`).catch(() => {});
+    await require('../appel').notify(i.guild, user, reason);
     await i.guild.members.ban(user.id, { reason: `${i.user.tag} : ${reason}`, deleteMessageSeconds: require('../owner').defaultsState(i.guildId).ban });
     require('../tempbans').cancel(i.guildId, user.id);
     await say(i, `${user} a été banni du serveur`);
     await logs.record(i.guild, { type: 'ban', userId: user.id, moderatorId: i.user.id, reason });
   }
 };
+
+// +appel : réglages des appels de ban (le banni conteste en MP, le staff répond en un bouton).
+defs.appel = { name: 'appel', description: 'Régler les appels de ban', category: 'moderation', perms: P.ManageGuild,
+  execute: i => require('../appel').command(i) };
 
 defs.unban = {
   name: 'unban',
