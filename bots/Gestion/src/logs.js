@@ -11,6 +11,13 @@ const TYPES = {
   embedlog: 'logs embeds',
   alerteperm: "salon d'alerte",
   suggestions: 'salon suggestions',
+  joinlog: 'logs arrivées et départs',
+  voicelog: 'logs vocal',
+  rolelog: 'logs rôles',
+  channellog: 'logs salons',
+  memberlog: 'logs membres (pseudos, profils)',
+  invitelog: 'logs invitations',
+  serverlog: 'logs serveur',
 };
 const COLORS = {};
 

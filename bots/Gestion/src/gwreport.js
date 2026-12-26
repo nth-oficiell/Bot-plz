@@ -11,14 +11,16 @@ const conf = gid => store.get(gid, KEY, { staff: null, n: 0 });
 const secret = t => ({ components: [card(null, [t])], flags: V2 | MessageFlags.Ephemeral });
 const NONE = { parse: [] };
 
+// Panneau sans aucun emoji (demandé par Mélanie), même présentation que le reste.
 function panel() {
-  return card(null, [
-    '## <:gw_red_staff:1562779217694040174> Signalement de giveaway',
-    '> Un giveaway vous semble louche ? Arnaque, gain jamais reçu, tirage douteux... Prévenez le staff.',
-    '<:gw_orange_staff:1562779220395167764> Cliquez sur **Signaler un giveaway**\n<:gw_cyan_staff:1562779222785785946> Choisissez le giveaway concerné (uniquement ceux que vous avez gagnés)\n<:gw_green_staff:1562779215341035521> Expliquez la situation et joignez vos preuves',
-    '-',
-    '-# Tout abus du système de signalement pourra être sanctionné.',
-  ], [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('gvr_open').setLabel('Signaler un giveaway').setStyle(ButtonStyle.Danger))]);
+  const { ContainerBuilder, td, sep } = require('./ui');
+  return new ContainerBuilder()
+    .addTextDisplayComponents(td('## Signalement de giveaway'))
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td('> Un giveaway vous semble louche ? Arnaque, gain jamais reçu, tirage douteux... Prévenez le staff.\n- Cliquez sur **Signaler un giveaway**\n- Choisissez le giveaway concerné (uniquement ceux que vous avez gagnés)\n- Expliquez la situation et joignez vos preuves'))
+    .addActionRowComponents(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('gvr_open').setLabel('Signaler un giveaway').setStyle(ButtonStyle.Danger)))
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td('-# Tout abus du système de signalement pourra être sanctionné.'));
 }
 
 async function command(i) {
