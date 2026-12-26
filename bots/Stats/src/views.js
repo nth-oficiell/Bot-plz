@@ -6,7 +6,7 @@ const V2 = MessageFlags.IsComponentsV2;
 const td = s => new TextDisplayBuilder().setContent(s);
 // Un sélecteur pour changer de page (la page affichée est cochée).
 function tabs(id, list, current) {
-  return new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(id).setPlaceholder('Changer de page')
+  return new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(id).setPlaceholder('Choisir une section')
     .addOptions(list.map(([value, label, description]) => ({ label, value, description, default: value === current }))));
 }
 const USER_TABS = [['g', 'Général', 'Classements, messages, vocal, salons favoris, activité'], ['m', 'Messages', 'Jour par jour et salons écrits'], ['v', 'Vocal', 'Jour par jour et salons vocaux'], ['r', 'Classements', 'Top messages et top vocal']];
@@ -31,11 +31,11 @@ async function guild(g, page = 'g', by = '') {
 
 function help(prefix) {
   const c = new ContainerBuilder().addTextDisplayComponents(td([
-    '## Commandes',
-    `\`${prefix}u [membre]\` : tes stats, ou celles d’un membre (messages, vocal, classements, salons favoris).`,
-    `\`${prefix}t\` : les stats du serveur.`,
-    `\`${prefix}help\` : cette liste.`,
-    '-# Les mêmes commandes existent en / : /stats, /serveur, /help.',
+    '## Commandes disponibles',
+    `**${prefix}u** \`[membre]\`\nStatistiques d’un membre : messages, temps vocal, classement et salons principaux.`,
+    `**${prefix}t**\nStatistiques du serveur : activité, membres actifs et classements.`,
+    `**${prefix}help**\nAffiche cette liste.`,
+    '-# Également disponibles en commandes slash : /stats, /serveur et /help.',
   ].join('\n')));
   return { components: [c], flags: V2 };
 }

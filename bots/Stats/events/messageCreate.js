@@ -21,7 +21,7 @@ module.exports = {
     if (cmd === 't') { message.channel.sendTyping().catch(() => {}); return send(await views.guild(message.guild, 'g', message.author.id)); }
     const id = args[0]?.match(/^<@!?(\d{17,20})>$|^(\d{17,20})$/);
     const member = id ? await message.guild.members.fetch(id[1] || id[2]).catch(() => null) : message.member;
-    if (!member) return send(views.note('Ce membre n’est pas sur le serveur.'));
+    if (!member) return send(views.note('Ce membre ne fait pas partie du serveur.'));
     message.channel.sendTyping().catch(() => {});
     return send(await views.user(member, 'g', message.author.id));
   },
