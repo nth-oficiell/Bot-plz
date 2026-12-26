@@ -22,7 +22,8 @@ const CATALOGS = [
   require('./catalog-logs'),
   require('./catalog-permission'),
   require('./catalog-vocal'),
-  require('./catalog-invites')
+  require('./catalog-invites'),
+  require('./catalog-communaute')
 ];
 
 const defs = Object.assign({}, ...CATALOGS);

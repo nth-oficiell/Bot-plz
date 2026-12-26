@@ -24,6 +24,10 @@ module.exports = {
     try {
       if (await require('../src/salonsroles').onMessage(message)) return;
     } catch (e) { console.error('[salons]', e); }
+    try {
+      if (await require('../src/communaute').onMessage(message)) return;
+    } catch (e) { console.error('[communaute]', e); }
     try { await onMessage(message); } catch (e) { console.error(e); }
+    try { await require('../src/communaute').afterCommands(message); } catch (e) { console.error('[autoreply]', e); }
   },
 };

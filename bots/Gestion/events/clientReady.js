@@ -12,6 +12,7 @@ module.exports = {
     try { require('../src/owner').start(client); } catch (e) { console.error('[status]', e); }
     try { await tempvoice.sweep(client); } catch (e) { console.error('[tempvoice sweep]', e); }
     client.cmdStats = (gid, n) => require('../src/cmdstats').series(gid, n);
+    try { require('../src/communaute').startBumpTimer(client); require('../src/staff').restore(client); } catch (e) { console.error('[communaute/staff]', e); }
     try { require('../src/annonces').start(client); } catch (e) { console.error('[annonces]', e); }
     try { require('../src/programmes').restore(client); } catch (e) { console.error('[programmes]', e); }
     try { require('../src/social').restore(client); } catch (e) { console.error('[rappels]', e); }

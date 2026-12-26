@@ -12,6 +12,7 @@ module.exports = {
     await safe('autorole', () => require('../src/autorole').onJoin(member));
     await safe('salonsroles', () => require('../src/salonsroles').onJoin(member));
     await safe('soutien', () => require('../src/soutien').checkMember(member));
+    await safe('raidmode', () => require('../src/staff').onJoin(member));
     await safe('ghostping', () => require('../src/ghostping').onJoin(member));
   },
 };
