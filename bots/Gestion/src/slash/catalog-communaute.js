@@ -28,5 +28,7 @@ defs.progression = { name: 'progression', description: 'Ta progression vocale (q
   options: b => b.addUserOption(o => o.setName('membre').setDescription('Un autre membre (staff seulement)')), execute: i => qt().progression(i) };
 defs.joker = { name: 'joker', description: 'Donner ou retirer des jokers de quota', category: 'moderation', perms: P.ManageGuild,
   options: b => member()(b).addIntegerOption(o => o.setName('nombre').setDescription('Nombre (négatif pour retirer)').setMinValue(-99).setMaxValue(99)), execute: i => qt().joker(i) };
+defs.heures = { name: 'heures', description: 'Envoyer l’annonce de début ou de fin des heures journalières', category: 'moderation', perms: P.ManageGuild,
+  options: b => b.addStringOption(o => o.setName('moment').setDescription('Début ou fin').addChoices({ name: 'début', value: 'debut' }, { name: 'fin', value: 'fin' })), execute: i => qt().heures(i) };
 
 module.exports = defs;
