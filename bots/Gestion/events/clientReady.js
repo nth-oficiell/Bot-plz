@@ -1,21 +1,27 @@
 const giveaway = require('../src/giveaway');
 const tempvoice = require('../src/tempvoice');
 
+const safe = async (label, fn) => {
+  try { await fn(); } catch (e) { console.error(`[${label}]`, e); }
+};
+
 module.exports = {
   name: 'clientReady',
   async execute(client) {
-    try { await require('../src/appemojis').install(client); } catch (e) { console.error('[emojis]', e); }
-    giveaway.start(client);
-    try { require('../src/salonsroles').start(client); } catch (e) { console.error('[temprole]', e); }
-    require('../src/invites').init(client).catch((e) => console.error('[invites]', e));
-    try { require('../src/compteur').start(client); } catch (e) { console.error('[compteur]', e); }
-    try { require('../src/owner').start(client); } catch (e) { console.error('[status]', e); }
-    try { await tempvoice.sweep(client); } catch (e) { console.error('[tempvoice sweep]', e); }
     client.cmdStats = (gid, n) => require('../src/cmdstats').series(gid, n);
-    try { require('../src/communaute').startBumpTimer(client); require('../src/staff').restore(client); require('../src/quota').start(client); } catch (e) { console.error('[communaute/staff]', e); }
-    try { require('../src/annonces').start(client); } catch (e) { console.error('[annonces]', e); }
-    try { require('../src/programmes').restore(client); } catch (e) { console.error('[programmes]', e); }
-    try { require('../src/social').restore(client); } catch (e) { console.error('[rappels]', e); }
-    try { require('../src/tempbans').restore(client); } catch (e) { console.error('[tempban]', e); }
+    safe('emojis', () => require('../src/appemojis').install(client)); // sans await
+    safe('giveaway', () => giveaway.start(client));
+    safe('temprole', () => require('../src/salonsroles').start(client));
+    safe('invites', () => require('../src/invites').init(client));
+    safe('compteur', () => require('../src/compteur').start(client));
+    safe('status', () => require('../src/owner').start(client));
+    await safe('tempvoice sweep', () => tempvoice.sweep(client));
+    safe('bump', () => require('../src/communaute').startBumpTimer(client));
+    safe('staff', () => require('../src/staff').restore(client));
+    safe('quota', () => require('../src/quota').start(client));
+    safe('annonces', () => require('../src/annonces').start(client));
+    safe('programmes', () => require('../src/programmes').restore(client));
+    safe('rappels', () => require('../src/social').restore(client));
+    safe('tempban', () => require('../src/tempbans').restore(client));
   },
 };
