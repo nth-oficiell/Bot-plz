@@ -53,22 +53,23 @@ function parseColor(str) {
   return /^[0-9a-f]{6}$/i.test(m) ? parseInt(m, 16) : null;
 }
 
-// Même présentation que le reste du bot : titre, trait, texte, (boutons), puis trait et note en bas. Couleurs du bot.
+// Même présentation que le reste du bot : titre avec icône, trait, texte, (boutons), puis trait et note en bas.
 const PALETTE = [0x5865F2, 0x57F287, 0xED4245, 0xFEE75C, 0x99AAB5];
 function snap(c) {
   if (c == null) return PALETTE[0];
   const d = p => ((p >> 16) - (c >> 16)) ** 2 + (((p >> 8) & 255) - ((c >> 8) & 255)) ** 2 + ((p & 255) - (c & 255)) ** 2;
   return PALETTE.reduce((a, b) => (d(b) < d(a) ? b : a));
 }
+// Comme payload() de slash-core : pas de barre de couleur, et une icône devant le titre (le paramètre color est gardé pour ne rien casser).
 function card(color, parts, extraRows = []) {
-  const c = new ContainerBuilder().setAccentColor(snap(color));
+  const c = new ContainerBuilder();
   const list = parts.filter(p => p !== null && p !== undefined && p !== false && p !== '');
   let title = null;
   if (typeof list[0] === 'string' && list[0].startsWith('## ')) {
     const [head, ...rest] = list[0].split('\n');
     title = head; if (rest.join('\n').trim()) list[0] = rest.join('\n'); else list.shift();
   }
-  if (title) { c.addTextDisplayComponents(td(title)); if (list.length || extraRows.length) c.addSeparatorComponents(sep()); }
+  if (title) { c.addTextDisplayComponents(td(`## ${require('./icons')(title.slice(3))}`)); if (list.length || extraRows.length) c.addSeparatorComponents(sep()); }
   if (list[0] === '-') list.shift();
   let text = [];
   const flush = () => { if (text.length) c.addTextDisplayComponents(td(text.join('\n'))); text = []; };
