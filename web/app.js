@@ -808,17 +808,18 @@
     const rows = (d.members || []).map(m => `
       <div class="list-row"><div class="list-main">
         <div class="list-name">${esc(m.name)} <span class="muted small">${esc(m.id)}</span></div>
-        <div class="list-sub">${m.rights.map(r => esc(R[r] || r)).join(', ')}</div>
+        <div class="list-sub">${m.rights.map(r => esc(R[r] || r)).join(', ')}${m.folders?.length ? ` <span class="muted small">(${m.folders.map(esc).join(', ')})</span>` : ''}</div>
       </div><div class="list-side"><button class="btn small" data-action="team-edit" data-id="${esc(m.id)}">Modifier</button><button class="btn small danger" data-action="team-remove" data-id="${esc(m.id)}">Retirer</button></div></div>`).join('');
     const edit = (d.members || []).find(m => m.id === S.teamEdit);
     return `
       <div class="card">
         <h3 class="card-title">Équipe</h3>
-        <p class="hint">Donne à quelqu’un une partie des droits d’owner. Jamais le manager, les fichiers, la maintenance, la suppression ou la prolongation des bots.</p>
+        <p class="hint">Donne à quelqu’un une partie des droits d’owner. Jamais le manager, la maintenance, la suppression ou la prolongation des bots. Pour les fichiers, seulement les dossiers de bots que tu coches.</p>
         ${rows ? `<div class="list">${rows}</div>` : '<div class="empty">Personne dans l’équipe pour l’instant.</div>'}
         <form data-form="team" style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
           <label class="field"><span>Identifiant Discord</span><input name="userId" inputmode="numeric" maxlength="20" value="${esc(edit?.id || '')}" placeholder="Ex. 123456789012345678"></label>
           ${Object.entries(R).map(([k, label]) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="r" value="${esc(k)}" ${edit?.rights.includes(k) ? 'checked' : ''}> ${esc(label)}</label>`).join('')}
+          ${(d.folders || []).length ? `<div class="field"><span>Dossiers de bots modifiables (droit Fichiers)</span><div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px">${d.folders.map(f => `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="f" value="${esc(f)}" ${edit?.folders?.includes(f) ? 'checked' : ''}> ${esc(f)}</label>`).join('')}</div></div>` : ''}
           <div><button class="btn primary">${edit ? 'Enregistrer' : 'Ajouter à l’équipe'}</button></div>
         </form>
       </div>`;
@@ -2454,7 +2455,9 @@
         const userId = String(form.querySelector('[name=userId]')?.value || '').trim();
         const rights = [...form.querySelectorAll('[name=r]:checked')].map(x => x.value);
         if (!rights.length) return toast('Coche au moins un droit.', 'error');
-        const res = await api('/api/team', { method: 'POST', body: { userId, rights } });
+        const folders = [...form.querySelectorAll('[name=f]:checked')].map(x => x.value);
+        if (rights.includes('files') && !folders.length) return toast('Coche au moins un dossier de bot pour le droit Fichiers.', 'error');
+        const res = await api('/api/team', { method: 'POST', body: { userId, rights, folders } });
         toast(res.message || 'Équipe mise à jour.', 'success'); S.teamEdit = null; await loadTeam();
         return;
       }

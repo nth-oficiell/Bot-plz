@@ -1398,7 +1398,7 @@ async function statePayload(req) {
     const pub = await publicUser(uid);
     const realOwner = isOwnerId(uid);
     const owner = realOwner && !clientView(req);
-    user = { ...pub, isOwner: owner, realOwner, clientMode: realOwner && !owner, role: owner ? 'owner' : 'client', files: owner && filesEnabled(), team: realOwner ? [] : team.rightsOf(uid) };
+    user = { ...pub, isOwner: owner, realOwner, clientMode: realOwner && !owner, role: owner ? 'owner' : 'client', files: filesEnabled() && (owner || (!realOwner && team.rightsOf(uid).includes('files'))), folders: realOwner ? [] : team.foldersOf(uid), team: realOwner ? [] : team.rightsOf(uid) };
   }
   return {
     brand: s.brand,
@@ -1490,7 +1490,7 @@ async function handle(req, res) {
   if (method === 'GET' && pathname === '/api/team') {
     if (!isOwner || asTeam) return json(res, 403, { error: 'Réservé aux owners.' });
     const members = await Promise.all(team.list().map(async m => { const p = await publicUser(m.id); return { ...m, name: p?.globalName || p?.username || m.name }; }));
-    return json(res, 200, { rights: team.RIGHTS, members });
+    return json(res, 200, { rights: team.RIGHTS, folders: team.botFolders(), members });
   }
 
   if (method === 'GET' && pathname === '/api/bots') {
@@ -1596,8 +1596,8 @@ async function handle(req, res) {
     if (isOwnerId(id)) return json(res, 400, { ok: false, error: 'Cette personne est déjà owner.' });
     const pub = /^\d{17,20}$/.test(id) ? await publicUser(id) : null;
     const actor = await actorOf(uid);
-    const r = team.setMember(id, body?.rights, pub?.globalName || pub?.username, actor);
-    if (r.ok) logAudit(actor, 'team', `Équipe : ${pub?.username || id} → ${(body?.rights || []).join(', ') || 'retiré'}`);
+    const r = team.setMember(id, body?.rights, pub?.globalName || pub?.username, actor, body?.folders);
+    if (r.ok) logAudit(actor, 'team', `Équipe : ${pub?.username || id} → ${(body?.rights || []).join(', ') || 'retiré'}${body?.folders?.length && body?.rights?.includes('files') ? ` (dossiers : ${body.folders.join(', ')})` : ''}`);
     return json(res, r.ok ? 200 : 400, r);
   }
   if (method === 'POST' && pathname === '/api/bulk') {
@@ -1646,16 +1646,35 @@ async function handle(req, res) {
 
   // Fichiers du dépôt GitHub (owners). « webPanel.files: false » dans config.js coupe la page.
   if (pathname === '/api/files') {
-    if (!isOwner) return json(res, 403, { error: 'Réservé aux owners.' });
+    // Membre de l'équipe avec le droit Fichiers : seulement les dossiers de bots qu'un owner lui a confiés.
+    const scoped = !isOwner && !isOwnerId(uid) && team.rightsOf(uid).includes('files');
+    if (!isOwner && !scoped) return json(res, 403, { error: 'Réservé aux owners.' });
     if (!filesEnabled()) return json(res, 403, { error: 'La page Fichiers est coupée dans config.js.' });
     const repofiles = require('./repofiles');
+    const denied = () => json(res, 403, { error: 'Tu peux seulement modifier les dossiers de bots qu’un owner t’a confiés.' });
     try {
+      if (scoped) {
+        if (method === 'GET' && url.searchParams.has('history')) return json(res, 200, { commits: [] });
+        if (method === 'GET' && url.searchParams.has('path')) {
+          if (!team.folderOk(uid, url.searchParams.get('path'))) return denied();
+        } else if (method === 'GET') {
+          const all = await repofiles.list();
+          return json(res, 200, { ...all, scoped: team.foldersOf(uid).map(f => `bots/${f}/`), files: all.files.filter(f => team.folderOk(uid, f.path)) });
+        }
+      }
       if (method === 'GET' && url.searchParams.has('history')) return json(res, 200, await repofiles.history());
       if (method === 'GET') return json(res, 200, url.searchParams.has('path') ? await repofiles.read(url.searchParams.get('path')) : await repofiles.list());
       if (method !== 'POST') return json(res, 405, { error: 'Méthode non autorisée.' });
       if (!/^application\/json/i.test(req.headers['content-type'] || '')) return json(res, 415, { error: 'Format refusé.' });
       const parsed = await readBody(Math.ceil(repofiles.MAX_SEND * 1.4));
       if (!parsed) return;
+      if (scoped) {
+        if (parsed.body.undo) return json(res, 403, { error: 'Annuler un enregistrement est réservé aux owners.' });
+        const ch = Array.isArray(parsed.body.changes) ? parsed.body.changes : [];
+        if (ch.some(c => !team.folderOk(uid, c?.path) || ((c?.op === 'move' || c?.op === 'copy') && !team.folderOk(uid, c?.to)))) return denied();
+        // Pas de suppression du dossier entier du bot.
+        if (ch.some(c => c?.op !== 'write' && team.foldersOf(uid).some(f => String(c.path).replace(/\/+$/, '') === `bots/${f}`))) return denied();
+      }
       const result = parsed.body.undo ? await repofiles.undo(parsed.body.undo) : await repofiles.commit(parsed.body.changes, parsed.body.message);
       if (!result.unchanged) logAudit(await actorOf(uid), 'files', `GitHub : ${result.title}`);
       return json(res, 200, result);
