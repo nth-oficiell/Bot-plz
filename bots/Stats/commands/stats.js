@@ -9,6 +9,6 @@ module.exports = {
     const member = await i.guild.members.fetch(user.id).catch(() => null);
     if (!member) return i.reply(views.note('Ce membre n’est pas sur le serveur.'));
     await i.deferReply();
-    return i.editReply(await views.user(member, 'g'));
+    return i.editReply(await views.user(member, 'g', i.user.id));
   },
 };
