@@ -727,6 +727,7 @@ const ephemeral = (content) => ({ content, flags: MessageFlags.Ephemeral });
 
 async function onInteraction(interaction) {
   try {
+    if (interaction.customId?.startsWith('gvr_')) return await require('./gwreport').onInteraction(interaction);
     if (interaction.customId?.startsWith('qt_')) return await require('./quota').onInteraction(interaction);
     if (interaction.customId?.startsWith('cm_')) return await require('./communaute').onInteraction(interaction);
     if (interaction.customId?.startsWith('st_')) return await require('./staff').onInteraction(interaction);

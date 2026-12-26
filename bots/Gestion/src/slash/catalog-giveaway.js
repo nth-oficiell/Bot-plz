@@ -156,6 +156,16 @@ defs.check = {
   }
 };
 
+defs.gwsignal = {
+  name: 'gwsignal',
+  description: 'Envoyer le panneau de signalement de giveaway',
+  category: 'giveaway',
+  prefixOnly: true,
+  perms: P.ManageGuild,
+  options: b => b.addChannelOption(o => o.setName('salon').setDescription('Salon du staff où arrivent les signalements').addChannelTypes(ChannelType.GuildText)),
+  execute: i => require('../gwreport').command(i)
+};
+
 defs.list = {
   name: 'list',
   description: 'Lister les giveaways en cours du serveur',
