@@ -36,6 +36,7 @@ pub enum Event {
     Ready(PathBuf, Offer, bool),
     Say(String, bool),
     Icon(String),
+    Logo(Vec<u8>),
     Image(String, Option<egui::ColorImage>),
 }
 

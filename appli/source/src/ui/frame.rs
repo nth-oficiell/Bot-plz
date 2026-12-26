@@ -4,7 +4,10 @@ use egui::{pos2, vec2, Align2, Color32, Key, Margin, Modifiers, Rect, Sense, Ui,
 
 const GAP: f32 = 12.0;
 /// La plus récente en premier. À compléter à chaque version.
-const NEWS: [(&str, &[(&str, &str, &str)]); 12] = [
+const NEWS: [(&str, &[(&str, &str, &str)]); 13] = [
+    ("3.6.0", &[
+        (ico::SLIDERS, "Logo du serveur", "L’icône de la fenêtre, de la barre des tâches et près de l’heure, et le logo en haut à gauche, sont maintenant le logo du serveur Discord."),
+    ]),
     ("3.5.2", &[
         (ico::SLIDERS, "Image du statut Discord", "L’appli redemande l’icône du serveur si elle n’est pas encore arrivée."),
     ]),
@@ -149,7 +152,8 @@ impl App {
         ui.painter().extend(glass(ui.ctx(), r, 28.0, Glass::Card));
         let k = sk(ui);
         let brand = s(&self.state["brand"]);
-        let pic = s(&self.state["brandAvatar"]);
+        // Le logo du serveur en premier, sinon la photo du bot manager.
+        let pic = Some(s(&self.state["serverIcon"])).filter(|u| !u.is_empty()).unwrap_or_else(|| s(&self.state["brandAvatar"]));
         let z = if small { 38.0 } else { 34.0 };
         let q = Rect::from_min_size(r.min + vec2(14.0, 14.0), Vec2::splat(z));
         self.badge(ui.painter(), q, "Manager", &pic, true);
