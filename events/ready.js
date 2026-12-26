@@ -41,15 +41,13 @@ module.exports = {
   async execute(c, client) {
     console.log(`Manager connecté : ${client.user.tag}`);
     errorlog.setClient(client);
-    const appEmojis = require('../utils/appEmojis');
-    globalThis.__glowEmojis = appEmojis;
-    appEmojis.setSource(client);
     require('../utils/botlog').setClient(client);
     blacklist.register('manager', client);
     blacklist.attach(client);
     try {
       require('../utils/githublog').start(client).catch(e => console.error('[githublog]', e.message));
     } catch (e) { console.error('[githublog]', e.message); }
+    await require('../utils/emojis').load(client).catch(e => console.error('[emojis]', e.message));
     const body = [...client.commands.values()].map(x => x.data.toJSON());
     try {
       let cmds = null;
@@ -91,9 +89,6 @@ module.exports = {
 
     const syncRole = () => clientRole.sync(client).catch(e => console.error('[clientrole]', e.message));
     syncRole();
-    try { require('../utils/rewards').startCartReminders(client, require('../utils/shop').sessions); } catch (e) { console.error('[panier]', e.message); }
-    try { require('../utils/rewards').startSurvey(client); } catch (e) { console.error('[enquete]', e.message); }
-    try { require('../utils/vpswatch').start(client); } catch (e) { console.error('[vps]', e.message); }
     try { require('../utils/gifts').startScheduler(client); } catch (e) { console.error('[drops]', e.message); }
     // Le role client change rarement : une verification toutes les 5 minutes suffit.
     setInterval(syncRole, 5 * 60 * 1000);
