@@ -19,13 +19,14 @@ function framed(buffer, row) {
     .addActionRowComponents(row);
   return { components: [c], files: [file], attachments: [], flags: V2, allowedMentions: { parse: [] } };
 }
-async function user(member, page = 'g') {
+// Le sélecteur porte l'ID de la personne qui a lancé la commande : elle seule peut s'en servir.
+async function user(member, page = 'g', by = member.id) {
   if (!USER_TABS.some(([id]) => id === page)) page = 'g';
-  return framed(await render.user(member, page), tabs(`st:u:${member.id}`, USER_TABS, page));
+  return framed(await render.user(member, page), tabs(`st:u:${member.id}:${by}`, USER_TABS, page));
 }
-async function guild(g, page = 'g') {
+async function guild(g, page = 'g', by = '') {
   if (!GUILD_TABS.some(([id]) => id === page)) page = 'g';
-  return framed(await render.guild(g, page), tabs('st:t', GUILD_TABS, page));
+  return framed(await render.guild(g, page), tabs(`st:t:${by}`, GUILD_TABS, page));
 }
 
 function help(prefix) {
