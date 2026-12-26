@@ -34,7 +34,7 @@ const MAP = {
   whitetick: ['✅'],
   ban: ['❌', '⛔', '🚫'],
   giveaway: ['🎉', '🎊'],
-  edit: ['✏️'],
+  edit: ['✏️', '📋'],
   warning: ['⚠️', '❗'],
   question: ['❓'],
   locked: ['🔒'],
