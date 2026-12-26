@@ -350,6 +350,16 @@ async function joker(i) {
   return i.reply({ components: [card(GREEN, ['## Jokers', `<@${user.id}> a maintenant **${j.count}** joker${j.count > 1 ? 's' : ''}.`])], flags: V2, allowedMentions: { parse: [] } });
 }
 
+// +heures [debut|fin] : envoie à la main l'annonce de début ou de fin, avec les mentions, dans ce salon.
+async function heures(i) {
+  if (!admin(i)) return i.reply(NEED);
+  const c = conf(i.guildId);
+  const k = i.options.getString('moment') === 'fin' ? 'end' : 'start';
+  await i.channel.send({ components: [msgCard(c, i.guild, k, {}, k === 'end' ? GREY : BLUE, true)], flags: V2, allowedMentions: pingMentions(c) });
+  // Vraie commande slash : petite confirmation cachée. En préfixe : rien de plus, l'annonce suffit.
+  if (typeof i.token === 'string') return i.reply({ components: [card(GREEN, ['Annonce envoyée.'])], flags: V2 | MessageFlags.Ephemeral });
+}
+
 // ---------- Panneau de réglage (+quota) ----------
 const SECTIONS = [
   ['home', 'Vue d’ensemble', 'Activer et voir tous les réglages'],
@@ -521,4 +531,4 @@ async function onInteraction(i) {
   if (id === 'qt_msgreset') { delete c.msgs[i.values[0]]; return save('msgs', 'Texte de base remis.'); }
 }
 
-module.exports = { command, progression, joker, onInteraction, onMemberUpdate, start, _test: { sessionAt, inWindow, parts, progressCard, tickGuild, endSession, conf } };
+module.exports = { command, progression, joker, heures, onInteraction, onMemberUpdate, start, _test: { sessionAt, inWindow, parts, progressCard, tickGuild, endSession, conf } };
