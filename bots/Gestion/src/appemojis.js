@@ -82,12 +82,12 @@ function walk(value, key) {
 
 // Listes de commandes "-ban · -kick" : affichées `ban` `kick`.
 // Sans les "·", le texte est plus court qu'avant : la limite de Discord est respectée.
-const COMMAND = /^[-+!.?&=$]([\p{L}\p{N}_-]+)$/u;
+const COMMAND = /^([-+!.?&=$\/])([\p{L}\p{N}_-]+)$/u;
 
 function codeLine(line) {
   const parts = line.split('·').map(x => x.trim()).filter(Boolean);
   if (!parts.length || !parts.every(x => COMMAND.test(x))) return line;
-  return parts.map(x => `\`${x.match(COMMAND)[1]}\``).join(' ');
+  return parts.map(x => { const [, pre, name] = x.match(COMMAND); return `\`${pre === '/' ? pre : ''}${name}\``; }).join(' ');
 }
 
 function formatCommands(v) {
