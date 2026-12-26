@@ -727,6 +727,7 @@ const ephemeral = (content) => ({ content, flags: MessageFlags.Ephemeral });
 
 async function onInteraction(interaction) {
   try {
+    if (interaction.customId?.startsWith('ap_')) return await require('./appel').onInteraction(interaction);
     if (interaction.isButton() && interaction.customId.startsWith('inv:')) return await require('./invites').onInteraction(interaction);
 
     if (interaction.isStringSelectMenu() && interaction.customId.startsWith('help_menu:')) {
