@@ -90,21 +90,19 @@ function textLength(v) {
   return Object.entries(v).reduce((n, [k, x]) => n + (k === 'content' && typeof x === 'string' ? x.length : textLength(x)), 0);
 }
 
-function codeLists(v, keepPrefix) {
-  if (Array.isArray(v)) return v.map(x => codeLists(x, keepPrefix));
+function codeLists(v) {
+  if (Array.isArray(v)) return v.map(codeLists);
   if (!v || Object.getPrototypeOf(v) !== Object.prototype) return v;
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k,
     k === 'content' && typeof x === 'string' && LIST.test(x)
-      ? x.replace(COMMAND, (m, sep, pre, name) => `${sep}\`${keepPrefix ? pre : ''}${name}\``)
-      : codeLists(x, keepPrefix)]));
+      ? x.replace(COMMAND, (m, sep, pre, name) => `${sep}\`${name}\``)
+      : codeLists(x)]));
 }
 
-// Discord limite le texte d'un message : sans préfixe si besoin, sinon inchangé.
+// Discord limite le texte d'un message : liste inchangée si les cadres dépassent.
 function formatCommands(body) {
-  for (const keepPrefix of [true, false]) {
-    const out = codeLists(body, keepPrefix);
-    if (textLength(out) <= 4000) return out;
-  }
+  const out = codeLists(body);
+  if (textLength(out) <= 4000) return out;
   console.warn('[commandes] liste trop longue pour ajouter les cadres');
   return body;
 }
