@@ -237,6 +237,12 @@ function sum(gid, n, pick, decal = 0) {
   }
   return out;
 }
+// Dernier jour d'activité de chaque membre, sur les jours gardés, et premier jour de la collecte.
+function lastSeen(gid) {
+  const days = load().guilds[gid]?.days || {}, keys = Object.keys(days).sort(), out = new Map();
+  for (const k of keys) for (const uid of Object.keys(days[k].u || {})) out.set(uid, k);
+  return { last: out, since: keys[0] || null };
+}
 const users = (gid, n, decal = 0) => (n === 'all' ? (decal ? {} : { ...(load().guilds[gid]?.tot || {}) }) : sum(gid, n, d => d.u, decal));
 const channels = (gid, n, decal = 0) => sum(gid, n, d => d.c, decal);
 const userChannels = (gid, uid, n, decal = 0) => sum(gid, n, d => d.uc[uid], decal);
@@ -360,6 +366,7 @@ const state = gid => ({ since: since(gid), days: Object.keys(daysOf(gid)).length
 const day0 = (gid, key) => daysOf(gid)[key];
 
 module.exports = {
+  lastSeen,
   onMessage, onJoin, onLeave, onVoice, start, save,
   users, channels, userChannels, channelPeople, channelUsers, hoursOf, last24, series, activeDays, streak, userStreaks,
   pairs, pairKey, flames, flameOf, linked, since, months, total, records, serverRecords, sessions, joins, growth, perMinute, state, day0,

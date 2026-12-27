@@ -437,6 +437,35 @@ def('toproles', {
     });
   },
 });
+def('inactifs', {
+  cat: 'server', alias: ['inactif', 'inactive'], desc: 'Membres sans message ni vocal depuis une semaine ou plus, du plus ancien au plus récent',
+  usage: '[période]', opts: [{ ...PERIOD_SHORT, choices: PERIOD_SHORT.choices.filter(([v]) => v !== '1') }], fields: ['p', 'pg'], defaults: { p: '30', pg: '0' },
+  async build(g, st) {
+    const n = P(st.p), active = t.users(g.id, n), { last, since } = t.lastSeen(g.id);
+    if (g.members.cache.size < g.memberCount) await g.members.fetch().catch(() => null);
+    const limit = Date.now() - n * 86400000;
+    // Une personne arrivée pendant la période n'a pas encore eu le temps d'être inactive.
+    const people = g.members.cache.filter(m => !m.user.bot && (m.joinedTimestamp || 0) < limit);
+    const rows = [...people.values()].filter(m => !active[m.id]).map(m => [m, last.get(m.id) || ''])
+      .sort((a, b) => (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : (a[0].joinedTimestamp || 0) - (b[0].joinedTimestamp || 0)));
+    const pages = Math.max(1, Math.ceil(rows.length / 15)), pg = Math.min(Math.max(0, Number(st.pg) || 0), pages - 1);
+    st.pg = String(pg);
+    const lines = rows.slice(pg * 15, pg * 15 + 15).map(([m, k]) => `${at(m.id)} : ${k ? `vu ${ui.dayLabel(k)}` : 'aucune activité connue'}`);
+    const young = since && Date.parse(since) > limit;
+    return screen({
+      title: 'Membres inactifs', sub: `${g.name}, ${PL(st.p)}`,
+      blocks: [
+        `**${nf(rows.length)}** sur ${plural(people.size, 'membre présent', 'membres présents')} depuis le début de la période${people.size ? ` (${Math.round((rows.length / people.size) * 100)} %)` : ''}`,
+        lines.join('\n') || 'Personne : tout le monde a parlé ou est venu en vocal.',
+      ],
+      foot: `Page ${pg + 1} sur ${pages}. ${young || !since ? `Attention, je compte l’activité seulement depuis ${since ? `le ${ui.date(Date.parse(since))}` : 'aujourd’hui'} : des membres actifs avant peuvent être dans la liste.` : 'Les membres arrivés pendant la période ne sont pas comptés.'}`,
+      rows: [
+        periodSelect(id('inactifs', { ...st, pg: '0' }, 's.p'), st.p, ['7', '14', '30', '90']),
+        buttons([btn(id('inactifs', st, `b.pg.${pg - 1}`), 'Précédent', { off: pg === 0 }), btn(id('inactifs', st, `b.pg.${pg + 1}`), 'Suivant', { off: pg >= pages - 1 })]),
+      ],
+    });
+  },
+});
 def('lives', {
   cat: 'server', alias: ['live', 'direct'], desc: 'Activité en direct : membres en vocal, salons occupés, messages par minute, état de la collecte',
   usage: '', opts: [], fields: ['r'],
