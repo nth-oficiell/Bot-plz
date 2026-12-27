@@ -304,7 +304,6 @@ const HELP_CATEGORIES = {
       { name: '+editblacklist <@user/ID> <newReason>', desc: "Modifie la raison d'un utilisateur blacklisté" },
       { name: '+leave <ID>', desc: 'Fait quitter le bot du serveur indiqué' },
       { name: '+maincolor [default/hex/couleur/random/discord]', desc: 'Change la couleur globale du bot (tous les serveurs par défaut)' },
-      { name: '+mainprefix <prefix>', desc: 'Change le préfixe global du bot (tous les serveurs par défaut)' },
       { name: '+dm [@user/ID] <message>', desc: 'Envoie un message privé à une personne avec le bot' },
       { name: '+permdesac <ban/guild/role/kick/admin/move/mute/deaf/everyone/webhook>', desc: 'Désactive une permission dangereuse pour tous les rôles du serveur' },
       { name: '+prefix <prefix>', desc: 'Change le préfixe du bot sur le serveur' },

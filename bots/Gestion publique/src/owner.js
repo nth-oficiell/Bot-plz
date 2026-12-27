@@ -346,7 +346,7 @@ async function cmdDefault(message, args) {
 
 async function cmdPrefix(message, args, global) {
   const p = args[0];
-  const cmd = global ? 'mainprefix' : 'prefix';
+  const cmd = 'prefix';
   if (!p) return reply(message, `Utilisation : \`${guildPrefix(message.guild.id)}${cmd} <prefix>\``);
   if (p.length > 5) return reply(message, 'Le préfixe ne peut pas dépasser 5 caractères.');
   if (global) globalcfg.set({ prefix: p });
@@ -856,7 +856,7 @@ async function notifyNewGuild(guild) {
 // ---------- Aiguillage ----------
 const OWNER_COMMANDS = new Set([
   'blacklist', 'blacklistinfo', 'blacklistlove', 'blpic', 'blplainte', 'blreport', 'blsticker', 'cmd', 'cooldown',
-  'default', 'editblacklist', 'leave', 'maincolor', 'mainhelpbanner', 'mainprefix', 'dm', 'permdesac', 'prefix', 'serverlist', 'settings',
+  'default', 'editblacklist', 'leave', 'maincolor', 'mainhelpbanner', 'dm', 'permdesac', 'prefix', 'serverlist', 'settings',
   'unblacklist',
 ]);
 const CONFIG_COMMANDS = new Set([]);
@@ -878,7 +878,6 @@ async function run(message, cmd, args) {
     case 'color': return cmdColor(message, args, false);
     case 'mainhelpbanner': return cmdHelpBanner(message, args, true);
     case 'helpbanner': return cmdHelpBanner(message, args, false);
-    case 'mainprefix': return cmdPrefix(message, args, true);
     case 'prefix': return cmdPrefix(message, args, false);
     case 'dm': return cmdDm(message, args);
     case 'permdesac': return cmdPermDesac(message, args);
