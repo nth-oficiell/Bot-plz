@@ -101,7 +101,7 @@ function attachPrefix(client, sub, dir) {
 // Les bots relisent config.js tout seuls. « @bot prefix » seul montre le préfixe actuel.
 function attachMentionPrefix(client, sub, dir) {
   client.on('messageCreate', async message => {
-    if (!message.guild || message.author?.bot || !client.user) return;
+    if (!message.guild || message.author?.bot || !client.user || !message.content?.startsWith('<@')) return;
     const m = new RegExp(`^<@!?${client.user.id}>\\s*(?:prefix|préfixe|prefixe)(?:\\s+(\\S+))?\\s*$`, 'i').exec(message.content || '');
     if (!m) return;
     const file = path.join(dir, 'config.js');

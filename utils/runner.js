@@ -5,6 +5,7 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { Client, GatewayIntentBits, Partials, ActivityType, Events, ContainerBuilder, TextDisplayBuilder, MessageFlags } = require('discord.js');
 const { data, save } = require('./db');
 const errorlog = require('./errorlog');
+const vitesse = require('./vitesse');
 const config = require('../config');
 const op = require('./op');
 const blacklist = require('./blacklist');
@@ -233,6 +234,7 @@ function refreshSource(sub) {
 }
 
 function loadFrom(dir) {
+  vitesse.flushData();
   for (const k of Object.keys(require.cache)) if (k.startsWith(dir + path.sep)) delete require.cache[k];
   // Node garde aussi chaque module chargé ici : sans ça, l'ancien bot restait en mémoire à chaque redémarrage.
   module.children = module.children.filter(m => !m.filename?.startsWith(dir + path.sep));
@@ -308,6 +310,7 @@ async function launch(sub, box) {
     const partials = (botCfg.partials || []).map(n => (typeof n === 'string' ? Partials[n] : n)).filter(n => n !== undefined);
     client = new Client({ intents, partials, ...memory.options() });
     memory.track(client);
+    if (!require('./botsettings').BLOCKED.has(sub.product)) vitesse.attach(client);
     const { emit } = client;
     client.emit = (...a) => scope.run(box, () => emit.apply(client, a));
     // Suivi immediat : un stop() ou un nouveau start() peut l'arreter pendant la connexion.
@@ -330,7 +333,7 @@ async function launch(sub, box) {
       botowners.attachPrefix(client, sub, dir);
     }
     client.slashNames = [...commands.keys()];
-    client.supportNotice = (user, channel) => sendSupportOnce(sub, user, channel);
+    client.supportNotice = (user, channel) => { sendSupportOnce(sub, user, channel).catch(() => {}); };
     client.on(Events.Error, e => {
       console.error(`[bot ${sub.id}] erreur client :`, e);
       errorlog.record(sub, e, 'client');
@@ -341,7 +344,8 @@ async function launch(sub, box) {
         if (i.isChatInputCommand()) {
           const c = commands.get(i.commandName);
           if (c && await client.commandGate(i, i.commandName)) {
-            await sendSupportOnce(sub, i.user, i.channel, i);
+            // Sans attendre : la réponse à la commande ne doit pas être retardée par ce message.
+            sendSupportOnce(sub, i.user, i.channel, i).catch(() => {});
             await c.execute(i, client, sub);
           }
         } else if (i.isAutocomplete()) {
@@ -436,6 +440,7 @@ async function launch(sub, box) {
 function stop(id) {
   nextGen(id);
   cancelPending(id);
+  vitesse.flushData();
   const c = running.get(id);
   if (c) { blacklist.unregister(`sub:${id}`, c); killClient(c); running.delete(id); }
   clearTimers(id);

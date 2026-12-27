@@ -1,9 +1,18 @@
-const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
+const fs = require('fs');
+const path = require('path');
 const botconfig = require('../src/botconfig');
 const store = require('../src/store');
 const { ready, getValidToken, addMember, explainError } = require('../src/oauth');
 const { giveVerifyRole, roleFor } = require('../src/roles');
 const { container, GREEN, RED } = require('../src/ui');
+
+// Le propriétaire du bot et les owners ajoutés avec /owner add (data/owners.json).
+function isOwner(userId, sub) {
+  let extra = [];
+  try { const r = JSON.parse(fs.readFileSync(path.join(botconfig.dataDir(), 'owners.json'), 'utf8')); extra = Array.isArray(r) ? r : r.owners || []; } catch {}
+  return [sub?.ownerId, botconfig.get().ownerId, ...extra].filter(Boolean).map(String).includes(String(userId));
+}
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -15,6 +24,10 @@ module.exports = {
   execute: async (i, client, sub) => {
     if (!i.guild || !i.guildId) {
       return i.reply(container({ title: 'Serveur requis', color: RED, body: "Cette commande s'utilise uniquement dans un serveur." }));
+    }
+    if (!isOwner(i.user.id, sub)) {
+      const no = container({ title: 'Réservé au propriétaire', color: RED, body: 'Seuls le propriétaire du bot et ses owners (`/owner`) peuvent rajouter les membres sauvegardés.' });
+      return i.reply({ ...no, flags: no.flags | MessageFlags.Ephemeral });
     }
     const cfg = botconfig.get();
     const appId = client?.user?.id || i.client?.user?.id || '';

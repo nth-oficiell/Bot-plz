@@ -1,0 +1,228 @@
+// La toile des images : texte, cartes, photos et courbes dessinés ici, avec des bords lisses.
+// pureimage troue les lettres dont les traits se croisent et ne lisse pas les bords : il ne sert qu'à lire les polices et les photos.
+// Les coordonnées sont données sur une image de w x h, agrandie ensuite par `S` pour rester nette au zoom.
+const path = require('path');
+const zlib = require('zlib');
+const { promisify } = require('util');
+const P = require('pureimage');
+
+const S = 1.5;
+const deflate = promisify(zlib.deflate);
+const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
+const rgb = hex => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+
+const fonts = {};
+function font(w) {
+  if (!fonts[w]) {
+    const f = P.registerFont(path.join(__dirname, 'assets', 'fonts', `fredoka-${w}.ttf`), `Tl${w}`);
+    f.loadSync();
+    fonts[w] = f.font;
+  }
+  return fonts[w];
+}
+const known = new Map();
+// La police sait-elle dessiner ce caractère ? (sinon elle met un carré vide)
+function has(ch) {
+  if (!known.has(ch)) known.set(ch, ch === ' ' || font(600).charToGlyphIndex(ch) > 0);
+  return known.get(ch);
+}
+
+// ---------- Lettres ----------
+// Chaque lettre est calculée une fois par taille, puis recopiée : { x, y, w, h, a: couverture de 0 à 255 }.
+const glyphs = new Map();
+const SUB = 4;
+function mask(f, w, g, px, shift) {
+  const key = `${w}|${g.index}|${px}|${shift}`;
+  const hit = glyphs.get(key);
+  if (hit !== undefined) return hit;
+  const edges = [];
+  let sx = 0, sy = 0, x0 = 0, y0 = 0, minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+  const line = (x, y) => {
+    if (y !== y0) edges.push(y > y0 ? [x0, y0, x, y, 1] : [x, y, x0, y0, -1]);
+    minX = Math.min(minX, x0, x); maxX = Math.max(maxX, x0, x); minY = Math.min(minY, y0, y); maxY = Math.max(maxY, y0, y);
+    x0 = x; y0 = y;
+  };
+  for (const k of g.getPath(shift / 4, 0, px).commands) {
+    if (k.type === 'M') { sx = x0 = k.x; sy = y0 = k.y; }
+    else if (k.type === 'L') line(k.x, k.y);
+    else if (k.type === 'Z') line(sx, sy);
+    else {
+      const ax = x0, ay = y0;
+      for (let i = 1; i <= 8; i++) {
+        const u = i / 8, v = 1 - u;
+        if (k.type === 'Q') line(v * v * ax + 2 * u * v * k.x1 + u * u * k.x, v * v * ay + 2 * u * v * k.y1 + u * u * k.y);
+        else line(v ** 3 * ax + 3 * v * v * u * k.x1 + 3 * v * u * u * k.x2 + u ** 3 * k.x, v ** 3 * ay + 3 * v * v * u * k.y1 + 3 * v * u * u * k.y2 + u ** 3 * k.y);
+      }
+    }
+  }
+  let out = null;
+  if (edges.length) {
+    const X = Math.floor(minX), Y = Math.floor(minY), gw = Math.ceil(maxX) - X + 1, gh = Math.ceil(maxY) - Y + 1;
+    const cover = new Float32Array(gw * gh);
+    for (let y = 0; y < gh; y++) for (let q = 0; q < SUB; q++) {
+      const yy = Y + y + (q + 0.5) / SUB;
+      const hits = [];
+      for (const e of edges) if (e[1] <= yy && e[3] > yy) hits.push([e[0] + (yy - e[1]) * (e[2] - e[0]) / (e[3] - e[1]) - X, e[4]]);
+      hits.sort((a, b) => a[0] - b[0]);
+      // Règle « non nul » : deux traits qui se croisent restent pleins.
+      for (let i = 0, wind = 0; i < hits.length - 1; i++) {
+        wind += hits[i][1];
+        if (!wind) continue;
+        const from = clamp(hits[i][0], 0, gw), to = clamp(hits[i + 1][0], 0, gw);
+        for (let x = Math.floor(from); x < to; x++) cover[y * gw + x] += (Math.min(x + 1, to) - Math.max(x, from)) / SUB;
+      }
+    }
+    out = { x: X, y: Y, w: gw, h: gh, a: Uint8Array.from(cover, v => Math.min(255, Math.round(v * 255))) };
+  }
+  if (glyphs.size > 6000) glyphs.clear();
+  glyphs.set(key, out);
+  return out;
+}
+function measure(s, size, w = 600) {
+  const f = font(w);
+  let end = 0;
+  f.forEachGlyph(s, 0, 0, size, undefined, (g, x) => { end = x + (g.advanceWidth || 0) * size / f.unitsPerEm; });
+  return end;
+}
+
+// Couleur d'une photo au point (u, v) : moyenne si elle est réduite, mélange des voisins si elle est agrandie.
+function sampler(img) {
+  const { width: iw, height: ih, data } = img, out = [0, 0, 0];
+  const near = (x, y) => (clamp(y, 0, ih - 1) * iw + clamp(x, 0, iw - 1)) * 4;
+  return (u, v, step) => {
+    if (step <= 1.2) {
+      const fx = u - 0.5, fy = v - 0.5, x = Math.floor(fx), y = Math.floor(fy), a = fx - x, b = fy - y;
+      const p = near(x, y), q = near(x + 1, y), r = near(x, y + 1), s = near(x + 1, y + 1);
+      for (let i = 0; i < 3; i++) out[i] = (data[p + i] * (1 - a) + data[q + i] * a) * (1 - b) + (data[r + i] * (1 - a) + data[s + i] * a) * b;
+      return out;
+    }
+    const n = Math.min(4, Math.ceil(step));
+    let r = 0, g = 0, b = 0;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = near(Math.floor(u + ((i + 0.5) / n - 0.5) * step), Math.floor(v + ((j + 0.5) / n - 0.5) * step));
+      r += data[k]; g += data[k + 1]; b += data[k + 2];
+    }
+    out[0] = r / (n * n); out[1] = g / (n * n); out[2] = b / (n * n);
+    return out;
+  };
+}
+
+function toile(w, h) {
+  const W = Math.round(w * S), H = Math.round(h * S), d = new Uint8ClampedArray(W * H * 3);
+  const put = (x, y, r, g, b, a) => {
+    if (a <= 0 || x < 0 || y < 0 || x >= W || y >= H) return;
+    const k = (y * W + x) * 3;
+    if (a >= 1) { d[k] = r; d[k + 1] = g; d[k + 2] = b; return; }
+    d[k] += (r - d[k]) * a; d[k + 1] += (g - d[k + 1]) * a; d[k + 2] += (b - d[k + 2]) * a;
+  };
+
+  function box(x, y, bw, bh, color, r = 0) {
+    x *= S; y *= S; bw *= S; bh *= S; r = Math.max(0, Math.min(r * S, bw / 2, bh / 2));
+    const [cr, cg, cb] = rgb(color);
+    const x0 = Math.max(0, Math.floor(x)), x1 = Math.min(W, Math.ceil(x + bw)), y0 = Math.max(0, Math.floor(y)), y1 = Math.min(H, Math.ceil(y + bh));
+    for (let j = y0; j < y1; j++) {
+      const cy = j + 0.5, ey = clamp(Math.min(cy - y, y + bh - cy) + 0.5), dy = Math.max(y + r - cy, cy - (y + bh - r), 0);
+      // L'intérieur est plein : il est rempli d'un coup, seuls les bords sont calculés point par point.
+      const side = Math.ceil(dy ? r : 0) + 1, from = ey >= 1 ? Math.min(x1, x0 + side) : x1, to = Math.max(from, x1 - side);
+      for (let i = x0; i < x1; i++) {
+        if (i === from) { for (let k = (j * W + from) * 3, end = (j * W + to) * 3; k < end; k += 3) { d[k] = cr; d[k + 1] = cg; d[k + 2] = cb; } i = to; if (i >= x1) break; }
+        const cx = i + 0.5, dx = Math.max(x + r - cx, cx - (x + bw - r), 0);
+        put(i, j, cr, cg, cb, dx && dy ? clamp(r - Math.sqrt(dx * dx + dy * dy) + 0.5) : Math.min(ey, clamp(Math.min(cx - x, x + bw - cx) + 0.5)));
+      }
+    }
+  }
+  function disc(cx, cy, r, color, img) {
+    cx *= S; cy *= S; r *= S;
+    const [cr, cg, cb] = color ? rgb(color) : [0, 0, 0];
+    const side = img ? Math.min(img.width, img.height) : 0, step = side / (r * 2), at = img && sampler(img);
+    for (let j = Math.floor(cy - r) - 1; j <= cy + r + 1; j++) for (let i = Math.floor(cx - r) - 1; i <= cx + r + 1; i++) {
+      const a = clamp(r + 0.5 - Math.sqrt((i + 0.5 - cx) ** 2 + (j + 0.5 - cy) ** 2));
+      if (!a) continue;
+      if (!img) { put(i, j, cr, cg, cb, a); continue; }
+      const p = at((img.width - side) / 2 + (i + 0.5 - cx + r) * step, (img.height - side) / 2 + (j + 0.5 - cy + r) * step, step);
+      put(i, j, p[0], p[1], p[2], a);
+    }
+  }
+  // Ligne brisée d'une épaisseur donnée.
+  function line(points, color, thick) {
+    const [cr, cg, cb] = rgb(color), t = (thick * S) / 2;
+    for (let n = 1; n < points.length; n++) {
+      const ax = points[n - 1][0] * S, ay = points[n - 1][1] * S, bx = points[n][0] * S, by = points[n][1] * S;
+      const vx = bx - ax, vy = by - ay, len = vx * vx + vy * vy || 1;
+      for (let j = Math.floor(Math.min(ay, by) - t - 1); j <= Math.max(ay, by) + t + 1; j++) for (let i = Math.floor(Math.min(ax, bx) - t - 1); i <= Math.max(ax, bx) + t + 1; i++) {
+        const u = clamp(((i + 0.5 - ax) * vx + (j + 0.5 - ay) * vy) / len);
+        put(i, j, cr, cg, cb, clamp(t + 0.5 - Math.sqrt((i + 0.5 - ax - u * vx) ** 2 + (j + 0.5 - ay - u * vy) ** 2)));
+      }
+    }
+  }
+  // Zone sous une courbe, jusqu'à la ligne `floor`, de plus en plus transparente vers le bas.
+  function area(points, floor, color, from = 0.45, to = 0.05) {
+    const [cr, cg, cb] = rgb(color), bottom = floor * S, high = Math.min(...points.map(p => p[1])) * S;
+    for (let n = 1; n < points.length; n++) {
+      const [ax, ay] = points[n - 1], [bx, by] = points[n];
+      for (let i = Math.round(ax * S); i < Math.round(bx * S); i++) {
+        const top = (ay + ((by - ay) * (i + 0.5 - ax * S)) / ((bx - ax) * S || 1)) * S;
+        for (let j = Math.floor(top); j < bottom; j++) put(i, j, cr, cg, cb, (from + (to - from) * clamp((j - high) / (bottom - high || 1))) * clamp(j + 1 - top));
+      }
+    }
+  }
+  function text(s, x, y, size, color, { w: weight = 600, align = 'left', max, alpha = 1 } = {}) {
+    let str = String(s);
+    if (max && measure(str, size, weight) > max) {
+      const cs = [...str];
+      while (cs.length > 1 && measure(`${cs.join('').trimEnd()}…`, size, weight) > max) cs.pop();
+      str = `${cs.join('').trimEnd()}…`;
+    }
+    const width = measure(str, size, weight), f = font(weight), px = size * S, [cr, cg, cb] = rgb(color);
+    const left = (align === 'right' ? x - width : align === 'center' ? x - width / 2 : x) * S, base = Math.round(y * S);
+    f.forEachGlyph(str, left, 0, px, undefined, (g, gx) => {
+      let ox = Math.floor(gx), shift = Math.round((gx - ox) * 4);
+      if (shift === 4) { ox++; shift = 0; }
+      const m = mask(f, weight, g, px, shift);
+      if (!m) return;
+      for (let j = 0, k = 0; j < m.h; j++) for (let i = 0; i < m.w; i++, k++) if (m.a[k]) put(ox + m.x + i, base + m.y + j, cr, cg, cb, (m.a[k] / 255) * alpha);
+    });
+    return width;
+  }
+  // Fond : une couleur, des halos doux [x, y, rayon, [r, g, b], force], puis une photo recadrée par-dessus.
+  function backdrop(color, halos, img, opacity) {
+    const base = rgb(color), at = img && sampler(img);
+    const k = img ? Math.max(W / img.width, H / img.height) : 1, ox = img ? (img.width - W / k) / 2 : 0, oy = img ? (img.height - H / k) / 2 : 0;
+    for (let y = 0, n = 0; y < H; y++) for (let x = 0; x < W; x++, n += 3) {
+      let r = base[0], g = base[1], b = base[2];
+      for (const [hx, hy, hr, hc, force] of halos) {
+        const q = 1 - Math.sqrt((x / S - hx) ** 2 + (y / S - hy) ** 2) / hr;
+        if (q <= 0) continue;
+        const a = force * q;
+        r += (hc[0] - r) * a; g += (hc[1] - g) * a; b += (hc[2] - b) * a;
+      }
+      if (img) { const p = at(ox + (x + 0.5) / k, oy + (y + 0.5) / k, 1 / k); r += (p[0] - r) * opacity; g += (p[1] - g) * opacity; b += (p[2] - b) * opacity; }
+      d[n] = r; d[n + 1] = g; d[n + 2] = b;
+    }
+  }
+  return { d, box, disc, line, area, text, backdrop, png: () => png(d, W, H) };
+}
+
+const CRC = Uint32Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+function chunk(type, body) {
+  const b = Buffer.alloc(body.length + 12);
+  b.writeUInt32BE(body.length, 0); b.write(type, 4, 'latin1'); body.copy(b, 8);
+  let c = 0xffffffff;
+  for (let i = 4; i < body.length + 8; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8);
+  b.writeUInt32BE((c ^ 0xffffffff) >>> 0, body.length + 8);
+  return b;
+}
+// La compression se fait hors du fil principal : le bot ne se fige pas.
+async function png(d, W, H) {
+  const head = Buffer.alloc(13); head.writeUInt32BE(W, 0); head.writeUInt32BE(H, 4); head[8] = 8; head[9] = 2;
+  const row = W * 3, raw = Buffer.alloc(H * (row + 1));
+  raw.set(d.subarray(0, row), 1);
+  for (let y = 1, k = row; y < H; y++) {
+    let o = y * (row + 1);
+    raw[o++] = 2; // chaque ligne notée par rapport à celle du dessus : fichier plus léger
+    for (const end = k + row; k < end; k++) raw[o++] = d[k] - d[k - row];
+  }
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', await deflate(raw, { level: 4 })), chunk('IEND', Buffer.alloc(0))]);
+}
+
+module.exports = { toile, has, measure };

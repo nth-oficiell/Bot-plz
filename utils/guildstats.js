@@ -40,8 +40,13 @@ function saveSoon() {
 process.on('exit', writeNow);
 
 // Jour au fuseau de Paris (AAAA-MM-JJ).
-function dayKey(t = Date.now()) {
-  return new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
+const paris = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' });
+let last = { minute: -1, key: '' };
+function dayKey(t) {
+  if (t !== undefined) return paris.format(new Date(t));
+  const minute = Math.floor(Date.now() / 60000); // appelé à chaque message : le résultat sert une minute
+  if (minute !== last.minute) last = { minute, key: paris.format(new Date()) };
+  return last.key;
 }
 
 function prune(guilds) {
