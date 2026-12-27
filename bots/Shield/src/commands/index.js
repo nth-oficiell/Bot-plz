@@ -5,6 +5,7 @@ module.exports = [
   require('./whitelist'),
   require('./joinguard'),
   require('./scan'),
+  require('./historique'),
   ...require('./blacklist'),
   require('./permission'),
   require('./owners'),

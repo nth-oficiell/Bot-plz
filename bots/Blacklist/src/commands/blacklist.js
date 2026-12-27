@@ -1,6 +1,7 @@
 const { SlashCommandBuilder, PermissionsBitField, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { card, error, imageOf, GREEN } = require('../utils/v2');
 const { findUser } = require('../utils/find');
+const temps = require('../temps');
 
 const PER_PAGE = 10;
 
@@ -9,7 +10,7 @@ function buildList(client, page, disabled = false) {
     const pages = Math.max(1, Math.ceil(ids.length / PER_PAGE));
     page = Math.min(Math.max(page, 1), pages);
     const body = ids.length
-        ? ids.map((r, i) => `**${i + 1}.** <@${r}>\n-# └ ${String(client.db[r].reason).slice(0, 200)}`).slice((page - 1) * PER_PAGE, page * PER_PAGE).join('\n')
+        ? ids.map((r, i) => `**${i + 1}.** <@${r}>\n-# └ ${String(client.db[r].reason).slice(0, 200)}${client.db[r].until ? ` · jusqu'au ${temps.at(client.db[r].until)}` : ''}`).slice((page - 1) * PER_PAGE, page * PER_PAGE).join('\n')
         : 'Aucun utilisateur blacklist.';
     const rows = ids.length > PER_PAGE ? [new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId('back').setLabel('Précédent').setStyle(ButtonStyle.Secondary).setDisabled(disabled || page <= 1),
@@ -32,19 +33,20 @@ async function showList(client, userId, send) {
     collector.on('end', () => msg.edit(buildList(client, page, true).payload).catch(() => {}));
 }
 
-async function doBlacklist(client, user, reason, authorId) {
+async function doBlacklist(client, user, reason, authorId, ms = null) {
     let banned = 0, notban = 0;
     for (const guild of client.guilds.cache.values()) {
         try { await guild.bans.create(user, { reason }); banned++; } catch { notban++; }
     }
-    client.db[user.id] = { reason, date: Date.now(), authorId };
+    const until = ms ? Date.now() + ms : null;
+    client.db[user.id] = { reason, date: Date.now(), authorId, ...(until ? { until } : {}) };
     client.saveDB();
     return card({
         title: 'Utilisateur blacklist',
         thumb: imageOf(user),
         color: GREEN,
         body: [
-            `**Utilisateur :** ${user} (\`${user.id}\`)\n**Raison :** ${reason}\n**Par :** <@${authorId}>`,
+            `**Utilisateur :** ${user} (\`${user.id}\`)\n**Raison :** ${reason}\n**Par :** <@${authorId}>\n**Fin :** ${until ? temps.at(until) : 'jamais'}`,
             `**Serveurs bannis :** ${banned}\n**Échecs :** ${notban}`
         ]
     });
@@ -53,7 +55,7 @@ async function doBlacklist(client, user, reason, authorId) {
 module.exports = {
     name: "blacklist",
     description: "Blacklist un utilisateur.",
-    arguments: "[utilisateur] [raison]",
+    arguments: "[utilisateur] [durée] [raison]",
     aliases: ['bl'],
     permissions: [PermissionsBitField.Flags.ViewChannel],
     guildOwnerOnly: false,
@@ -66,8 +68,9 @@ module.exports = {
         if (client.db[user.id]) return message.channel.send(error(`\`${user.displayName}\` est déjà blacklist`));
         if (client.config.owners.includes(user.id)) return message.channel.send(error('Vous ne pouvez pas blacklist un owner'));
 
-        const reason = args[1] ? args.slice(1).join(' ') : 'Aucune raison fournie';
-        return message.channel.send(await doBlacklist(client, user, reason, message.author.id));
+        const ms = temps.parse(args[1]);
+        const reason = args.slice(ms ? 2 : 1).join(' ') || 'Aucune raison fournie';
+        return message.channel.send(await doBlacklist(client, user, reason, message.author.id, ms));
     },
     async executeSlash(client, interaction) {
         const user = interaction.options.getUser('user');
@@ -79,14 +82,19 @@ module.exports = {
         if (client.db[user.id]) return interaction.reply(error(`\`${user.displayName}\` est déjà blacklist`, { ephemeral: true }));
         if (client.config.owners.includes(user.id)) return interaction.reply(error('Vous ne pouvez pas blacklist un owner', { ephemeral: true }));
 
+        const length = interaction.options.getString('duree');
+        const ms = temps.parse(length);
+        if (length && !ms) return interaction.reply(error('Durée invalide. Exemples : `12h`, `30j`, `2sem`, `1mois` (2 ans au plus).', { ephemeral: true }));
+
         await interaction.deferReply();
-        return interaction.editReply(await doBlacklist(client, user, reason, interaction.user.id));
+        return interaction.editReply(await doBlacklist(client, user, reason, interaction.user.id, ms));
     },
     get data() {
         return new SlashCommandBuilder()
             .setName(this.name)
             .setDescription(this.description)
             .addUserOption(o => o.setName('user').setDescription("L'utilisateur à blacklist").setRequired(false))
-            .addStringOption(o => o.setName('raison').setDescription('La raison du blacklist').setRequired(false));
+            .addStringOption(o => o.setName('raison').setDescription('La raison du blacklist').setRequired(false))
+            .addStringOption(o => o.setName('duree').setDescription('12h, 30j, 2sem, 1mois (vide = pour toujours)').setRequired(false));
     }
 }

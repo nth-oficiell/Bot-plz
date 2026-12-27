@@ -1,7 +1,7 @@
 const {
     ChannelType, PermissionFlagsBits, ContainerBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
     ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags, OverwriteType,
-    UserSelectMenuBuilder, StringSelectMenuBuilder
+    UserSelectMenuBuilder, StringSelectMenuBuilder, PermissionsBitField
 } = require("discord.js");
 const db = require("./db");
 const { emojis } = require("./emojis");
@@ -23,9 +23,38 @@ function remember(userId, key, value) {
     db.save();
 }
 
+// Membres que ce propriétaire autorise ou bloque toujours : une personne n'est jamais dans les deux listes.
+const MAX_REMEMBERED = 40;
+function rememberMembers(userId, list, ids, add) {
+    const mine = (db.get().prefs ??= {})[userId] ??= {};
+    const other = list === "allow" ? "block" : "allow";
+    if (add) mine[other] = (mine[other] || []).filter(id => !ids.includes(id));
+    mine[list] = (mine[list] || []).filter(id => !ids.includes(id)).concat(add ? ids : []).slice(-MAX_REMEMBERED);
+    db.save();
+}
+
+// Accès d'un nouveau salon : ceux de la catégorie, puis les réglages retenus de son propriétaire.
+function applyPrefs(overwrites, guildId, ownerId, botId, prefs = {}) {
+    const edit = (id, type, over) => {
+        let o = overwrites.find(x => x.id === id);
+        if (!o) overwrites.push(o = { id, type, allow: [], deny: [] });
+        const allow = new PermissionsBitField(o.allow), deny = new PermissionsBitField(o.deny);
+        for (const [perm, value] of Object.entries(over)) {
+            if (value === false) { allow.remove(perm); deny.add(perm); } else if (value === true) { deny.remove(perm); allow.add(perm); }
+        }
+        o.allow = allow; o.deny = deny;
+    };
+    const mode = PRIVACY[prefs.privacy];
+    if (mode) edit(guildId, OverwriteType.Role, mode.over);
+    const members = list => (prefs[list] || []).filter(id => id !== ownerId && id !== botId);
+    for (const id of members("allow")) edit(id, OverwriteType.Member, { ViewChannel: true, Connect: true });
+    for (const id of members("block")) edit(id, OverwriteType.Member, { ViewChannel: false, Connect: false });
+    return overwrites;
+}
+
 function panelPayload() {
     const container = new ContainerBuilder() // couleur retirée : conteneur sans accent
-        .addTextDisplayComponents(text("## Votre salon vocal\n-# Gérez-le avec les boutons ci-dessous. Son nom et sa limite sont retenus pour la prochaine fois."))
+        .addTextDisplayComponents(text("## Votre salon vocal\n-# Gérez-le avec les boutons ci-dessous. Le nom, la limite, la confidentialité et les membres autorisés ou bloqués sont retenus pour la prochaine fois."))
         .addSeparatorComponents(sep())
         .addActionRowComponents(new ActionRowBuilder().addComponents(
             btn("tv_name", "Nom"), btn("tv_limit", "Limite"), btn("tv_privacy", "Confidentialité"),
@@ -39,6 +68,7 @@ function panelPayload() {
             btn("tv_block", "Bloquer"), btn("tv_unblock", "Débloquer"), btn("tv_claim", "Récupérer"),
             btn("tv_transfer", "Transférer"), btn("tv_delete", "Supprimer", ButtonStyle.Danger)
         ))
+        .addActionRowComponents(new ActionRowBuilder().addComponents(btn("tv_forget", "Oublier mes réglages")))
         .addSeparatorComponents(sep())
         .addTextDisplayComponents(text("-# © Glow Bots"));
 
@@ -71,17 +101,19 @@ async function createFor(client, state) {
         }
 
         const overwrites = generator.parent?.permissionOverwrites.cache ?? new Map();
+        const prefs = data.prefs?.[member.id];
         const permissionOverwrites = [...overwrites.values()]
             .filter(o => o.id !== member.id)
             .map(o => ({ id: o.id, type: o.type, allow: o.allow, deny: o.deny }));
+        applyPrefs(permissionOverwrites, guild.id, member.id, client.user.id, prefs);
         permissionOverwrites.push({ id: member.id, type: OverwriteType.Member, allow: [P.ViewChannel, P.Connect, P.Speak] });
         const own = permissionOverwrites.findIndex(o => o.id === client.user.id);
         if (own !== -1) permissionOverwrites.splice(own, 1);
         permissionOverwrites.push({ id: client.user.id, type: OverwriteType.Member, allow: [P.ViewChannel, P.Connect, P.MoveMembers, P.ManageChannels] });
 
         const channel = await guild.channels.create({
-            name: (data.prefs?.[member.id]?.name || `Salon de ${member.displayName}`).slice(0, 100),
-            userLimit: data.prefs?.[member.id]?.limit ?? generator.userLimit,
+            name: (prefs?.name || `Salon de ${member.displayName}`).slice(0, 100),
+            userLimit: prefs?.limit ?? generator.userLimit,
             type: ChannelType.GuildVoice,
             parent: generator.parentId,
             bitrate: generator.bitrate,
@@ -263,6 +295,13 @@ async function handle(client, interaction) {
                 await channel.permissionOverwrites.edit(interaction.user.id, { ViewChannel: true, Connect: true, Speak: true }).catch(() => {});
                 return interaction.reply(msg(done("Salon récupéré", `Vous êtes maintenant le propriétaire de ${channel}.`), { ephemeral: true }));
             }
+            case "forget": {
+                const prefs = db.get().prefs;
+                if (!prefs?.[interaction.user.id]) return deny(interaction, "Aucun réglage n'est retenu pour vous.");
+                delete prefs[interaction.user.id];
+                db.save();
+                return interaction.reply(msg(done("Réglages oubliés", "Votre prochain salon repartira de zéro. Celui-ci ne change pas."), { ephemeral: true }));
+            }
             case "delete":
                 return interaction.reply(ask("Supprimer · Cette action ferme définitivement le salon.",
                     new ActionRowBuilder().addComponents(btn("tv_delconfirm", "Confirmer la suppression", ButtonStyle.Danger))));
@@ -285,6 +324,7 @@ async function handle(client, interaction) {
             if (!p) return interaction.update(edit(fail("Choix invalide.")));
             try { await channel.permissionOverwrites.edit(channel.guild.id, p.over); }
             catch { return interaction.update(edit(fail("Impossible de modifier la confidentialité."))); }
+            remember(interaction.user.id, "privacy", interaction.values[0]);
             return interaction.update(edit(done("Confidentialité modifiée", `**${p.label}** · ${p.desc}`)));
         }
         if (action === "region") {
@@ -311,6 +351,7 @@ async function handle(client, interaction) {
 
         await interaction.deferUpdate();
         let ok = 0, dm = 0;
+        const applied = [];
         for (const uid of ids) {
             try {
                 if (action === "allow" || action === "invite") {
@@ -330,8 +371,12 @@ async function handle(client, interaction) {
                     await mb.voice.disconnect();
                 }
                 ok++;
+                applied.push(uid);
             } catch { }
         }
+        if (action === "allow") rememberMembers(interaction.user.id, "allow", applied, true);
+        else if (action === "revoke") rememberMembers(interaction.user.id, "allow", applied, false);
+        else if (action === "block" || action === "unblock") rememberMembers(interaction.user.id, "block", applied, action === "block");
         const label = { allow: "autorisé(s)", revoke: "retiré(s)", invite: "invité(s)", kick: "expulsé(s)", block: "bloqué(s)", unblock: "débloqué(s)" }[action];
         return interaction.editReply(edit(done("Accès mis à jour", `**${ok}** membre(s) ${label}.${action === "invite" ? ` MP envoyés : ${dm}.` : ""}`)));
     }
@@ -362,4 +407,4 @@ async function handle(client, interaction) {
     }
 }
 
-module.exports = { onVoiceState, sweep, handle, panelPayload };
+module.exports = { onVoiceState, sweep, handle, panelPayload, applyPrefs };

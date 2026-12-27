@@ -8,6 +8,7 @@ const sections = (PREFIX) => [
     ['/whitelist', 'Épargner un membre, module par module'],
     [`${PREFIX}joinguard`, 'Anti-raid des arrivées : comptes récents et vagues de membres'],
     ['/scan', 'Audit de sécurité et corrections guidées'],
+    ['/historique', 'Dernières sanctions de Shield, et de quoi les annuler'],
     ['/config', 'Configuration Control Center'],
   ] },
   { icon: 'blacklist', title: 'Blacklist', desc: 'Écarter durablement un compte du serveur', cmds: [
