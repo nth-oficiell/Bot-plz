@@ -39,6 +39,7 @@ GuildMemberManager.prototype.fetch = function (options) {
 function attach(client) {
   client.rest.setAgent(agent);
   fast.add(client);
+  require('./images').attach(client);
 }
 
 // Écrit tout de suite les données que les bots gardent encore en attente (avant un arrêt ou un redémarrage).

@@ -513,6 +513,7 @@ async function main() {
     ...require('./utils/memory').options()
   });
   require('./utils/memory').track(client);
+  require('./utils/images').attach(client);
   client.commands = new Collection();
 
   for (const f of fs.readdirSync(path.join(__dirname, 'commands')).filter(f => f.endsWith('.js'))) {
