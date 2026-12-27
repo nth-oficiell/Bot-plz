@@ -109,12 +109,13 @@ function sections(client) {
     { id: 'technique', group: 'Site et technique', title: 'Technique',
       fields: [
         { key: 'githubToken', label: 'Token GitHub', type: 'secret', maxLength: 300, noSpace: true, value: cfg.githubToken || '', hint: 'Pour /sync et la page Fichiers. Laisse vide pour garder l’actuel.' },
+        { key: 'autoSync', label: 'Mise à jour automatique la nuit', type: 'bool', value: cfg.autoSync === true, hint: 'Entre 5 h et 6 h, heure de Paris : fait /sync tout seul, seulement s’il y a du nouveau.' },
         { key: 'startConcurrency', label: 'Bots démarrés en même temps', type: 'number', min: 1, max: 32, value: Number(cfg.startConcurrency) || 32 },
       ] },
   ].filter(s => s.fields.length);
 }
 
-const LIVE = /^(prices\.|coupons$|durations$|paymentMethods$|maxBotsPerOrder$|faq$|webPanel\.)/;
+const LIVE = /^(prices\.|coupons$|durations$|paymentMethods$|maxBotsPerOrder$|faq$|autoSync$|webPanel\.)/;
 
 function settings(client) { return { scope: 'manager', title: 'Manager', sections: publicSections(sections(client)) }; }
 
