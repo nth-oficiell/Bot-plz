@@ -8,7 +8,9 @@ const handlers = {
   ...require('../handlers/status'),
   ...require('../handlers/support'),
   ...require('../handlers/gifts'),
-  ...require('../handlers/catalogue')
+  ...require('../handlers/catalogue'),
+  // Bouton « Mettre à jour » sous une annonce du salon GitHub.
+  gh_sync: i => require('../utils/sync').reply(i, 'Bouton Mettre à jour')
 };
 
 // Commandes qui agissent sur les bots ou la boutique : notées dans le salon /botlogs (jamais un token).

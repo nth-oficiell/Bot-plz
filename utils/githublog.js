@@ -6,8 +6,8 @@
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
-const { MessageFlags } = require('discord.js');
-const { text, sep, box } = require('./ui');
+const { MessageFlags, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { text, sep, row, box } = require('./ui');
 
 const OWNER = 'nth-oficiell';
 const REPO = 'Bot-plz';
@@ -196,10 +196,14 @@ async function commitInfo(sha) {
   }
 }
 
-function panelParts(title, lines, footer) {
+// Nouveau code sur la branche suivie : le même travail que /sync, réservé aux owners (utils/sync.js).
+const updateRow = () => row(new ButtonBuilder().setCustomId('gh_sync').setLabel('Mettre à jour').setStyle(ButtonStyle.Primary));
+
+function panelParts(title, lines, footer, action) {
   const parts = [text(`## ${title}`), sep()];
   const body = (Array.isArray(lines) ? lines : []).filter(Boolean).join('\n');
   if (body) parts.push(text(body.slice(0, 3900)));
+  if (action) parts.push(action);
   if (footer) parts.push(sep(), text(`-# ${footer}`));
   return parts;
 }
@@ -259,7 +263,7 @@ function buildEventPanel(ev, commit = null) {
     ? `**Auteur :** [${linkLabel(actor, 60)}](https://github.com/${encodeURIComponent(actor)}) · <t:${at}:R>`
     : `<t:${at}:R>`;
   const foot = `${OWNER}/${REPO} · ${FOOTER}`;
-  const out = (title, lines, color) => ({ color, payload: payload(panelParts(title, lines, foot), color) });
+  const out = (title, lines, color, action) => ({ color, payload: payload(panelParts(title, lines, foot, action), color) });
 
   switch (ev.type) {
     case 'PushEvent': {
@@ -278,7 +282,7 @@ function buildEventPanel(ev, commit = null) {
       }
       const count = Number(p.size || p.distinct_size || commits.length) || 0;
       if (count > 1) lines.splice(1, 0, `**${count} commits** poussés sur \`${branch}\``);
-      return out(`Push sur \`${branch}\``, lines, COLORS.push);
+      return out(`Push sur \`${branch}\``, lines, COLORS.push, branch === BRANCH && updateRow());
     }
 
     case 'PullRequestEvent': {
