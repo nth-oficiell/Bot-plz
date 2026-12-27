@@ -1,0 +1,91 @@
+name: gpub-nobl
+
+on:
+  push:
+    paths:
+      - '.github/workflows/gpub-nobl.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Remove blacklist commands
+        run: |
+          set -e
+          python3 - <<'PY'
+          import os, re
+          base = 'bots/Gestion publique'
+
+          def patch(rel, pairs):
+              p = os.path.join(base, rel)
+              s = open(p, encoding='utf-8').read()
+              for old, new in pairs:
+                  if old == '__REGEX__':
+                      continue
+                  assert old in s, (rel, old[:70])
+                  s = s.replace(old, new)
+              open(p, 'w', encoding='utf-8').write(s)
+
+          p = os.path.join(base, 'src/container.js')
+          s = open(p, encoding='utf-8').read()
+          lines = [
+            "      { name: '+blacklist <@user/ID/list/clear> [raison]', desc: 'Blacklist un utilisateur : banni de tous les serveurs du bot (ou affiche / vide la blacklist)' },\n",
+            "      { name: '+blacklistinfo <@user/ID>', desc: 'Affiche des informations détaillées sur un utilisateur blacklisté' },\n",
+            "      { name: '+blacklistlove <add/remove/clear/list> [@user/@role/ID]', desc: 'Gère la blacklist du système Love' },\n",
+            "      { name: '+blpic <add/remove/clear/list> [@user/@role/ID]', desc: \"Gère la blacklist d'images\" },\n",
+            "      { name: '+blplainte <add/remove/clear/list> [@user/@role/ID]', desc: 'Gère la blacklist des plaintes' },\n",
+            "      { name: '+blreport <add/remove/clear/list> [@user/@role/ID]', desc: 'Gère la blacklist des reports' },\n",
+            "      { name: '+blsticker <add/remove/clear/list> [@user/@role/ID]', desc: 'Gère la blacklist de stickers' },\n",
+            "      { name: '+editblacklist <@user/ID> <newReason>', desc: \"Modifie la raison d'un utilisateur blacklisté\" },\n",
+            "      { name: '+unblacklist <@user/ID>', desc: 'Retire quelqu\\'un de la blacklist et le débannit de tous les serveurs' },\n",
+          ]
+          for l in lines:
+              assert l in s, l[:80]
+              s = s.replace(l, '')
+          open(p, 'w', encoding='utf-8').write(s)
+
+          p = os.path.join(base, 'src/owner.js')
+          s = open(p, encoding='utf-8').read()
+          s2, n = re.subn(r"const OWNER_COMMANDS = new Set\(\[\n.*?\n\]\);", "const OWNER_COMMANDS = new Set([\n  'cmd', 'cooldown', 'default', 'leave', 'maincolor', 'mainhelpbanner', 'dm', 'permdesac', 'prefix', 'serverlist', 'settings',\n]);", s, count=1, flags=re.S)
+          assert n == 1, 'OWNER_COMMANDS'
+          s = s2
+          for l in [
+            "    case 'blacklist': return cmdBlacklist(message, args);\n",
+            "    case 'blacklistinfo': return cmdBlacklistInfo(message, args);\n",
+            "    case 'editblacklist': return cmdEditBlacklist(message, args);\n",
+            "    case 'unblacklist': return cmdUnblacklist(message, args);\n",
+          ]:
+              assert l in s, l
+              s = s.replace(l, '')
+          open(p, 'w', encoding='utf-8').write(s)
+
+          p = os.path.join(base, 'src/aliases.js')
+          s = open(p, encoding='utf-8').read()
+          for l in ["  blacklist: ['bl'],\n", "  unblacklist: ['unbl'],\n", "  blacklistinfo: ['blinfo'],\n"]:
+              assert l in s, l
+              s = s.replace(l, '')
+          open(p, 'w', encoding='utf-8').write(s)
+
+          p = os.path.join(base, 'README.md')
+          s = open(p, encoding='utf-8').read()
+          s, n = re.subn(r"### Owner \(\d+, réservé aux owners et buyers\)\n`.*?`\.", "### Owner (10, réservé aux owners et buyers)\n`+cmd <log/top>`, `+cooldown`, `+default <ban/clear/mute>`, `+leave <ID>`, `+maincolor`, `+prefix`, `+dm`, `+permdesac`, `+serverlist`, `+settings`.", s, count=1, flags=re.S)
+          assert n == 1, 'README owner section'
+          s = re.sub(r"La blacklist est globale :.*?\(données dans `data/global\.json`\)\. ", "", s, count=1, flags=re.S)
+          s = re.sub(r"## Commandes \(\d+ en préfixe", "## Commandes (111 en préfixe", s, count=1)
+          open(p, 'w', encoding='utf-8').write(s)
+          PY
+          node --check "bots/Gestion publique/src/container.js"
+          node --check "bots/Gestion publique/src/owner.js"
+          node --check "bots/Gestion publique/src/aliases.js"
+          rm .github/workflows/gpub-nobl.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A "bots/Gestion publique" .github/workflows/gpub-nobl.yml
+          git commit -m "Gestion publique: retire les commandes blacklist"
+          git push
