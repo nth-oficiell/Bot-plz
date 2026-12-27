@@ -23,6 +23,7 @@ module.exports = {
     safe('annonces', () => require('../src/annonces').start(client));
     safe('programmes', () => require('../src/programmes').restore(client));
     safe('rappels', () => require('../src/social').restore(client));
+    safe('autoclear', () => require('../src/autoclear').start(client));
     safe('tempban', () => require('../src/tempbans').restore(client));
   },
 };
