@@ -9,7 +9,7 @@ const { ROOT, HORS, bots, copieBot, fichiers } = require('./outils');
 
 test('aucun fichier JavaScript n’a d’erreur de syntaxe', () => {
   for (const f of fichiers(ROOT)) {
-    if ([...HORS].some(b => f.includes(`${path.sep}bots${path.sep}${b}${path.sep}`)) || f.includes(`${path.sep}web${path.sep}`)) continue;
+    if ([...HORS].some(b => f.includes(`${path.sep}bots${path.sep}${b}${path.sep}`))) continue;
     assert.doesNotThrow(() => new vm.Script(`(function(){${fs.readFileSync(f, 'utf8').replace(/^#!.*/, '')}\n})`, { filename: f }), path.relative(ROOT, f));
   }
 });
