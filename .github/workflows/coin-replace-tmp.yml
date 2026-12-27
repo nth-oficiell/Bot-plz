@@ -1,0 +1,33 @@
+name: coin-replace-tmp
+on:
+  push:
+    paths:
+      - '.github/workflows/coin-replace-tmp.yml'
+permissions:
+  contents: write
+jobs:
+  replace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Download zip
+        run: |
+          curl -sSL 'https://tmpfiles.org/wmAwxXGK6Vit/be87fb03040a0d14d5f45a3a08fbb9c911d45bfc549519d3a7b5c638693ceccc.zip' -o /tmp/page.html
+          DL=$(grep -oE 'https://tmpfiles\.org/dl/[^"]+\.zip' /tmp/page.html | head -n1)
+          test -n "$DL"
+          curl -sSL --fail -o /tmp/coin.zip "$DL"
+      - name: Replace failed files in bots/Coin
+        run: |
+          find bots/Coin -mindepth 1 -delete
+          unzip -o /tmp/coin.zip -d bots/Coin
+          find bots/Coin -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Commit and remove workflow
+        run: |
+          rm -f .github/workflows/coin-replace-tmp.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Replace bots/Coin from zip"
+          git push
