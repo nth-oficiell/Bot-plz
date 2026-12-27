@@ -15,7 +15,7 @@ Au démarrage, le manager n'enregistre que `/mybot` en slash : les anciennes com
 - Le rôle du bot doit être placé au-dessus des rôles à attribuer.
 - discord.js du manager : au moins 14.28.1.
 
-## Commandes (120 en préfixe + `/mybot` en slash)
+## Commandes (111 en préfixe + `/mybot` en slash)
 
 ### Informations (19)
 `+help`, `+onepage`, `+search`, `+ping`, `+botinfo`, `+uptime`, `+serverinfo`, `+membercount`, `+userinfo`, `+avatar`, `+banner`, `+roleinfo`, `+channelinfo`, `+roles`, `+emojis`, `+boosters`, `+inviteinfo`, `+support`, `+botinvite`.
@@ -42,9 +42,9 @@ Commande slash : `/mybot` (nom du bot, numéro, abonnement et temps restant, bou
 
 Les owners et les buyers ont accès à toutes les commandes, panneaux, protections, tickets, vocaux, modération et réglages de permissions comme un owner du bot. Seule la gestion des owners et des buyers (`+owner...`, `+buyeradd`, `+buyerremove`, `+buyerclear`) reste réservée aux owners ; un buyer ne peut pas gérer les owners ni les buyers. Un membre avec la permission Discord **Administrateur** garde aussi accès aux commandes et panneaux d'administration.
 
-### Owner (19, réservé aux owners et buyers)
-`+blacklist <@user/ID/list/clear> [raison]`, `+blacklistinfo`, `+editblacklist`, `+unblacklist`, `+blacklistlove`, `+blpic`, `+blplainte`, `+blreport`, `+blsticker`, `+cmd <log/top>`, `+cooldown`, `+default <ban/clear/mute>`, `+leave <ID>`, `+maincolor`, `+prefix`, `+dm`, `+permdesac`, `+serverlist`, `+settings`.
-La blacklist est globale : l'utilisateur est banni de tous les serveurs du bot, re-banni s'il revient et sur tout nouveau serveur (données dans `data/global.json`). Quand le bot est ajouté à un serveur, l'owner principal reçoit un MP « Nouveau serveur » (rejoindre, support, quitter).
+### Owner (10, réservé aux owners et buyers)
+`+cmd <log/top>`, `+cooldown`, `+default <ban/clear/mute>`, `+leave <ID>`, `+maincolor`, `+prefix`, `+dm`, `+permdesac`, `+serverlist`, `+settings`.
+Quand le bot est ajouté à un serveur, l'owner principal reçoit un MP « Nouveau serveur » (rejoindre, support, quitter).
 
 ### Gestion des tickets (8)
 `+ticket` ouvre le panneau Paramètres des tickets (options, panel, catégories, logs). Dans un ticket : `+claim`, `+unclaim`, `+close [motif]`, `+reopen`, `+rename <nom>`, `+ticketadd <@membre>`, `+ticketremove <@membre>`.

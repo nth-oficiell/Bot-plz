@@ -86,9 +86,6 @@ const ALIASES = {
   claim: ['reclamer'],
 
   // Owner / Configuration
-  blacklist: ['bl'],
-  unblacklist: ['unbl'],
-  blacklistinfo: ['blinfo'],
   serverlist: ['servers', 'sl'],
   settings: ['params'],
   cooldown: ['cd'],

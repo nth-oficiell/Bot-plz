@@ -855,9 +855,7 @@ async function notifyNewGuild(guild) {
 
 // ---------- Aiguillage ----------
 const OWNER_COMMANDS = new Set([
-  'blacklist', 'blacklistinfo', 'blacklistlove', 'blpic', 'blplainte', 'blreport', 'blsticker', 'cmd', 'cooldown',
-  'default', 'editblacklist', 'leave', 'maincolor', 'mainhelpbanner', 'dm', 'permdesac', 'prefix', 'serverlist', 'settings',
-  'unblacklist',
+  'cmd', 'cooldown', 'default', 'leave', 'maincolor', 'mainhelpbanner', 'dm', 'permdesac', 'prefix', 'serverlist', 'settings',
 ]);
 const CONFIG_COMMANDS = new Set([]);
 const handles = (cmd) => OWNER_COMMANDS.has(cmd) || CONFIG_COMMANDS.has(cmd);
@@ -866,10 +864,6 @@ async function run(message, cmd, args) {
   if (!isServerAdmin(message.member, message.author.id)) return;
   if (SYSTEM_LISTS[cmd]) return cmdSystemList(message, cmd, args);
   switch (cmd) {
-    case 'blacklist': return cmdBlacklist(message, args);
-    case 'blacklistinfo': return cmdBlacklistInfo(message, args);
-    case 'editblacklist': return cmdEditBlacklist(message, args);
-    case 'unblacklist': return cmdUnblacklist(message, args);
     case 'cmd': return cmdCmd(message, args);
     case 'cooldown': return cmdCooldown(message, args);
     case 'default': return cmdDefault(message, args);
