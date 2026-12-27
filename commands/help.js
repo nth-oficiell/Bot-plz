@@ -3,7 +3,7 @@ const config = require('../config');
 const { text, sep, v2e } = require('../utils/ui');
 
 const CATEGORIES = [
-  ['Boutique', ['buybot', 'renewbot', 'coupon', 'drop', 'calendrier']],
+  ['Boutique', ['buybot', 'catalogue', 'renewbot', 'coupon', 'drop', 'calendrier']],
   ['Mes bots', ['mybots', 'bot', 'changetoken', 'recupbot', 'stats-bot']],
   ['Aide', ['help', 'faq', 'support', 'ticket', 'avis', 'site']],
 ];

@@ -7,7 +7,8 @@ const handlers = {
   ...require('../handlers/ticket'),
   ...require('../handlers/status'),
   ...require('../handlers/support'),
-  ...require('../handlers/gifts')
+  ...require('../handlers/gifts'),
+  ...require('../handlers/catalogue')
 };
 
 // Commandes qui agissent sur les bots ou la boutique : notées dans le salon /botlogs (jamais un token).
