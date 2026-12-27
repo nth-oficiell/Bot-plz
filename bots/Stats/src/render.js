@@ -344,6 +344,87 @@ async function guild(g, page = 'g') {
   return png(img);
 }
 
+
+// ---------- Top en image (messages, vocal, duos) ----------
+async function topImage(g, { kind = 'm', days = 7, size = 10, label = '' } = {}) {
+  loadFonts();
+  const gid = g.id, img = P.make(W, H), c = img.getContext('2d');
+  c.__img = img;
+  await background(c, g, img);
+  const i = kind === 'v' ? 1 : 0, color = kind === 'v' ? C.voc : C.msg;
+  let rows, prev;
+  if (kind === 'd') {
+    const sc = a => a[4] / 60 + (a[0] + a[1]) * 3 + (a[2] + a[3]) * 2;
+    const all = t.pairs(gid, days), before = Object.entries(t.pairs(gid, days, days)).sort((a, b) => sc(b[1]) - sc(a[1])).map(([k]) => k);
+    rows = Object.entries(all).map(([k, a]) => [k, sc(a), a]).filter(r => r[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, size);
+    prev = k => { const r = before.indexOf(k); return r < 0 ? null : r + 1; };
+  } else {
+    const all = t.users(gid, days), before = t.users(gid, days, days);
+    rows = Object.entries(all).filter(([, a]) => (a[i] || 0) > 0).sort((a, b) => b[1][i] - a[1][i]).slice(0, size).map(([k, a]) => [k, a[i], a]);
+    prev = k => rank(before, k, i);
+  }
+  const ids = [...new Set(rows.flatMap(([k]) => k.split('|')))];
+  if (ids.length) await g.members.fetch({ user: ids }).catch(() => null);
+  const nm = nameIn(g);
+  const nameOf = k => k.split('|').map(nm).join(' et ');
+  const valueOf = r => (kind === 'd' ? `${hrs(r[2][4])} h ensemble` : i ? `${hrs(r[1])} h` : `${nf(r[1])} messages`);
+  const face = id => { const m = g.members.cache.get(id); return picture(m?.displayAvatarURL({ extension: 'png', size: 64, forceStatic: true })); };
+  const faces = await Promise.all(ids.map(id => face(id).then(p => [id, p])));
+  const F = new Map(faces);
+  const avatarAt = (k, cx, cy, r) => {
+    const [a, b] = k.split('|');
+    if (b) { round(c, F.get(b), cx + r * 0.55, cy, r * 0.8, C.panel); round(c, F.get(a), cx - r * 0.55, cy, r * 0.8, C.panel); }
+    else round(c, F.get(a), cx, cy, r, C.panel);
+  };
+  const badge = (k, r, x, y) => {
+    const was = prev(k), d = was ? was - r : null;
+    const s = d === null ? 'nouveau' : d === 0 ? '=' : d > 0 ? `+${d}` : String(d);
+    text(c, s, x, y, 13, d > 0 ? C.text : C.muted, { w: 500, align: 'right' });
+  };
+
+  const title = { m: 'Top messages', v: 'Top vocal', d: 'Top duos' }[kind];
+  lifted(c, title, 40, 70, 36, C.white);
+  lifted(c, `${clean(g.name)}, ${label.toLowerCase()}`, 42, 100, 17, '#ebe7ff', { w: 500, max: 600 });
+  chip(c, 990, 36, 170, 'Classement', `Top ${size}`, color);
+  if (!rows.length) {
+    box(c, 40, 170, 1120, 460, C.panel, 18, true);
+    text(c, 'Aucune donnée sur la période', 600, 410, 22, C.muted, { align: 'center' });
+    footer(c, gid);
+    return png(img);
+  }
+  // Podium : le premier en grand, puis le deuxième et le troisième.
+  const card = (r, x, y, w, h, big) => {
+    const row = rows[r - 1];
+    box(c, x, y, w, h, C.panel, 18, true);
+    if (!row) { text(c, '-', x + w / 2, y + h / 2 + 8, 22, C.dim, { align: 'center' }); return; }
+    c.fillStyle = MEDAL[r - 1]; c.beginPath(); c.arc(x + 30, y + 30, 15, 0, Math.PI * 2); c.fill();
+    text(c, String(r), x + 30, y + 37, 17, C.white, { align: 'center' });
+    avatarAt(row[0], x + w / 2, y + (big ? 78 : 58), big ? 46 : 32);
+    text(c, nameOf(row[0]), x + w / 2, y + (big ? 158 : 116), big ? 21 : 16, C.text, { align: 'center', max: w - 30 });
+    text(c, valueOf(row), x + w / 2, y + (big ? 192 : 142), big ? 26 : 17, color, { align: 'center', max: w - 30 });
+    badge(row[0], r, x + w - 18, y + 30);
+  };
+  card(1, 40, 170, 440, 230, true);
+  card(2, 40, 416, 212, 214, false);
+  card(3, 268, 416, 212, 214, false);
+  // La suite du classement à droite.
+  const rest = rows.slice(3), gap = 8, rh = rest.length ? Math.min(50, (460 - gap * (rest.length - 1)) / rest.length) : 50;
+  const max = rows[0][1] || 1;
+  rest.forEach((row, k) => {
+    const r = k + 4, y = 170 + k * (rh + gap), mid = y + rh / 2, fs = rh >= 40 ? 16 : 13;
+    box(c, 500, y, 660, rh, C.panel, Math.min(14, rh / 2), false);
+    text(c, String(r), 528, mid + 6, fs, C.muted, { align: 'center' });
+    if (rh >= 30) avatarAt(row[0], 568, mid, Math.min(16, rh / 2 - 4));
+    const nx = rh >= 30 ? 596 : 552;
+    text(c, nameOf(row[0]), nx, mid + (rh >= 40 ? -2 : 5), fs, C.text, { max: 300 });
+    if (rh >= 40) box(c, nx, mid + 8, Math.max(6, 300 * (row[1] / max)), 5, color, 2);
+    text(c, valueOf(row), 1080, mid + 6, fs, C.text, { align: 'right' });
+    badge(row[0], r, 1146, mid + 5);
+  });
+  footer(c, gid);
+  return png(img);
+}
+
 // Prépare le fond de chaque serveur au démarrage : la première commande répond aussi vite que les suivantes.
 async function warm(guild) {
   loadFonts();
@@ -353,4 +434,4 @@ async function warm(guild) {
   await background(c, guild, img);
 }
 
-module.exports = { user, guild, warm };
+module.exports = { user, guild, warm, top: topImage };
