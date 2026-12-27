@@ -14,7 +14,6 @@ const permissions = require('./permissions');
 const ghostping = require('./ghostping');
 const tickets = require('./tickets');
 const ticketrun = require('./ticketrun');
-const modmail = require('./modmail');
 const giveaway = require('./giveaway');
 const giveawayPanel = require('./giveawaypanel');
 const prefixCmds = require('./prefix');
@@ -433,9 +432,6 @@ function fillHelp() {
     tickets: {
       label: 'Gestion des tickets', description: 'Panneau de tickets et commandes dans un ticket',
       commands: [
-        { name: '+modmail', desc: 'Ouvre le panneau Paramètres du Modmail' },
-        { name: '+reply <message>', desc: 'Répond au membre dans un modmail' },
-        { name: '+closemail [raison]', desc: 'Ferme le modmail' },
         { name: '+ticket', desc: 'Ouvre le panneau Paramètres des tickets (options, panel, catégories, logs)' },
         { name: '+rename <nom>', desc: 'Renomme le ticket' },
         { name: '+claim', desc: 'Prend en charge le ticket' },
@@ -620,14 +616,13 @@ const isAllowed = (member, userId) =>
 
 async function onMessage(message) {
   if (message.author.bot) return;
-  if (!message.guild) return modmail.onDM(message);
+  if (!message.guild) return;
   soutien.start(message.client);
   giveaway.start(message.client);
   honeypot.onMessage(message).catch((e) => console.error(e));
   try { if (await ticketrun.onMessage(message)) return; } catch (e) { console.error('[ticket]', e); }
   const prefix = ownerMod.guildPrefix(message.guild.id);
   require('./utility').passive(message, prefix).catch((e) => console.error('[utility]', e));
-  if (await modmail.onMessage(message, prefix)) return;
   if (!message.content.startsWith(prefix)) {
     try { await require('./levels').onMessage(message); } catch (e) { console.error('[niveaux]', e); }
     return;
@@ -656,8 +651,6 @@ async function onMessage(message) {
 
 async function runCommand(message, cmd, parts) {
   if (salonsroles.COMMANDS.includes(cmd)) return salonsroles.run(message, cmd, parts.slice(1)).catch((e) => console.error(`[+${cmd}]`, e));
-  if (cmd === 'modmail') return modmail.open(message).catch((e) => console.error('[+modmail]', e));
-  if (cmd === 'reply' || cmd === 'closemail') return modmail.onCommand(message, cmd, parts.slice(1)).catch((e) => console.error(`[+${cmd}]`, e));
   if (cmd === 'ticket' || cmd === 'tickets') {
     if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id) && !message.member?.permissions?.has(PermissionFlagsBits.ManageChannels)) return;
     return tickets.open(message);
@@ -745,7 +738,6 @@ async function onInteraction(interaction) {
     if (/^rmb?_/.test(interaction.customId || '')) return await require('./rolemenu').onInteraction(interaction);
     if (/^mrb?_/.test(interaction.customId || '')) return await require('./msgrole').onInteraction(interaction);
     if (interaction.customId?.startsWith('ow_')) return await ownerMod.onInteraction(interaction);
-    if (interaction.customId?.startsWith('mm_')) return await modmail.onInteraction(interaction);
     if (interaction.customId?.startsWith('gw_')) return await giveaway.onInteraction(interaction);
     if (interaction.customId?.startsWith('tkb_')) return await tickets.onInteraction(interaction);
     if (interaction.customId?.startsWith('tk_')) return await ticketrun.onInteraction(interaction);
