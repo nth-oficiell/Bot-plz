@@ -64,7 +64,7 @@ test('les fichiers communs de Gestion et Gestion publique sont identiques', () =
 
 test('aucun token ni clé privée dans le dépôt', () => {
   const secret = /[MNO][A-Za-z\d_-]{23,27}\.[A-Za-z\d_-]{6}\.[A-Za-z\d_-]{27,}|gh[pousr]_[A-Za-z\d]{36}|github_pat_\w{60,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/;
-  for (const f of execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, maxBuffer: 1 << 26 }).toString().split('\0').filter(x => /\.(js|json|md|rs|toml|yml|html|css|sh|txt|env)$/.test(x))) {
+  for (const f of execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, maxBuffer: 1 << 26 }).toString().split('\0').filter(x => x && !/\.(png|jpe?g|gif|webp|ico|woff2?|ttf|otf|exe|dll|zip|gz|mp3|ogg|wav)$/i.test(x))) {
     // Le nom du fichier seulement : la valeur ne doit pas finir dans le journal.
     assert.ok(!secret.test(fs.readFileSync(path.join(ROOT, f), 'utf8')), `secret trouvé dans ${f}`);
   }
