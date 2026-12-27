@@ -1,5 +1,5 @@
 const { Events } = require('discord.js');
-const { data, save } = require('../utils/db');
+const { save } = require('../utils/db');
 const { text, sep, v2 } = require('../utils/ui');
 const shop = require('../handlers/shop');
 const op = require('../utils/op');
@@ -12,7 +12,7 @@ module.exports = {
     if (msg.guild) return;
     const att = msg.attachments.find(a => a.contentType?.startsWith('image/'));
     if (!att) return;
-    const order = [...data.orders].reverse().find(o => o.userId === msg.author.id && o.status === 'awaiting_proof');
+    const order = require('../utils/orders').forProof(msg.author.id);
     if (!order) return;
     try {
       await shop._forwardProof(client, msg, att, order);

@@ -60,7 +60,7 @@ function durationChoices(typed) {
 }
 
 const expiryFrom = (dur, from = Date.now()) => {
-  if (dur.months) { const d = new Date(from); d.setMonth(d.getMonth() + dur.months); return d.getTime(); }
+  if (dur.months) return require('./dates').addMonths(from, dur.months);
   return from + dur.ms;
 };
 

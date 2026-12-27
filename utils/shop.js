@@ -12,6 +12,7 @@ let botsDir = path.join(__dirname, '..', 'bots');
 const { data, save, genCode } = require('./db');
 const { text, sep, row, ts } = require('./ui');
 const runner = require('./runner');
+const { addMonths } = require('./dates');
 
 // Relit config.js depuis le disque (sans redemarrer le manager), meme si un autre module l'avait deja charge en cache.
 // La verification disque est limitee a une fois toutes les 2 secondes pour ne pas ralentir le panneau.
@@ -77,7 +78,6 @@ const lineTotal = i => price(i.product, i.months) * i.qty;
 const subtotal = items => items.reduce((a, i) => a + lineTotal(i), 0);
 const count = items => items.reduce((a, i) => a + i.qty, 0);
 const methodLabel = id => { refreshConfig(); return config.paymentMethods.find(m => m.id === id)?.label ?? id; };
-const addMonths = (t, m) => { const d = new Date(t); d.setMonth(d.getMonth() + m); return d.getTime(); };
 const orderId = () => 'CMD-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 4).toUpperCase();
 
 const coupons = () => (data.coupons ??= {});
@@ -287,11 +287,18 @@ function buildRenewPick(userId) {
 
 function buildRenewDur(sub, back = 'renew_back') {
   refreshConfig();
+  // Seulement les durées qui ont un prix : sinon un renouvellement se proposait à 0 €.
+  const sold = config.durations.filter(d => price(sub.product, d.months) > 0);
+  if (!sold.length) return [
+    text(`## Renouveler le bot n°${sub.id}`), sep(),
+    text(`**${sub.product}** n'a pas de prix de renouvellement pour le moment. Ouvre un ticket avec \`/ticket\` et on s'en occupe.`), sep(),
+    row(new ButtonBuilder().setCustomId(back).setEmoji(E.back).setStyle(ButtonStyle.Secondary))
+  ];
   const select = new StringSelectMenuBuilder()
     .setCustomId(`renew_dur:${sub.id}`)
     .setPlaceholder('Pour combien de temps ?')
     .setDisabled(!!maintenanceInfo())
-    .addOptions(config.durations.map(d => ({ label: d.label, description: fmt(price(sub.product, d.months)), value: String(d.months) })));
+    .addOptions(sold.map(d => ({ label: d.label, description: fmt(price(sub.product, d.months)), value: String(d.months) })));
   return [
     text(`## Renouveler le bot n°${sub.id}`), sep(),
     text(`**Produit :** ${sub.product}\n**Expire :** <t:${ts(sub.expiresAt)}:R>`),
