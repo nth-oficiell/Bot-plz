@@ -22,28 +22,31 @@ jobs:
           import os
           base = 'bots/Gestion publique'
 
-          def patch(rel, pairs):
+          def patch(rel, pairs, optional=False):
               p = os.path.join(base, rel)
               s = open(p, encoding='utf-8').read()
               for old, new in pairs:
-                  assert old in s, (rel, old[:70])
-                  s = s.replace(old, new)
+                  if old in s:
+                      s = s.replace(old, new)
+                  elif not optional:
+                      raise AssertionError((rel, old[:70]))
               open(p, 'w', encoding='utf-8').write(s)
 
           patch('src/container.js', [
               ("      { name: '+mainprefix <prefix>', desc: 'Change le préfixe global du bot (tous les serveurs par défaut)' },\n", ''),
-          ])
+          ], optional=True)
 
           patch('src/owner.js', [
+              ("const cmd = global ? 'mainprefix' : 'prefix';", "const cmd = 'prefix';"),
               ("'maincolor', 'mainhelpbanner', 'mainprefix', 'dm',", "'maincolor', 'mainhelpbanner', 'dm',"),
               ("    case 'mainprefix': return cmdPrefix(message, args, true);\n", ''),
-          ])
+          ], optional=True)
 
           patch('README.md', [
               ("`+maincolor`, `+mainprefix`, `+prefix`", "`+maincolor`, `+prefix`"),
               ("### Owner (20, réservé aux owners et buyers)", "### Owner (19, réservé aux owners et buyers)"),
               ("## Commandes (121 en préfixe", "## Commandes (120 en préfixe"),
-          ])
+          ], optional=True)
           PY
           node --check "bots/Gestion publique/src/container.js"
           node --check "bots/Gestion publique/src/owner.js"
