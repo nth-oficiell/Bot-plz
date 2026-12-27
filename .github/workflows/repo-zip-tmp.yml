@@ -1,0 +1,38 @@
+name: repo-zip-tmp
+on:
+  push:
+    paths:
+      - '.github/workflows/repo-zip-tmp.yml'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Build zip without workflow
+        run: |
+          git archive --format=zip -o Bot-plz.zip HEAD
+          python3 - <<'PY'
+          import zipfile
+          p = 'Bot-plz.zip'
+          zin = zipfile.ZipFile(p)
+          items = [(i, zin.read(i.filename)) for i in zin.infolist() if i.filename != '.github/workflows/repo-zip-tmp.yml']
+          zin.close()
+          with zipfile.ZipFile(p, 'w', zipfile.ZIP_DEFLATED) as z:
+              for info, data in items:
+                  z.writestr(info, data)
+          z = zipfile.ZipFile(p)
+          print('entries', len(z.namelist()))
+          print('testzip', z.testzip())
+          PY
+      - name: Commit zip and remove workflow
+        run: |
+          rm -f .github/workflows/repo-zip-tmp.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Add temporary full repository zip"
+          git push
