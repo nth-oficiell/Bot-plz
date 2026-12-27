@@ -6,6 +6,7 @@ const FILE = path.join(DIR, 'guilds.json');
 let db = null;
 let dirty = false;
 let timer = null;
+let cost = 0; // durée de la dernière écriture, en ms
 
 function load() {
   if (db) return db;
@@ -17,19 +18,21 @@ function flush() {
   if (timer) { clearTimeout(timer); timer = null; }
   if (!dirty) return;
   dirty = false;
+  const t0 = performance.now();
   try {
     fs.mkdirSync(DIR, { recursive: true });
     const tmp = `${FILE}.tmp-${process.pid}`;
     fs.writeFileSync(tmp, JSON.stringify(load()));
     fs.renameSync(tmp, FILE);
   } catch (e) { console.error('Sauvegarde impossible :', e); }
+  cost = performance.now() - t0;
 }
 
 // Ecritures regroupees : plusieurs modifications rapprochees ne font qu'une seule ecriture disque.
 function save() {
   dirty = true;
   if (timer) return;
-  timer = setTimeout(flush, 300);
+  timer = setTimeout(flush, Math.min(5000, Math.max(300, cost * 20))); // un gros fichier est écrit moins souvent
 }
 
 const flushHooks = (globalThis.__botFlushHooks ||= new Set());

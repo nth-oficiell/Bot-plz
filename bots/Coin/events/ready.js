@@ -25,13 +25,26 @@ module.exports = {
     db.users ??= {};
     require('../src/rp/base').apply(db.base);
     client.db = db;
-    client.saveDB = () => {
+    let dirty = false, timer = null;
+    const flush = () => {
+      if (timer) { clearTimeout(timer); timer = null; }
       // Bot arrêté : une partie ou un minuteur encore en cours écrirait les anciens comptes par-dessus les nouveaux.
-      if (client.ws.destroyed) return;
+      if (client.ws.destroyed) { flushHooks.delete(flush); return; }
+      if (!dirty) return;
+      dirty = false;
       // Écrit à côté puis renomme : une coupure en pleine écriture ne perd pas tous les comptes.
-      try { fs.writeFileSync(`${file}.tmp`, JSON.stringify(client.db, null, 2)); fs.renameSync(`${file}.tmp`, file); }
+      try { fs.writeFileSync(`${file}.tmp`, JSON.stringify(client.db)); fs.renameSync(`${file}.tmp`, file); }
       catch (e) { console.error('[coin db]', e.message); }
     };
+    // Écritures regroupées : plusieurs gains rapprochés ne font qu'une seule écriture.
+    client.saveDB = () => { dirty = true; timer ||= setTimeout(flush, 300); };
+    // Écrit aussi avant un arrêt ou un redémarrage.
+    const flushHooks = (globalThis.__botFlushHooks ||= new Set());
+    if (!globalThis.__botFlushHooked) {
+      globalThis.__botFlushHooked = true;
+      process.on('exit', () => { for (const fn of globalThis.__botFlushHooks) { try { fn(); } catch {} } });
+    }
+    flushHooks.add(flush);
     require('../src/emojis').load(client).catch(e => console.error('[emojis]', e.message));
     try { profile.start(client); } catch (e) { console.error('[profile]', e); }
   },

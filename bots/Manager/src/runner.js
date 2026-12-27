@@ -139,6 +139,7 @@ function stripAds(dir, product) {
 }
 
 function loadFrom(dir) {
+  globalThis.__glowFast?.flushData();
   for (const k of Object.keys(require.cache)) if (k.startsWith(dir + path.sep)) delete require.cache[k];
   const commands = new Map();
   const events = [];
@@ -226,6 +227,7 @@ async function start(sub) {
     if (!isCurrent()) return supersededError;
     const partials = (botCfg.partials || []).map(n => (typeof n === 'string' ? Partials[n] : n)).filter(n => n !== undefined);
     client = new Client({ intents, partials });
+    globalThis.__glowFast?.attach(client); // connexions gardées ouvertes (fourni par le manager principal)
     // Suivi immediat : un stop() ou un nouveau start() peut l'arreter pendant la connexion.
     running.set(id, client);
     registerClient(sub, client);
@@ -324,6 +326,7 @@ function stop(id) {
   const key = Number(id);
   nextGen(key);
   cancelPending(key);
+  globalThis.__glowFast?.flushData(); // données en attente d'écriture
   const c = running.get(key);
   if (c) {
     unregisterClient(key, c);

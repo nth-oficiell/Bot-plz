@@ -7,6 +7,7 @@ const DB_PATH = join(__dirname, '..', 'data', 'db.json');
 let cache = null;
 let dirty = false;
 let timer = null;
+let cost = 0; // durée de la dernière écriture, en ms
 
 function ensureDir() {
   const dir = dirname(DB_PATH);
@@ -40,12 +41,14 @@ function flush() {
   if (timer) { clearTimeout(timer); timer = null; }
   if (!dirty || !cache) return;
   dirty = false;
+  const t0 = performance.now();
   try {
     ensureDir();
     const tmp = `${DB_PATH}.tmp-${process.pid}`;
     writeFileSync(tmp, JSON.stringify(cache));
     renameSync(tmp, DB_PATH);
   } catch (e) { console.error('[sanction] sauvegarde impossible :', e.message); }
+  cost = performance.now() - t0;
 }
 
 const flushHooks = (globalThis.__botFlushHooks ||= new Set());
@@ -58,7 +61,7 @@ flushHooks.add(flush);
 function markDirty() {
   dirty = true;
   if (timer) return;
-  timer = setTimeout(flush, 300);
+  timer = setTimeout(flush, Math.min(5000, Math.max(300, cost * 20))); // un gros fichier est écrit moins souvent
 }
 
 // Base gardee en memoire : plus de lecture/ecriture complete du fichier a chaque commande.

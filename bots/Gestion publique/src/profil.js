@@ -1,52 +1,54 @@
 // Carte de profil en image : avatar, niveau, rang, pièces, invitations, couple.
-const path = require('path');
-const { PassThrough, Readable } = require('stream');
+const { Readable } = require('stream');
 const P = require('pureimage');
 const store = require('./store');
+const { toile, has } = require('./toile');
 const { AttachmentBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags } = require('discord.js');
 const { V2, ContainerBuilder } = require('./ui');
 
-let fonts = false;
-function loadFonts() { if (fonts) return; for (const w of [500, 600]) P.registerFont(path.join(__dirname, 'assets', 'fonts', `fredoka-${w}.ttf`), `Pf${w}`).loadSync(); fonts = true; }
+const clean = t => [...String(t || '').normalize('NFKC')].filter(has).join('').replace(/\s+/g, ' ').trim(); // la police n'a que l'alphabet latin
 const fmt = n => Number(n || 0).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g, ' ');
 
+const photos = new Map(); // adresse -> photo : l'adresse change quand la photo change
 async function avatar(user) {
+  const url = user.displayAvatarURL({ extension: 'png', size: 256, forceStatic: true });
+  if (photos.has(url)) return photos.get(url);
   try {
-    const r = await fetch(user.displayAvatarURL({ extension: 'png', size: 256, forceStatic: true }), { signal: AbortSignal.timeout(8000) });
+    const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
     if (!r.ok) return null;
-    return await P.decodePNGFromStream(Readable.from(Buffer.from(await r.arrayBuffer())));
+    const img = await P.decodePNGFromStream(Readable.from([Buffer.from(await r.arrayBuffer())]));
+    // Les parties transparentes prennent la couleur de la carte.
+    const d = img.data;
+    for (let k = 0; k < d.length; k += 4) if (d[k + 3] < 255) { const a = d[k + 3] / 255; [0x15, 0x12, 0x26].forEach((c, n) => { d[k + n] = c + (d[k + n] - c) * a; }); }
+    if (photos.size >= 60) photos.delete(photos.keys().next().value);
+    photos.set(url, img);
+    return img;
   } catch { return null; }
 }
 
 async function card(member) {
-  loadFonts();
   const g = member.guild.id, u = member.user;
   const lv = require('./levels'), ud = lv.userData(g, u.id), L = lv.levelFromXp(ud.xp), rank = lv.rankOf(g, u.id);
   const coins = store.peek(g, 'economie')?.users?.[u.id]?.coins || 0;
   let inv = 0; try { inv = require('./invites').stats(g, u.id).total; } catch {}
   const pair = store.peek(g, 'mariages')?.pairs?.[u.id];
-  const partner = pair ? await member.guild.members.fetch(pair.with).catch(() => null) : null;
+  const [partner, av] = await Promise.all([pair ? member.guild.members.fetch(pair.with).catch(() => null) : null, avatar(u)]);
 
-  const W = 900, H = 300, img = P.make(W, H), c = img.getContext('2d');
-  c.fillStyle = '#151226'; c.fillRect(0, 0, W, H);
-  c.fillStyle = '#2a2350'; c.fillRect(0, 0, W, 90);
-  c.fillStyle = '#8b5cf6'; c.fillRect(0, 88, W, 4);
-  const av = await avatar(u);
-  c.fillStyle = '#8b5cf6'; c.beginPath(); c.arc(130, 150, 94, 0, Math.PI * 2); c.fill();
-  if (av) { c.save(); c.beginPath(); c.arc(130, 150, 88, 0, Math.PI * 2); c.clip(); c.drawImage(av, 42, 62, 176, 176); c.restore(); }
-  c.fillStyle = '#ffffff'; c.font = '44px Pf600';
-  c.fillText((member.displayName || u.username).slice(0, 22), 250, 62);
-  c.fillStyle = '#c4b5fd'; c.font = '24px Pf500';
-  c.fillText(`Niveau ${L.level}${rank ? `   ·   Rang #${rank}` : ''}`, 250, 135);
-  c.fillStyle = '#2a2350'; c.fillRect(250, 150, 600, 22);
-  c.fillStyle = '#8b5cf6'; c.fillRect(250, 150, Math.max(6, Math.round(600 * L.current / Math.max(1, L.needed))), 22);
-  c.fillStyle = '#a1a1aa'; c.font = '18px Pf500'; c.fillText(`${fmt(L.current)} / ${fmt(L.needed)} XP`, 250, 196);
-  const stat = (x, label, value) => { c.fillStyle = '#a1a1aa'; c.font = '18px Pf500'; c.fillText(label, x, 240); c.fillStyle = '#ffffff'; c.font = '28px Pf600'; c.fillText(String(value).slice(0, 18), x, 274); };
+  const c = toile(900, 300);
+  c.box(0, 0, 900, 300, '#151226');
+  c.box(0, 0, 900, 90, '#2a2350');
+  c.box(0, 88, 900, 4, '#8b5cf6');
+  c.disc(130, 150, 94, '#8b5cf6');
+  if (av) c.disc(130, 150, 88, null, av);
+  c.text(clean(member.displayName) || clean(u.username), 250, 62, 44, '#ffffff', { max: 620 });
+  c.text(`Niveau ${L.level}${rank ? `   ·   Rang #${rank}` : ''}`, 250, 135, 24, '#c4b5fd', { w: 500 });
+  c.box(250, 150, 600, 22, '#2a2350', 11);
+  c.box(250, 150, Math.max(22, Math.round(600 * L.current / Math.max(1, L.needed))), 22, '#8b5cf6', 11);
+  c.text(`${fmt(L.current)} / ${fmt(L.needed)} XP`, 250, 196, 18, '#a1a1aa', { w: 500 });
+  const stat = (x, label, value, max = 160) => { c.text(label, x, 240, 18, '#a1a1aa', { w: 500 }); c.text(value, x, 274, 28, '#ffffff', { max }); };
   stat(250, 'Pièces', fmt(coins)); stat(420, 'Invitations', fmt(inv)); stat(590, 'Messages', fmt(ud.messages));
-  if (partner) stat(250 + 510, 'En couple', (partner.displayName || '').slice(0, 9));
-  const out = new PassThrough(), parts = []; out.on('data', d => parts.push(d));
-  await P.encodePNGToStream(img, out);
-  return Buffer.concat(parts);
+  if (partner) stat(760, 'En couple', clean(partner.displayName) || 'Membre', 130);
+  return c.png();
 }
 
 async function profil(i) {

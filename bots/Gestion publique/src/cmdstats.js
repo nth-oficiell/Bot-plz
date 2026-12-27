@@ -1,6 +1,4 @@
 // Compte les commandes utilisées par serveur et par jour (30 jours gardés) ; +graphique les dessine.
-const path = require('path');
-const { PassThrough } = require('stream');
 const store = require('./store');
 const { AttachmentBuilder } = require('discord.js');
 const { card, V2 } = require('./ui');
@@ -18,33 +16,29 @@ function count(guildId, name) {
   if (!pending) { pending = setTimeout(() => { pending = null; store.save(); }, 30_000); pending.unref?.(); }
 }
 
-let fonts = false;
-function loadFonts(P) { if (fonts) return; for (const w of [500, 600]) P.registerFont(path.join(__dirname, 'assets', 'fonts', `fredoka-${w}.ttf`), `Gr${w}`).loadSync(); fonts = true; }
-
 async function chart(guildId, n) {
-  const P = require('pureimage'); loadFonts(P);
   const days = store.peek(guildId, KEY)?.days || {};
   const list = Array.from({ length: n }, (_, k) => dayOf(Date.now() - (n - 1 - k) * 86400_000));
   const totals = list.map(k => Object.values(days[k] || {}).reduce((a, b) => a + b, 0));
   const top = {}; for (const k of list) for (const [c, v] of Object.entries(days[k] || {})) top[c] = (top[c] || 0) + v;
   const best = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const W = 900, H = 420, img = P.make(W, H), c = img.getContext('2d');
-  c.fillStyle = '#1e1f22'; c.fillRect(0, 0, W, H);
-  c.fillStyle = '#ffffff'; c.font = '28px Gr600'; c.fillText(`Commandes sur ${n} jours`, 30, 46);
-  c.fillStyle = '#b5bac1'; c.font = '20px Gr500'; c.fillText(`${totals.reduce((a, b) => a + b, 0)} au total`, 30, 76);
+  const c = require('./toile').toile(900, 420);
+  c.box(0, 0, 900, 420, '#1e1f22');
+  c.text(`Commandes sur ${n} jours`, 30, 46, 28, '#ffffff');
+  c.text(`${totals.reduce((a, b) => a + b, 0)} au total`, 30, 76, 20, '#b5bac1', { w: 500 });
   const max = Math.max(1, ...totals), x0 = 30, y0 = 370, cw = 560, ch = 260, bw = cw / n;
-  c.strokeStyle = '#3f4147'; c.lineWidth = 1; for (let k = 0; k <= 4; k++) { const y = y0 - ch * k / 4; c.beginPath(); c.moveTo(x0, y); c.lineTo(x0 + cw, y); c.stroke(); }
+  for (let k = 0; k <= 4; k++) c.box(x0, Math.round(y0 - ch * k / 4), cw, 1, '#3f4147');
   totals.forEach((v, k) => {
-    const h = Math.round(ch * v / max);
-    c.fillStyle = '#5865F2'; c.fillRect(x0 + k * bw + bw * 0.15, y0 - h, bw * 0.7, Math.max(h, 2));
-    if (n <= 14) { c.fillStyle = '#b5bac1'; c.font = '15px Gr500'; c.fillText(list[k].slice(8) + '/' + list[k].slice(5, 7), x0 + k * bw + bw * 0.12, y0 + 22); if (v) { c.fillStyle = '#ffffff'; c.fillText(String(v), x0 + k * bw + bw * 0.3, y0 - h - 6); } }
+    const h = Math.max(2, Math.round(ch * v / max)), mid = x0 + (k + 0.5) * bw;
+    c.box(x0 + k * bw + bw * 0.15, y0 - h, bw * 0.7, h, '#5865F2', Math.min(5, h / 2));
+    if (n > 14) return;
+    c.text(`${list[k].slice(8)}/${list[k].slice(5, 7)}`, mid, y0 + 22, n > 10 ? 13 : 15, '#b5bac1', { w: 500, align: 'center' });
+    if (v) c.text(String(v), mid, y0 - h - 6, 15, '#ffffff', { w: 500, align: 'center' });
   });
-  c.fillStyle = '#ffffff'; c.font = '22px Gr600'; c.fillText('Les plus utilisées', 630, 130);
-  best.forEach(([name, v], k) => { c.fillStyle = '#b5bac1'; c.font = '20px Gr500'; c.fillText(`${k + 1}. ${name}`.slice(0, 18), 630, 170 + k * 40); c.fillStyle = '#ffffff'; c.fillText(String(v), 830, 170 + k * 40); });
-  if (!best.length) { c.fillStyle = '#b5bac1'; c.font = '20px Gr500'; c.fillText('Pas encore de données', 630, 170); }
-  const out = new PassThrough(), parts = []; out.on('data', d => parts.push(d));
-  await P.encodePNGToStream(img, out);
-  return Buffer.concat(parts);
+  c.text('Les plus utilisées', 630, 130, 22, '#ffffff');
+  best.forEach(([name, v], k) => { c.text(`${k + 1}. ${name}`, 630, 170 + k * 40, 20, '#b5bac1', { w: 500, max: 180 }); c.text(String(v), 870, 170 + k * 40, 20, '#ffffff', { w: 500, align: 'right' }); });
+  if (!best.length) c.text('Pas encore de données', 630, 170, 20, '#b5bac1', { w: 500 });
+  return c.png();
 }
 
 async function graphique(i) {

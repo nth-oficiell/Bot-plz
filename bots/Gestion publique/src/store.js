@@ -11,17 +11,37 @@ function load() {
   return db;
 }
 
-function save() {
+let dirty = false, timer = null, cost = 0;
+function flush() {
+  if (timer) { clearTimeout(timer); timer = null; }
   // Bot redémarré : une minuterie de l'ancienne copie du module ne doit pas écraser les données de la nouvelle.
   const cur = require.cache[__filename];
-  if (cur && cur !== module) return;
+  if (cur && cur !== module) { flushHooks.delete(flush); return; }
+  if (!dirty) return;
+  dirty = false;
+  const t0 = performance.now();
   try {
     fs.mkdirSync(DIR, { recursive: true });
     const tmp = FILE + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(load(), null, 2));
+    fs.writeFileSync(tmp, JSON.stringify(load()));
     fs.renameSync(tmp, FILE);
   } catch (e) { console.error('Sauvegarde impossible :', e); }
+  cost = performance.now() - t0;
 }
+
+// Écritures regroupées : chaque message change des données, et tout réécrire à chaque fois figeait tous les bots.
+// Plus le fichier est long à écrire, plus on espace (5 % du temps au plus, 5 s au plus).
+function save() {
+  dirty = true;
+  if (!timer) timer = setTimeout(flush, Math.min(5000, Math.max(300, cost * 20)));
+}
+
+const flushHooks = (globalThis.__botFlushHooks ||= new Set());
+if (!globalThis.__botFlushHooked) {
+  globalThis.__botFlushHooked = true;
+  process.on('exit', () => { for (const fn of globalThis.__botFlushHooks) { try { fn(); } catch {} } });
+}
+flushHooks.add(flush);
 
 const peek = (guildId, key) => load()[guildId]?.[key];
 
