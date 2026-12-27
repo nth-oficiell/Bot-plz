@@ -62,7 +62,7 @@
     suspended: ['Suspendu', 'danger'],
     expired: ['Expiré', 'danger'],
   };
-  const STATUS_TYPES = ['Playing', 'Watching', 'Listening', 'Competing', 'Streaming', 'Custom'];
+  const STATUS_TYPES = [['Playing', 'Joue à'], ['Watching', 'Regarde'], ['Listening', 'Écoute'], ['Competing', 'Participe à'], ['Streaming', 'En stream'], ['Custom', 'Texte libre']];
   const PRESENCES = [['online', 'En ligne'], ['idle', 'Inactif'], ['dnd', 'Ne pas déranger'], ['invisible', 'Invisible']];
   const AUDIT_META = {
     login: ['Connexion', 'muted'],
@@ -683,8 +683,8 @@
         <div class="err-head">
           ${e.subId ? badgeById(e.subId, e.product) : productBadge('Manager', S.brandAvatar)}
           <span class="pill danger">${esc(e.source || 'erreur')}</span>
-          <b>${esc(e.subId ? `Bot n°${e.subId}` : 'Manager')}</b>${e.name ? ` · ${esc(e.name)}` : ''}${e.product ? ` · ${esc(e.product)}` : ''}
-          <span>· ${esc(fmtAgo(e.at))}</span>
+          <b>${esc(e.subId ? `Bot n°${e.subId}` : 'Manager')}</b>${e.name || e.product ? `<span>${esc([e.name, e.product].filter(Boolean).join(' · '))}</span>` : ''}
+          <span class="err-at">${esc(fmtAgo(e.at))}</span>
           ${S.me && S.me.isOwner && e.subId ? `<button class="btn ghost small" data-act="detail" data-id="${esc(e.subId)}">Voir le bot</button>` : ''}
         </div>
         <div class="err-msg">${esc(e.message)}</div>
@@ -824,8 +824,8 @@
         ${rows ? `<div class="list">${rows}</div>` : '<div class="empty">Personne dans l’équipe pour l’instant.</div>'}
         <form data-form="team" style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
           <label class="field"><span>Identifiant Discord</span><input name="userId" inputmode="numeric" maxlength="20" value="${esc(edit?.id || '')}" placeholder="Ex. 123456789012345678"></label>
-          ${Object.entries(R).map(([k, label]) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="r" value="${esc(k)}" ${edit?.rights.includes(k) ? 'checked' : ''}> ${esc(label)}</label>`).join('')}
-          ${(d.folders || []).length ? `<div class="field"><span>Dossiers de bots modifiables (droit Fichiers)</span><div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px">${d.folders.map(f => `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="f" value="${esc(f)}" ${edit?.folders?.includes(f) ? 'checked' : ''}> ${esc(f)}</label>`).join('')}</div></div>` : ''}
+          ${Object.entries(R).map(([k, label]) => `<label class="check"><input type="checkbox" name="r" value="${esc(k)}" ${edit?.rights.includes(k) ? 'checked' : ''}> ${esc(label)}</label>`).join('')}
+          ${(d.folders || []).length ? `<div class="field"><span>Dossiers de bots modifiables (droit Fichiers)</span><div class="checks">${d.folders.map(f => `<label class="check"><input type="checkbox" name="f" value="${esc(f)}" ${edit?.folders?.includes(f) ? 'checked' : ''}> ${esc(f)}</label>`).join('')}</div></div>` : ''}
           <div><button class="btn primary">${edit ? 'Enregistrer' : 'Ajouter à l’équipe'}</button></div>
         </form>
       </div>`;
@@ -1145,7 +1145,7 @@
 
   function botOverviewHtml(d) {
     const st = d.status || { text: '', type: 'Playing', presence: 'online' };
-    const typeOpts = STATUS_TYPES.map(t => `<option value="${esc(t)}" ${t === st.type ? 'selected' : ''}>${esc(t)}</option>`).join('');
+    const typeOpts = STATUS_TYPES.map(([v, l]) => `<option value="${esc(v)}" ${v === st.type ? 'selected' : ''}>${esc(l)}</option>`).join('');
     const presOpts = PRESENCES.map(([v, l]) => `<option value="${esc(v)}" ${v === st.presence ? 'selected' : ''}>${esc(l)}</option>`).join('');
     const isOwner = Boolean(S.me && S.me.isOwner);
     const servers = (d.servers || []).length
@@ -1889,7 +1889,7 @@
     const gap = d.month.total - d.lastMonth.total;
     const STATE = { awaiting_payment: 'Pas encore payée', awaiting_proof: 'Attend la capture', proof_sent: 'À accepter sur Discord' };
     const line = o => `<div class="list-row">${o.user.avatar ? `<img class="avatar" src="${esc(o.user.avatar)}" alt="">` : ''}<div class="list-main"><div class="list-name">${esc(o.user.name)}</div><div class="list-sub">${esc(o.items.map(i => `${i.product} (${i.label}${i.qty > 1 ? `, x${i.qty}` : ''})`).join(', '))}${o.renew ? ', renouvellement' : ''}${o.coupon ? `, code ${esc(o.coupon)}` : ''}</div></div>
-      <div class="list-side"><b>${esc(euros(o.total))}</b>${o.status === 'accepted' ? `${esc(o.method)}, ${esc(fmtAgo(o.at))}` : esc(STATE[o.status] || '')}${o.status === 'accepted' && S.me && (S.me.isOwner || can('sales')) ? `<button class="btn ghost small" data-refund="${esc(o.id)}"${o.renew ? ' data-renew' : ''}>Rembourser</button>` : ''}</div></div>`;
+      <div class="list-side sale-side"><b>${esc(euros(o.total))}</b><span>${o.status === 'accepted' ? esc([o.method, fmtAgo(o.at)].filter(Boolean).join(', ')) : esc(STATE[o.status] || '')}</span>${o.status === 'accepted' && S.me && (S.me.isOwner || can('sales')) ? `<button class="btn ghost small" data-refund="${esc(o.id)}"${o.renew ? ' data-renew' : ''}>Rembourser</button>` : ''}</div></div>`;
     const best = Math.max(1, ...d.products.map(p => p.total));
     return `
       <div class="stats-grid">

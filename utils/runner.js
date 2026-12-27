@@ -429,7 +429,7 @@ async function launch(sub, box) {
     const msg = /disallowed intents/i.test(e.message)
       ? 'Intents privilégiés non activés : activez Server Members Intent et Message Content Intent sur le Developer Portal du bot.'
       : /token/i.test(e.message) ? 'Token invalide.' : e.message;
-    errorlog.record(sub, new Error(msg), 'demarrage');
+    errorlog.record(sub, new Error(msg), 'démarrage');
     return { ok: false, error: msg };
   } finally {
     if (cancels.get(id) === cancelStart) cancels.delete(id);

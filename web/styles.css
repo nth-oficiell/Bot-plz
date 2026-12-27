@@ -286,7 +286,7 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-3); 
 
 /* ---------------- modales ---------------- */
 .modal-backdrop {
-  position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-start; justify-content: center;
+  position: fixed; inset: 0; z-index: 80; display: flex; align-items: flex-start; justify-content: center;
   padding: 40px 16px; overflow-y: auto; background: rgba(0, 0, 0, 0.4); animation: fade 0.2s ease;
   -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 }
@@ -1032,7 +1032,7 @@ h1, h2, h3, .btn, .btn-discord, .tab, .nav-item, .stat-value, .brand-name, .list
   .card, .hero-card { border-radius: 20px; }
   .btn { min-height: 42px; }
   .btn.small { min-height: 38px; }
-  .tabs { position: sticky; top: 64px; z-index: 20; margin: 0 -14px; padding: 4px 14px; border-radius: 0; border-left: 0; border-right: 0; scrollbar-width: none; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); background: color-mix(in srgb, var(--modal) 80%, transparent); }
+  .tabs { position: sticky; top: calc(108px + env(safe-area-inset-top)); z-index: 20; margin: 0 -14px; padding: 4px 14px; border-radius: 0; border-left: 0; border-right: 0; scrollbar-width: none; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); background: color-mix(in srgb, var(--modal) 80%, transparent); }
   .tabs::-webkit-scrollbar { display: none; }
   .tab { flex: none; padding: 10px 14px; }
   .save-bar, .pick-bar { bottom: calc(86px + env(safe-area-inset-bottom)); }
@@ -1081,3 +1081,47 @@ h1, h2, h3, .btn, .btn-discord, .tab, .nav-item, .stat-value, .brand-name, .list
   .card, .stat-card, .bot-card, .hero-card, .login-card, .tabs, .sec-nav, .empty, .srv-pick, .list-row, .err-row, .modal { background-color: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 @media (forced-colors: active) { .card, .stat-card, .bot-card, .hero-card { -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* ================= Cases à cocher (équipe) ================= */
+.check { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.check input, .field .check input { flex: none; width: 18px; height: 18px; min-height: 0; padding: 0; margin: 0; accent-color: var(--accent); }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px 14px; margin-top: 6px; }
+.err-at { margin-right: auto; }
+.form-actions + .hint { margin-top: 12px; }
+
+/* ================= Téléphone : saisie et listes ================= */
+/* Sous 16 px, l'iPhone zoome toute la page dès qu'on touche un champ, et ne dézoome pas. */
+@media (pointer: coarse) {
+  .search input, .field input, .field select, .field textarea, .inline-form input, .inline-form select, .filter-select, .nav-select, .sec-select select,
+  .code-edit textarea, .code-edit pre, .commit-bar input, .modal input, .modal select, .modal textarea, .card input, .card select, .card textarea { font-size: 16px; }
+  .field input, .field select, .inline-form input, .inline-form select, .filter-select { min-height: 42px; }
+  .field input.switch { min-height: 0; }
+  .check { min-height: 38px; }
+  .check input, .field .check input { width: 22px; height: 22px; min-height: 0; }
+  .search input { min-height: 26px; }
+  .fav-btn { min-width: 42px; min-height: 42px; }
+  .seg button { min-height: 36px; }
+  .back-link { padding: 9px 12px 9px 0; margin: -6px 0; }
+  .st-table td a { display: inline-block; padding: 9px 0; }
+}
+@media (max-width: 560px) {
+  /* Les noms, identifiants et raisons s'affichent en entier, sur plusieurs lignes. */
+  .list-name, .list-sub, .bot-card .sub { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+  .list-main { flex-basis: 50%; }
+  .list-main:has(~ .btn ~ .btn), .list-main:has(+ .list-side > .btn ~ .btn) { flex-basis: calc(100% - 60px); }
+  .list-side:has(> .btn ~ .btn) { flex: 1 0 100%; display: flex; justify-content: flex-end; }
+  .list-row:has(> .btn ~ .btn) { justify-content: flex-end; }
+  .live-row .list-main { flex-basis: calc(100% - 60px); }
+  .live-row .live-places { flex: 1 1 60%; }
+  .list-row > .list-main:has(+ .sale-side) { flex-basis: calc(100% - 60px); }
+  .sale-side { flex: 1 0 100%; display: flex; align-items: center; gap: 10px; }
+  .sale-side b { font-size: 15px; }
+  .sale-side .btn.small { margin-left: auto; }
+  /* Les prix et autres nombres tiennent à trois par ligne. */
+  .bs-row-fields:has(.field[data-type="number"]):not(:has(.field:not([data-type="number"]))) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bs-grid .bs-row { gap: 4px; }
+  .toolbar .filters { flex: 1 1 130px; min-width: 0; }
+  .toolbar .filters .filter-select { width: 100%; }
+  .toolbar-right { flex: 0 0 auto; max-width: 100%; }
+  .err-head .btn { margin-left: auto; }
+}
