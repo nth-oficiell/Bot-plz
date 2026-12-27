@@ -17,8 +17,13 @@ let list = null;
 let dirty = false;
 let timer = null;
 
+// Les bots démarrent avant que le manager soit connecté : leurs erreurs attendent qu'il puisse les envoyer.
+let waiting = [];
 function setClient(client) {
   clientRef = client;
+  const late = waiting;
+  waiting = [];
+  for (const entry of late) notify(entry).catch(() => {});
 }
 
 function writeNow() {
@@ -86,7 +91,8 @@ function clean(value, max) {
 
 async function notify(entry) {
   const channelId = config.channels?.errors;
-  if (!channelId || !clientRef) return;
+  if (!channelId) return;
+  if (!clientRef) { if (waiting.length < 30) waiting.push(entry); return; }
   const key = `${entry.subId}:${entry.source}:${entry.message}`;
   const now = Date.now();
   if (now - (lastSent.get(key) || 0) < THROTTLE_MS) return;

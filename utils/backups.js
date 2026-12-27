@@ -16,7 +16,7 @@ const PENDING = path.join(ROOT, 'data', 'restauration.json');
 const MAX_FILE = 50 * 1048576;    // un fichier plus gros est laissé de côté, et signalé
 const MAX_TOTAL = 400 * 1048576;
 const NAME = /^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(-avant)?\.tar\.gz$/;
-const SKIP = new Set(['sauvegardes', 'node_modules', 'manager.pid', 'restauration.json', 'vivant.json']);
+const SKIP = new Set(['sauvegardes', 'node_modules', 'manager.pid', 'restauration.json', 'vivant.json', 'relance.json', 'intents.json']);
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
 // ------------------------------- archive tar -------------------------------

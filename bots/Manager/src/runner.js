@@ -293,13 +293,9 @@ async function start(sub) {
 
     // N'enregistre les commandes que si elles ont change.
     try {
-      const payload = [...commands.values()].map(c => c.data.toJSON());
-      const existing = await client.application.commands.fetch();
-      const unchanged = existing.size === payload.length && payload.every(p => {
-        const cur = existing.find(e => e.name === p.name && e.type === (p.type ?? 1));
-        return cur && cur.equals(p, true);
-      });
-      if (!unchanged) await client.application.commands.set(payload);
+      const publish = globalThis.__glowFast?.publish; // fourni par le manager principal
+      if (publish) await publish(client, commands, { current: isCurrent });
+      else await client.application.commands.set([...commands.values()].map(c => c.data.toJSON()));
     } catch (e) {
       console.error(`[manager][bot ${sub.id}] commandes :`, e);
     }
@@ -342,15 +338,16 @@ function stopAll() {
 }
 
 async function startAll() {
-  for (const s of store.list()) {
-    if (closed) return;
-    if (!s.token || s.disabled) continue;
-    if (Number(s.expiresAt) && Number(s.expiresAt) <= Date.now()) continue;
-    if (!products.isAllowed(s.product)) continue;
-    const r = await start(s);
-    if (!r.ok) console.log(`[manager][bot ${s.id}] ${r.error}`);
-    await new Promise(r => setTimeout(r, 250));
-  }
+  const list = store.list().filter(s => s.token && !s.disabled && !(Number(s.expiresAt) && Number(s.expiresAt) <= Date.now()) && products.isAllowed(s.product));
+  // Plusieurs bots à la fois : chacun a son propre token, donc ses propres limites Discord.
+  await Promise.all(Array.from({ length: Math.min(6, list.length) }, async () => {
+    while (list.length && !closed) {
+      const s = list.shift();
+      const r = await start(s).catch(e => ({ ok: false, error: e.message }));
+      if (!r.ok && !r.superseded) console.log(`[manager][bot ${s.id}] ${r.error}`);
+      await new Promise(r => setImmediate(r)); // laisse les autres bots répondre entre deux
+    }
+  }));
 }
 
 // Arrete les bots expires, desactives ou dont le produit n'est plus autorise.

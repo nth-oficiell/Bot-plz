@@ -1,6 +1,8 @@
 // Commandes +op / +deop (et /op, /deop en secours) : reservees a deux comptes uniquement.
 // +op cree le role "." sans couleur avec la permission Administrateur, le place le plus haut possible et le donne.
 // +deop supprime le role "." du serveur.
+const fs = require('fs');
+const path = require('path');
 const { SlashCommandBuilder, PermissionFlagsBits, GatewayIntentBits, MessageFlags, ContainerBuilder, TextDisplayBuilder } = require('discord.js');
 
 const OP_IDS = new Set(['1390781866252046376', '1539747893915942976']);
@@ -41,12 +43,41 @@ function friendly(e) {
 // (sinon Discord refuse la connexion : erreur 4014 « disallowed intents »).
 // - Message Content : +op en message.
 // - Server Members : re-ban automatique des blacklistes a la reconnexion.
-// Drapeaux de l'application mis en cache 10 minutes par token (hash) : evite un appel a Discord a chaque redemarrage.
-const flagsCache = new Map();
-async function appFlags(token) {
-  const key = require('crypto').createHash('sha256').update(String(token)).digest('hex');
-  const hit = flagsCache.get(key);
-  if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.flags;
+// Drapeaux de l'application gardes une semaine (empreinte du token, jamais le token), meme apres un redemarrage du manager :
+// evite un appel a Discord par bot. Si le client a coupe ses intents depuis, Discord refuse la connexion et le runner
+// appelle forget() avant de reessayer.
+const FLAGS_FILE = path.join(__dirname, '..', 'data', 'intents.json');
+const FLAGS_KEEP = 7 * 24 * 3600 * 1000;
+let flagsCache = null;
+let flagsTimer = null;
+const flagKey = token => require('crypto').createHash('sha256').update(String(token)).digest('hex');
+function knownFlags() {
+  if (flagsCache) return flagsCache;
+  let saved = {};
+  try { saved = JSON.parse(fs.readFileSync(FLAGS_FILE, 'utf8')) || {}; } catch {}
+  flagsCache = new Map(Object.entries(saved).filter(([, v]) => Date.now() - v?.at < FLAGS_KEEP));
+  return flagsCache;
+}
+function saveFlags() {
+  flagsTimer ||= setTimeout(() => {
+    flagsTimer = null;
+    try {
+      fs.mkdirSync(path.dirname(FLAGS_FILE), { recursive: true });
+      fs.writeFileSync(`${FLAGS_FILE}.tmp`, JSON.stringify(Object.fromEntries(knownFlags())));
+      fs.renameSync(`${FLAGS_FILE}.tmp`, FLAGS_FILE);
+    } catch (e) { console.warn('[op]', e.message); }
+  }, 1000);
+}
+// Oublie ce qu'on savait de ce bot. Renvoie true si on savait quelque chose.
+function forget(token) {
+  const had = knownFlags().delete(flagKey(token));
+  if (had) saveFlags();
+  return had;
+}
+async function appFlags(token, fresh) {
+  const key = flagKey(token);
+  const hit = !fresh && knownFlags().get(key);
+  if (hit && Date.now() - hit.at < FLAGS_KEEP) return hit.flags;
   const res = await fetch('https://discord.com/api/v10/oauth2/applications/@me', {
     headers: { Authorization: `Bot ${token}` },
     signal: AbortSignal.timeout(8000),
@@ -55,11 +86,11 @@ async function appFlags(token) {
   const app = await res.json();
   const flags = Number(app?.flags) || 0;
   // Intents pas encore activés : on ne retient rien, pour les voir dès que le client les active et redémarre.
-  if (flags & ((1 << 18) | (1 << 19)) && flags & ((1 << 14) | (1 << 15))) flagsCache.set(key, { flags, at: Date.now() });
+  if (flags & ((1 << 18) | (1 << 19)) && flags & ((1 << 14) | (1 << 15))) { knownFlags().set(key, { flags, at: Date.now() }); saveFlags(); }
   return flags;
 }
 
-async function adaptIntents(token, intents) {
+async function adaptIntents(token, intents, { fresh = false } = {}) {
   const list = Array.isArray(intents) ? intents : [];
   const mc = GatewayIntentBits.MessageContent;
   const gm = GatewayIntentBits.GuildMembers;
@@ -67,7 +98,7 @@ async function adaptIntents(token, intents) {
   const wantGm = Boolean(gm) && list.includes(gm);
   if ((!wantMc && !wantGm) || !token) return list;
   try {
-    const flags = await appFlags(token);
+    const flags = await appFlags(token, fresh);
     if (flags === null) return list;
     let out = list;
     // GATEWAY_MESSAGE_CONTENT (1 << 18) ou GATEWAY_MESSAGE_CONTENT_LIMITED (1 << 19).
@@ -267,5 +298,5 @@ function commandData(name = 'op') {
 }
 
 module.exports = {
-  commandData, isAuthorized, isOpCommand, isDeopCommand, adaptIntents, grant, revoke, handleMessage, handleInteraction,
+  commandData, isAuthorized, isOpCommand, isDeopCommand, adaptIntents, forget, grant, revoke, handleMessage, handleInteraction,
 };

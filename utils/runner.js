@@ -168,7 +168,9 @@ function repairMissing(src, dst) {
   walk();
 }
 
-function snapshot(dir) {
+// `known` : empreintes déjà calculées, pour ne pas relire le même modèle à chaque copie.
+function snapshot(dir, known) {
+  if (known?.has(dir)) return known.get(dir);
   const out = {};
   const walk = (d, rel = '') => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
@@ -180,6 +182,7 @@ function snapshot(dir) {
     }
   };
   if (fs.existsSync(dir)) walk(dir);
+  known?.set(dir, out);
   return out;
 }
 
@@ -193,12 +196,12 @@ function diffSnapshots(from, to, generated) {
 }
 
 // Compare le modele du bot (bots/<produit>) avec la copie du client sans rien modifier.
-function sourceDiff(sub) {
+function sourceDiff(sub, known) {
   const src = path.join(botsDir, sub.product);
   const dst = dirOf(sub);
   if (!fs.existsSync(src)) throw new Error(`Dossier du bot introuvable : ${sub.product}`);
   if (!fs.existsSync(dst)) return { missing: true, added: [], removed: [], changed: [] };
-  return { missing: false, ...diffSnapshots(snapshot(src), snapshot(dst), !templateHasConfig(sub)) };
+  return { missing: false, ...diffSnapshots(snapshot(src, known), snapshot(dst), !templateHasConfig(sub)) };
 }
 
 function refreshSource(sub) {
@@ -282,6 +285,10 @@ async function start(sub) {
   return scope.run(box, () => launch(sub, box));
 }
 
+// Lire le code d'un bot occupe tout le processus : un bot à la fois, en laissant passer les autres entre deux.
+let line = Promise.resolve();
+const turn = () => (line = line.then(() => new Promise(r => setImmediate(r))));
+
 async function launch(sub, box) {
   const id = sub.id;
   if (sub.suspended) return { ok: false, error: "Bot suspendu par l'équipe." };
@@ -303,6 +310,8 @@ async function launch(sub, box) {
     if (timers.get(id) === box) clearTimers(id);
   };
   try {
+    await turn();
+    if (!isCurrent()) return supersededError;
     const dir = install(sub);
     const { commands, events, botCfg } = loadFrom(dir);
     const intents = await op.adaptIntents(sub.token, (botCfg.intents || ['Guilds']).map(n => (typeof n === 'string' ? GatewayIntentBits[n] : n)).filter(n => n !== undefined));
@@ -410,22 +419,13 @@ async function launch(sub, box) {
     running.set(id, client);
     // N'enregistre les commandes que si elles ont change : un PUT global est lent et limite par Discord.
     // Fait en arriere-plan : le bot est deja en ligne, inutile d'attendre la reponse de Discord.
-    (async () => {
-      const payload = [...commands.values()].map(c => c.data.toJSON());
-      const existing = await client.application.commands.fetch();
-      if (!isCurrent()) return;
-      // ApplicationCommand#toJSON contient des BigInt (permissions) : JSON.stringify plante.
-      // On utilise donc ApplicationCommand#equals de discord.js, qui compare proprement.
-      const unchanged = existing.size === payload.length && payload.every(p => {
-        const cur = existing.find(e => e.name === p.name && e.type === (p.type ?? 1));
-        return cur && cur.equals(p, true);
-      });
-      if (!unchanged) await client.application.commands.set(payload);
-    })().catch(e => console.error(`[bot ${sub.id}] commandes :`, e.message));
+    require('./slash').publish(client, commands, { current: isCurrent }).catch(e => console.error(`[bot ${sub.id}] commandes :`, e.message));
     return { ok: true, name: sub.name };
   } catch (e) {
     drop();
     if (!isCurrent()) return supersededError;
+    // Le client a coupé ses intents depuis la dernière fois : on relit ses réglages, puis un seul nouvel essai.
+    if (/disallowed intents/i.test(e.message) && op.forget(sub.token)) return start(sub);
     const msg = /disallowed intents/i.test(e.message)
       ? 'Intents privilégiés non activés : activez Server Members Intent et Message Content Intent sur le Developer Portal du bot.'
       : /token/i.test(e.message) ? 'Token invalide.' : e.message;
@@ -446,11 +446,13 @@ function stop(id) {
   clearTimers(id);
 }
 
-// Demarre tous les bots en parallele (plusieurs a la fois) au lieu de l'un apres l'autre :
-// chaque bot a son propre token, donc ses propres limites Discord.
-async function startAll() {
+// Demarre tous les bots en parallele au lieu de l'un apres l'autre : chaque bot a son propre token,
+// donc ses propres limites Discord. Une seule fois par processus : les appels suivants attendent le meme bilan.
+let boot = null;
+const startAll = () => (boot ||= bootAll());
+async function bootAll() {
   const list = data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended && !inMaintenance(s));
-  const limit = Math.max(1, Math.min(16, Number(config.startConcurrency) || 6));
+  const limit = Math.max(1, Math.min(32, Number(config.startConcurrency) || 32));
   const t0 = Date.now();
   let next = 0, ok = 0;
   const worker = async () => {
@@ -463,6 +465,9 @@ async function startAll() {
   };
   await Promise.all(Array.from({ length: Math.min(limit, list.length) }, worker));
   if (list.length) console.log(`[bots] ${ok}/${list.length} bot(s) démarré(s) en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  // Le code préparé est écrit sur le disque une fois le démarrage fini, au calme.
+  setTimeout(() => { try { require('module').flushCompileCache?.(); } catch {} }, 10000).unref();
+  return { ok, total: list.length };
 }
 
 module.exports = { start, stop, startAll, inMaintenance, writeConfig, refreshSource, sourceDiff, metaOf, applyStatus, sendSupportOnce, get: id => running.get(id), isRunning: id => running.has(id), generation: id => generations.get(id), dirOf };

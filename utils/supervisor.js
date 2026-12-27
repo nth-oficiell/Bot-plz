@@ -2,7 +2,7 @@ const { spawn } = require('child_process');
 
 // Code de sortie du worker qui demande un redemarrage interne (commande /sync).
 const RESTART_CODE = 75;
-const RELAUNCH_DELAY_MS = 200;
+const RELAUNCH_DELAY_MS = 20;
 
 // Superviseur : garde le processus lance par l'hebergeur en vie et relance le manager
 // (worker) dans le meme groupe de processus lors d'un /sync. Aucun processus detache cache.

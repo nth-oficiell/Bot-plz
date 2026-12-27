@@ -109,7 +109,7 @@ function sections(client) {
     { id: 'technique', group: 'Site et technique', title: 'Technique',
       fields: [
         { key: 'githubToken', label: 'Token GitHub', type: 'secret', maxLength: 300, noSpace: true, value: cfg.githubToken || '', hint: 'Pour /sync et la page Fichiers. Laisse vide pour garder l’actuel.' },
-        { key: 'startConcurrency', label: 'Bots démarrés en même temps', type: 'number', min: 1, max: 16, value: Number(cfg.startConcurrency) || 6 },
+        { key: 'startConcurrency', label: 'Bots démarrés en même temps', type: 'number', min: 1, max: 32, value: Number(cfg.startConcurrency) || 32 },
       ] },
   ].filter(s => s.fields.length);
 }
@@ -183,7 +183,7 @@ function apply(client, body, actor) {
 const canRestart = () => process.env.MANAGER_CHILD === '1';
 function restart() {
   if (!canRestart()) throw fail(409, 'Redémarrage impossible d’ici : redémarre le serveur depuis l’hébergeur.');
-  setTimeout(() => { flush(); process.exit(RESTART_CODE); }, 700);
+  setTimeout(() => { flush(); process.exit(RESTART_CODE); }, 250); // le temps que la réponse arrive au site
 }
 
 module.exports = { settings, apply, restart, canRestart };

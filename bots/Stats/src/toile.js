@@ -107,6 +107,26 @@ function sampler(img) {
   };
 }
 
+// La couleur et les halos sont les mêmes pour tous les serveurs : calculés une seule fois, puis recopiés.
+const glows = new WeakMap();
+function glow(color, halos, W, H) {
+  const hit = glows.get(halos);
+  if (hit?.color === color && hit.W === W && hit.H === H) return hit.d;
+  const d = new Uint8ClampedArray(W * H * 3), base = rgb(color);
+  for (let y = 0, n = 0; y < H; y++) for (let x = 0; x < W; x++, n += 3) {
+    let r = base[0], g = base[1], b = base[2];
+    for (const [hx, hy, hr, hc, force] of halos) {
+      const q = 1 - Math.sqrt((x / S - hx) ** 2 + (y / S - hy) ** 2) / hr;
+      if (q <= 0) continue;
+      const a = force * q;
+      r += (hc[0] - r) * a; g += (hc[1] - g) * a; b += (hc[2] - b) * a;
+    }
+    d[n] = r; d[n + 1] = g; d[n + 2] = b;
+  }
+  glows.set(halos, { color, W, H, d });
+  return d;
+}
+
 function toile(w, h) {
   const W = Math.round(w * S), H = Math.round(h * S), d = new Uint8ClampedArray(W * H * 3);
   const put = (x, y, r, g, b, a) => {
@@ -185,19 +205,31 @@ function toile(w, h) {
     return width;
   }
   // Fond : une couleur, des halos doux [x, y, rayon, [r, g, b], force], puis une photo recadrée par-dessus.
-  function backdrop(color, halos, img, opacity) {
-    const base = rgb(color), at = img && sampler(img);
-    const k = img ? Math.max(W / img.width, H / img.height) : 1, ox = img ? (img.width - W / k) / 2 : 0, oy = img ? (img.height - H / k) / 2 : 0;
-    for (let y = 0, n = 0; y < H; y++) for (let x = 0; x < W; x++, n += 3) {
-      let r = base[0], g = base[1], b = base[2];
-      for (const [hx, hy, hr, hc, force] of halos) {
-        const q = 1 - Math.sqrt((x / S - hx) ** 2 + (y / S - hy) ** 2) / hr;
-        if (q <= 0) continue;
-        const a = force * q;
-        r += (hc[0] - r) * a; g += (hc[1] - g) * a; b += (hc[2] - b) * a;
+  // Dessiné par petits morceaux : les autres bots répondent entre deux.
+  async function backdrop(color, halos, img, opacity) {
+    d.set(glow(color, halos, W, H));
+    if (!img) return;
+    const k = Math.max(W / img.width, H / img.height), step = 1 / k, ox = (img.width - W / k) / 2, oy = (img.height - H / k) / 2;
+    const { width: iw, height: ih, data } = img, at = sampler(img), smooth = step <= 1.2;
+    // Pour chaque colonne : les deux points voisins de la photo et leur part, calculés une seule fois.
+    const xa = new Int32Array(W), xb = new Int32Array(W), xf = new Float64Array(W);
+    for (let x = 0; x < W; x++) { const u = ox + (x + 0.5) / k - 0.5, i = Math.floor(u); xf[x] = u - i; xa[x] = clamp(i, 0, iw - 1) * 4; xb[x] = clamp(i + 1, 0, iw - 1) * 4; }
+    let since = Date.now();
+    for (let y = 0, n = 0; y < H; y++) {
+      const v = oy + (y + 0.5) / k, j = Math.floor(v - 0.5), f = v - 0.5 - j, ra = clamp(j, 0, ih - 1) * iw * 4, rb = clamp(j + 1, 0, ih - 1) * iw * 4;
+      for (let x = 0; x < W; x++, n += 3) {
+        if (!smooth) {
+          const p = at(ox + (x + 0.5) / k, v, step);
+          d[n] += (p[0] - d[n]) * opacity; d[n + 1] += (p[1] - d[n + 1]) * opacity; d[n + 2] += (p[2] - d[n + 2]) * opacity;
+          continue;
+        }
+        const a = xf[x], p = ra + xa[x], q = ra + xb[x], r = rb + xa[x], t = rb + xb[x];
+        for (let c = 0; c < 3; c++) {
+          const top = data[p + c] + (data[q + c] - data[p + c]) * a, low = data[r + c] + (data[t + c] - data[r + c]) * a;
+          d[n + c] += (top + (low - top) * f - d[n + c]) * opacity;
+        }
       }
-      if (img) { const p = at(ox + (x + 0.5) / k, oy + (y + 0.5) / k, 1 / k); r += (p[0] - r) * opacity; g += (p[1] - g) * opacity; b += (p[2] - b) * opacity; }
-      d[n] = r; d[n + 1] = g; d[n + 2] = b;
+      if (Date.now() - since > 8) { await new Promise(setImmediate); since = Date.now(); }
     }
   }
   return { d, box, disc, line, area, text, backdrop, png: () => png(d, W, H) };
