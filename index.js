@@ -3,6 +3,13 @@ const path = require('path');
 const https = require('https');
 const crypto = require('crypto');
 const vm = require('vm');
+// Processus lancé par l'hébergeur : il relance seulement le manager. Rien d'autre n'est chargé ici, ça coûtait du temps et de la mémoire.
+if (require.main === module && process.env.MANAGER_CHILD !== '1') {
+  require('./utils/supervisor').runSupervisor(__filename);
+  return;
+}
+// Node garde le code déjà préparé d'un démarrage à l'autre (Node 22.8 ou plus récent).
+if (require.main === module) { try { require('module').enableCompileCache?.(path.join(__dirname, 'node_modules', '.cache', 'glow')); } catch {} }
 // Une sauvegarde à remettre s'applique ici, avant la lecture de config.js et de la base.
 if (require.main === module) require('./utils/backups').applyPending();
 const config = require('./config');
@@ -129,7 +136,7 @@ function apiHeaders() {
   return headers;
 }
 
-function request(url, headers = {}, redirects = 5) {
+function request(url, headers = {}, redirects = 5, timeout = SYNC_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
     const parsed = new URL(url);
     const req = https.get(parsed, { headers }, res => {
@@ -140,7 +147,7 @@ function request(url, headers = {}, redirects = 5) {
         const nextHeaders = next.hostname === parsed.hostname
           ? headers
           : { 'User-Agent': headers['User-Agent'] || SYNC_USER_AGENT };
-        request(next.toString(), nextHeaders, redirects - 1).then(resolve, reject);
+        request(next.toString(), nextHeaders, redirects - 1, timeout).then(resolve, reject);
         return;
       }
       const chunks = [];
@@ -162,7 +169,7 @@ function request(url, headers = {}, redirects = 5) {
       });
     });
     req.on('error', reject);
-    req.setTimeout(SYNC_TIMEOUT_MS, () => req.destroy(new Error('Delai depasse')));
+    req.setTimeout(timeout, () => req.destroy(new Error('Delai depasse')));
   });
 }
 
@@ -310,7 +317,7 @@ async function syncFromGithub(options = {}) {
   let commitSha;
   let commitMeta = null;
   try {
-    const ref = JSON.parse((await request(apiUrl(`/branches/${encodeURIComponent(GITHUB_BRANCH)}`), apiHeaders())).toString('utf8'));
+    const ref = JSON.parse((await request(apiUrl(`/branches/${encodeURIComponent(GITHUB_BRANCH)}`), apiHeaders(), 5, options.timeout)).toString('utf8'));
     commitSha = ref && ref.commit && ref.commit.sha;
     if (typeof commitSha !== 'string' || !/^[0-9a-f]{40}$/i.test(commitSha)) throw new Error('reponse GitHub invalide');
     commitMeta = {
@@ -387,7 +394,7 @@ async function syncFromGithub(options = {}) {
     doneDownloads++;
     if (downloads.length) progress(`Téléchargement des fichiers... ${doneDownloads}/${downloads.length}`);
   };
-  const results = await runPool(downloads, 6, async ({ rel, sha }) => {
+  const results = await runPool(downloads, 16, async ({ rel, sha }) => {
     try {
       const abs = resolveLocal(rel);
       if (!abs) throw new Error('chemin invalide');
@@ -473,7 +480,10 @@ async function main() {
     process.exit(0);
   }
   process.on('exit', releaseManagerLock);
-  const startupSync = await syncFromGithub();
+  // Après un /sync, le code vient d'être téléchargé : inutile de reposer la question à GitHub.
+  // GitHub en panne : 6 secondes d'attente au plus, puis les fichiers déjà là.
+  const relance = require('./utils/relance').take();
+  const startupSync = relance?.commitSha ? null : await syncFromGithub({ timeout: 6000 });
   // Un module ajoute dans package.json s'installe tout seul, avant de charger la suite.
   await require('./utils/deps').ensure();
   // La fusion de config.js a pu ajouter des prix ou le salon GitHub : on vide le cache avant de charger la suite.
@@ -485,9 +495,18 @@ async function main() {
   const op = require('./utils/op');
 
   // Retire Message Content si l'application ne l'autorise pas (evite le refus 4014 au login).
-  const intents = await op.adaptIntents(config.token, [
+  const asked = op.adaptIntents(config.token, [
     GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent
-  ]);
+  ], { fresh: true });
+
+  process.on('unhandledRejection', e => { console.error(e); errorlog.record(null, e, 'manager'); });
+  process.on('uncaughtException', e => { console.error(e); errorlog.record(null, e, 'manager'); process.exit(1); });
+  // Les bots clients démarrent tout de suite, pendant que le manager se connecte de son côté.
+  // La surveillance d'abord : elle garde les lignes de la console pour le site.
+  require('./utils/monitor');
+  require('./utils/runner').startAll().catch(e => console.error('[bots]', e));
+
+  const intents = await asked;
   const client = new Client({
     intents,
     partials: [Partials.Channel, Partials.Message],
@@ -505,24 +524,17 @@ async function main() {
     client[e.once ? 'once' : 'on'](e.name, (...a) => e.execute(...a, client));
   }
 
-  process.on('unhandledRejection', e => { console.error(e); errorlog.record(null, e, 'manager'); });
-  process.on('uncaughtException', e => { console.error(e); errorlog.record(null, e, 'manager'); process.exit(1); });
   client.on('error', e => { console.error('[manager]', e); errorlog.record(null, e, 'client'); });
   client.login(config.token);
 }
 
 if (require.main === module) {
-  if (process.env.MANAGER_CHILD === '1') {
-    // Worker : le manager lui-meme (bots, commandes, connexion Discord).
-    main().catch(e => {
-      console.error(e);
-      errorlog.record(null, e, 'demarrage');
-      process.exit(1);
-    });
-  } else {
-    // Processus principal vu par l'hebergeur : il relance le worker lors d'un /sync.
-    require('./utils/supervisor').runSupervisor(__filename);
-  }
+  // Worker : le manager lui-meme (bots, commandes, connexion Discord).
+  main().catch(e => {
+    console.error(e);
+    errorlog.record(null, e, 'demarrage');
+    process.exit(1);
+  });
 }
 
 module.exports = { syncFromGithub, mergeConfigBuffer, isProtected, acquireManagerLock, releaseManagerLock, pidAlive };

@@ -47,6 +47,6 @@ function flushData() {
 }
 // Le bot Manager lance ses propres bots : il passe par ici.
 const memory = require('./memory');
-globalThis.__glowFast = { attach, flushData, options: memory.options, track: memory.track };
+globalThis.__glowFast = { attach, flushData, publish: require('./slash').publish, options: memory.options, track: memory.track };
 
 module.exports = { attach, flushData };

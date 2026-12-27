@@ -78,112 +78,112 @@ module.exports = {
     const idleStarts = [];
     let kept = 0;
     const errors = [];
+    const name = s => `n°${s.id} (${s.product})`;
     // Les modules manquants d'abord : les bots relances juste apres peuvent en avoir besoin.
     const deps = require('../utils/deps');
     if (deps.missing().length) setProgress('Installation des modules manquants...');
     const modules = await deps.ensure();
     if (modules.error) errors.push(`Module ${modules.error}`);
+    // Le worker sort avec RESTART_CODE : le superviseur (meme processus principal) le relance.
+    const managerTouched = [...res.updated, ...res.removed].some(affectsManager);
+    const restart = managerTouched && process.env.MANAGER_CHILD === '1';
     // Compare chaque copie client avec le modele du bot : seuls les bots modifies sont relances.
+    const known = new Map();
+    const differs = s => { const d = runner.sourceDiff(s, known); return d.missing || d.added.length + d.removed.length + d.changed.length > 0; };
     for (const s of subs) {
       try {
-        const diff = runner.sourceDiff(s);
-        const files = diff.added.length + diff.removed.length + diff.changed.length;
-        if (diff.missing || files > 0) changed.push(s);
+        if (differs(s)) changed.push(s);
         else if (runner.isRunning(s.id)) kept++;
         else idleStarts.push(s);
       } catch (e) {
-        errors.push(`n°${s.id} (${s.product}) : ${e.message}`);
+        errors.push(`${name(s)} : ${e.message}`);
       }
-    }
-    for (const s of changed) {
-      setProgress(`Bot n°${s.id} (${s.product}) : arrêt...`);
-      runner.stop(s.id);
+      await new Promise(setImmediate); // les bots en ligne continuent de répondre pendant la comparaison
     }
     let refreshed = 0;
-    for (const s of changed) {
+    let restarted = 0;
+    let startedIdle = 0;
+    const refresh = s => {
       try {
-        setProgress(`Bot n°${s.id} (${s.product}) : copie des fichiers...`);
         runner.refreshSource(s);
         refreshed++;
       } catch (e) {
-        errors.push(`n°${s.id} (${s.product}) : ${e.message}`);
+        errors.push(`${name(s)} : ${e.message}`);
       }
+    };
+    const start = async s => {
+      if (runner.inMaintenance(s)) return;
+      const r = await runner.start(s).catch(e => ({ ok: false, error: e.message }));
+      if (r.ok && changed.includes(s)) restarted++;
+      else if (r.ok) startedIdle++;
+      else if (!r.superseded) errors.push(`${name(s)} : ${r.error}`);
+    };
+    if (restart) {
+      // Le manager va redemarrer et relancer tous les bots : les redemarrer ici les couperait deux fois.
+      for (const s of changed) {
+        setProgress(`Bot ${name(s)} : copie des fichiers...`);
+        runner.stop(s.id);
+        refresh(s);
+        await new Promise(setImmediate);
+      }
+    } else {
+      // Plusieurs bots a la fois, chacun coupe seulement le temps de sa propre copie.
+      const list = [...changed, ...idleStarts];
+      await Promise.all(Array.from({ length: Math.min(8, list.length) }, async () => {
+        while (list.length) {
+          const s = list.shift();
+          setProgress(`Bot ${name(s)} : redémarrage...`);
+          if (changed.includes(s)) { runner.stop(s.id); refresh(s); }
+          await start(s);
+        }
+      }));
     }
     // Les bots arrêtés ou suspendus reçoivent aussi le nouveau code, sans démarrer : sinon ils repartiraient avec l'ancien.
     for (const s of data.subs.filter(x => !x.expired && !subs.includes(x) && !runner.isRunning(x.id))) {
       try {
-        const d = runner.sourceDiff(s);
+        const d = runner.sourceDiff(s, known);
         if (!d.missing && d.added.length + d.removed.length + d.changed.length) runner.refreshSource(s);
       } catch (e) {
-        errors.push(`n°${s.id} (${s.product}) : ${e.message}`);
-      }
-    }
-    let restarted = 0;
-    let startedIdle = 0;
-    for (const s of [...changed, ...idleStarts]) {
-      if (runner.inMaintenance(s)) continue;
-      const isChanged = changed.includes(s);
-      try {
-        setProgress(`Bot n°${s.id} (${s.product}) : démarrage...`);
-        const r = await runner.start(s);
-        if (r.ok) {
-          if (isChanged) restarted++;
-          else startedIdle++;
-        } else if (!r.superseded) {
-          errors.push(`n°${s.id} (${s.product}) : ${r.error}`);
-        }
-      } catch (e) {
-        errors.push(`n°${s.id} (${s.product}) : ${e.message}`);
+        errors.push(`${name(s)} : ${e.message}`);
       }
     }
     await stopProgress();
     const updated = res.updated.length;
     const removed = res.removed.length;
-    const managerTouched = [...res.updated, ...res.removed].some(affectsManager);
-    let footer;
-    // Le worker sort avec RESTART_CODE : le superviseur (meme processus principal) le relance.
-    const canRestart = process.env.MANAGER_CHILD === '1';
-    let restart = false;
-    if (managerTouched) {
-      if (canRestart) {
-        restart = true;
-        footer = 'Le manager redémarre automatiquement pour appliquer ses propres fichiers.';
-      } else {
-        footer = "Redémarrage automatique impossible : redémarre le serveur depuis l'hébergeur.";
-      }
-    } else {
-      footer = 'Aucun fichier du manager modifié : le manager ne redémarre pas.';
-    }
-    const logLines = [
-      `**Bots mis à jour :** ${refreshed}/${subs.length}`,
+    const footer = restart ? `Le manager redémarre avec ${subs.length > 1 ? 'tous les bots' : 'le bot'}...`
+      : managerTouched ? "Redémarrage automatique impossible : redémarre le serveur depuis l'hébergeur."
+        : 'Aucun fichier du manager modifié : le manager ne redémarre pas.';
+    const moved = restart ? [] : [
       `**Bots redémarrés :** ${restarted}${changed.length ? `/${changed.length}` : ''}`,
       `**Bots laissés actifs (déjà à jour) :** ${kept}`,
+    ];
+    const logLines = [
+      `**Bots mis à jour :** ${refreshed}/${subs.length}`,
+      ...moved,
       startedIdle ? `**Bots relancés (arrêtés, déjà à jour) :** ${startedIdle}` : '',
       errors.length ? `**Échecs :**\n${errors.slice(0, 10).map(e => `- ${e}`).join('\n')}` : ''
     ].filter(Boolean);
     const logTask = Promise.resolve()
       .then(() => require('../utils/githublog').logSync(res, { source: '/sync', userId: i.user.id, lines: logLines }))
       .catch(() => {});
-    await Promise.all([
-      i.editReply(v2([
-        text('## Synchronisation GitHub'),
-        sep(),
-        text(
-          `**Commit :** \`${shortSha(res.commitSha)}\`\n` +
-          `**Fichiers téléchargés :** ${updated}${updated ? ` (\`${res.updated.slice(0, 6).join('`, `')}\`${updated > 6 ? ', …' : ''})` : ''}\n` +
-          `**Fichiers supprimés :** ${removed}\n` +
-          `**Bots mis à jour :** ${refreshed}/${subs.length}\n` +
-          `**Bots redémarrés :** ${restarted}${changed.length ? `/${changed.length}` : ''}\n` +
-          `**Bots laissés actifs (déjà à jour) :** ${kept}` +
-          (modules.installed.length ? `\n**Modules installés :** ${modules.installed.join(', ')}` : '') +
-          (startedIdle ? `\n**Bots relancés (arrêtés, déjà à jour) :** ${startedIdle}` : '') +
-          (errors.length ? `\n\n**Échecs :**\n${errors.slice(0, 15).map(e => `- ${e.slice(0, 180)}`).join('\n')}` : '') +
-          `\n\n-# ${footer}`
-        )
+    const lines = [
+      `**Commit :** \`${shortSha(res.commitSha)}\``,
+      `**Fichiers téléchargés :** ${updated}${updated ? ` (\`${res.updated.slice(0, 6).join('`, `')}\`${updated > 6 ? ', …' : ''})` : ''}`,
+      `**Fichiers supprimés :** ${removed}`,
+      `**Bots mis à jour :** ${refreshed}/${subs.length}`,
+      ...moved,
+      modules.installed.length ? `**Modules installés :** ${modules.installed.join(', ')}` : '',
+      startedIdle ? `**Bots relancés (arrêtés, déjà à jour) :** ${startedIdle}` : '',
+      errors.length ? `\n**Échecs :**\n${errors.slice(0, 15).map(e => `- ${e.slice(0, 180)}`).join('\n')}` : '',
+    ].filter(Boolean).join('\n');
+    const [message] = await Promise.all([
       // Réponse impossible (plus de 15 minutes, par exemple) : le manager doit quand même redémarrer juste après.
-      ])).catch(e => console.error('[sync] réponse :', e.message)),
+      i.editReply(v2([text('## Synchronisation GitHub'), sep(), text(`${lines}\n\n-# ${footer}`)]))
+        .catch(e => console.error('[sync] réponse :', e.message)),
       logTask
     ]);
-    if (restart) setTimeout(() => process.exit(RESTART_CODE), 700);
+    if (!restart) return;
+    require('../utils/relance').plan({ commitSha: res.commitSha, message, lines });
+    process.exit(RESTART_CODE);
   }
 };

@@ -4,8 +4,8 @@ const { data } = require('../utils/db');
 const { text, sep, v2, v2e } = require('../utils/ui');
 const runner = require('../utils/runner');
 
-// Bots relances en parallele (8 connexions a la fois) avec suivi de progression.
-const CONCURRENCY = 8;
+// Bots relances en parallele (16 connexions a la fois) avec suivi de progression.
+const CONCURRENCY = 16;
 const PAINT_MS = 800;
 
 async function runPool(items, limit, worker) {

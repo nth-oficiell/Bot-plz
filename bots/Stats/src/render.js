@@ -63,15 +63,18 @@ async function readBanner(guild, hit) {
   banners.set(guild.id, out);
   return out;
 }
-// Le fond (aurore, bannière, étincelles) coûte cher à dessiner : il est gardé tout fait, par serveur.
+// Le fond avec la bannière coûte cher à dessiner : il est gardé tout fait pour 12 serveurs (5 Mo chacun).
+const BACKS = 12;
 const backs = new Map(); // serveur -> { img, data }
 const HALOS = [[150, 120, 520, [139, 124, 255], 0.45], [1060, 80, 420, [34, 211, 238], 0.22], [840, 640, 560, [236, 72, 153], 0.26]];
 async function background(c, guild) {
   const b = await bannerOf(guild);
   const kept = backs.get(guild.id);
-  if (kept && kept.img === b.img) { c.d.set(kept.data); return; }
-  c.backdrop('#0e0d1a', HALOS, b.img, 0.7); // l'aurore, puis la bannière du serveur à 70 %
-  if (backs.size > 30) backs.clear();
+  if (kept && kept.img === b.img) { c.d.set(kept.data); backs.delete(guild.id); backs.set(guild.id, kept); return; }
+  await c.backdrop('#0e0d1a', HALOS, b.img, 0.7); // l'aurore, puis la bannière du serveur à 70 %
+  backs.delete(guild.id);
+  if (!b.img) return; // sans bannière, le fond est le même partout et déjà gardé dans toile.js
+  if (backs.size >= BACKS) backs.delete(backs.keys().next().value); // le moins utilisé s'en va
   backs.set(guild.id, { img: b.img, data: c.d.slice() });
 }
 // Texte lisible sur la bannière : une ombre sombre dessous.
@@ -446,7 +449,7 @@ function kept(key, draw) {
 }
 
 module.exports = {
-  warm,
+  warm, BACKS,
   user: (m, page = 'g') => kept(`u:${m.guild.id}:${m.id}:${page}`, () => user(m, page)),
   guild: (g, page = 'g') => kept(`g:${g.id}:${page}`, () => guild(g, page)),
   members: (g, days = 14) => kept(`m:${g.id}:${days}`, () => members(g, days)),

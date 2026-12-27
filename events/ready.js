@@ -47,40 +47,20 @@ module.exports = {
     try {
       require('../utils/githublog').start(client).catch(e => console.error('[githublog]', e.message));
     } catch (e) { console.error('[githublog]', e.message); }
-    await require('../utils/emojis').load(client).catch(e => console.error('[emojis]', e.message));
-    const body = [...client.commands.values()].map(x => x.data.toJSON());
-    try {
-      let cmds = null;
-      if (config.guildId) {
-        const g = client.guilds.cache.get(config.guildId);
-        if (!g) console.error(`[commandes] Serveur ${config.guildId} introuvable : le bot n'y est pas.`);
-        else cmds = g.commands;
-      } else cmds = client.application.commands;
-      if (cmds) {
-        // N'enregistre les commandes que si elles ont change (evite un PUT inutile a chaque demarrage).
-        // ApplicationCommand#equals compare proprement (toJSON peut contenir des BigInt).
-        let same = false;
-        try {
-          const existing = await cmds.fetch();
-          same = existing.size === body.length && body.every(p => {
-            const cur = existing.find(e => e.name === p.name && e.type === (p.type ?? 1));
-            return cur && cur.equals(p, true);
-          });
-        } catch {}
-        if (same) console.log(`[commandes] ${body.length} commandes à jour`);
-        else {
-          await cmds.set(body);
-          console.log(`[commandes] ${body.length} commandes enregistrées : ${body.map(x => x.name).join(', ')}`);
-        }
-      }
-    } catch (e) {
-      console.error('[commandes] Échec de l\'enregistrement :', e.rawError ? JSON.stringify(e.rawError) : e.message);
-    }
+    require('../utils/emojis').load(client).catch(e => console.error('[emojis]', e.message));
+    // Sans attendre : le site et la surveillance n'ont pas besoin des commandes slash pour démarrer.
+    (async () => {
+      const n = client.commands.size;
+      if (config.guildId && !client.guilds.cache.has(config.guildId)) return console.error(`[commandes] Serveur ${config.guildId} introuvable : le bot n'y est pas.`);
+      const sent = await require('../utils/slash').publish(client, client.commands, { guildId: config.guildId || null });
+      console.log(sent ? `[commandes] ${n} commandes enregistrées : ${[...client.commands.keys()].join(', ')}` : `[commandes] ${n} commandes à jour`);
+    })().catch(e => console.error('[commandes] Échec de l\'enregistrement :', e.rawError ? JSON.stringify(e.rawError) : e.message));
 
     updatePresence(client);
     setInterval(() => updatePresence(client), 60 * 1000);
 
-    runner.startAll();
+    // Déjà lancés par index.js pendant la connexion du manager : ici, on attend seulement le bilan pour finir le message de /sync.
+    runner.startAll().then(r => require('../utils/relance').finish(client, r)).catch(e => console.error('[relance]', e.message));
 
     // Panneau web de gestion des bots (site sur l'IP de l'hebergeur, connexion Discord OAuth2).
     try {
