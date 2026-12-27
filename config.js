@@ -66,6 +66,7 @@ module.exports = {
   // Prix par produit et par duree (en euros)
   prices: {
     'Gestion': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
+    'Gestion publique': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
     'Shield': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
     'Giveaway': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
     'Blacklist': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },

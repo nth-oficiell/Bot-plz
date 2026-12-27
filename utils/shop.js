@@ -41,7 +41,7 @@ const getS = id => {
 };
 
 // Bots retires de la vente (/buybot et /add bot) : ils restent disponibles pour le renouvellement.
-const HIDDEN_PRODUCTS = ['Event', 'Ghost backup JS', 'Gestion V4', 'OAuth2 Restore', 'Everyone', 'Dmall'];
+const HIDDEN_PRODUCTS = ['Event', 'Ghost backup JS', 'Gestion V4', 'Gestion publique', 'OAuth2 Restore', 'Everyone', 'Dmall'];
 const isHiddenProduct = name => HIDDEN_PRODUCTS.includes(name);
 
 const readProducts = includeHidden => {
