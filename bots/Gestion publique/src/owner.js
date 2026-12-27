@@ -855,7 +855,7 @@ async function notifyNewGuild(guild) {
 
 // ---------- Aiguillage ----------
 const OWNER_COMMANDS = new Set([
-  'cmd', 'cooldown', 'default', 'leave', 'maincolor', 'mainhelpbanner', 'dm', 'permdesac', 'prefix', 'serverlist', 'settings',
+  'cmd', 'cooldown', 'default', 'leave', 'maincolor', 'mainhelpbanner', 'dm', 'permdesac', 'prefix', 'settings',
 ]);
 const CONFIG_COMMANDS = new Set([]);
 const handles = (cmd) => OWNER_COMMANDS.has(cmd) || CONFIG_COMMANDS.has(cmd);
@@ -875,7 +875,6 @@ async function run(message, cmd, args) {
     case 'prefix': return cmdPrefix(message, args, false);
     case 'dm': return cmdDm(message, args);
     case 'permdesac': return cmdPermDesac(message, args);
-    case 'serverlist': return message.channel.send(renderServerList(message.client));
     case 'settings': return cmdSettings(message);
     case 'helptype': return message.channel.send(renderHelpType());
     case 'botconfig': return message.channel.send(renderBotConfig(message.client));

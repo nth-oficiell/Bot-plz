@@ -86,7 +86,6 @@ const ALIASES = {
   claim: ['reclamer'],
 
   // Owner / Configuration
-  serverlist: ['servers', 'sl'],
   settings: ['params'],
   cooldown: ['cd'],
   leave: ['quitter'],

@@ -299,7 +299,6 @@ const HELP_CATEGORIES = {
       { name: '+dm [@user/ID] <message>', desc: 'Envoie un message privé à une personne avec le bot' },
       { name: '+permdesac <ban/guild/role/kick/admin/move/mute/deaf/everyone/webhook>', desc: 'Désactive une permission dangereuse pour tous les rôles du serveur' },
       { name: '+prefix <prefix>', desc: 'Change le préfixe du bot sur le serveur' },
-      { name: '+serverlist', desc: 'Affiche la liste de tous les serveurs où le bot se trouve' },
       { name: '+settings', desc: 'Affiche les paramètres du bot sur le serveur' },
     ],
   },
