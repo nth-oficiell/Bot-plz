@@ -1,14 +1,14 @@
-# Stats (produit du manager)
+# Stats
 
-Statistiques de messages et de vocal, présentées en images dans des containers (Components V2), sans couleur ni emoji.
+Bot de statistiques en Components V2, sans emoji, containers sans couleur. Préfixe `S?` (modifiable dans `config.js`, champ `prefix`).
 
-Préfixe par défaut : `S?` (sans tenir compte des majuscules), modifiable avec `@bot prefix <nouveau>`.
+Toutes les commandes existent en slash et en préfixe. La liste complète est dans `src/cmds.js` et dans `S?help`.
 
-- `S?u [membre]` (ou `/stats`) : stats d'un membre. Sélecteur de pages : Général, Messages, Vocal, Classements.
-- `S?t` (ou `/serveur`) : stats du serveur. Sélecteur de pages : Général, Classements, Salons.
-- `S?help` (ou `/help`) : la liste des commandes.
+- Statistiques : `S?u` (/stats, en image), `S?p` (/profile), `S?act` (/activity), `S?hist` (/historique), `S?rec` (/records), `S?prog` (/progression), `S?recap` (/recap), `S?wrapped` (/wrapped)
+- Classements : `S?t` (/top, en image), `S?lb` (/leaderboard)
+- Social : `S?vs` (/compare), `S?fl` (/flammes), `S?pair` (/duo), `S?amis` (/friends)
+- Serveur : `S?s` (/serveur, en image), `S?c` (/channel), `S?tc` (/topchannels), `S?tr` (/toproles), `S?live` (/lives)
+- Aide : `S?help` (/help)
 
-Intents privilégiés à activer sur le Developer Portal : Server Members Intent et Message Content Intent.
-
-Le bot compte à partir de son arrivée : chaque message d'un membre (pas les bots) et chaque minute passée en vocal
-(sauf le salon AFK). Les données sont dans `Buyer/<numero>/data/stats.json`, gardées 60 jours, conservées lors d'une mise à jour.
+Seule la personne qui a lancé une commande peut se servir de ses boutons et menus.
+Données dans `data/stats.json` : 90 jours au détail, 2 ans par mois, cumuls depuis le début.
