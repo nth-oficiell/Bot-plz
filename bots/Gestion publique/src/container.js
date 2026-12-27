@@ -313,27 +313,6 @@ const HELP_CATEGORIES = {
       { name: '+unblacklist <@user/ID>', desc: 'Retire quelqu\'un de la blacklist et le débannit de tous les serveurs' },
     ],
   },
-  configuration: {
-    label: 'Configuration',
-    description: 'Profil, statut et activité du bot',
-    commands: [
-      { name: '+activity [texte]', desc: 'Définit un statut personnalisé pour le bot' },
-      { name: '+botconfig', desc: "Modifie d'un coup le profil du bot" },
-      { name: '+clearactivity', desc: "Retire immédiatement l'activité actuelle du bot" },
-      { name: '+color [default/hex/couleur/random/discord]', desc: 'Change la couleur du bot ou affiche la couleur actuelle' },
-      { name: '+compet [texte]', desc: 'Définit le statut du bot en compétition' },
-      { name: '+dnd [texte]', desc: 'Change le statut du bot en ne pas déranger' },
-      { name: '+helptype', desc: "Configure le menu d'aide" },
-      { name: '+idle [texte]', desc: 'Change le statut du bot en inactif' },
-      { name: '+invisible [texte]', desc: 'Change le statut du bot en hors ligne' },
-      { name: '+listen [texte]', desc: 'Définit le statut du bot en listening' },
-      { name: '+online [texte]', desc: 'Change le statut du bot en connecté' },
-      { name: '+playto [texte]', desc: 'Définit le statut du bot en playing' },
-      { name: '+set <name/pic/banner/bio> <valeur> [serveur]', desc: 'Change le nom, la photo, la bannière ou la bio du bot (globalement ou pour un serveur)' },
-      { name: '+stream [texte]', desc: 'Définit le statut du bot en streaming' },
-      { name: '+watch [texte]', desc: 'Définit le statut du bot en watching' },
-    ],
-  },
   gestionrole: {
     label: 'Gestion Rôle',
     description: 'Rolemenu et rôles automatiques',
@@ -450,7 +429,7 @@ function fillHelp() {
   Object.assign(HELP_CATEGORIES, extra);
   // Ordre d'affichage des catégories dans le menu d'aide
   const ORDER = ['home', 'informations', 'utilitaires', 'moderation', 'gestionsalons', 'gestionrole', 'gestionserveur', 'invites', 'niveaux', 'vocal',
-    'protection', 'logs', 'tickets', 'giveaway', 'embeds', 'fun', 'permission', 'configuration', 'owner'];
+    'protection', 'logs', 'tickets', 'giveaway', 'embeds', 'fun', 'permission', 'owner'];
   const sorted = [...ORDER.filter((k) => HELP_CATEGORIES[k]), ...Object.keys(HELP_CATEGORIES).filter((k) => !ORDER.includes(k))];
   const entries = sorted.map((k) => [k, HELP_CATEGORIES[k]]);
   for (const k of Object.keys(HELP_CATEGORIES)) delete HELP_CATEGORIES[k];

@@ -859,10 +859,7 @@ const OWNER_COMMANDS = new Set([
   'default', 'editblacklist', 'leave', 'maincolor', 'mainhelpbanner', 'mainprefix', 'dm', 'permdesac', 'prefix', 'serverlist', 'settings',
   'unblacklist',
 ]);
-const CONFIG_COMMANDS = new Set([
-  'activity', 'botconfig', 'clearactivity', 'color', 'compet', 'helpbanner', 'dnd', 'helptype', 'idle', 'invisible', 'listen',
-  'online', 'playto', 'set', 'stream', 'watch',
-]);
+const CONFIG_COMMANDS = new Set([]);
 const handles = (cmd) => OWNER_COMMANDS.has(cmd) || CONFIG_COMMANDS.has(cmd);
 
 async function run(message, cmd, args) {

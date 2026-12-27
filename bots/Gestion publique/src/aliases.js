@@ -94,11 +94,6 @@ const ALIASES = {
   cooldown: ['cd'],
   leave: ['quitter'],
   prefix: ['pref'],
-  activity: ['act'],
-  playto: ['playing'],
-  watch: ['watching'],
-  listen: ['listening'],
-  stream: ['streaming'],
 
   // Niveaux
   rank: ['level', 'niveau', 'xp'],
