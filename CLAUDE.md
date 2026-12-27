@@ -20,5 +20,7 @@ appli Windows en Rust. Règles du projet : `.specify/memory/constitution.md` (à
 - Après un changement : dire de faire `/sync` puis redémarrer le manager.
 
 ## Vérifier
-- Bots : `node -e "require('./bots/Gestion/src/<module>.js')"`.
+- Bots et manager : `npm test` (dossier `tests/`, moins de 3 secondes, sans Discord). Lancé aussi à chaque PR.
+  Un bug corrigé ou une fonction sensible ajoutée = un essai dans `tests/bots.test.js` ou `tests/manager.test.js`.
+  Un fichier de `bots/Gestion/src` changé se recopie dans `bots/Gestion publique/src` (les essais le vérifient).
 - Appli : `cd appli/source && cargo test`.
