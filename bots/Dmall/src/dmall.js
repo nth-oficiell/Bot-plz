@@ -18,9 +18,10 @@ const requestsPerSecond = 45;    // debit max de requetes REST par bot (Discord 
 const retries = 3;               // tentatives supplementaires sur 5xx / reseau
 const MAX_429_RETRIES = 12;      // essais sur 429 avant d'abandonner un MP
 const MAX_THROTTLE_RETRIES = 3;  // essais sur 40004 (envoi desactive) avant pause du bot
-const MAX_OPEN_THROTTLE_RETRIES = 3; // essais sur 40003 (ouverture) avant de couper les ouvertures du bot
+const MAX_OPEN_THROTTLE_RETRIES = 4; // essais sur 40003 (ouverture) avant de couper les ouvertures du bot
 const OPEN_RPS_MIN = 0.5;        // plancher de la cadence d'ouverture adaptative (40003/429)
-const WAIT_ONLINE_MS = 15000;    // attente max des bots emetteurs en cours de connexion avant un DMall
+const OPEN_SLOW_WINDOW_MS = 250; // une seule baisse par vague de 40003 (12 workers en parallele)
+const WAIT_ONLINE_MS = 30000;    // attente max des bots emetteurs en cours de connexion avant un DMall
 const FAILURE_STREAK_LIMIT = 20; // echecs d'affilee sans succes : bot mis en pause pour ce DMall
 const REQUEST_TIMEOUT_MS = Math.max(5000, Number(process.env.DMALL_REQUEST_TIMEOUT_MS) || 45000);
 const progressInterval = 2000;   // rafraichissement du panneau de progression (ms)
@@ -131,6 +132,7 @@ function makePacer() {
     opened: 0,
     openNext: 0,
     openRps: requestsPerSecond,
+    openSlowAt: 0,
   };
 }
 
@@ -196,13 +198,16 @@ async function reserveOpen(client, state, control) {
 // Ouverture refusee par Discord (40003/429 a l'ouverture) : on ralentit les ouvertures de ce bot.
 function slowDownOpen(client) {
   const p = pacerOf(client);
+  const now = Date.now();
+  if (now < p.openSlowAt) return;
+  p.openSlowAt = now + OPEN_SLOW_WINDOW_MS;
   p.openRps = Math.max(OPEN_RPS_MIN, p.openRps / 2);
 }
 
 // Ouverture reussie : la cadence d'ouverture remonte doucement vers le debit maximal.
 function speedUpOpen(client) {
   const p = pacerOf(client);
-  if (p.openRps < requestsPerSecond) p.openRps = Math.min(requestsPerSecond, p.openRps * 1.1 + 0.05);
+  if (p.openRps < requestsPerSecond) p.openRps = Math.min(requestsPerSecond, p.openRps * 1.15 + 0.1);
 }
 
 // kind : 'open' (ouverture de MP seulement), 'send' (envoi de MP seulement) ou 'all' (40004).
@@ -351,7 +356,7 @@ async function openDM(client, id, state, control) {
 function throttleWaitMs(err, thr, hit = 1) {
   const ms = rateLimitDelay(err);
   const tries = Math.max(1, Number(hit) || 1);
-  const base = ms > 0 ? ms : (thr.code === 40003 ? 1000 : 30000);
+  const base = ms > 0 ? ms : (thr.code === 40003 ? 400 : 30000);
   const delay = ms > 0 ? base : base * 2 ** (tries - 1);
   return Math.min(60000, Math.max(250, Math.ceil(delay) + 150));
 }
@@ -556,7 +561,7 @@ function onlineBots(userId) {
   return out;
 }
 
-// Attend que les bots emetteurs encore en cours de connexion soient prets (max 15 s) avant de lancer :
+// Attend que les bots emetteurs encore en cours de connexion soient prets (max 30 s) avant de lancer :
 // un DMall lance trop tot n'utilisait que le premier bot connecte, meme si d'autres arrivaient juste apres.
 async function waitOnlineBots(userId) {
   const pending = () => senders.list(userId).some((info) => info && info.active && !info.flagged && info.state === 'connecting');
