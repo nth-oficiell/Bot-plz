@@ -71,6 +71,7 @@ module.exports = {
     syncRole();
     // Panier oublié, avis après une semaine, place sur le VPS : ces lignes avaient disparu lors d'un envoi de fichiers.
     try { require('../utils/rewards').startCartReminders(client, require('../utils/shop').sessions); } catch (e) { console.error('[panier]', e.message); }
+    try { require('../utils/orders').start(client); } catch (e) { console.error('[commandes]', e.message); }
     try { require('../utils/rewards').startSurvey(client); } catch (e) { console.error('[enquete]', e.message); }
     try { require('../utils/vpswatch').start(client); } catch (e) { console.error('[vps]', e.message); }
     try { require('../utils/gifts').startScheduler(client); } catch (e) { console.error('[drops]', e.message); }

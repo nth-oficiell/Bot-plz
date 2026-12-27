@@ -129,6 +129,9 @@ module.exports = {
     const s = S.getS(i.user.id);
     const items = source === 'renew' ? s.renew?.items : s.cart;
     if (!items?.length) return i.update(v2(S.buildCart(s.cart, s.coupon)));
+    // Un prix retiré entre-temps : la commande partirait à 0 €.
+    const free = items.find(x => !(S.price(x.product, x.months) > 0));
+    if (free) return i.reply(v2e([text(`**${free.product}** n'a plus de prix pour cette durée. Reprends ta commande, ou ouvre un ticket avec \`/ticket\`.`)]));
     let coupon = null;
     if (s.coupon) {
       const st = S.couponState(s.coupon);
@@ -158,7 +161,8 @@ module.exports = {
   order_paid: async (i, id) => {
     const o = findOrder(id);
     if (!o || o.userId !== i.user.id) return i.reply(v2e([text('Commande introuvable.')]));
-    if (!['awaiting_payment', 'awaiting_proof'].includes(o.status)) return i.reply(v2e([text('Cette commande a déjà été traitée.')]));
+    // « J'ai payé » sur une commande annulée faute de paiement : elle repart.
+    if (!['awaiting_payment', 'awaiting_proof', 'abandoned'].includes(o.status)) return i.reply(v2e([text('Cette commande a déjà été traitée.')]));
     if (o.status !== 'awaiting_proof') {
       o.status = 'awaiting_proof';
       save();
@@ -230,11 +234,14 @@ module.exports = {
     const ext = path.extname(att.name || '') || '.png';
     order.proofName = `proof_${order.id}${ext}`;
     order.status = 'proof_sent';
+    order.proofAt = Date.now();
     save();
     const ch = client.channels.cache.get(config.channels.paiement) ?? await client.channels.fetch(config.channels.paiement);
-    await ch.send({
+    const sent = await ch.send({
       ...v2(S.proofView(order, 'pending')),
       files: [new AttachmentBuilder(att.url, { name: order.proofName })]
     });
+    order.proofUrl = sent.url;
+    save();
   }
 };

@@ -80,9 +80,7 @@ function redeem(id, subId) {
   if (u.points < POINTS_FOR_MONTH) return { error: `Il te faut ${POINTS_FOR_MONTH} points, tu en as ${u.points}.` };
   const s = data.subs.find(x => x.id === subId && x.ownerId === id);
   if (!s) return { error: 'Ce bot n’est pas à toi.' };
-  const d = new Date(Math.max(Date.now(), s.expiresAt));
-  d.setMonth(d.getMonth() + 1);
-  s.expiresAt = d.getTime();
+  s.expiresAt = require('./dates').addMonths(Math.max(Date.now(), s.expiresAt), 1);
   s.expired = false; s.reminded3 = false; s.reminded1 = false;
   u.points -= POINTS_FOR_MONTH;
   save();

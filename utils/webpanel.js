@@ -1109,7 +1109,7 @@ async function actRefund(body, actor) {
   for (const it of o.items || []) {
     if (!it.renewSubId) continue;
     const s = (data.subs || []).find(x => x.id === it.renewSubId);
-    if (s) { const d = new Date(s.expiresAt); d.setMonth(d.getMonth() - (it.months || 0)); s.expiresAt = d.getTime(); }
+    if (s) s.expiresAt = require('./dates').addMonths(s.expiresAt, -(it.months || 0));
   }
   const stopped = (data.subs || []).filter(x => x.orderId === o.id);
   const renewed = (o.items || []).some(it => it.renewSubId);
