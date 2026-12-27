@@ -152,6 +152,17 @@ function toile(w, h) {
       }
     }
   }
+  // Zone sous une courbe, jusqu'à la ligne `floor`, de plus en plus transparente vers le bas.
+  function area(points, floor, color, from = 0.45, to = 0.05) {
+    const [cr, cg, cb] = rgb(color), bottom = floor * S, high = Math.min(...points.map(p => p[1])) * S;
+    for (let n = 1; n < points.length; n++) {
+      const [ax, ay] = points[n - 1], [bx, by] = points[n];
+      for (let i = Math.round(ax * S); i < Math.round(bx * S); i++) {
+        const top = (ay + ((by - ay) * (i + 0.5 - ax * S)) / ((bx - ax) * S || 1)) * S;
+        for (let j = Math.floor(top); j < bottom; j++) put(i, j, cr, cg, cb, (from + (to - from) * clamp((j - high) / (bottom - high || 1))) * clamp(j + 1 - top));
+      }
+    }
+  }
   function text(s, x, y, size, color, { w: weight = 600, align = 'left', max, alpha = 1 } = {}) {
     let str = String(s);
     if (max && measure(str, size, weight) > max) {
@@ -186,7 +197,7 @@ function toile(w, h) {
       d[n] = r; d[n + 1] = g; d[n + 2] = b;
     }
   }
-  return { d, box, disc, line, text, backdrop, png: () => png(d, W, H) };
+  return { d, box, disc, line, area, text, backdrop, png: () => png(d, W, H) };
 }
 
 const CRC = Uint32Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });

@@ -2,7 +2,7 @@
 // data/stats.json : { guilds: { <gid>: {
 //   days:   { "2026-12-26": { u: { uid: [msgs, secVocal, secStream] }, c: { cid: [msgs, sec] }, uc: { uid: { cid: [msgs, sec] } },
 //             h: [24 msgs], uh: { uid: [24 msgs] }, chh: { cid: [24 msgs] }, chv: { cid: [24 min] },
-//             p: { "a|b": [réponses a>b, réponses b>a, mentions a>b, mentions b>a, secVocalEnsemble] }, j: arrivées, l: départs, vmax: vocal simultané } },
+//             p: { "a|b": [réponses a>b, réponses b>a, mentions a>b, mentions b>a, secVocalEnsemble] }, j: arrivées, l: départs, n: membres, vmax: vocal simultané } },
 //   months: { "2026-12": { u: { uid: [msgs, sec, stream, joursActifs] }, uc: { uid: { cid: [msgs, sec] } } } },
 //   tot:    { uid: [msgs, sec, stream] },
 //   rec:    { uid: { voice: [sec, jour] } }, srec: { vmax: [n, jour] },
@@ -147,6 +147,7 @@ function tick(client) {
     }
     const d = day(guild.id);
     if (live > (d.vmax || 0)) d.vmax = live;
+    if (d.n !== guild.memberCount) { d.n = guild.memberCount; dirty = true; } // nombre de membres du jour
     const sr = G(guild.id).srec;
     if (!sr.vmax || live > sr.vmax[0]) sr.vmax = [live, dayKey()];
     // Sessions fermées sans évènement (bot redémarré pendant l'appel).
@@ -282,6 +283,24 @@ function sessions(gid, uid) {
   return list.reverse();
 }
 const joins = (gid, n, decal = 0) => lastDays(n, Date.now(), decal).reduce((a, k) => [a[0] + (daysOf(gid)[k]?.j || 0), a[1] + (daysOf(gid)[k]?.l || 0)], [0, 0]);
+// Membres, arrivées et départs par jour : [{ day, n, j, l }]. Les jours d'avant la collecte sont retrouvés
+// avec la date d'arrivée des membres encore présents ; les départs, eux, ne se retrouvent pas.
+function growth(guild, n) {
+  const days = daysOf(guild.id), keys = lastDays(n);
+  const from = Object.keys(days).filter(k => days[k].n !== undefined || days[k].j !== undefined || days[k].l !== undefined).sort()[0] || dayKey();
+  const joined = {};
+  if (guild.members.cache.size >= guild.memberCount * 0.9) {
+    for (const m of guild.members.cache.values()) if (m.joinedTimestamp && !m.user?.bot) { const k = dayKey(m.joinedTimestamp); joined[k] = (joined[k] || 0) + 1; }
+  }
+  const out = keys.map(k => ({ day: k, n: days[k]?.n, j: k > from ? days[k]?.j || 0 : Math.max(days[k]?.j || 0, joined[k] || 0), l: days[k]?.l || 0 }));
+  // En remontant depuis aujourd'hui : la veille = le jour, moins les arrivées, plus les départs.
+  let now = guild.memberCount;
+  for (let i = out.length - 1; i >= 0; i--) {
+    if (i === out.length - 1) out[i].n = now; else if (out[i].n === undefined) out[i].n = Math.max(0, now);
+    now = out[i].n - out[i].j + out[i].l;
+  }
+  return { list: out, from };
+}
 const perMinute = gid => { const r = (recent.get(gid) || []).filter(x => x > Date.now() - 300000); return r.length / 5; };
 const state = gid => ({ since: since(gid), days: Object.keys(daysOf(gid)).length, members: Object.keys(total(gid)).length, savedAt, open: [...open.keys()].filter(k => k.startsWith(`${gid}:`)).length });
 const day0 = (gid, key) => daysOf(gid)[key];
@@ -289,6 +308,6 @@ const day0 = (gid, key) => daysOf(gid)[key];
 module.exports = {
   onMessage, onJoin, onLeave, onVoice, start, save,
   users, channels, userChannels, channelPeople, channelUsers, hoursOf, last24, series, activeDays, streak, userStreaks,
-  pairs, pairKey, flames, flameOf, linked, since, months, total, records, serverRecords, sessions, joins, perMinute, state, day0,
+  pairs, pairKey, flames, flameOf, linked, since, months, total, records, serverRecords, sessions, joins, growth, perMinute, state, day0,
   lastDays, dayKey, KEEP_DAYS, _db: () => load(), _add: add,
 };

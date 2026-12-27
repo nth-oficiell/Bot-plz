@@ -363,6 +363,13 @@ def('serveur', {
     });
   },
 });
+def('members', {
+  cat: 'server', alias: ['membres', 'mb'], desc: 'Évolution des membres en image : total, arrivées et départs jour par jour',
+  usage: '[période]', opts: [{ ...PERIOD_SHORT, choices: PERIOD_SHORT.choices.filter(([v]) => v !== '1') }], fields: ['p'], defaults: { p: '14' },
+  async build(g, st) {
+    return ui.picture(await render.members(g, P(st.p)), [periodSelect(id('members', st, 's.p'), st.p, ['7', '14', '30', '90'])]);
+  },
+});
 def('channel', {
   cat: 'server', alias: ['c', 'salon'], desc: 'Statistiques d’un salon : messages ou temps vocal, membres actifs, top, pics d’activité',
   usage: '[salon] [période]', opts: [{ f: 'c', name: 'salon', type: 'channel', desc: 'Le salon (celui-ci par défaut)' }, PERIOD_SHORT], fields: ['c', 'p'], defaults: { p: '14' },
