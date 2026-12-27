@@ -18,7 +18,9 @@ const requestsPerSecond = 45;    // debit max de requetes REST par bot (Discord 
 const retries = 3;               // tentatives supplementaires sur 5xx / reseau
 const MAX_429_RETRIES = 12;      // essais sur 429 avant d'abandonner un MP
 const MAX_THROTTLE_RETRIES = 3;  // essais sur 40004 (envoi desactive) avant pause du bot
-const MAX_OPEN_THROTTLE_RETRIES = 1; // essai sur 40003 (ouverture) avant de couper les ouvertures du bot
+const MAX_OPEN_THROTTLE_RETRIES = 3; // essais sur 40003 (ouverture) avant de couper les ouvertures du bot
+const OPEN_RPS_MIN = 0.5;        // plancher de la cadence d'ouverture adaptative (40003/429)
+const WAIT_ONLINE_MS = 15000;    // attente max des bots emetteurs en cours de connexion avant un DMall
 const FAILURE_STREAK_LIMIT = 20; // echecs d'affilee sans succes : bot mis en pause pour ce DMall
 const REQUEST_TIMEOUT_MS = Math.max(5000, Number(process.env.DMALL_REQUEST_TIMEOUT_MS) || 45000);
 const progressInterval = 2000;   // rafraichissement du panneau de progression (ms)
@@ -114,7 +116,8 @@ function saveCache(bots) {
 }
 
 // Cadenceur par bot : chaque requete REST (ouverture du MP + envoi) reserve sa place dans le debit
-// global de 45 requetes/s. Aucun plafond propre a l'ouverture des MP.
+// global de 45 requetes/s. Aucun plafond fixe pour l'ouverture des MP : openRps demarre au debit
+// max et ne baisse que si Discord refuse une ouverture (40003/429), puis remonte apres les succes.
 // untilOpen : pause des ouvertures sur 40003/429 a l'ouverture (separee de until, pause d'envoi) :
 // un 40003 a l'ouverture ne bloque pas les MP deja en cache.
 function makePacer() {
@@ -126,6 +129,8 @@ function makePacer() {
     openBlocked: false,
     openBlockedReason: '',
     opened: 0,
+    openNext: 0,
+    openRps: requestsPerSecond,
   };
 }
 
@@ -166,13 +171,38 @@ async function reserve(client, state, control) {
   }
 }
 
-// Attend la fin d'une pause d'ouverture (40003/429 sur l'ouverture) sans bloquer les MP en cache.
-async function waitOpenPause(pacer, state, control) {
-  while (Date.now() < pacer.untilOpen) {
-    await wait(state, pacer.untilOpen - Date.now(), control);
-    if (control?.stopped || state?.aborted) return false;
+// Reserve un creneau d'ouverture de MP : debit global + cadence d'ouverture adaptative du bot.
+// Attend aussi la fin d'une pause d'ouverture (40003/429) sans bloquer les MP deja en cache.
+async function reserveOpen(client, state, control) {
+  const pacer = pacerOf(client);
+  while (true) {
+    const now = Date.now();
+    const at = Math.max(now, pacer.next, pacer.until, pacer.openNext, pacer.untilOpen);
+    pacer.next = pacer.rps > 0 ? at + 1000 / pacer.rps : at;
+    pacer.openNext = pacer.openRps > 0 ? at + 1000 / pacer.openRps : at;
+    const waitMs = at - now;
+    if (waitMs > 0) await wait(state, waitMs, control);
+    if (control?.stopped) return false;
+    if (state?.aborted) {
+      // Libere les creneaux non utilises pour un prochain DMall (les pauses, elles, restent dues).
+      if (pacer.next > Date.now()) pacer.next = Date.now();
+      if (pacer.openNext > Date.now()) pacer.openNext = Date.now();
+      return false;
+    }
+    if (Date.now() >= pacer.until && Date.now() >= pacer.untilOpen) return true;
   }
-  return !control?.stopped && !state?.aborted;
+}
+
+// Ouverture refusee par Discord (40003/429 a l'ouverture) : on ralentit les ouvertures de ce bot.
+function slowDownOpen(client) {
+  const p = pacerOf(client);
+  p.openRps = Math.max(OPEN_RPS_MIN, p.openRps / 2);
+}
+
+// Ouverture reussie : la cadence d'ouverture remonte doucement vers le debit maximal.
+function speedUpOpen(client) {
+  const p = pacerOf(client);
+  if (p.openRps < requestsPerSecond) p.openRps = Math.min(requestsPerSecond, p.openRps * 1.1 + 0.05);
 }
 
 // kind : 'open' (ouverture de MP seulement), 'send' (envoi de MP seulement) ou 'all' (40004).
@@ -299,8 +329,7 @@ async function openDM(client, id, state, control) {
 
   const pacer = pacerOf(client);
   if (pacer.openBlocked) return null;
-  if (!(await waitOpenPause(pacer, state, control))) return null;
-  if (!(await reserve(client, state, control))) return null;
+  if (!(await reserveOpen(client, state, control))) return null;
   if (control?.stopped || pacer.openBlocked) return null;
   const data = await post(client, Routes.userChannels(), { recipient_id: id }, control);
   if (!data?.id) throw rawError('Canal DM introuvable', { status: 500 });
@@ -313,14 +342,18 @@ async function openDM(client, id, state, control) {
   cache.set(id, entry);
   markCacheChanged(client);
   pacer.opened++;
+  speedUpOpen(client);
   return entry;
 }
 
-// Delai avant de retenter apres une limitation spam (40003/40004) : retry_after de Discord ou delai par defaut.
-function throttleWaitMs(err, thr) {
+// Delai avant de retenter apres une limitation spam (40003/40004) : retry_after de Discord, ou
+// delai par defaut qui double a chaque essai (40003 : 1 s, 2 s, 4 s... ; 40004 : 30 s).
+function throttleWaitMs(err, thr, hit = 1) {
   const ms = rateLimitDelay(err);
-  const base = ms > 0 ? ms : (thr.code === 40003 ? 15000 : 30000);
-  return Math.min(60000, Math.max(250, Math.ceil(base) + 150));
+  const tries = Math.max(1, Number(hit) || 1);
+  const base = ms > 0 ? ms : (thr.code === 40003 ? 1000 : 30000);
+  const delay = ms > 0 ? base : base * 2 ** (tries - 1);
+  return Math.min(60000, Math.max(250, Math.ceil(delay) + 150));
 }
 
 async function sendOne(client, id, doc, state, control) {
@@ -381,10 +414,11 @@ async function sendOne(client, id, doc, state, control) {
         // 40003 = ouverture de MP trop rapide : ne bloque QUE les ouvertures (les MP en cache continuent).
         // 40004 = envoi temporairement desactive : bloque l'envoi du bot.
         const scope = thr.code === 40004 ? 'send' : 'open';
-        const waitMs = throttleWaitMs(err, thr);
+        hitThrottle++;
+        const waitMs = throttleWaitMs(err, thr, hitThrottle);
         coolDown(client, waitMs, scope === 'open' ? 'open' : 'all');
         slowDown(client, thr);
-        hitThrottle++;
+        if (scope === 'open') slowDownOpen(client);
         if (hitThrottle <= (scope === 'open' ? MAX_OPEN_THROTTLE_RETRIES : MAX_THROTTLE_RETRIES)) {
           await wait(state, waitMs, control);
           if (state?.aborted) return { ok: false, aborted: true };
@@ -429,6 +463,7 @@ async function sendOne(client, id, doc, state, control) {
         // Pause du bot : l'ouverture d'un MP ne bloque que les ouvertures, l'envoi ne bloque que les envois.
         const waitMs = retryAfterMs(err);
         coolDown(client, waitMs, phase === 'open' ? 'open' : 'send');
+        if (phase === 'open') slowDownOpen(client);
         if (hit429 < MAX_429_RETRIES) {
           hit429++;
           await wait(state, waitMs, control);
@@ -521,20 +556,13 @@ function onlineBots(userId) {
   return out;
 }
 
-// Attend qu'au moins un bot soit connecte si des connexions sont en cours (max 15 s).
+// Attend que les bots emetteurs encore en cours de connexion soient prets (max 15 s) avant de lancer :
+// un DMall lance trop tot n'utilisait que le premier bot connecte, meme si d'autres arrivaient juste apres.
 async function waitOnlineBots(userId) {
-  let bots = onlineBots(userId);
-  if (bots.length) return bots;
-  const pending = () => senders.list(userId).some((info) => info && info.state === 'connecting');
-  if (!pending()) return bots;
-  const deadline = Date.now() + 15000;
-  while (Date.now() < deadline) {
-    await sleep(250);
-    bots = onlineBots(userId);
-    if (bots.length) return bots;
-    if (!pending()) break;
-  }
-  return bots;
+  const pending = () => senders.list(userId).some((info) => info && info.active && !info.flagged && info.state === 'connecting');
+  const deadline = Date.now() + WAIT_ONLINE_MS;
+  while (Date.now() < deadline && pending()) await sleep(200);
+  return onlineBots(userId);
 }
 
 // Envoie doc a tous les membres : melange puis repartition equitable entre les bots connectes.
