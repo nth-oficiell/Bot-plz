@@ -69,7 +69,7 @@ async function punish(message, reason) {
   );
 }
 
-async function onMessage(message) {
+async function onMessage(message, edited = false) {
   if (!message.guild || message.author?.bot || !message.author) return false;
   // Lecture directe sans copie : evite un structuredClone complet a chaque message.
   const s = store.peek(message.guild.id, KEY);
@@ -108,7 +108,7 @@ async function onMessage(message) {
       return true;
     }
   }
-  if (s.antispam) {
+  if (s.antispam && !edited) {
     const now = Date.now();
     const key = `${message.guild.id}:${message.author.id}`;
     const times = (hits.get(key) || []).filter(t => now - t < th.spamWindowMs);
@@ -124,4 +124,15 @@ async function onMessage(message) {
   return false;
 }
 
-module.exports = { KEY, DEFAULTS, THRESHOLD_DEFAULTS, normalize, settings, peek, onMessage };
+// Message modifié : même contrôle qu'à l'envoi, sinon il suffisait d'écrire un mot puis d'y ajouter un lien.
+async function onEdit(before, message) {
+  // Sans date de modification, Discord vient seulement d'ajouter l'aperçu d'un lien.
+  if (!message?.guild || !message.editedTimestamp || message.author?.bot || before?.content === message.content) return false;
+  if (message.partial) await message.fetch().catch(() => null);
+  if (!message.author) return false;
+  // Sans le membre, on ne sait pas s'il fait partie du staff : on ne touche à rien.
+  if (!message.member && !await message.guild.members.fetch(message.author.id).catch(() => null)) return false;
+  return onMessage(message, true);
+}
+
+module.exports = { KEY, DEFAULTS, THRESHOLD_DEFAULTS, normalize, settings, peek, onMessage, onEdit };

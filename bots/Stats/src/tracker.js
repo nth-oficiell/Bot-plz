@@ -38,17 +38,65 @@ function load() {
   }
   return db;
 }
-function save() {
-  if (!dirty || !db) return;
-  dirty = false;
-  const f = FILE();
-  try { fs.writeFileSync(`${f}.tmp`, JSON.stringify(db)); fs.renameSync(`${f}.tmp`, f); savedAt = Date.now(); } catch (e) { console.error('[stats] sauvegarde', e.message); }
+// Le fichier en morceaux. Un jour ou un mois passé ne change plus : son texte n'est calculé qu'une fois.
+// Avant, tout était réécrit d'un coup chaque minute, et les autres bots attendaient pendant ce temps.
+const texts = new WeakMap();
+function* pieces() {
+  const today = dayKey(), now = { days: today, months: today.slice(0, 7) };
+  const text = (o, done) => {
+    if (!done) return JSON.stringify(o);
+    let t = texts.get(o);
+    if (!t) texts.set(o, t = JSON.stringify(o));
+    return t;
+  };
+  const { guilds, ...rest } = db;
+  yield `${JSON.stringify(rest).slice(0, -1)}${Object.keys(rest).length ? ',' : ''}"guilds":{`;
+  let g1 = '';
+  for (const [gid, { days, months, ...g }] of Object.entries(guilds)) {
+    yield `${g1}${JSON.stringify(gid)}:${JSON.stringify(g).slice(0, -1)}${Object.keys(g).length ? ',' : ''}`;
+    for (const [name, all] of [['days', days], ['months', months]]) {
+      let first = `"${name}":{`;
+      for (const [k, o] of Object.entries(all || {})) { yield `${first}${JSON.stringify(k)}:${text(o, k < now[name])}`; first = ','; }
+      yield `${first === ',' ? '' : first}}${name === 'days' ? ',' : '}'}`;
+    }
+    g1 = ',';
+  }
+  yield '}}';
 }
+let run = 0, writing = false;
+// En arrière-plan, un morceau après l'autre.
+async function save() {
+  if (!dirty || !db || writing) return;
+  dirty = false; writing = true;
+  const f = FILE(), mine = run;
+  try {
+    await fs.promises.writeFile(`${f}.tmp`, (async function* () { for (const p of pieces()) { yield p; await new Promise(setImmediate); } })());
+    if (mine === run) { fs.renameSync(`${f}.tmp`, f); savedAt = Date.now(); } else fs.rmSync(`${f}.tmp`, { force: true });
+  } catch (e) { dirty = true; console.error('[stats] sauvegarde', e.message); }
+  writing = false;
+}
+// Tout de suite, juste avant un arrêt ou un redémarrage : la dernière minute n'est plus perdue.
+function flush() {
+  const cur = require.cache[__filename];
+  if (cur && cur !== module) { flushHooks.delete(flush); return; }
+  if (!db || !(dirty || writing)) return;
+  dirty = false; run++;
+  const f = FILE();
+  try { fs.writeFileSync(`${f}.fin`, [...pieces()].join('')); fs.renameSync(`${f}.fin`, f); savedAt = Date.now(); } catch (e) { console.error('[stats] sauvegarde', e.message); }
+}
+const flushHooks = (globalThis.__botFlushHooks ||= new Set());
+if (!globalThis.__botFlushHooked) {
+  globalThis.__botFlushHooked = true;
+  process.on('exit', () => { for (const fn of globalThis.__botFlushHooks) { try { fn(); } catch {} } });
+}
+flushHooks.add(flush);
 
 const fmtDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' });
 const fmtHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' });
-const dayKey = (t = Date.now()) => fmtDay.format(new Date(t));
-const hourOf = (t = Date.now()) => Number(fmtHour.format(new Date(t))) % 24;
+// Appelées plusieurs fois par message : le résultat est gardé pour la minute en cours.
+const perMinuteOf = fn => { let at = -1, v; return (t = Date.now()) => { const m = Math.floor(t / 60000); if (m !== at) { v = fn(t); at = m; } return v; }; };
+const dayKey = perMinuteOf(t => fmtDay.format(new Date(t)));
+const hourOf = perMinuteOf(t => Number(fmtHour.format(new Date(t))) % 24);
 // Les n derniers jours, du plus ancien à aujourd'hui (decal : en remontant de n jours de plus).
 function lastDays(n, now = Date.now(), decal = 0) {
   const out = [], noon = Date.parse(`${dayKey(now)}T12:00:00Z`); // depuis midi : un changement d'heure ne saute ni ne double un jour
@@ -171,7 +219,8 @@ function start(client) {
   // et écrit ses vieilles données par-dessus celles du nouveau démarrage.
   const mine = timer = setInterval(() => {
     if (client.ws.destroyed) return clearInterval(mine);
-    try { tick(client); save(); } catch (e) { console.error('[stats]', e); }
+    try { tick(client); } catch (e) { console.error('[stats]', e); }
+    save();
   }, 60000);
   timer.unref?.();
 }

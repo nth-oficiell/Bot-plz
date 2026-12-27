@@ -25,9 +25,12 @@ module.exports = {
     let dirty = false;
     const flush = () => {
       if (timer) { clearTimeout(timer); timer = null; }
+      // Bot arrêté : ne pas écrire l'ancienne liste par-dessus la nouvelle.
+      if (client.ws.destroyed) { flushHooks.delete(flush); return; }
       if (!dirty) return;
       dirty = false;
-      try { fs.writeFileSync(file, JSON.stringify(client.db)); } catch (e) { console.error('[blacklist db]', e.message); }
+      // Écrit à côté puis renomme : une coupure en pleine écriture ne perd pas toute la blacklist.
+      try { fs.writeFileSync(`${file}.tmp`, JSON.stringify(client.db)); fs.renameSync(`${file}.tmp`, file); } catch (e) { console.error('[blacklist db]', e.message); }
     };
     client.saveDB = () => {
       dirty = true;

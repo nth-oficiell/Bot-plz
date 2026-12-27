@@ -3,6 +3,7 @@ const {
   P, store, fail, respond, payload, hasModAccess, isBotOwner, isBotBuyer, requireTarget, parseDuration, fmtDuration
 } = require('../slash-core');
 const logs = require('../logs');
+const ensemble = require('../ensemble');
 
 const defs = {};
 const deny = i => fail(i, "Tu n'as pas la permission d'utiliser cette commande.");
@@ -169,12 +170,8 @@ function findMuteRole(guild) {
 }
 
 async function applyMuteOverwrites(guild, role) {
-  let n = 0;
-  for (const ch of guild.channels.cache.values()) {
-    if (ch.isThread() || !ch.permissionOverwrites || !ch.manageable) continue;
-    await ch.permissionOverwrites.edit(role, { SendMessages: false, Connect: false, AddReactions: false, Speak: false }, { reason: 'Muterole' }).then(() => n++).catch(() => {});
-  }
-  return n;
+  const list = [...guild.channels.cache.values()].filter(ch => !ch.isThread() && ch.permissionOverwrites && ch.manageable);
+  return ensemble(list, ch => ch.permissionOverwrites.edit(role, { SendMessages: false, Connect: false, AddReactions: false, Speak: false }, { reason: 'Muterole' }));
 }
 
 defs.muterole = {
@@ -246,13 +243,7 @@ function channelsOf(i) {
   return [...i.guild.channels.cache.values()].filter(c => c.permissionOverwrites && !c.isThread() && c.manageable);
 }
 
-async function setAll(i, channels, perms, reason) {
-  let n = 0;
-  for (const ch of channels) {
-    await ch.permissionOverwrites.edit(i.guild.id, perms, { reason }).then(() => n++).catch(() => {});
-  }
-  return n;
-}
+const setAll = (i, channels, perms, reason) => ensemble(channels, ch => ch.permissionOverwrites.edit(i.guild.id, perms, { reason }));
 
 function lockCommand(name, lock) {
   defs[name] = {
@@ -267,8 +258,11 @@ function lockCommand(name, lock) {
       const verb = lock ? 'fermés' : 'rouverts';
       if (i.options.getString('cible') === 'all') {
         await i.deferReply();
-        const n = await setAll(i, channelsOf(i), perms, `Tous les salons ${verb} par ${i.user.tag}`);
-        await respond(i, { body: `${n} salons ${verb}`, ephemeral: false });
+        const list = channelsOf(i);
+        const n = await setAll(i, list, perms, `Tous les salons ${verb} par ${i.user.tag}`);
+        if (!n) return fail(i, 'Aucun salon n’a pu être changé : donne-moi la permission « Gérer les rôles » (et « Gérer les salons »).');
+        const missed = i.guild.channels.cache.filter(c => c.permissionOverwrites && !c.isThread()).size - n;
+        await respond(i, { body: `**${n}** salon${n > 1 ? 's' : ''} ${n > 1 ? verb : verb.slice(0, -1)}${missed > 0 ? `\n-# ${missed} pas changé${missed > 1 ? 's' : ''} : il me manque la permission dessus.` : ''}`, ephemeral: false });
         await logs.sendLog(i.guild, 'Alerte', `${i.user} vient de ${lock ? 'fermer' : 'rouvrir'} tous les salons du serveur.`, null, 'alerteperm');
         return;
       }

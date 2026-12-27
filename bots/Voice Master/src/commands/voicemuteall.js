@@ -1,5 +1,5 @@
 const { SlashCommandBuilder } = require("discord.js");
-const { msg, edit, done, fail } = require("../lib/v2");
+const { msg, edit, result, fail } = require("../lib/v2");
 
 async function run(channel) {
     let i = 0;
@@ -22,7 +22,7 @@ module.exports = {
         if (channel.members.filter(m => !m.user?.bot).size === 0) return message.channel.send(msg(fail("Il n'y a aucun membre dans ce salon vocal")));
 
         const i = await run(channel);
-        message.channel.send(msg(done('Membres mute', `**${i}** membre(s) mute(s)`)));
+        message.channel.send(msg(result(i, 'Membres mute', `**${i}** membre(s) mute(s)`, 'Aucun membre mute : il me manque la permission « Rendre muets des membres ».')));
     },
     async executeSlash(client, interaction) {
         const channel = interaction.member.voice?.channel;
@@ -31,7 +31,7 @@ module.exports = {
 
         await interaction.deferReply({ flags: 64 });
         const i = await run(channel);
-        await interaction.editReply(edit(done('Membres mute', `**${i}** membre(s) mute(s)`)));
+        await interaction.editReply(edit(result(i, 'Membres mute', `**${i}** membre(s) mute(s)`, 'Aucun membre mute : il me manque la permission « Rendre muets des membres ».')));
     },
     get data() {
         return new SlashCommandBuilder()

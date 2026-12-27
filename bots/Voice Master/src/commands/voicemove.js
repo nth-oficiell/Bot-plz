@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, ChannelType } = require("discord.js");
-const { msg, edit, done, fail } = require("../lib/v2");
+const { msg, edit, result, fail } = require("../lib/v2");
 const channelType = [ChannelType.GuildVoice, ChannelType.GuildStageVoice];
 
 async function run(from, to) {
@@ -29,7 +29,7 @@ module.exports = {
         if (channel.members.filter(m => !m.user?.bot).size === 0) return message.channel.send(msg(fail("Il n'y a aucun membre dans ce salon vocal")));
 
         const i = await run(channel, channel2);
-        message.channel.send(msg(done('Membres déplacés', `**${i}** membre(s) déplacé(s) dans ${channel2}`)));
+        message.channel.send(msg(result(i, 'Membres déplacés', `**${i}** membre(s) déplacé(s) dans ${channel2}`, 'Aucun membre déplacé : personne à déplacer, ou il me manque la permission « Déplacer des membres ».')));
     },
     async executeSlash(client, interaction) {
         const channel = interaction.options.getChannel('salon');
@@ -41,7 +41,7 @@ module.exports = {
 
         await interaction.deferReply({ flags: 64 });
         const i = await run(channel, channel2);
-        await interaction.editReply(edit(done('Membres déplacés', `**${i}** membre(s) déplacé(s) dans ${channel2}`)));
+        await interaction.editReply(edit(result(i, 'Membres déplacés', `**${i}** membre(s) déplacé(s) dans ${channel2}`, 'Aucun membre déplacé : personne à déplacer, ou il me manque la permission « Déplacer des membres ».')));
     },
     get data() {
         return new SlashCommandBuilder()

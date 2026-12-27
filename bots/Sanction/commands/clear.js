@@ -23,16 +23,17 @@ module.exports = {
     } catch (e) {
       const why = e.code === 50013
         ? 'le bot n\'a pas la permission de gérer les messages.'
-        : 'les messages de plus de 14 jours ne peuvent pas être supprimés en masse.';
+        : 'Discord a refusé la demande, réessaie dans un instant.';
       await interaction.editReply(error(`Impossible de supprimer les messages : ${why}`));
       return;
     }
     const count = deleted?.size ?? 0;
 
+    if (!count) return interaction.editReply(error('Aucun message supprimé : Discord n\'efface pas les messages de plus de 14 jours.'));
     await interaction.editReply(card({
       title: 'Messages supprimés',
       color: GREEN,
-      body: `**${count}** message(s) supprimé(s) dans <#${interaction.channelId}>.`,
+      body: `**${count}** message(s) supprimé(s) dans <#${interaction.channelId}>.${count < nombre ? '\n-# Les messages de plus de 14 jours ne peuvent pas être effacés.' : ''}`,
     }));
   }
 };

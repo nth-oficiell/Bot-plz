@@ -224,16 +224,36 @@ function trade(ctx) {
 async function giveaway(ctx) {
   const n = int(ctx.args[0]), s = Math.min(3600, int(ctx.args[1]) || 60);
   if (!n) return err(ctx, `\`${ctx.p}giveaway montant [secondes]\``);
-  const players = new Set();
-  const body = () => `**${n}** coins à gagner. Fin ${stamp(end)}.\nParticipants : **${players.size}**`;
-  const end = Date.now() + s * 1000;
-  const rows = [row(button('join', 'Participer', ButtonStyle.Success))];
-  const msg = await send(ctx.message, 'Giveaway', body(), rows);
-  listen(msg, s * 1000, async i => { players.add(i.user.id); await i.update(view('Giveaway', body(), rows)); }, async () => {
-    const list = [...players], w = list[rand(0, list.length - 1)];
-    if (w) { acc(ctx, w).wallet += n; save(ctx.client); }
-    await msg.edit(view('Giveaway terminé', w ? `<@${w}> gagne **${n}** coins.` : 'Aucun participant.', []));
+  const g = { gid: ctx.gid, n, end: Date.now() + s * 1000, players: [] };
+  const msg = await send(ctx.message, 'Giveaway', gwBody(g), GW_ROWS());
+  g.channel = msg.channelId;
+  (ctx.client.db.gifts ??= {})[msg.id] = g;
+  save(ctx.client);
+  runGiveaway(ctx.client, msg, g);
+}
+const GW_ROWS = () => [row(button('join', 'Participer', ButtonStyle.Success))];
+const gwBody = g => `**${g.n}** coins à gagner. Fin ${stamp(g.end)}.\nParticipants : **${g.players.length}**`;
+function runGiveaway(client, msg, g) {
+  listen(msg, Math.max(1000, g.end - Date.now()), async i => {
+    if (!g.players.includes(i.user.id)) { g.players.push(i.user.id); save(client); }
+    await i.update(view('Giveaway', gwBody(g), GW_ROWS()));
+  }, async () => {
+    if (!client.token) return; // bot arrêté : le giveaway reprend au prochain démarrage
+    delete client.db.gifts?.[msg.id];
+    const w = g.players[rand(0, g.players.length - 1)];
+    if (w) account(client, g.gid, w).wallet += g.n;
+    save(client);
+    await msg.edit(view('Giveaway terminé', w ? `<@${w}> gagne **${g.n}** coins.` : 'Aucun participant.', []));
   });
+}
+// Au démarrage : les giveaways en cours reprennent avec leurs participants, au lieu de rester bloqués.
+async function resume(client) {
+  for (const [id, g] of Object.entries(client.db.gifts ?? {})) {
+    const channel = await client.channels.fetch(g.channel).catch(() => null);
+    const msg = await channel?.messages?.fetch(id).catch(() => null);
+    if (msg) runGiveaway(client, msg, g);
+    else { delete client.db.gifts[id]; save(client); }
+  }
 }
 async function enchere(ctx) {
   const start = int(ctx.args.at(-1)), name = ctx.args.slice(0, -1).join(' ').toLowerCase();
@@ -439,3 +459,5 @@ module.exports = {
   tcreate: via('create'), tleave: via('leave'), tdep: via('dep'), tinvite: via('add'), tkick: via('kick'),
   army: teams.tarmy, attack: teams.tattack,
 };
+// Hors de la liste : tout ce qui est au-dessus devient une commande.
+Object.defineProperty(module.exports, 'resume', { value: resume });

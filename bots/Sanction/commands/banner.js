@@ -22,7 +22,7 @@ module.exports = {
     if (!target && idInput) target = await interaction.client.users.fetch(idInput).catch(() => null);
     if (!target) return interaction.reply(error('Sélectionne un membre ou fournis un ID valide.', { ephemeral: true }));
 
-    const fullUser = await interaction.client.users.fetch(target.id, { force: true });
+    const fullUser = await interaction.client.users.fetch(target.id, { force: true }).catch(() => target);
     const bannerURL = fullUser.bannerURL({ size: 1024 });
 
     await interaction.reply(card({

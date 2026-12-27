@@ -118,8 +118,10 @@ async function onReaction(reaction) {
   if (reaction.partial) await reaction.fetch().catch(() => null);
   if (msg.partial) await msg.fetch().catch(() => null);
   if (!msg.author || msg.author.bot) return;
+  // Discord donne 100 personnes au plus par demande : au-delà, on part du total et on enlève ce qu'on a vu à enlever.
   const users = await reaction.users.fetch().catch(() => null);
-  const count = users ? users.filter(u => !u.bot && u.id !== msg.author.id).size : reaction.count;
+  const own = users ? users.filter(u => u.bot || u.id === msg.author.id).size : 0;
+  const count = Math.max(0, users && reaction.count <= 100 ? users.size - own : (reaction.count || 0) - own);
   const board = msg.guild.channels.cache.get(s.channelId);
   if (!board?.isTextBased?.()) return;
   const image = msg.attachments.find(a => /^image\//.test(a.contentType || ''))?.url || null;

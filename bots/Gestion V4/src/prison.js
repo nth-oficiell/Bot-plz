@@ -3,6 +3,7 @@ const {
   ChannelType, PermissionFlagsBits, MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags,
 } = require('discord.js');
 const store = require('./store');
+const ensemble = require('./ensemble');
 const botconfig = require('./botconfig');
 const { td, sep, V2, ContainerBuilder } = require('./ui');
 const { payload } = require('./core');
@@ -73,9 +74,7 @@ async function syncRole(guild, s) {
   if (!role) throw new Error('Rôle prisonnier introuvable.');
   const channels = await guild.channels.fetch();
   let hidden = 0;
-  for (const ch of channels.values()) {
-    if (!ch || ch.isThread() || !ch.permissionOverwrites) continue;
-    if (!ch.manageable) continue;
+  await ensemble([...channels.values()].filter((ch) => ch && !ch.isThread() && ch.permissionOverwrites && ch.manageable), async (ch) => {
     try {
       if (ch.id === s.jailChannelId) {
         await ch.permissionOverwrites.edit(role, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true }, { reason: 'Prison : salon de prison' });
@@ -84,7 +83,7 @@ async function syncRole(guild, s) {
         hidden++;
       }
     } catch (e) { console.error('[prison sync]', ch.id, e.message); }
-  }
+  });
   return { role, hidden };
 }
 
@@ -93,11 +92,10 @@ async function unsyncRole(guild, s) {
   if (!role) throw new Error('Rôle prisonnier introuvable.');
   const channels = await guild.channels.fetch();
   let restored = 0;
-  for (const ch of channels.values()) {
-    if (!ch || ch.isThread() || !ch.permissionOverwrites?.cache.has(role.id) || !ch.manageable) continue;
+  await ensemble([...channels.values()].filter((ch) => ch && !ch.isThread() && ch.permissionOverwrites?.cache.has(role.id) && ch.manageable), async (ch) => {
     try { await ch.permissionOverwrites.delete(role, 'Prison : désynchronisation du rôle prisonnier'); restored++; }
     catch (e) { console.error('[prison unsync]', ch.id, e.message); }
-  }
+  });
   return { role, restored };
 }
 

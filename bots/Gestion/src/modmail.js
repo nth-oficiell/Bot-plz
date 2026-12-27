@@ -23,7 +23,8 @@ const get = () => {
 };
 const save = () => {
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  fs.writeFileSync(FILE, JSON.stringify(db, null, 2));
+  fs.writeFileSync(`${FILE}.tmp`, JSON.stringify(db));
+  fs.renameSync(`${FILE}.tmp`, FILE);
 };
 
 const NONE = { parse: [] };

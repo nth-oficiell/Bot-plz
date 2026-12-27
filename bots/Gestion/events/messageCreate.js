@@ -13,7 +13,7 @@ module.exports = {
     const pm = message.client.user && new RegExp(`^<@!?${message.client.user.id}>\\s*(?:prefix|préfixe|prefixe)(?:\\s+(\\S+))?\\s*$`, 'i').exec(message.content || '');
     if (pm && message.guild) {
       const owner = require('../src/owner');
-      if (!pm[1]) return message.channel.send({ content: `Le préfixe ici est \`${owner.guildPrefix(message.guild.id)}\`.`, allowedMentions: { parse: [] } }).catch(() => {});
+      if (!pm[1]) { const { card, V2 } = require('../src/ui'); return message.channel.send({ components: [card(null, [`Le préfixe ici est \`${owner.guildPrefix(message.guild.id)}\`.`])], flags: V2, allowedMentions: { parse: [] } }).catch(() => {}); }
       return owner.run(message, 'prefix', [pm[1]]);
     }
     try {

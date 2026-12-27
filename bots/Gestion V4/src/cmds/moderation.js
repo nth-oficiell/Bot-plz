@@ -7,6 +7,7 @@ const logs = require('../logs');
 const snipe = require('../snipe');
 const tempbans = require('../tempbans');
 const salonsroles = require('../salonsroles');
+const ensemble = require('../ensemble');
 const warnsanctions = require('../warnsanctions');
 
 const can = (ctx, perm = P.ModerateMembers) => ctx.can([perm], { mod: true });
@@ -398,10 +399,8 @@ module.exports = [
     execute: async ctx => {
       if (!can(ctx, P.ManageChannels)) return deny(ctx);
       const channels = ctx.guild.channels.cache.filter(c => c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement);
-      let done = 0;
-      for (const ch of channels.values()) {
-        if (await ch.permissionOverwrites.edit(ctx.guild.id, { SendMessages: false }, { reason: `Lockall par ${ctx.author.tag}` }).then(() => true).catch(() => false)) done++;
-      }
+      const done = await ensemble(channels.values(), ch => ch.permissionOverwrites.edit(ctx.guild.id, { SendMessages: false }, { reason: `Lockall par ${ctx.author.tag}` }));
+      if (!done) return ctx.fail('Aucun salon n’a pu être changé : donne-moi la permission « Gérer les rôles » (et « Gérer les salons »).');
       return ctx.ok('Serveur verrouillé', `${done}/${channels.size} salon(s) verrouillé(s).`);
     }
   },
@@ -410,10 +409,8 @@ module.exports = [
     execute: async ctx => {
       if (!can(ctx, P.ManageChannels)) return deny(ctx);
       const channels = ctx.guild.channels.cache.filter(c => c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement);
-      let done = 0;
-      for (const ch of channels.values()) {
-        if (await ch.permissionOverwrites.edit(ctx.guild.id, { SendMessages: null }, { reason: `Unlockall par ${ctx.author.tag}` }).then(() => true).catch(() => false)) done++;
-      }
+      const done = await ensemble(channels.values(), ch => ch.permissionOverwrites.edit(ctx.guild.id, { SendMessages: null }, { reason: `Unlockall par ${ctx.author.tag}` }));
+      if (!done) return ctx.fail('Aucun salon n’a pu être changé : donne-moi la permission « Gérer les rôles » (et « Gérer les salons »).');
       return ctx.ok('Serveur déverrouillé', `${done}/${channels.size} salon(s) déverrouillé(s).`);
     }
   },
@@ -592,11 +589,8 @@ module.exports = [
       const existed = !!role;
       if (!role) role = await ctx.guild.roles.create({ name: 'muet', permissions: [], reason: `Muterole par ${ctx.author.tag}` });
       store.set(ctx.guild.id, 'muterole', { roleId: role.id });
-      let n = 0;
-      for (const ch of ctx.guild.channels.cache.values()) {
-        if (typeof ch.permissionOverwrites?.edit !== 'function') continue;
-        await ch.permissionOverwrites.edit(role, { ViewChannel: false, SendMessages: false, AddReactions: false, Speak: false }, { reason: `Muterole par ${ctx.author.tag}` }).then(() => n++).catch(() => {});
-      }
+      const list = [...ctx.guild.channels.cache.values()].filter(ch => typeof ch.permissionOverwrites?.edit === 'function');
+      const n = await ensemble(list, ch => ch.permissionOverwrites.edit(role, { ViewChannel: false, SendMessages: false, AddReactions: false, Speak: false }, { reason: `Muterole par ${ctx.author.tag}` }));
       return ctx.ok('Rôle muet', `${existed ? 'Rôle muet existant mis à jour' : 'Rôle muet créé'} : ${role}\nPermissions appliquées sur **${n}** salon(s).`);
     }
   },

@@ -47,5 +47,6 @@ module.exports = {
     flushHooks.add(flush);
     require('../src/emojis').load(client).catch(e => console.error('[emojis]', e.message));
     try { profile.start(client); } catch (e) { console.error('[profile]', e); }
+    require('../src/rp/more').resume(client).catch(e => console.error('[giveaway]', e.message));
   },
 };

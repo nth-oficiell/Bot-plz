@@ -49,8 +49,10 @@ function get(guildId, key, defaults) {
   const d = load();
   const g = (d[guildId] ??= {});
   // Toujours le même objet : une valeur changée après une attente (await) ne doit pas se perdre.
-  g[key] = Object.assign(g[key] || {}, { ...structuredClone(defaults), ...g[key] });
-  return g[key];
+  const cur = (g[key] ??= {});
+  // Seules les valeurs qui manquent sont copiées : cette fonction est appelée à chaque message.
+  for (const k in defaults) if (!(k in cur)) cur[k] = structuredClone(defaults[k]);
+  return cur;
 }
 
 function set(guildId, key, value) {

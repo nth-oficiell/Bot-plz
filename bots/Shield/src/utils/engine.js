@@ -31,10 +31,24 @@ setInterval(() => {
 
 const norm = (s) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
+// Paires de lettres d'un texte, gardées un moment : un même message est comparé à tous les suivants.
+const gramsOf = new Map();
+function grams(s) {
+  let m = gramsOf.get(s);
+  if (!m) {
+    m = new Map();
+    for (let i = 0; i < s.length - 1; i++) { const x = s.slice(i, i + 2); m.set(x, (m.get(x) || 0) + 1); }
+    if (gramsOf.size > 500) gramsOf.clear();
+    gramsOf.set(s, m);
+  }
+  return m;
+}
+
 function dice(a, b) {
   if (a === b) return 1;
   if (a.length < 2 || b.length < 2) return 0;
-  const grams = (s) => { const m = new Map(); for (let i = 0; i < s.length - 1; i++) { const x = s.slice(i, i + 2); m.set(x, (m.get(x) || 0) + 1); } return m; };
+  // Longueurs trop différentes : même avec tout en commun, on resterait sous 0,8.
+  if (Math.min(a.length, b.length) - 1 < 0.6 * (Math.max(a.length, b.length) - 1)) return 0;
   const A = grams(a), B = grams(b);
   let inter = 0;
   for (const [k, v] of A) inter += Math.min(v, B.get(k) || 0);

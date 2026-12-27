@@ -5,6 +5,7 @@ const {
   store, resolveRole, resolveChannel, parseId, parseDuration, fmtDuration, UserError
 } = require('../core');
 const sr = require('../salonsroles');
+const ensemble = require('../ensemble');
 
 const deny = ctx => ctx.fail("Tu n'as pas la permission d'utiliser cette commande.");
 
@@ -53,11 +54,9 @@ async function setPerms(channel, target, perms, author) {
 async function setEverywhere(ctx, perms, done) {
   const { target } = await targetAndChannel(ctx, { channel: false });
   await ctx.channel.sendTyping().catch(() => {});
-  let n = 0;
   const list = manageable(ctx.guild);
-  for (const ch of list) {
-    await ch.permissionOverwrites.edit(target, perms, { reason: `Commande de ${ctx.author.tag}` }).then(() => n++).catch(() => {});
-  }
+  const n = await ensemble(list, (ch) => ch.permissionOverwrites.edit(target, perms, { reason: `Commande de ${ctx.author.tag}` }));
+  if (!n) throw new UserError('Aucun salon n’a pu être changé : donne-moi la permission « Gérer les rôles » (et « Gérer les salons »).');
   return ctx.ok(done, `**Cible :** ${show(target)}\n**Résultat :** ${n}/${list.length} salon(s).`);
 }
 
@@ -233,10 +232,7 @@ module.exports = [
         const id = store.peek(guild.id, 'muterole')?.roleId;
         const role = (id && guild.roles.cache.get(id)) || guild.roles.cache.find((r) => ['muet', 'muted', 'mute'].includes(r.name.toLowerCase()));
         if (!role) throw new UserError('Aucun rôle muet sur ce serveur.');
-        let n = 0;
-        for (const ch of manageable(guild)) {
-          await ch.permissionOverwrites.edit(role, { SendMessages: false, Connect: false, AddReactions: false, Speak: false }, { reason }).then(() => n++).catch(() => {});
-        }
+        const n = await ensemble(manageable(guild), (ch) => ch.permissionOverwrites.edit(role, { SendMessages: false, Connect: false, AddReactions: false, Speak: false }, { reason }));
         return ctx.ok('Rôle muet synchronisé', `Permissions du rôle muet appliquées sur **${n}** salon(s).`);
       }
       let targets;
@@ -254,8 +250,7 @@ module.exports = [
         if (!ch.parent || ch.isThread() || !ch.manageable) throw new UserError('Ce salon ne peut pas être synchronisé (pas de catégorie ou permission manquante).');
         targets = [ch];
       }
-      let n = 0;
-      for (const ch of targets) await ch.lockPermissions().then(() => n++).catch(() => {});
+      const n = await ensemble(targets, (ch) => ch.lockPermissions());
       return ctx.ok('Synchronisation', `**${n}/${targets.length}** salon(s) synchronisé(s).`);
     }
   },

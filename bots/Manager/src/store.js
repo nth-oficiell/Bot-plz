@@ -30,7 +30,7 @@ function save() {
   const f = file();
   fs.mkdirSync(path.dirname(f), { recursive: true });
   const tmp = `${f}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(load(), null, 2));
+  fs.writeFileSync(tmp, JSON.stringify(load()));
   fs.renameSync(tmp, f);
 }
 
