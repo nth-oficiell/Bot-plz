@@ -1,0 +1,30 @@
+{
+  "intents": [
+    "Guilds",
+    "GuildInvites",
+    "GuildMessages",
+    "MessageContent",
+    "GuildMembers",
+    "GuildPresences",
+    "GuildModeration",
+    "GuildVoiceStates",
+    "GuildWebhooks",
+    "DirectMessages",
+    "GuildMessageReactions"
+  ],
+  "partials": [
+    "Channel",
+    "Message",
+    "Reaction",
+    "User"
+  ],
+  "defaults": {
+    "prefix": "+",
+    "helpGif": "https://cdn.discordapp.com/attachments/1582771623763771626/1584310158530449438/fotor_creation_2026-12-20.gif?ex=6b298f50&is=6b283dd0&hm=5a3eb2ceff03de91909ab9e48ff6c4a0c8eba7bb0fbd6b933df72ee210821294&"
+  },
+  "defaultStatus": {
+    "type": "Watching",
+    "text": "+help",
+    "presence": "online"
+  }
+}

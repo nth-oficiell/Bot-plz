@@ -1,0 +1,98 @@
+# Bot Gestion Public (Glow Bots)
+
+Version publique limitée : 3 options de ticket, 3 motifs par option, panel automatique uniquement (pas de container personnalisé), pas de transcript, de notation, d'autoclaim ni de modes de claim. Soutien : 2 messages maximum. Pas de `+compteur`.
+
+Bot Discord **100 % préfixe** : toutes les commandes s'utilisent avec le préfixe (`+` par défaut, modifiable avec `prefix` dans `Buyer/<numero>/config.js`). La seule commande slash est `/mybot` (informations du bot et temps restant de l'abonnement).
+
+Au démarrage, le manager n'enregistre que `/mybot` en slash : les anciennes commandes slash enregistrées par une version précédente sont supprimées automatiquement. Toutes les réponses utilisent des containers Discord (Components V2).
+
+`+help` ouvre le menu d'aide par catégories et `+onepage` affiche toutes les commandes sur une seule page. Les arguments se donnent dans l'ordre affiché par `+help` (ex. `+ban @membre raison`) ; en cas d'oubli, le bot répond avec l'utilisation.
+
+## Prérequis
+
+- Intents privilégiés à activer sur le Developer Portal du bot : **Message Content Intent**, **Server Members Intent** et **Presence Intent** (déjà déclarés dans `product.json` avec `GuildModeration`, `GuildWebhooks` et `GuildVoiceStates`).
+- Permissions du bot : voir les salons, envoyer des messages, intégrer des liens, joindre des fichiers, gérer les messages, gérer les rôles, gérer les salons, expulser/bannir/exclure temporairement des membres, déplacer et rendre sourd des membres en vocal.
+- Le rôle du bot doit être placé au-dessus des rôles à attribuer.
+- discord.js du manager : au moins 14.28.1.
+
+## Commandes (136 en préfixe + `/mybot` en slash)
+
+### Informations (19)
+`+help`, `+onepage`, `+search`, `+ping`, `+botinfo`, `+uptime`, `+serverinfo`, `+membercount`, `+userinfo`, `+avatar`, `+banner`, `+roleinfo`, `+channelinfo`, `+roles`, `+emojis`, `+boosters`, `+inviteinfo`, `+support`, `+botinvite`.
+Commande slash : `/mybot` (nom du bot, numéro, abonnement et temps restant, bouton **Inviter**).
+
+### Alias et recherche de commande
+- Chaque commande peut avoir des alias (ex. `+b` = `+ban`, `+purge` = `+clear`, `+avert` = `+warn`, `+gw` = `+giveaway`, `+fermer` = `+close`). Un alias est remplacé par le nom d'origine avant tous les contrôles : permissions (`+setperm`, `+block`...), cooldown, logs et blocages s'appliquent donc exactement comme pour la commande d'origine.
+- `+search <commande>` affiche l'utilisation, la description, la catégorie, les alias et la permission requise (si définie) d'une commande. Il accepte un nom, un alias ou un mot-clé (`+search purge`, `+search b`, `+search avertir`). Sans correspondance exacte, il propose des commandes proches.
+- Les alias se définissent dans `src/aliases.js` (objet `ALIASES`, commande -> liste d'alias). Un alias qui porte le même nom qu'une vraie commande, ou déjà pris par une autre, est ignoré automatiquement.
+
+### Utilitaires (8)
+`+joinsettings` (message de bienvenue normal ou embed, MP, suppression automatique), `+soutien` (rôles de statut et de tag du serveur), `+honeypot` (salon piège avec sanction automatique), `+container` (constructeur de containers : sections, boutons lien, séparateurs, textes, images, couleur, spoiler, copie), `+ghostping` (mention temporaire des nouveaux membres), `+variables` (variables utilisables dans les messages de bienvenue), `+say [#salon] <message>` (envoie un message du bot ; permission « Gérer les messages »).
+
+### Owner et Buyer (9)
+- `+owner` ou `+owners` : liste les owners du bot.
+- `+owner add @membre` : ajoute un owner (accès total). `+owner remove @membre` : retire un owner ajouté. `+owner clear` : retire tous les owners ajoutés. `+owner help` : aide.
+- L'owner principal est celui configuré par le manager (`ownerId` dans `config.js`) : il ne peut pas être retiré. Les owners ajoutés sont enregistrés dans `data/owners.json`.
+- `+buyer` ou `+buyers` : liste les buyers (owners et buyers).
+- `+buyeradd @membre [note]` : ajoute un buyer ou met à jour sa note (owners seulement).
+- `+buyerremove @membre` : retire un buyer (owners seulement).
+- `+buyerinfo @membre` : informations d'un buyer (owners et buyers).
+- `+buyerclear confirmer` : retire tous les buyers (owners seulement).
+- Les buyers sont enregistrés dans `data/buyers.json`.
+
+Les owners et les buyers ont accès à toutes les commandes, panneaux, protections, tickets, vocaux, modération et réglages de permissions comme un owner du bot. Seule la gestion des owners et des buyers (`+owner...`, `+buyeradd`, `+buyerremove`, `+buyerclear`) reste réservée aux owners ; un buyer ne peut pas gérer les owners ni les buyers. Un membre avec la permission Discord **Administrateur** garde aussi accès aux commandes et panneaux d'administration.
+
+### Owner (20, réservé aux owners et buyers)
+`+blacklist <@user/ID/list/clear> [raison]`, `+blacklistinfo`, `+editblacklist`, `+unblacklist`, `+blacklistlove`, `+blpic`, `+blplainte`, `+blreport`, `+blsticker`, `+cmd <log/top>`, `+cooldown`, `+default <ban/clear/mute>`, `+leave <ID>`, `+maincolor`, `+mainprefix`, `+prefix`, `+dm`, `+permdesac`, `+serverlist`, `+settings`.
+La blacklist est globale : l'utilisateur est banni de tous les serveurs du bot, re-banni s'il revient et sur tout nouveau serveur (données dans `data/global.json`). Quand le bot est ajouté à un serveur, l'owner principal reçoit un MP « Nouveau serveur » (rejoindre, support, quitter).
+
+### Configuration (15, réservé aux owners et buyers)
+`+activity`, `+botconfig` (Profile Builder), `+clearactivity`, `+color`, `+compet`, `+dnd`, `+helptype`, `+idle`, `+invisible`, `+listen`, `+online`, `+playto`, `+set <name/pic/banner/bio> <valeur> [serveur]`, `+stream`, `+watch`.
+
+### Gestion des tickets (8)
+`+ticket` ouvre le panneau Paramètres des tickets (options, panel, catégories, logs). Dans un ticket : `+claim`, `+unclaim`, `+close [motif]`, `+reopen`, `+rename <nom>`, `+ticketadd <@membre>`, `+ticketremove <@membre>`.
+
+### Prison (3)
+`+prison` : panneau Paramètres du système de prison (statut, MP aux prisonniers, salon de prison, rôle prisonnier, logs, synchroniser / désynchroniser le rôle). `+jail <@membre>` emprisonne un membre (il ne voit plus que le salon de prison, MP avec image), `+unjail <@membre>` le libère.
+
+### Modération (24)
+`+ban`, `+tempban`, `+softban`, `+unban`, `+kick`, `+nick`, `+muterole`, `+mute`, `+unmute`, `+lock`, `+unlock`, `+hide`, `+unhide`, `+renew`, `+slowmode`, `+clear`, `+purgeuser`, `+snipe`, `+massiverole`, `+emoji`, `+warn`, `+warnings`, `+unwarn`, `+clearwarnings`.
+- Avertissements : `+warn <@membre> [raison]` ajoute un avertissement (MP au membre + log de modération), `+warnings <@membre>` liste ses avertissements numérotés, `+unwarn <@membre> <numéro>` en retire un et `+clearwarnings <@membre>` les supprime tous. Enregistrés par serveur dans `data/guilds.json` (clé `warns`).
+- Sanctions automatiques : `+warnsanction add 3 mute 1h`, `+warnsanction add 5 kick`, `+warnsanction remove 3`, `+warnsanction on/off`. Quand un membre atteint ce nombre d'avertissements, la sanction est donnée toute seule. Réglé par serveur, aussi depuis le panel web.
+- `+tempban <@membre> <durée> [raison]` bannit temporairement (1 minute à 24 jours, ex. `10m`, `2h`, `1j`) et débannit automatiquement à la fin ; les bannissements en cours sont restaurés au redémarrage (`data/guilds.json`, clé `tempbans`). `+softban <@membre> [raison]` bannit puis débannit immédiatement pour supprimer les messages des 7 derniers jours.
+- `+nick <@membre> <pseudo> [raison]` change le pseudo d'un membre (permission « Gérer les pseudos »). `+purgeuser <@membre> [nombre]` supprime les messages d'un membre dans le salon (1 à 100, défaut : 50). `+snipe [nombre]` affiche les derniers messages supprimés du salon (5 par défaut, 10 maximum, conservés en mémoire).
+
+### Protection du serveur (14)
+`+secur` (panneau des sécurités), `+antibot`, `+antiadmin`, `+antiban`, `+antichannel`, `+antirole`, `+antiupdate`, `+antidown`, `+antieveryone`, `+antiwebhook`, `+antilink`, `+punition`, `+server`, `+bypass`.
+Le bot doit avoir « Voir les logs du serveur » pour que l'antiraid retrouve l'auteur des actions.
+
+### Logs (9)
+`+modlog`, `+messagelog`, `+raidlog`, `+boostlog`, `+ticketlog`, `+embedlog`, `+setalerte`, `+setsuggest`, `+presetlogs`.
+
+### Permission (11)
+`+perm`, `+helpall`, `+block`, `+public`, `+setperm`, `+delperm`, `+change`, `+unchange`, `+resetperm`, `+noperm`, `+configperm`.
+Niveaux Public, Perm1 à Perm9. Une commande sans niveau garde ses permissions Discord ; dès qu'on lui donne un niveau (`+change <commande> <niveau>`) ou un accès spécifique, le niveau remplace ces permissions.
+
+### Gestion des vocals (18)
+`+voicemute`, `+unvoicemute`, `+voicedeaf`, `+unvoicedeaf`, `+voicekick`, `+voicemove`, `+bring`, `+bringcc`, `+rolemove`, `+cleanup`, `+find`, `+joinvoc`, `+wakeup`, `+antijoinvoc`, `+blvoc`, `+voiceroles`, `+tempvoice`, `+pv`.
+- `+tempvoice` : panneau de configuration des vocaux temporaires (catégorie, salon source, nom, limite, toggles, rôles requis / interdits, catégorie de secours, activation des commandes `+pv`). Quand un membre rejoint le salon source, le bot crée son salon vocal et l'y déplace ; le salon est supprimé dès que plus personne n'est dedans.
+- `+pv <action>` : gérer son salon (`rename`, `set`, `open`, `private`, `add`, `del`, `kick`, `mute`, `unmute`, `deaf`, `undeaf`, `kickall`, `muteall`, `unmuteall`, `deafall`, `undeafall`, `invite`, `limit`, `close`, `transfer`).
+
+### Gestion des Giveaway (6)
+`+giveaway` ouvre le panneau Settings Giveaway (salon, prix, titre, description, réaction, durée, gagnants, rôle requis, lanceur, gagnant imposé, lancement) ; `+giveaway <durée> <gagnants> <lot>` lance directement un giveaway (bouton Participer). `+end`, `+pause`, `+unpause`, `+reroll` prennent l'ID du giveaway ou de son message ; `+list` liste les giveaways en cours.
+
+### Fun (8)
+`+coinflip`, `+dice`, `+8ball`, `+love`, `+rate`, `+joke`, `+rps`, `+quote`.
+
+## Données
+
+- Les réglages par serveur sont enregistrés dans `data/guilds.json` (créé automatiquement, à conserver lors d'une mise à jour).
+- Les owners ajoutés sont dans `data/owners.json` et les buyers dans `data/buyers.json` (à conserver lors d'une mise à jour).
+
+### Traqueur d’invitations (8)
+`+addinvites`, `+clearinvites`, `+invited`, `+inviter`, `+invites`, `+lockinvite`, `+removeinvite`, `+topinvites`. Nécessite la permission « Gérer le serveur » pour le bot.
+
+## Niveaux
+
+Système d'XP par serveur (repris de Gestion V4) : les membres gagnent de l'XP en parlant, montent de niveau et peuvent recevoir des rôles.
+`+rank`, `+leaderboard`, `+levels [on|off]`, `+levelchannel`, `+levelmessage`, `+levelreward`, `+levelstack`, `+noxp`, `+xprate`, `+setlevel`, `+addxp`, `+resetxp`. Aussi réglable depuis le panel web (« Réglages » à côté du serveur).
