@@ -13,6 +13,7 @@ Guide pratique tiré des helpers et des usages existants du dépôt, pour constr
 - `interaction.update(payloadV2)` pour changer un panneau depuis un menu déroulant. `interaction.reply(payloadV2)` pour une nouvelle réponse.
 - Toujours mettre `allowedMentions: { parse: [] }` par défaut (sauf mention volontaire).
 - Un texte vide est refusé par Discord (`TextDisplayBuilder.setContent('')` lève `Invalid string length`). Toujours mettre un contenu non vide ; couper les longs textes (`slice(0, 3900)` ou `3800` selon le helper).
+- Liens d'images Discord (`cdn.discordapp.com/attachments/...?ex=...`) : ils expirent en un jour environ. `utils/images.js` retire la signature périmée à l'envoi, pour tous les bots.
 - Limites Discord à respecter pour un message : environ **40 composants** au total et **4000 caractères** de texte. Le builder Gestion V4 applique déjà `MAX_REAL = 40`, `OVERHEAD = 11`, `MAX_TEXT = 4000` et `MAX_ITEMS = 25`.
 
 Forme standard d'un payload :
