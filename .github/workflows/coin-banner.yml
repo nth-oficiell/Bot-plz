@@ -1,0 +1,36 @@
+name: coin-banner
+
+on:
+  push:
+    paths:
+      - '.github/workflows/coin-banner.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Update help banner URL
+        run: |
+          set -e
+          python3 - <<'PY'
+          import re
+          p = 'bots/Coin/src/coin.js'
+          s = open(p, encoding='utf-8').read()
+          url = 'https://cdn.discordapp.com/attachments/1586360347101503679/1586510588345979083/95E56E37-6C94-4C13-9E13-CAC773C4F600.png?ex=6b323960&is=6b30e7e0&hm=0e3996f744e4b60ce192b8ef904abb7ef5da04cdf1dfbd00806b5d67553f7328'
+          s2, n = re.subn(r"^const BANNER_URL = '.*';$", "const BANNER_URL = '" + url + "';", s, count=1, flags=re.M)
+          assert n == 1, 'BANNER_URL'
+          open(p, 'w', encoding='utf-8').write(s2)
+          PY
+          node --check "bots/Coin/src/coin.js"
+          rm .github/workflows/coin-banner.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A "bots/Coin/src/coin.js" .github/workflows/coin-banner.yml
+          git commit -m "Coin: nouvelle image du help"
+          git push
