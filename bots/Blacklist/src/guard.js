@@ -12,7 +12,7 @@ async function guard(client, member, where) {
   let result = kick ? 'Expulsé' : 'Banni';
   try {
     if (kick) await member.kick(entry.reason);
-    else await member.ban({ reason: entry.reason, ...(conf.days ? { deleteMessageSeconds: conf.days * 86400 } : {}) });
+    else await member.ban({ reason: entry.reason, ...(conf.days ? { deleteMessageSeconds: Math.min(7, conf.days) * 86400 } : {}) });
   } catch (e) {
     result = `Sanction impossible (${e.message})`;
     console.error('[blacklist] sanction impossible :', e.message);

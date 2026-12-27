@@ -116,9 +116,11 @@ const msg = (lines, { ephemeral = false } = {}) => {
 const edit = (lines) => toCard(lines);
 const done = (title, body) => ({ title, body, color: GREEN });
 const fail = (body) => ({ title: 'Action impossible', body, color: RED, footer: null });
+// Action sur plusieurs membres : si aucun n'a pu être touché, on dit pourquoi au lieu d'annoncer une réussite.
+const result = (n, title, body, none) => (n ? done(title, body) : fail(none));
 
 module.exports = {
   COLOR, GREEN, RED, FOOTER, text, separator, linkRow,
   imageOf, fit, build, payload, card, panel,
-  commandLines, msg, edit, done, fail,
+  commandLines, msg, edit, done, fail, result,
 };

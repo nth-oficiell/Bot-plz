@@ -4,6 +4,8 @@ Guide pratique tiré des helpers et des usages existants du dépôt, pour constr
 
 ## 1. Règles de base
 
+- **Aucune couleur** : jamais de `setAccentColor` (règle du 27 décembre 2026, tous les bots et le manager). Les couleurs citées plus bas dans ce guide décrivent l'ancien style. Seule exception : une couleur choisie par l'utilisateur (`+maincolor`, créateur de messages, embed de bienvenue).
+- Aucune réponse en texte simple, même pour une erreur : toujours un container.
 - Un message Components V2 utilise `components: [container]` et le drapeau `MessageFlags.IsComponentsV2` (`32768`, aussi écrit `1 << 15` dans du code ancien comme Sanction). Ne pas mélanger avec `content` ou `embeds`.
 - Réponse éphémère : `IsComponentsV2 | MessageFlags.Ephemeral` (`64`) **seulement à la première réponse**.
 - Édition d'un message V2 : `flags: MessageFlags.IsComponentsV2` seulement (pas `Ephemeral`). Les helpers font `ephemeral && !edit ? MessageFlags.Ephemeral : 0`.
@@ -12,7 +14,6 @@ Guide pratique tiré des helpers et des usages existants du dépôt, pour constr
 - Toujours mettre `allowedMentions: { parse: [] }` par défaut (sauf mention volontaire).
 - Un texte vide est refusé par Discord (`TextDisplayBuilder.setContent('')` lève `Invalid string length`). Toujours mettre un contenu non vide ; couper les longs textes (`slice(0, 3900)` ou `3800` selon le helper).
 - Limites Discord à respecter pour un message : environ **40 composants** au total et **4000 caractères** de texte. Le builder Gestion V4 applique déjà `MAX_REAL = 40`, `OVERHEAD = 11`, `MAX_TEXT = 4000` et `MAX_ITEMS = 25`.
-- Pour les petits messages d'erreur/action sans container, le code existant utilise parfois `{ content, flags: MessageFlags.Ephemeral }` (Gestion, Multibot). Pour tout le reste, utiliser un container.
 
 Forme standard d'un payload :
 
@@ -28,7 +29,7 @@ Forme standard d'un payload :
 
 | Brique | Construction | Usage / règle |
 |---|---|---|
-| Container | `new ContainerBuilder().setAccentColor(0x99AAB5)` | Conteneur principal. `setSpoiler(true)` possible (builder Gestion). Sans couleur d'accent si le style du bot le veut (Shield). |
+| Container | `new ContainerBuilder()` | Conteneur principal. `setSpoiler(true)` possible (builder Gestion). Sans couleur d'accent si le style du bot le veut (Shield). |
 | Texte | `new TextDisplayBuilder().setContent(texte)` | Markdown Discord : `## Titre`, `### Sous-titre`, `-# petit texte`, `> citation`. Couper à ~3900 caractères. Un `td()` par helper de bot. |
 | Séparateur | `new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)` | `Large` possible. Toujours `divider(true)` dans les styles actuels. Entre titre/corps/pied. |
 | Ligne d'action | `new ActionRowBuilder().addComponents(...)` | Contient **un seul menu** ou **jusqu'à 5 boutons**. Dans le style standard, la ligne est ajoutée **dans** le container via `c.addActionRowComponents(row)`. Le builder Gestion accepte aussi des lignes au niveau racine (`components: [container, row1, row2]`). |
@@ -57,7 +58,7 @@ return i.reply(v2e([text('## Titre'), sep(), text('Corps')]));
 
 ```js
 function payload({ title, body, rows = [], footer, ephemeral = false, edit = false } = {}) {
-  const c = new ContainerBuilder().setAccentColor(0x99AAB5);
+  const c = new ContainerBuilder();
   if (title) c.addTextDisplayComponents(td(`## ${title}`));
   if (title && (body || rows.length)) c.addSeparatorComponents(sep());
   if (body) c.addTextDisplayComponents(td(String(body).slice(0, 3900)));

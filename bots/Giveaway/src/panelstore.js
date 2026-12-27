@@ -27,7 +27,7 @@ function save() {
   try {
     fs.mkdirSync(path.dirname(FILE), { recursive: true });
     const tmp = `${FILE}.tmp-${process.pid}`;
-    fs.writeFileSync(tmp, JSON.stringify(load(), null, 2));
+    fs.writeFileSync(tmp, JSON.stringify(load()));
     fs.renameSync(tmp, FILE);
   } catch (e) {
     console.error('[giveaway] réglages du panneau non sauvegardés :', e.message);

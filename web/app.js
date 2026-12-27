@@ -1802,7 +1802,11 @@
       el.innerHTML = monitorHtml();
       const pre = el.querySelector('.console');
       if (pre) pre.scrollTop = pos ?? pre.scrollHeight;
-    } catch {}
+    } catch {
+      // Page encore vide : on le dit, au lieu de laisser « Chargement… ». Le prochain essai la remplit.
+      const first = document.querySelector('#content > .card.muted:only-child, #bot-body > .card.muted:only-child');
+      if (first && first.textContent === 'Chargement…') first.textContent = 'Cette page n’a pas pu se charger. Nouvel essai dans quelques secondes.';
+    }
   }
   setInterval(loadMonitor, 5000);
 

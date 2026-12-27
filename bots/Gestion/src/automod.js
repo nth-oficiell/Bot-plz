@@ -47,9 +47,22 @@ const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u03
 const strikes = new Map();
 const TIERS = [0, 10 * 60_000, 3600_000, 86400_000];
 const tierText = ['message effacé', 'exclu 10 min', 'exclu 1 h', 'exclu 1 jour'];
+// Chaque mot de la liste n'est préparé qu'une fois, pas à chaque message.
+const ready = new Map();
+function test(word) {
+  let t = ready.get(word);
+  if (!t) {
+    const x = norm(word).trim();
+    const re = x && !x.includes(' ') && new RegExp(`(^|[^a-z0-9])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`);
+    t = !x ? () => false : !re ? n => n.includes(x) : (n, squeezed) => (n.includes(x) && re.test(n)) || (x.length >= 5 && squeezed.includes(x));
+    if (ready.size > 5000) ready.clear();
+    ready.set(word, t);
+  }
+  return t;
+}
 function badWord(content, words) {
   const n = norm(content), squeezed = n.replace(/[^a-z0-9]/g, '');
-  return words.find(w => { const x = norm(w).trim(); if (!x) return false; return x.includes(' ') ? n.includes(x) : new RegExp(`(^|[^a-z0-9])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`).test(n) || (x.length >= 5 && squeezed.includes(x)); });
+  return words.find(w => test(w)(n, squeezed));
 }
 async function filterWords(message, words) {
   const w = badWord(message.content, words);
@@ -89,4 +102,15 @@ async function onMessage(message) {
   return false;
 }
 
-module.exports = { KEY, DEFAULTS, settings, onMessage, isScam, badWord };
+// Message modifié : même contrôle qu'à l'envoi, sinon il suffisait d'écrire un mot puis d'y ajouter un lien.
+async function onEdit(before, message) {
+  // Sans date de modification, Discord vient seulement d'ajouter l'aperçu d'un lien.
+  if (!message?.guild || !message.editedTimestamp || message.author?.bot || before?.content === message.content) return false;
+  if (message.partial) await message.fetch().catch(() => null);
+  if (!message.author) return false;
+  // Sans le membre, on ne sait pas s'il fait partie du staff : on ne touche à rien.
+  if (!message.member && !await message.guild.members.fetch(message.author.id).catch(() => null)) return false;
+  return onMessage(message);
+}
+
+module.exports = { KEY, DEFAULTS, settings, onMessage, onEdit, isScam, badWord };

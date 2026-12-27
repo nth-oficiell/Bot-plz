@@ -66,7 +66,7 @@ function flush() {
   try {
     fs.mkdirSync(path.dirname(FILE), { recursive: true });
     const tmp = `${FILE}.tmp-${process.pid}`;
-    fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
+    fs.writeFileSync(tmp, JSON.stringify(db));
     fs.renameSync(tmp, FILE);
   } catch (e) {
     console.error('[giveaway] sauvegarde impossible :', e.message);

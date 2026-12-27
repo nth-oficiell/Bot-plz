@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, ChannelType } = require("discord.js");
-const { msg, edit, done, fail } = require("../lib/v2");
+const { msg, edit, result, fail } = require("../lib/v2");
 const channelType = [ChannelType.GuildVoice, ChannelType.GuildStageVoice];
 
 async function run(channel) {
@@ -25,7 +25,7 @@ module.exports = {
         if (channel.members.size === 0) return message.channel.send(msg(fail("Il n'y a aucun membre dans ce salon vocal")));
 
         const i = await run(channel);
-        message.channel.send(msg(done('Salon vidé', `**${i}** membre(s) déconnecté(s) du salon ${channel}`)));
+        message.channel.send(msg(result(i, 'Salon vidé', `**${i}** membre(s) déconnecté(s) du salon ${channel}`, 'Aucun membre déconnecté : il me manque la permission « Déplacer des membres ».')));
     },
     async executeSlash(client, interaction) {
         const channel = interaction.options.getChannel('channel');
@@ -34,7 +34,7 @@ module.exports = {
 
         await interaction.deferReply({ flags: 64 });
         const i = await run(channel);
-        await interaction.editReply(edit(done('Salon vidé', `**${i}** membre(s) déconnecté(s) du salon ${channel}`)));
+        await interaction.editReply(edit(result(i, 'Salon vidé', `**${i}** membre(s) déconnecté(s) du salon ${channel}`, 'Aucun membre déconnecté : il me manque la permission « Déplacer des membres ».')));
     },
     get data() {
         return new SlashCommandBuilder()

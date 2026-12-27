@@ -14,11 +14,16 @@ let dirty = false;
 
 function flush() {
   if (timer) { clearTimeout(timer); timer = null; }
+  // Bot redémarré : l'ancienne copie du module ne doit pas écraser les données de la nouvelle.
+  const cur = require.cache[__filename];
+  if (cur && cur !== module) { flushHooks.delete(flush); return; }
   if (!dirty) return;
   dirty = false;
   try {
     fs.mkdirSync(path.dirname(FILE), { recursive: true });
-    fs.writeFileSync(FILE, JSON.stringify(data));
+    // Écrit à côté puis renomme : une coupure en pleine écriture ne perd pas les réglages.
+    fs.writeFileSync(`${FILE}.tmp`, JSON.stringify(data));
+    fs.renameSync(`${FILE}.tmp`, FILE);
   } catch (e) { console.error('[shield db]', e.message); }
 }
 

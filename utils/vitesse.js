@@ -46,6 +46,7 @@ function flushData() {
   for (const fn of globalThis.__botFlushHooks || []) { try { fn(); } catch (e) { console.error('[données]', e.message); } }
 }
 // Le bot Manager lance ses propres bots : il passe par ici.
-globalThis.__glowFast = { attach, flushData };
+const memory = require('./memory');
+globalThis.__glowFast = { attach, flushData, options: memory.options, track: memory.track };
 
 module.exports = { attach, flushData };

@@ -3,6 +3,7 @@ const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, MessageFlags,
 const { card, V2, modal, short } = require('./ui');
 const store = require('./store');
 const logs = require('./logs');
+const ensemble = require('./ensemble');
 
 const BLUE = 0x5865F2, RED = 0xED4245, GREEN = 0x57F287, YELLOW = 0xFEE75C;
 const secret = (t, color = RED) => ({ components: [card(color, [t])], flags: V2 | MessageFlags.Ephemeral });
@@ -66,10 +67,7 @@ async function active(guild) {
 async function sanctionsCard(guild, note) {
   const list = await active(guild);
   const users = new Map();
-  for (const s of list.filter(s => s.kind === 'ban').slice(0, 25)) {
-    const u = await guild.client.users.fetch(s.id).catch(() => null);
-    if (u) users.set(s.id, u.username);
-  }
+  await ensemble(list.filter(s => s.kind === 'ban').slice(0, 25), async s => { users.set(s.id, (await guild.client.users.fetch(s.id)).username); });
   const name = s => users.get(s.id) || guild.members.cache.get(s.id)?.user.username || s.id;
   const rows = list.length ? [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('st_lift').setPlaceholder('Lever une sanction')
     .addOptions(list.slice(0, 25).map(s => ({ label: `${name(s)} : ${s.label}`.slice(0, 100), value: `${s.kind}:${s.id}` }))))] : [];

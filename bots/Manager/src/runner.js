@@ -226,7 +226,8 @@ async function start(sub) {
     const intents = await op.adaptIntents(sub.token, (botCfg.intents || ['Guilds']).map(n => (typeof n === 'string' ? GatewayIntentBits[n] : n)).filter(n => n !== undefined));
     if (!isCurrent()) return supersededError;
     const partials = (botCfg.partials || []).map(n => (typeof n === 'string' ? Partials[n] : n)).filter(n => n !== undefined);
-    client = new Client({ intents, partials });
+    client = new Client({ intents, partials, ...globalThis.__glowFast?.options?.() }); // moins de messages gardés en mémoire
+    globalThis.__glowFast?.track?.(client);
     globalThis.__glowFast?.attach(client); // connexions gardées ouvertes (fourni par le manager principal)
     // Suivi immediat : un stop() ou un nouveau start() peut l'arreter pendant la connexion.
     running.set(id, client);

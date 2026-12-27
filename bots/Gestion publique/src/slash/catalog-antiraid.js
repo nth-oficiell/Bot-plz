@@ -2,6 +2,7 @@ const {
   P, store, ok, fail, respond, hasPerm, isBotOwner, isBotBuyer, botconfig
 } = require('../slash-core');
 const antiraid = require('../antiraid');
+const ensemble = require('../ensemble');
 
 const panelAllowed = i => isBotOwner(i.user) || isBotBuyer(i.user) || require('../permctx').isBypass() || !!i.member?.permissions?.has(P.Administrator);
 const deny = i => fail(i, "Tu n'as pas la permission d'utiliser cette commande.");
@@ -257,26 +258,37 @@ defs.lockdown = {
     if (on === !!s.lockdown) return respond(i, { body: on ? 'Le serveur est **déjà** en lockdown.' : 'Le serveur n’est pas en lockdown.', ephemeral: true });
     if (!i.viaPrefix) await i.deferReply();
     const chans = g.channels.cache.filter(c => c.isTextBased?.() && !c.isThread?.() && c.permissionOverwrites);
-    let done = 0;
+    let done = 0, todo = [];
     if (on) {
       const before = {};
       for (const c of chans.values()) {
         const o = c.permissionOverwrites.cache.get(g.id);
         before[c.id] = o ? (o.allow.has(P.SendMessages) ? 'allow' : o.deny.has(P.SendMessages) ? 'deny' : 'none') : 'none';
-        if (before[c.id] === 'deny') continue;
-        if (await c.permissionOverwrites.edit(g.id, { SendMessages: false }, { reason: `Lockdown par ${i.user.tag}` }).then(() => true).catch(() => false)) done++;
+        if (before[c.id] !== 'deny') todo.push(c);
       }
+      // Noté avant de commencer : si le bot redémarre au milieu, « lockdown off » sait quand même tout rouvrir.
       s.lockdown = before;
-    } else {
-      for (const [id, was] of Object.entries(s.lockdown || {})) {
-        const c = g.channels.cache.get(id);
-        if (!c || was === 'deny') continue;
-        if (await c.permissionOverwrites.edit(g.id, { SendMessages: was === 'allow' ? true : null }, { reason: `Fin du lockdown par ${i.user.tag}` }).then(() => true).catch(() => false)) done++;
+      store.save();
+      done = await ensemble(todo, c => c.permissionOverwrites.edit(g.id, { SendMessages: false }, { reason: `Lockdown par ${i.user.tag}` }));
+      if (!done && todo.length) {
+        s.lockdown = null;
+        store.save();
+        return fail(i, 'Aucun salon n’a pu être bloqué : donne-moi la permission « Gérer les rôles » (et « Gérer les salons »).');
       }
-      s.lockdown = null;
+    } else {
+      const was = s.lockdown || {}, left = {};
+      todo = Object.keys(was).filter(id => was[id] !== 'deny').map(id => g.channels.cache.get(id)).filter(Boolean);
+      done = await ensemble(todo, async c => {
+        try { await c.permissionOverwrites.edit(g.id, { SendMessages: was[c.id] === 'allow' ? true : null }, { reason: `Fin du lockdown par ${i.user.tag}` }); } catch (e) { left[c.id] = was[c.id]; throw e; }
+      });
+      // Les salons pas rouverts restent notés : refaire la commande une fois la permission rendue suffit.
+      s.lockdown = Object.keys(left).length ? left : null;
+      store.save();
+      if (!done && todo.length) return fail(i, 'Aucun salon n’a pu être rouvert : donne-moi la permission « Gérer les rôles » (et « Gérer les salons »), puis refais la commande.');
     }
-    store.save();
-    const body = on ? `**Lockdown activé** : ${done} salon${done > 1 ? 's' : ''} bloqué${done > 1 ? 's' : ''}. Fais \`${prefix(i)}lockdown off\` pour rouvrir.` : `**Lockdown terminé** : ${done} salon${done > 1 ? 's' : ''} rouvert${done > 1 ? 's' : ''}.`;
+    const missed = todo.length - done;
+    const body = (on ? `**Lockdown activé** : ${done} salon${done > 1 ? 's' : ''} bloqué${done > 1 ? 's' : ''}. Fais \`${prefix(i)}lockdown off\` pour rouvrir.` : `**Lockdown terminé** : ${done} salon${done > 1 ? 's' : ''} rouvert${done > 1 ? 's' : ''}.`)
+      + (missed ? `\n-# ${missed} pas changé${missed > 1 ? 's' : ''} : il me manque la permission dessus.` : '');
     return respond(i, { body, ephemeral: false });
   }
 };

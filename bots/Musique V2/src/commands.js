@@ -111,8 +111,9 @@ async function commandIds(i, client) {
   if (hit && Date.now() - hit.at < ID_TTL && hit.ids.size) return hit.ids;
   const ids = new Map();
   const add = (col) => col?.forEach((c) => { if (!ids.has(c.name)) ids.set(c.name, c.id); });
-  try { add(await client.application.commands.fetch()); } catch {}
-  try { if (i.guild) add(await i.guild.commands.fetch()); } catch {}
+  // Les deux listes en même temps : /help répond deux fois plus vite la première fois.
+  const [all, own] = await Promise.all([client.application.commands.fetch().catch(() => null), i.guild?.commands.fetch().catch(() => null)]);
+  add(all); add(own);
   idCaches.set(key, { at: Date.now(), ids });
   return ids;
 }

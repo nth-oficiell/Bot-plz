@@ -3,6 +3,7 @@ const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, PermissionFlagsBits: P, MessageFlags,
 } = require('discord.js');
 const store = require('./store');
+const ensemble = require('./ensemble');
 const { td, V2, ContainerBuilder, modal, short, parseColor, ephemeral } = require('./ui');
 const { hasPerm, parseDuration, fmtDuration, friendlyError, isBotOwner, isBotBuyer } = require('./slash-core');
 const ownerMod = require('./owner');
@@ -107,11 +108,9 @@ async function setPerms(channel, target, perms, author) {
 async function setEverywhere(message, args, perms, done) {
   const { target } = await targetAndChannel(message, args, { channel: false });
   await message.channel.sendTyping().catch(() => {});
-  let n = 0;
   const list = manageable(message.guild);
-  for (const ch of list) {
-    await ch.permissionOverwrites.edit(target, perms, { reason: `Commande de ${message.author.tag}` }).then(() => n++).catch(() => {});
-  }
+  const n = await ensemble(list, (ch) => ch.permissionOverwrites.edit(target, perms, { reason: `Commande de ${message.author.tag}` }));
+  if (!n) stop('Aucun salon n’a pu être changé : donne-moi la permission « Gérer les rôles » (et « Gérer les salons »).');
   return say(message, `${done} pour ${show(target)} : **${n}/${list.length}** salons`);
 }
 
@@ -191,10 +190,7 @@ add('sync', P.ManageChannels, async (message, [what = 'channel', raw]) => {
     const id = store.peek(guild.id, 'moderation')?.muteRoleId;
     const role = (id && guild.roles.cache.get(id)) || guild.roles.cache.find((r) => ['muet', 'muted', 'mute'].includes(r.name.toLowerCase()));
     if (!role) stop('Aucun rôle muet sur ce serveur.');
-    let n = 0;
-    for (const ch of manageable(guild)) {
-      await ch.permissionOverwrites.edit(role, { SendMessages: false, Connect: false, AddReactions: false, Speak: false }, { reason }).then(() => n++).catch(() => {});
-    }
+    const n = await ensemble(manageable(guild), (ch) => ch.permissionOverwrites.edit(role, { SendMessages: false, Connect: false, AddReactions: false, Speak: false }, { reason }));
     return say(message, `Rôle muet synchronisé sur **${n}** salons`);
   }
   let targets;
@@ -212,8 +208,7 @@ add('sync', P.ManageChannels, async (message, [what = 'channel', raw]) => {
     if (!ch.parent || ch.isThread() || !ch.manageable) stop('Ce salon ne peut pas être synchronisé (pas de catégorie ou permission manquante).');
     targets = [ch];
   }
-  let n = 0;
-  for (const ch of targets) await ch.lockPermissions().then(() => n++).catch(() => {});
+  const n = await ensemble(targets, (ch) => ch.lockPermissions());
   return say(message, `**${n}/${targets.length}** salon(s) synchronisé(s)`);
 });
 
