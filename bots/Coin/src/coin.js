@@ -62,7 +62,7 @@ const HELP = {
 };
 
 // Si banner.png est dans le dossier du bot, il est utilisé (ne peut pas expirer), sinon le lien
-const BANNER_URL = 'https://cdn.discordapp.com/attachments/1582771623763771626/1585344620185788558/Reve_cosmique_de_nuages_neon.png?ex=6b2d52bb&is=6b2c013b&hm=6cd36be54e60629f54ea41f2efd9d7d38f3dec329cbbf33215777b58dc39b03c&';
+const BANNER_URL = 'https://cdn.discordapp.com/attachments/1586360347101503679/1586510588345979083/95E56E37-6C94-4C13-9E13-CAC773C4F600.png?ex=6b323960&is=6b30e7e0&hm=0e3996f744e4b60ce192b8ef904abb7ef5da04cdf1dfbd00806b5d67553f7328';
 const bannerFile = () => path.join(__dirname, '..', 'banner.png');
 const bannerFiles = () => (fs.existsSync(bannerFile()) ? [bannerFile()] : []);
 
