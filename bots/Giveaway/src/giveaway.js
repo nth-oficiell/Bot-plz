@@ -1,9 +1,10 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionsBitField } = require('discord.js');
 const botconfig = require('./botconfig');
-const { card, note, error, success, linkRow } = require('./utils/v2');
+const { card, note, error, success } = require('./utils/v2');
+const panelstore = require('./panelstore');
 
 const FILE = path.join(botconfig.dataDir(), 'giveaways.json');
 const TICK_MS = 5000;
@@ -305,17 +306,39 @@ async function refreshMessage(guild, gw) {
   return { channel, msg };
 }
 
+// Délai pour réclamer le lot, réglé avec la commande « reclamer » (0 = pas de délai).
+const claimMs = (guildId) => Math.max(0, Number(panelstore.get(guildId).claimMs) || 0);
+const MAX_CLAIM_ROUNDS = 5;
+const mentionAll = (ids) => ids.map((id) => `<@${id}>`).join(', ');
+
+// Un nouveau tirage repart avec un délai entier. `done` : ceux qui ont déjà réclamé.
+function openClaim(gw, done = []) {
+  const ms = claimMs(gw.guildId);
+  if (!ms || !gw.winners.length) { delete gw.claim; return; }
+  gw.claim = { until: Date.now() + ms, done, lost: gw.claim?.lost || [], round: (gw.claim?.round || 0) + 1 };
+}
+const waiting = (gw) => (gw.claim ? gw.winners.filter((id) => !gw.claim.done.includes(id)) : []);
+
+function buttons(gw, winners) {
+  const row = new ActionRowBuilder();
+  if (gw.claim && winners.length) row.addComponents(new ButtonBuilder().setCustomId(`gw_claim:${gw.id}`).setLabel('Récupérer mon lot').setStyle(ButtonStyle.Success));
+  if (winners.length) row.addComponents(new ButtonBuilder().setCustomId(`gw_reroll:${gw.id}`).setLabel('Refaire le tirage').setStyle(ButtonStyle.Secondary));
+  if (gw.messageId) row.addComponents(new ButtonBuilder().setLabel('Voir le giveaway').setStyle(ButtonStyle.Link).setURL(link(gw)));
+  return row.components.length ? [row] : [];
+}
+
 async function announce(guild, gw, winners, { reroll = false } = {}) {
   const channel = await getChannel(guild, gw.channelId);
   if (!channel?.isTextBased?.()) return;
+  const claim = gw.claim && winners.length ? `Clique sur **Récupérer mon lot** avant <t:${Math.floor(gw.claim.until / 1000)}:f> (<t:${Math.floor(gw.claim.until / 1000)}:R>), sinon un autre gagnant sera tiré.` : null;
   const body = winners.length
     ? `🎉 ${winners.map((id) => `<@${id}>`).join(', ')}, ${winners.length > 1 ? 'vous remportez' : 'tu remportes'} **${gw.prize}**.`
     : `Aucun gagnant pour **${gw.prize}** : pas assez de participants valides.`;
   await channel.send({
     ...card({
       title: winners.length ? (reroll ? 'Nouveau tirage' : 'Félicitations !') : 'Giveaway terminé',
-      body,
-      rows: gw.messageId ? [linkRow('Voir le giveaway', link(gw))] : [],
+      body: [body, claim],
+      rows: buttons(gw, winners),
     }),
     allowedMentions: { parse: [], users: winners.slice(0, 100) } // Discord refuse plus de 100 mentions
   }).catch((e) => console.error('[giveaway] annonce impossible :', e.message));
@@ -340,6 +363,7 @@ async function endGiveaway(client, gw) {
     gw.paused = false;
     gw.endedAt = Date.now();
     gw.winners = await pickWinners(guild, gw, Math.max(1, Number(gw.winnersCount) || 1));
+    openClaim(gw);
     saveNow();
     await refreshMessage(guild, gw);
     await announce(guild, gw, gw.winners);
@@ -363,10 +387,36 @@ async function reroll(client, gw, count) {
     return [];
   }
   gw.winners = winners;
+  delete gw.claim;
+  openClaim(gw);
   saveNow();
   await refreshMessage(guild, gw);
   await announce(guild, gw, winners, { reroll: true });
   return winners;
+}
+
+// Délai passé : les gagnants qui n'ont pas réclamé perdent leur place, d'autres sont tirés à leur place.
+async function replaceSilent(client, gw) {
+  const guild = client.guilds.cache.get(gw.guildId);
+  const late = waiting(gw);
+  if (!guild || running.has(gw.id)) return;
+  running.add(gw.id);
+  try {
+    const { done, round } = gw.claim;
+    const lost = [...new Set([...gw.claim.lost, ...late])];
+    gw.claim.lost = lost;
+    const fresh = late.length && round < MAX_CLAIM_ROUNDS ? await pickWinners(guild, { ...gw, imposedId: null }, late.length, [...done, ...lost]) : [];
+    if (!late.length) { delete gw.claim; save(); return; }
+    gw.winners = [...done, ...fresh];
+    if (fresh.length) openClaim(gw, done); else delete gw.claim;
+    saveNow();
+    await refreshMessage(guild, gw);
+    if (fresh.length) return void await announce(guild, gw, fresh, { reroll: true });
+    const channel = await getChannel(guild, gw.channelId);
+    await channel?.send?.(note(`${mentionAll(late)} n'${late.length > 1 ? 'ont' : 'a'} pas réclamé **${gw.prize}** à temps. ${round < MAX_CLAIM_ROUNDS ? "Il n'y a plus personne d'autre à tirer." : 'Le tirage automatique s’arrête là.'}`)).catch(() => {});
+  } finally {
+    running.delete(gw.id);
+  }
 }
 
 async function pause(client, gw) {
@@ -452,6 +502,8 @@ async function tick(client) {
     if (!client.guilds.cache.has(gw.guildId)) continue; // bot retiré du serveur : rien à terminer
     if (!gw.ended && !gw.paused && gw.endAt <= now) {
       await endGiveaway(client, gw).catch((e) => console.error('[giveaway] fin impossible :', e.message));
+    } else if (gw.ended && gw.claim && gw.claim.until <= now) {
+      await replaceSilent(client, gw).catch((e) => console.error('[giveaway] remplacement impossible :', e.message));
     }
   }
 }
@@ -471,7 +523,44 @@ function start(client) {
 
 const reply = (interaction, body) => interaction.reply(error(body, { ephemeral: true })).catch(() => {});
 
+// « Récupérer mon lot » : seulement les gagnants, une fois chacun.
+async function onClaim(interaction, gw) {
+  const id = interaction.user.id;
+  if (!gw?.ended || !gw.winners.includes(id)) return reply(interaction, gw?.claim?.lost?.includes(id) ? 'Le délai est passé, un autre gagnant a été tiré.' : "Tu ne fais pas partie des gagnants de ce giveaway.");
+  if (!gw.claim) return reply(interaction, 'Le délai pour réclamer est terminé.');
+  if (gw.claim.done.includes(id)) return reply(interaction, "Ton lot est déjà réclamé. L'organisateur va te contacter.");
+  gw.claim.done.push(id);
+  if (!waiting(gw).length) gw.claim.until = Date.now(); // tout le monde a répondu : plus rien à surveiller
+  saveNow();
+  await interaction.reply({
+    ...success('Lot réclamé', `<@${id}> a réclamé **${gw.prize}**.${gw.hostId ? ` <@${gw.hostId}>, tu peux lui remettre son lot.` : ''}`),
+    allowedMentions: { parse: [], users: gw.hostId ? [gw.hostId] : [] },
+  }).catch(() => {});
+}
+
+// « Refaire le tirage » : une confirmation d'abord, un clic de trop ferait perdre son lot à un gagnant.
+async function onReroll(interaction, gw, confirmed) {
+  if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.ManageMessages)) return reply(interaction, 'Il faut la permission **Gérer les messages** pour refaire le tirage.');
+  if (!gw?.ended) return reply(interaction, 'Ce giveaway est introuvable ou pas encore terminé.');
+  if (!confirmed) {
+    return interaction.reply(card({
+      title: 'Refaire le tirage ?', body: `${gw.winners.length > 1 ? 'Les gagnants actuels perdent' : 'Le gagnant actuel perd'} **${gw.prize}** : ${mentionAll(gw.winners) || 'aucun'}.`,
+      rows: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`gw_rerollok:${gw.id}`).setLabel('Refaire le tirage').setStyle(ButtonStyle.Danger))],
+    }, { ephemeral: true })).catch(() => {});
+  }
+  await interaction.deferUpdate().catch(() => {});
+  const winners = await reroll(interaction.client, gw).catch((e) => e);
+  const done = winners instanceof Error ? error(winners.message) : note(winners.length ? 'Nouveau tirage fait.' : "Il n'y a plus personne d'autre à tirer.");
+  await interaction.editReply({ components: done.components }).catch(() => {});
+}
+
 async function onInteraction(interaction) {
+  const [kind, ref] = String(interaction.customId || '').split(':');
+  if (interaction.isButton() && ['gw_claim', 'gw_reroll', 'gw_rerollok'].includes(kind)) {
+    const gw = find(ref, interaction.guildId);
+    await (kind === 'gw_claim' ? onClaim(interaction, gw) : onReroll(interaction, gw, kind === 'gw_rerollok'));
+    return true;
+  }
   if (!interaction.isButton() || !interaction.customId.startsWith('gw_join:')) return false;
   if (!interaction.guildId) { await reply(interaction, 'Ce giveaway est introuvable.'); return true; }
   const gw = all().find((g) => g.id === interaction.customId.split(':')[1]);
@@ -516,5 +605,5 @@ async function onReaction(reaction, user, added) {
 module.exports = {
   DEFAULT_TITLE, DEFAULT_EMOJI, NO_MENTIONS,
   listForGuild, find, link, parseEmoji, render, eligible, refusal, cleanBonus, bonusLabel,
-  create, endGiveaway, reroll, pause, unpause, start, onInteraction, onReaction, tick
+  claimMs, create, endGiveaway, reroll, pause, unpause, start, onInteraction, onReaction, tick
 };

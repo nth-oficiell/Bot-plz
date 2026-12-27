@@ -16,6 +16,7 @@ const LOG_THROTTLE_MS = 30000;
 let manager = null;
 let idleMs = 2 * 60 * 1000;
 let clientRef = null;
+let onEmpty = null; // suite automatique (/radio), branchée par music.js
 const lastLog = new Map();
 
 // Evite de remplir les logs quand un serveur public tombe en boucle.
@@ -88,7 +89,7 @@ function attach(client) {
         volumeDecrementer: 1,
         useUnresolvedData: true,
         onDisconnect: { autoReconnect: true, destroyPlayer: false },
-        onEmptyQueue: { destroyAfterMs: idleMs },
+        onEmptyQueue: { destroyAfterMs: idleMs, autoPlayFunction: async (player, last) => { try { await onEmpty?.(player, last); } catch (e) { console.error('[musique] suite automatique :', e?.message || e); } } },
       },
       queueOptions: { maxPreviousTracks: 5 },
     });
@@ -268,6 +269,24 @@ async function searchMany(query, requester, limit = 5) {
   return tracks.slice(0, Math.max(1, limit)).map(toDisplay);
 }
 
+// Musiques proches d'une piste, pour la suite automatique : le mix YouTube de la vidéo, sinon d'autres titres du même artiste.
+async function related(track, requester) {
+  const info = track?.info || {};
+  const node = getNode();
+  if (!manager || !node) return [];
+  const ask = async (query) => {
+    const res = await node.search(manager.utils.transformQuery(query), requester).catch(() => null);
+    return (Array.isArray(res?.tracks) ? res.tracks : []).filter((t) => t?.info && !t.info.isStream);
+  };
+  if (info.sourceName === 'youtube' && info.identifier) {
+    const mix = await ask({ query: `https://www.youtube.com/watch?v=${info.identifier}&list=RD${info.identifier}` });
+    if (mix.length > 1) return mix;
+  }
+  const artist = String(info.author || '').replace(/ - topic$/i, '').trim();
+  if (!artist) return [];
+  return ask({ query: artist, ...(info.sourceName === 'soundcloud' ? { source: 'soundcloud' } : {}) });
+}
+
 // Libere les players et les connexions Lavalink quand le manager arrete le bot.
 function cleanup() {
   const m = manager;
@@ -302,6 +321,8 @@ module.exports = {
   nodeErrorText,
   disconnectText,
   search,
+  related,
+  setOnEmpty: (fn) => { onEmpty = fn; },
   searchMany,
   cleanup,
 };

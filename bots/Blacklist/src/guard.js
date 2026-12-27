@@ -3,7 +3,7 @@ const { card } = require('./utils/v2');
 
 async function guard(client, member, where) {
   const entry = client.db?.[member.id];
-  if (!entry) return false;
+  if (!entry || (entry.until && entry.until <= Date.now())) return false;
   const conf = client.panelConf?.(member.guild.id)?.bl || {};
   if (conf[where] === false) return false;
   if ((conf.exempt || []).includes(member.id)) return false;

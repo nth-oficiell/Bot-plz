@@ -18,6 +18,7 @@ const HELP = [
   { name: 'queue', desc: 'Affiche la file d\'attente' },
   { name: 'nowplaying', desc: 'Affiche la musique en cours' },
   { name: 'loop', usage: '[mode]', desc: 'Boucle : désactivée, musique ou file' },
+  { name: 'radio', usage: '[etat]', desc: 'Suite automatique : quand la file est vide, une musique proche démarre' },
   { name: 'shuffle', desc: 'Mélange la file' },
   { name: 'volume', usage: '<0-100>', desc: 'Règle le volume' },
   { name: 'remove', usage: '<position>', desc: 'Retire une musique de la file' },
@@ -239,6 +240,20 @@ const handlers = {
     if (error) return fail(i, null, error);
     await music.setLoop(i.guildId, mode);
     return reply(i, 'Boucle', `Mode : **${LOOP_LABELS[mode]}**`);
+  },
+
+  async radio(i) {
+    const asked = i.options.getString('etat');
+    const on = asked ? asked === 'on' : !music.isRadio(i.guildId);
+    // Pendant une écoute, seuls ceux qui sont dans le vocal décident.
+    if (music.getState(i.guildId)) {
+      const { error } = controlState(i);
+      if (error) return fail(i, null, error);
+    }
+    music.setRadio(i.guildId, on);
+    return reply(i, 'Suite automatique', on
+      ? 'Activée : quand la file est vide, je lance une musique proche de la dernière, tant que quelqu\'un écoute.'
+      : 'Désactivée : je m\'arrête à la fin de la file.');
   },
 
   async shuffle(i) {

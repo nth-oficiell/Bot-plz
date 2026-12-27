@@ -234,6 +234,7 @@ function getPageCommands(page, userCommands) {
       { name: 'pic', desc: 'Afficher la photo de profil d\'un utilisateur.' },
       { name: 'rolemembers', desc: 'Afficher les membres qui possèdent un rôle.' },
       { name: 'sanction', desc: 'Afficher les sanctions d\'un utilisateur.' },
+      { name: 'staffstats', desc: 'Voir combien de sanctions chaque modérateur a données.' },
       { name: 'user', desc: 'Afficher les informations d\'un utilisateur.' },
     ],
     moderation: [

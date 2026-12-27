@@ -1,6 +1,7 @@
 const { SlashCommandBuilder, PermissionsBitField } = require('discord.js');
 const { card, error, imageOf } = require('../utils/v2');
 const { findUser } = require('../utils/find');
+const temps = require('../temps');
 
 async function build(client, user) {
     await user.fetch();
@@ -17,7 +18,7 @@ async function build(client, user) {
         body: [
             `**Utilisateur :** ${user}\n**ID :** \`${user.id}\``,
             `**Compte créé :** <t:${t}> (<t:${t}:R>)\n**Âge du compte :** ${Math.floor((Date.now() - user.createdAt) / 1000 / 60 / 60 / 24)} jours`,
-            `**Raison :** ${e.reason}\n**Blacklist par :** <@${e.authorId}> (\`${e.authorId}\`)\n**Date :** <t:${d}> (<t:${d}:R>)`,
+            `**Raison :** ${e.reason}\n**Blacklist par :** <@${e.authorId}> (\`${e.authorId}\`)\n**Date :** <t:${d}> (<t:${d}:R>)\n**Fin :** ${e.until ? temps.at(e.until) : 'jamais'}`,
             links.join('  ·  ')
         ]
     });

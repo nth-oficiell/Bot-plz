@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const { PermissionFlagsBits } = require('discord.js');
 const lavalink = require('./lavalink');
 const botconfig = require('./botconfig');
@@ -28,7 +30,7 @@ function refuse(guild, voiceChannel, track) {
 }
 
 // Commandes réservées aux DJ quand des rôles DJ sont choisis. Seul avec le bot, chacun reste libre.
-const DJ_ONLY = new Set(['pause', 'resume', 'toggle', 'skip', 'back', 'jump', 'seek', 'stop', 'loop', 'shuffle', 'filter', 'volume', 'volup', 'voldown', 'remove', 'clear']);
+const DJ_ONLY = new Set(['pause', 'resume', 'toggle', 'skip', 'back', 'jump', 'seek', 'stop', 'loop', 'shuffle', 'filter', 'volume', 'volup', 'voldown', 'remove', 'clear', 'radio']);
 function djRefusal(i, action) {
   if (!DJ_ONLY.has(action) || !i.guild) return null;
   const roles = (confOf(i.guildId).dj || []).filter((id) => i.guild.roles.cache.has(id));
@@ -38,6 +40,45 @@ function djRefusal(i, action) {
   if (humans === 1) return null;
   return `Réservé aux DJ : ${roles.slice(0, 5).map((id) => `<@&${id}>`).join(', ')}.`;
 }
+
+// Suite automatique (/radio) : gardée par serveur, elle survit à un redémarrage.
+const RADIO_FILE = path.join(__dirname, '..', 'data', 'radio.json');
+let radios = null;
+function radioSet() {
+  if (!radios) {
+    try { radios = new Set(JSON.parse(fs.readFileSync(RADIO_FILE, 'utf8')).map(String)); } catch { radios = new Set(); }
+  }
+  return radios;
+}
+const isRadio = (guildId) => radioSet().has(String(guildId));
+function setRadio(guildId, on) {
+  if (on) radioSet().add(String(guildId)); else radioSet().delete(String(guildId));
+  try {
+    fs.mkdirSync(path.dirname(RADIO_FILE), { recursive: true });
+    fs.writeFileSync(RADIO_FILE, JSON.stringify([...radioSet()]));
+  } catch (e) { console.error('[musique] radio non sauvegardée :', e.message); }
+  return !!on;
+}
+
+// La file est vide : ajoute une musique proche de la dernière, s'il reste quelqu'un pour l'écouter.
+const HEARD_MAX = 40;
+async function autoPlay(player, last) {
+  const s = states.get(player.guildId);
+  if (!s || s.destroyed || !isRadio(player.guildId) || !last?.info) return;
+  if (player.queue?.tracks?.length) return;
+  const guild = boundClient?.guilds?.cache?.get(player.guildId);
+  const voice = guild?.channels?.cache?.get(player.voiceChannelId);
+  if (!voice?.members?.some((m) => !m.user.bot)) return;
+  const same = (t) => `${t.info.title}`.toLowerCase().replace(/[([].*?[)\]]/g, '').replace(/\s+/g, ' ').trim();
+  s.heard ||= [];
+  for (const t of [last, ...(player.queue?.previous || [])]) if (t?.info) for (const k of [t.info.identifier, same(t)]) if (k && !s.heard.includes(k)) s.heard.push(k);
+  s.heard = s.heard.slice(-HEARD_MAX * 2);
+  const me = { id: boundClient.user.id, username: boundClient.user.username };
+  const next = (await lavalink.related(last, me))
+    .find((t) => !s.heard.includes(t.info.identifier) && !s.heard.includes(same(t)) && !refuse(guild, voice, lavalink.toDisplay(t)));
+  if (next && !s.destroyed && !player.queue?.tracks?.length) await player.queue.add(next);
+}
+lavalink.setOnEmpty(autoPlay);
 
 // guildId -> etat local (le player Lavalink garde la file, la piste en cours et la boucle).
 const states = new Map();
@@ -530,6 +571,9 @@ function cleanupAll() {
 }
 
 module.exports = {
+  isRadio,
+  setRadio,
+  autoPlay,
   MAX_QUEUE,
   maxQueue,
   djRefusal,

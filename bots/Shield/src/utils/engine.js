@@ -1,7 +1,8 @@
 const db = require('./db');
 const MODS = require('../settings/modules');
 const { rank } = require('./perms');
-const { applyPunishment, sendLog } = require('./punish');
+const { sendLog } = require('./punish');
+const history = require('./history');
 const { sanctionLabel } = require('./ui');
 
 const buckets = new Map();
@@ -156,8 +157,10 @@ async function onMessage(message) {
     punishedAt.set(pk, Date.now());
 
     message.delete().catch(() => {});
-    const result = await applyPunishment(member, p, `Shield · ${mod.label} · ${detail}`);
-    await sendLog(message.guild, { title: `Sanction · ${mod.label}`, lines: [...base, `**Sanction :** ${result || sanctionLabel(p)}`] });
+    const { result, id: entryId } = await history.punish(member, p, `Shield · ${mod.label} · ${detail}`, { module: id, detail, channel: message.channelId });
+    // Sanction posée : le log porte un bouton pour l'annuler en cas d'erreur.
+    if (entryId) await sendLog(message.guild, { message: require('../commands/historique').log(history.find(gid, entryId)) });
+    else await sendLog(message.guild, { title: `Sanction · ${mod.label}`, lines: [...base, `**Sanction :** ${result || sanctionLabel(p)}`] });
   }
 }
 

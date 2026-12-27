@@ -50,5 +50,6 @@ module.exports = {
       commands.set(c.name, c);
     }
     client.commands = commands;
+    require('../src/temps').start(client);
   },
 };

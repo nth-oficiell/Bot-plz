@@ -27,11 +27,13 @@ async function applyPunishment(member, p, reason) {
   }
 }
 
-async function sendLog(guild, { title, lines, color = 0xed4245 }) {
+// `message` : un message déjà prêt, à la place du titre et des lignes.
+async function sendLog(guild, { title, lines, color = 0xed4245, message = null }) {
   const g = db.guild(guild.id);
   if (!g.logChannel) return;
   const ch = guild.channels.cache.get(g.logChannel);
   if (!ch) return;
+  if (message) return void await ch.send(message).catch(() => {});
   const c = box(color);
   text(c, `## ${title}`);
   sep(c);

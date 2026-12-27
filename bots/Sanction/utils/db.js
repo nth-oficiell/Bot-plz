@@ -145,7 +145,7 @@ function getCommandsForPerm(perm) {
     3: ['avertlist', 'mutelist', 'pic', 'tempmute'],
     4: [],
     5: ['absencelist', 'mute'],
-    6: ['banlist', 'clear', 'rank'],
+    6: ['banlist', 'clear', 'rank', 'staffstats'],
     7: ['clearsanction', 'delsanction', 'gestion', 'removeavert'],
     8: ['kick', 'unmute'],
     9: ['unban'],
