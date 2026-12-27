@@ -1,0 +1,57 @@
+name: gpub-admin2
+
+on:
+  push:
+    paths:
+      - '.github/workflows/gpub-admin2.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Only server admins
+        run: |
+          set -e
+          python3 - <<'PY'
+          import os
+          base = 'bots/Gestion publique'
+
+          def patch(rel, pairs):
+              p = os.path.join(base, rel)
+              s = open(p, encoding='utf-8').read()
+              for old, new in pairs:
+                  assert old in s, (rel, old[:70])
+                  s = s.replace(old, new)
+              open(p, 'w', encoding='utf-8').write(s)
+
+          patch('src/owner.js', [
+              ("const isStaff = (userId) => owners.isOwner(userId) || buyers.isBuyer(userId);\nconst isServerAdmin",
+               "const isServerAdmin"),
+              ("  if (isStaff(message.author.id) || isServerAdmin(message.member, message.author.id)) return 0;",
+               "  if (isServerAdmin(message.member, message.author.id)) return 0;"),
+              ("  if (!isStaff(message.author.id) && !isServerAdmin(message.member, message.author.id)) return;",
+               "  if (!isServerAdmin(message.member, message.author.id)) return;"),
+              ("  if (!isStaff(interaction.user.id) && !isServerAdmin(interaction.member, interaction.user.id)) return interaction.reply",
+               "  if (!isServerAdmin(interaction.member, interaction.user.id)) return interaction.reply"),
+          ])
+
+          patch('src/utility.js', [
+              ("const allowed = (member, perm) =>\n  owners.isOwner(member.id) || buyers.isBuyer(member.id) || member.permissions.has(P.Administrator) || member.permissions.has(perm);",
+               "const allowed = (member, perm) =>\n  member.permissions.has(P.Administrator) || member.permissions.has(perm);"),
+          ])
+          PY
+          node --check "bots/Gestion publique/src/owner.js"
+          node --check "bots/Gestion publique/src/utility.js"
+          if grep -n "isStaff" "bots/Gestion publique/src/owner.js"; then echo 'isStaff restant'; exit 1; fi
+          rm .github/workflows/gpub-admin2.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A "bots/Gestion publique" .github/workflows/gpub-admin2.yml
+          git commit -m "Gestion publique: retire les privileges owner/buyer restants"
+          git push
