@@ -1,0 +1,57 @@
+name: gpub-noserverlist
+
+on:
+  push:
+    paths:
+      - '.github/workflows/gpub-noserverlist.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Remove serverlist
+        run: |
+          set -e
+          python3 - <<'PY'
+          import os
+          base = 'bots/Gestion publique'
+
+          def patch(rel, pairs):
+              p = os.path.join(base, rel)
+              s = open(p, encoding='utf-8').read()
+              for old, new in pairs:
+                  assert old in s, (rel, old[:70])
+                  s = s.replace(old, new)
+              open(p, 'w', encoding='utf-8').write(s)
+
+          patch('src/container.js', [
+              ("      { name: '+serverlist', desc: 'Affiche la liste de tous les serveurs où le bot se trouve' },\n", ''),
+          ])
+          patch('src/owner.js', [
+              ("'prefix', 'serverlist', 'settings',", "'prefix', 'settings',"),
+              ("    case 'serverlist': return message.channel.send(renderServerList(message.client));\n", ''),
+          ])
+          patch('src/aliases.js', [
+              ("  serverlist: ['servers', 'sl'],\n", ''),
+          ])
+          patch('README.md', [
+              ("`+permdesac`, `+serverlist`, `+settings`.", "`+permdesac`, `+settings`."),
+              ("### Owner (10, réservé aux owners et buyers)", "### Owner (9, réservé aux owners et buyers)"),
+              ("## Commandes (111 en préfixe", "## Commandes (110 en préfixe"),
+          ])
+          PY
+          node --check "bots/Gestion publique/src/container.js"
+          node --check "bots/Gestion publique/src/owner.js"
+          node --check "bots/Gestion publique/src/aliases.js"
+          rm .github/workflows/gpub-noserverlist.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A "bots/Gestion publique" .github/workflows/gpub-noserverlist.yml
+          git commit -m "Gestion publique: retire la commande serverlist"
+          git push
