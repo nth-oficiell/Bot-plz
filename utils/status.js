@@ -8,7 +8,6 @@ const runner = require('./runner');
 
 const LEVELS = { ok: 0, minor: 1, major: 2 };
 const IMPACT = ['Aucun', 'Mineur', 'Majeur'];
-const COLORS = [0x57f287, 0xfee75c, 0xed4245];
 
 async function runChecks(client, guild) {
   const r = [];
@@ -24,7 +23,7 @@ async function runChecks(client, guild) {
   const ping = client.ws.ping;
   add('Passerelle', ping < 0 ? 'major' : ping > 600 ? 'minor' : 'ok', ping < 0 ? 'connexion indisponible' : `${ping} ms`);
 
-  const expected = data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended);
+  const expected = data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended && !runner.inMaintenance(s));
   const down = expected.filter(s => !runner.isRunning(s.id));
   if (!expected.length) add('Bots clients', 'ok', 'aucun bot actif');
   else if (!down.length) add('Bots clients', 'ok', `${expected.length}/${expected.length} en ligne`);
@@ -94,7 +93,7 @@ function reportPayload(results) {
     text(`-# ${id} | ${stamp}`),
     row(new ButtonBuilder().setCustomId('verifapi_refresh').setLabel('Relancer le test').setStyle(ButtonStyle.Secondary))
   );
-  return { components: [box(parts).setAccentColor(COLORS[worst])], flags: MessageFlags.IsComponentsV2 };
+  return { components: [box(parts)], flags: MessageFlags.IsComponentsV2 };
 }
 
 module.exports = { runChecks, reportPayload };

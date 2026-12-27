@@ -7,9 +7,9 @@ const {
 const V2 = MessageFlags.IsComponentsV2;
 const td = content => new TextDisplayBuilder().setContent(content);
 const sep = () => new SeparatorBuilder();
-const ephemeral = content => ({ content, flags: MessageFlags.Ephemeral });
+const ephemeral = content => ({ components: [new ContainerBuilder().addTextDisplayComponents(td(content))], flags: V2 | MessageFlags.Ephemeral });
 
-const TYPES = { Playing: ActivityType.Playing, Listening: ActivityType.Listening, Watching: ActivityType.Watching, Competing: ActivityType.Competing };
+const TYPES = { Custom: ActivityType.Custom, Playing: ActivityType.Playing, Listening: ActivityType.Listening, Watching: ActivityType.Watching, Competing: ActivityType.Competing };
 const TYPE_LABEL = { Playing: 'En jeu', Streaming: 'En stream', Listening: 'En écoute', Watching: 'Regarde', Competing: 'En compétition' };
 const PRESENCE_LABEL = { online: 'En ligne', idle: 'Inactif', dnd: 'Ne pas déranger', invisible: 'Hors ligne' };
 const PRESENCE_EMOJI = { online: '🟢', idle: '🟡', dnd: '🔴', invisible: '⚫' };
@@ -35,6 +35,7 @@ function applyStatus(client, st) {
   const activities = [];
   if (st.text) {
     if (st.type === 'Streaming') activities.push({ name: st.text, type: ActivityType.Streaming, url: 'https://www.twitch.tv/discord' });
+    else if (st.type === 'Custom') activities.push({ name: 'Custom Status', state: st.text, type: TYPES.Custom });
     else activities.push({ name: st.text, type: TYPES[st.type] ?? ActivityType.Playing });
   }
   try { client.user.setPresence({ status: st.presence, activities }); } catch (e) { console.error('[status]', e); }
@@ -53,6 +54,7 @@ function syncRotation(client) {
   const id = client.user?.id || 'client';
   const order = ['Playing', 'Listening', 'Watching', 'Competing'];
   timers.set(id, setInterval(() => {
+    if (client.ws.destroyed) return stopRotation(client); // bot arrêté ou redémarré
     const st = state(client).status;
     st.type = order[(order.indexOf(st.type) + 1) % order.length];
     applyStatus(client, st);
@@ -61,8 +63,11 @@ function syncRotation(client) {
 }
 
 function start(client) {
-  const st = state(client).status;
-  applyStatus(client, st);
+  const bc = state(client), cfg = (client.config || {}).status, seen = JSON.stringify(cfg || null);
+  // Statut changé sur le site depuis le dernier démarrage : il remplace celui gardé ici.
+  if (cfg && bc.seen && bc.seen !== seen) Object.assign(bc.status, { presence: cfg.presence || 'online', type: cfg.type || 'Watching', text: cfg.text || '' });
+  if (bc.seen !== seen) { bc.seen = seen; client.saveDB?.(); }
+  applyStatus(client, bc.status);
   syncRotation(client);
   // Le manager applique son statut juste apres le demarrage : on remet celui choisi ensuite.
   const t = setTimeout(() => { try { applyStatus(client, state(client).status); } catch {} }, 2000);
@@ -164,13 +169,14 @@ async function handleInteraction(i, client) {
 async function handleModal(i, client) {
   const kind = i.customId.split(':')[1];
   const f = i.fields;
+  await i.deferUpdate(); // changer l'avatar, la bannière ou le nom peut dépasser 3 secondes
   try {
     if (kind === 'bio') await client.application.edit({ description: f.getTextInputValue('bio') });
     else if (kind === 'name') await client.user.setUsername(f.getTextInputValue('name'));
     else if (kind === 'avatar' || kind === 'banner') {
       const file = f.getUploadedFiles('file')?.first();
-      if (!file) return i.reply(ephemeral('Aucun fichier reçu.'));
-      if (file.contentType && !file.contentType.startsWith('image/')) return i.reply(ephemeral('Le fichier doit être une image.'));
+      if (!file) return i.followUp(ephemeral('Aucun fichier reçu.'));
+      if (file.contentType && !file.contentType.startsWith('image/')) return i.followUp(ephemeral('Le fichier doit être une image.'));
       if (kind === 'avatar') await client.user.setAvatar(file.url);
       else await client.user.setBanner(file.url);
     } else if (kind === 'status') {
@@ -184,9 +190,9 @@ async function handleModal(i, client) {
       client.saveDB?.();
     }
   } catch (e) {
-    return i.reply(ephemeral(`Modification impossible : ${e.message || 'erreur inconnue'}`));
+    return i.followUp(ephemeral(`Modification impossible : ${e.message || 'erreur inconnue'}`));
   }
-  return i.update(render(client));
+  return i.editReply(render(client));
 }
 
 module.exports = { open, handleInteraction, handleModal, render, start, stopRotation, applyStatus, state };

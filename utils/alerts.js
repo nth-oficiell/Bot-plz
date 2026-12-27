@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { data, save } = require('./db');
 const config = require('../config');
+const { text, v2 } = require('./ui');
 
 const ALIVE = path.join(__dirname, '..', 'data', 'vivant.json');
 const GAP = 10 * 60000; // un redémarrage normal prend bien moins
@@ -21,7 +22,7 @@ function setPrefs(uid, body) {
 const isOwner = id => (config.ownerIds || []).map(String).includes(String(id));
 const label = s => `${s.name ? `**${s.name}**` : `**${s.product}**`} (n°${s.id})`;
 
-// Un seul message par personne, même si dix bots tombent ensemble. Pas de panneau : le texte se lit sur l'écran verrouillé.
+// Un seul message par personne, même si dix bots tombent ensemble.
 function message(kind, subs, owner) {
   const list = subs.slice(0, 15).map(s => `• ${label(s)}`).join('\n') + (subs.length > 15 ? `\n• et ${subs.length - 15} autres` : '');
   const many = subs.length > 1;
@@ -33,7 +34,7 @@ function message(kind, subs, owner) {
 
 async function dm(manager, uid, content) {
   const user = await manager.users.fetch(String(uid));
-  await user.send({ content, allowedMentions: { parse: [] } });
+  await user.send({ ...v2([text(content)]), allowedMentions: { parse: [] } });
 }
 
 async function notify(manager, kind, subs) {

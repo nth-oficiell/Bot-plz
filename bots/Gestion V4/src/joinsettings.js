@@ -4,7 +4,7 @@ const {
 } = require('discord.js');
 const store = require('./store');
 const settings = require('./settings');
-const { td, sep, V2, GRAY, ephemeral, short, paragraph, modal, radio, parseUrl, parseColor, ContainerBuilder } = require('./ui');
+const { td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, parseColor, ContainerBuilder } = require('./ui');
 
 const KEY = 'join';
 const MSG = () => ({ type: null, content: '', embed: null, del: 0 });
@@ -53,7 +53,7 @@ function replaceVars(str, member) {
 
 function renderVariables(guildId) {
   const list = VARIABLES.map(([n, d]) => `• \`${n}\`\n└ ${d}`).join('\n');
-  const c = new ContainerBuilder().setAccentColor(GRAY)
+  const c = new ContainerBuilder()
     .addTextDisplayComponents(td('## Variables'))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(list))
@@ -76,7 +76,7 @@ function toEmbed(d, member, preview = false) {
   if (d.thumbnail) safe(() => e.setThumbnail(r(d.thumbnail)));
   if (d.image) safe(() => e.setImage(r(d.image)));
   if (d.timestamp) e.setTimestamp();
-  e.setColor(d.color ?? 0x99AAB5);
+  e.setColor(d.color ?? null);
   for (const f of d.fields || []) safe(() => e.addFields({ name: r(f.name).slice(0, 256), value: r(f.value).slice(0, 1024), inline: !!f.inline }));
   if (preview && !hasContent(d)) e.setDescription('*Embed vide, utilise le menu ci-dessous pour le modifier.*');
   return e;
@@ -125,7 +125,7 @@ function render(sess, guild) {
     '**Suppression automatique MP**', delLine(d.dm),
   ].join('\n');
 
-  const c = new ContainerBuilder().setAccentColor(GRAY)
+  const c = new ContainerBuilder()
     .addTextDisplayComponents(td("## Paramètres d'arrivée"))
     .addTextDisplayComponents(td(`Pour le message de bienvenue **normal** ou **embed**, vous pouvez utiliser les variables présentes dans la commande \`${prefixOf(guild.id)}variables\`.`))
     .addSeparatorComponents(sep())

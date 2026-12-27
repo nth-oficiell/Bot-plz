@@ -33,13 +33,13 @@ module.exports = {
         ephemeral: true
       }));
     }
-    const lines = subs.slice(0, 40).map(s => {
+    const lines = subs.slice(0, 25).map(s => {
       const running = runner.isRunning(s.id);
       const expired = Number(s.expiresAt) && Number(s.expiresAt) <= Date.now();
       const state = expired ? 'expiré' : running ? 'en ligne' : s.token ? 'arrêté' : 'sans token';
       return `**#${s.id}** · ${s.product} · <@${s.ownerId}>\n-# ${s.name ?? 'Non setup'} · ${state} · expire <t:${Math.floor((Number(s.expiresAt) || Date.now()) / 1000)}:R>`;
     });
-    if (subs.length > 40) lines.push(`-# … et ${subs.length - 40} autre(s)`);
+    if (subs.length > 25) lines.push(`-# … et ${subs.length - 25} autre(s)`);
     return i.reply(ui.payload({
       title: `Bots donnés (${subs.length})`,
       body: lines.join('\n'),

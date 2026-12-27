@@ -5,7 +5,7 @@ const store = require('./store');
 const settings = require('./settings');
 const permctx = require('./permctx');
 const { payload } = require('./core');
-const { GRAY, sep, V2, td, ContainerBuilder } = require('./ui');
+const { sep, V2, td, ContainerBuilder } = require('./ui');
 
 const KEY = 'perms';
 const CONFIGS_KEY = 'permconfigs';
@@ -159,7 +159,7 @@ async function deny(message, cmd, verdict) {
 
 // ---------- Affichages ----------
 const container = (parts, rows = []) => {
-  const c = new ContainerBuilder().setAccentColor(GRAY);
+  const c = new ContainerBuilder();
   parts.forEach((p) => {
     if (p === '---') c.addSeparatorComponents(sep());
     else c.addTextDisplayComponents(td(p));

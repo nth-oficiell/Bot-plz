@@ -4,7 +4,7 @@ const {
 const store = require('./store');
 const settings = require('./settings');
 const logs = require('./logs');
-const { td, sep, V2, GRAY, ContainerBuilder } = require('./ui');
+const { td, sep, V2, ContainerBuilder } = require('./ui');
 const { payload } = require('./core');
 
 const KEY = 'raid';
@@ -290,7 +290,7 @@ async function onMessage(message) {
 
 // ---------- Panneaux ----------
 const plainPanel = (children, rows = []) => {
-  const c = new ContainerBuilder().setAccentColor(GRAY);
+  const c = new ContainerBuilder();
   for (const x of children) c.addTextDisplayComponents(td(x));
   for (const r of rows) c.addActionRowComponents(r);
   c.addSeparatorComponents(sep());
@@ -308,7 +308,7 @@ function renderSecur(guild, userId, prefix = '+') {
     new ButtonBuilder().setCustomId(`ar_secon:${userId}`).setLabel('Tout activer').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(`ar_secoff:${userId}`).setLabel('Tout désactiver').setStyle(ButtonStyle.Secondary),
   );
-  const c = new ContainerBuilder().setAccentColor(GRAY)
+  const c = new ContainerBuilder()
     .addTextDisplayComponents(td('## Panel des sécurités'))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(lines.join('\n')))

@@ -1,4 +1,4 @@
-const { P, fail, hasPerm } = require('../slash-core');
+const { P, fail, hasPerm, roleAbove } = require('../slash-core');
 const invites = require('../invites');
 
 const defs = {};
@@ -85,6 +85,7 @@ defs.recompenses = {
       if (a === 'ajouter') {
         if (!n || !role) return say('Donne le nombre et le rôle : `+recompenses ajouter 5 @rôle`.', true);
         if (role.managed || role.position >= i.guild.members.me.roles.highest.position) return say('Je ne peux pas donner ce rôle (il est au-dessus du mien).', true);
+        if (roleAbove(i, role)) return say('Ce rôle est au-dessus ou égal à ton rôle le plus haut.', true);
         d.rewards = d.rewards.filter(r => r.n !== n).concat({ n, role: role.id }).slice(0, 20);
       } else d.rewards = d.rewards.filter(r => (n ? r.n !== n : true) && (role ? r.role !== role.id : true) && (n || role));
       require('../store').save();

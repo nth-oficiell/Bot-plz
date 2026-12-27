@@ -224,7 +224,14 @@ async function updateTop(client, guildId) {
   const top = g.top;
   try {
     const channel = await client.channels.fetch(top.channelId);
-    await channel.messages.edit(top.messageId, topView(guildId));
+    await channel.messages.edit(top.messageId, topView(guildId)).catch(async e => {
+      // Discord limite les modifications d'un message de plus d'une heure : on le remplace par un nouveau.
+      if (e.code !== 30046) throw e;
+      const old = top.messageId;
+      top.messageId = (await channel.send(topView(guildId))).id;
+      save();
+      await channel.messages.delete(old).catch(() => {});
+    });
   } catch (e) {
     // Message ou salon supprime : on arrete de le mettre a jour.
     if (e.code !== 10008 && e.code !== 10003) throw e;
@@ -316,8 +323,8 @@ async function spin(i, sub) {
       ? 'Retrouve-le dans `/mybots` sur le bot manager.'
       : 'Sur le bot manager, fais `/changetoken` pour le démarrer, puis `/mybots` pour le gérer.'
   ];
-  await i.user.send(box(lines)).catch(() => {});
-  await answer(lines);
+  // Ensemble : attendre le message privé avant de répondre pouvait dépasser les 3 secondes de Discord.
+  await Promise.all([answer(lines), i.user.send(box(lines)).catch(() => {})]);
 }
 
 module.exports = { PRIZES, conf, wheelBots, PING_ROLE, EMO, box, secret, guild, save, isOwner, dropView, wheelView, sendDrop, tick, claim, spin, sendQuiz, answerQuiz, topView, COST, HOUR, QUIZ_HOURS };

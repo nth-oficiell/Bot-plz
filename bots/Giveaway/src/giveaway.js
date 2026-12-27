@@ -287,9 +287,15 @@ async function fetchReactionUsers(guild, gw) {
   if (!msg) return null;
   const reaction = msg.reactions?.cache?.find((r) => emojiMatches(r.emoji, gw.emoji));
   if (!reaction) return [];
-  const users = await reaction.users.fetch().catch(() => null);
-  if (!users) return null;
-  return [...users.values()].filter((u) => !u.bot).map((u) => u.id);
+  // Discord donne 100 personnes par page : on lit toutes les pages, sinon les autres ne peuvent pas gagner.
+  const ids = [];
+  for (let after; ;) {
+    const users = await reaction.users.fetch({ limit: 100, after }).catch(() => null);
+    if (!users) return null;
+    for (const u of users.values()) if (!u.bot) ids.push(u.id);
+    if (users.size < 100) return ids;
+    after = users.lastKey();
+  }
 }
 
 async function refreshMessage(guild, gw) {
@@ -311,7 +317,7 @@ async function announce(guild, gw, winners, { reroll = false } = {}) {
       body,
       rows: gw.messageId ? [linkRow('Voir le giveaway', link(gw))] : [],
     }),
-    allowedMentions: { parse: [], users: winners }
+    allowedMentions: { parse: [], users: winners.slice(0, 100) } // Discord refuse plus de 100 mentions
   }).catch((e) => console.error('[giveaway] annonce impossible :', e.message));
 }
 
@@ -443,6 +449,7 @@ async function tick(client) {
   d.list = d.list.filter((g) => !(g.ended && g.endedAt && now - g.endedAt > KEEP_ENDED_MS));
   if (d.list.length !== before) save();
   for (const gw of d.list) {
+    if (!client.guilds.cache.has(gw.guildId)) continue; // bot retiré du serveur : rien à terminer
     if (!gw.ended && !gw.paused && gw.endAt <= now) {
       await endGiveaway(client, gw).catch((e) => console.error('[giveaway] fin impossible :', e.message));
     }
@@ -452,7 +459,11 @@ async function tick(client) {
 let timer = null;
 function start(client) {
   if (timer) return;
-  timer = setInterval(() => tick(client).catch((e) => console.error('[giveaway]', e)), TICK_MS);
+  timer = setInterval(() => {
+    // Bot arrêté ou redémarré : sinon l'ancien minuteur termine les giveaways une 2e fois et écrase la nouvelle liste.
+    if (client.ws.destroyed) return clearInterval(timer);
+    tick(client).catch((e) => console.error('[giveaway]', e));
+  }, TICK_MS);
   setTimeout(() => tick(client).catch((e) => console.error('[giveaway]', e)), 3000);
 }
 

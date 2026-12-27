@@ -78,7 +78,8 @@ async function blackjack(ctx) {
     return `${table(false)}\n\n${result}`;
   };
   if (total(you) === 21) return send(ctx.message, 'Blackjack', finish());
-  const msg = await send(ctx.message, 'Blackjack', table(true), buttons());
+  // Message refusé par Discord : la mise est rendue, sinon le joueur reste bloqué « en partie ».
+  const msg = await send(ctx.message, 'Blackjack', table(true), buttons()).catch(e => { settle({ [ctx.me]: bet }); throw e; });
   listen(msg, 60000, async (i, collector) => {
     if (i.user.id !== ctx.me) return whisper(i, 'Refusé', "Ce n'est pas ta partie.");
     if (collector.ended) return;
@@ -118,7 +119,8 @@ async function duel(ctx, title, start) {
     if (i.customId === 'no') return i.update(view(title, 'Duel refusé.'));
     const l = lock(client, gid, [me, target.id], bet);
     if (l.error) return i.update(view(title, l.error));
-    await start({ i, msg, bet, settle: l.settle, a: me, b: target.id });
+    // Si le début échoue, les deux mises sont rendues (settle ne paie qu'une fois).
+    try { await start({ i, msg, bet, settle: l.settle, a: me, b: target.id }); } catch (e) { l.settle({ [me]: bet, [target.id]: bet }); throw e; }
   }, async reason => { if (reason !== 'done') await msg.edit(view(title, 'Demande expirée.')); });
 }
 

@@ -1,5 +1,5 @@
 const { ActionRowBuilder, StringSelectMenuBuilder } = require('discord.js');
-const { P, hasModAccess, parseDuration, fmtDuration, payload, GRAY, sep, V2, td, ContainerBuilder } = require('./core');
+const { P, hasModAccess, parseDuration, fmtDuration, payload, sep, V2, td, ContainerBuilder } = require('./core');
 const giveaway = require('./giveaway');
 
 const NO_MENTIONS = { parse: [] };
@@ -69,7 +69,7 @@ function buildPanel(guild, customId, disabled = false) {
       .setPlaceholder('Veuillez choisir une option')
       .setOptions(MENU_OPTIONS)
   );
-  const c = new ContainerBuilder().setAccentColor(GRAY)
+  const c = new ContainerBuilder()
     .addTextDisplayComponents(td('## Settings Giveaway'))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(lines.join('\n')))

@@ -1,6 +1,6 @@
 {
   "intents": ["Guilds", "GuildMembers", "GuildMessages", "MessageContent", "GuildVoiceStates"],
-  "partials": [],
+  "partials": ["GuildMember"],
   "defaults": { "prefix": "S?" },
   "defaultStatus": { "type": "Watching", "text": "S?help | S?u", "presence": "online" }
 }

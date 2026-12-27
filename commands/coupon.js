@@ -1,7 +1,7 @@
 const { SlashCommandBuilder } = require('discord.js');
 const config = require('../config');
 const { data, save } = require('../utils/db');
-const { text, sep, ts, v2e } = require('../utils/ui');
+const { text, sep, ts, fit, v2e } = require('../utils/ui');
 const S = require('../utils/shop');
 
 const label = c => `${S.normalizeCode(c.code)} : ${c.type === 'percent' ? `-${Number(c.value)}%` : `-${S.fmt(c.value)}`}`;
@@ -111,7 +111,7 @@ module.exports = {
       text('## Codes promo'),
       sep(),
       text(list.length
-        ? list.slice(0, 50).map(c => `- ${label(c)} · ${c.uses || 0}/${c.maxUses > 0 ? c.maxUses : '∞'}${c.expiresAt ? ` · expire <t:${Math.floor(c.expiresAt / 1000)}:R>` : ''} · ${status(c)}`).join('\n')
+        ? fit(list.map(c => `- ${label(c)} · ${c.uses || 0}/${c.maxUses > 0 ? c.maxUses : '∞'}${c.expiresAt ? ` · expire <t:${Math.floor(c.expiresAt / 1000)}:R>` : ''} · ${status(c)}`))
         : '*Aucun code promo pour le moment.*')
     ]));
   }

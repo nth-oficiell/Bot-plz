@@ -83,7 +83,7 @@ function autoPayload(m) {
 async function publish(i) {
   const d = data(i.guild.id);
   const m = d.draft;
-  const fail = (t) => i.editReply(t);
+  const fail = (t) => i.editReply({ components: [new ContainerBuilder().addTextDisplayComponents(td(t))], flags: V2, allowedMentions: NONE });
   await i.deferReply({ flags: MessageFlags.Ephemeral });
   if (!m.options.length) return fail('Ajoute au moins une option avant de valider.');
   if (m.options.some((o) => !usable(i.guild.roles.cache.get(o.roleId)))) return fail('Un des rôles n\'est plus donnable (supprimé, au-dessus du bot ou avec une permission sensible).');
@@ -108,7 +108,7 @@ async function publish(i) {
     if (m.type === 'reaction') for (const o of m.options) await sent.react(o.emoji);
     d.menus[sent.id] = structuredClone(m);
     store.save();
-    return i.editReply('Rolemenu créé');
+    return i.editReply({ components: [new ContainerBuilder().addTextDisplayComponents(td('Rolemenu créé'))], flags: V2, allowedMentions: NONE });
   } catch (e) {
     return fail(`Impossible d'envoyer le rolemenu : ${e.message}`);
   }
@@ -195,11 +195,11 @@ async function openWithImage(message) {
   const got = await message.channel.awaitMessages({ filter: (x) => x.author.id === message.author.id, max: 1, time: 120_000 }).catch(() => null);
   const reply = got?.first();
   const d = data(message.guild.id);
-  if (!reply) { ask?.delete().catch(() => {}); return message.channel.send({ content: 'Temps écoulé : relance `+msgrole`.', allowedMentions: NONE }).catch(() => {}); }
+  if (!reply) { ask?.delete().catch(() => {}); return message.channel.send({ components: [new ContainerBuilder().addTextDisplayComponents(td('Temps écoulé : relance `+msgrole`.'))], flags: V2, allowedMentions: NONE }).catch(() => {}); }
   const att = reply.attachments.find((a) => a.contentType?.startsWith('image/'));
   const url = att?.url || (reply.content.match(/https:\/\/\S+/) || [])[0] || '';
   d.draft.image = /^non$/i.test(reply.content.trim()) ? '' : url;
-  if (!d.draft.image && !/^non$/i.test(reply.content.trim())) return message.channel.send({ content: 'Je n’ai pas trouvé d’image dans ton message : relance `+msgrole`.', allowedMentions: NONE }).catch(() => {});
+  if (!d.draft.image && !/^non$/i.test(reply.content.trim())) return message.channel.send({ components: [new ContainerBuilder().addTextDisplayComponents(td('Je n’ai pas trouvé d’image dans ton message : relance `+msgrole`.'))], flags: V2, allowedMentions: NONE }).catch(() => {});
   store.save();
   ask?.delete().catch(() => {});
   return open(message);
@@ -258,6 +258,7 @@ async function onBuilder(i) {
     const v = (k = 'v') => f.getTextInputValue(k).trim();
     const addItem = (item) => {
       if (costOf([...m.container, item]) > MAX_COST) return err(`Limite de ${MAX_COST} composants atteinte.`);
+      if ([...m.container, item].reduce((n, x) => n + (x.content?.length || 0), 0) > 3800) return err('Limite de 3800 caractères de texte atteinte.');
       m.container.push(item);
       return refresh();
     };
@@ -369,7 +370,7 @@ async function onInteraction(i) {
   const picked = menu.options.filter((o) => ids.includes(o.id));
   const text = await apply(i.member, menu, picked, menu.style).catch(() => 'Impossible de modifier tes rôles.');
   if (!i.isButton()) i.message.edit({ components: i.message.components, allowedMentions: NONE }).catch(() => {});
-  return i.editReply({ content: text, allowedMentions: NONE });
+  return i.editReply({ components: [new ContainerBuilder().addTextDisplayComponents(td(text))], flags: V2, allowedMentions: NONE });
 }
 
 async function onReaction(reaction, user, added) {

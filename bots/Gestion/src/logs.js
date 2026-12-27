@@ -1,5 +1,5 @@
 const store = require('./store');
-const { td, sep, V2, ContainerBuilder } = require('./ui');
+const { td, cut, sep, V2, ContainerBuilder } = require('./ui');
 
 // Types de salons de logs configurables (commandes de la catégorie Logs)
 const TYPES = {
@@ -23,7 +23,7 @@ const COLORS = {};
 
 function card(title, body) {
   const c = new ContainerBuilder();
-  c.addTextDisplayComponents(td(`## ${require('./icons')(title)}`)).addSeparatorComponents(sep()).addTextDisplayComponents(td(String(body || '')));
+  c.addTextDisplayComponents(td(`## ${require('./icons')(title)}`)).addSeparatorComponents(sep()).addTextDisplayComponents(td(cut(body || '', 3900 - String(title).length)));
   return { components: [c], flags: V2 };
 }
 

@@ -1,5 +1,5 @@
 const { ChannelType } = require('discord.js');
-const { P, fail, respond, hasModAccess } = require('../slash-core');
+const { P, fail, respond, hasModAccess, roleAbove } = require('../slash-core');
 const logs = require('../logs');
 const voice = require('../voice');
 const permissions = require('../permissions');
@@ -373,6 +373,7 @@ defs.voiceroles = {
     if (action === 'add') {
       if (role.managed || role.id === i.guild.id) return fail(i, 'Ce rôle ne peut pas être attribué.');
       if (!role.editable) return fail(i, "Ce rôle est au-dessus de mon rôle le plus haut : je ne peux pas l'attribuer.");
+      if (roleAbove(i, role)) return fail(i, 'Ce rôle est au-dessus ou égal à ton rôle le plus haut.');
       if (st.voiceroles.includes(role.id)) return fail(i, 'Ce rôle est déjà un voicerole.');
       st.voiceroles.push(role.id);
       voice.save();

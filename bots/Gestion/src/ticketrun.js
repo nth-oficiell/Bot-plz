@@ -7,7 +7,7 @@ const permctx = require('./permctx');
 const { td, V2, ephemeral, paragraph, modal, ContainerBuilder } = require('./ui');
 
 const NO_MENTIONS = { parse: [] };
-const plain = (content) => ({ content, allowedMentions: NO_MENTIONS });
+const plain = (content) => ({ components: [new ContainerBuilder().addTextDisplayComponents(td(content))], flags: V2, allowedMentions: NO_MENTIONS });
 const box = (text, rows = []) => {
   const c = new ContainerBuilder().addTextDisplayComponents(td(text));
   for (const r of rows) c.addActionRowComponents(r);
@@ -33,6 +33,8 @@ async function sendLog(guild, option, payload, files) {
 
 /* ----------------------------------- Ouverture ----------------------------------- */
 
+const opening = new Set(); // ouvertures en cours : un double clic ne crée pas deux tickets
+
 async function openTicket(interaction, optionId, motif) {
   const guild = interaction.guild;
   const d = T.get(guild.id);
@@ -49,7 +51,10 @@ async function openTicket(interaction, optionId, motif) {
     if (t.userId === member.id && !t.closed) return reply(`Vous avez déjà un ticket ouvert : <#${cid}>`);
   }
 
-  if (!interaction.deferred && !interaction.replied) await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const key = `${guild.id}:${member.id}`;
+  if (opening.has(key)) return reply('Votre ticket est déjà en cours de création.');
+  opening.add(key);
+  if (!interaction.deferred && !interaction.replied) await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch((e) => { opening.delete(key); throw e; });
 
   const me = guild.members.me;
   const parentId = [o.category, d.settings.defaultCategory].find((id) => id && guild.channels.cache.get(id)?.type === ChannelType.GuildCategory);
@@ -68,6 +73,8 @@ async function openTicket(interaction, optionId, motif) {
     });
   } catch (e) {
     return reply(`Impossible de créer le ticket : ${e.message}`);
+  } finally {
+    opening.delete(key);
   }
 
   d.tickets[channel.id] = { userId: member.id, optionId: o.id, claimedBy: null, createdAt: Date.now(), closed: false, motif: motif || null };
@@ -122,7 +129,7 @@ async function applyClaim(channel, d, option, claimerId, on) {
   if (mode === 'off') return;
   const key = mode === 'mute' ? 'SendMessages' : 'ViewChannel';
   for (const r of validRoles(channel.guild, option?.accessRoles)) {
-    await channel.permissionOverwrites.edit(r, { [key]: on ? false : null }).catch(() => {});
+    await channel.permissionOverwrites.edit(r, { [key]: !on }).catch(() => {});
   }
   await channel.permissionOverwrites.edit(claimerId, on ? { ViewChannel: true, SendMessages: true, ReadMessageHistory: true } : { ViewChannel: null, SendMessages: null, ReadMessageHistory: null }).catch(() => {});
 }

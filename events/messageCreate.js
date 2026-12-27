@@ -1,5 +1,5 @@
 const { Events } = require('discord.js');
-const { data } = require('../utils/db');
+const { data, save } = require('../utils/db');
 const { text, sep, v2 } = require('../utils/ui');
 const shop = require('../handlers/shop');
 const op = require('../utils/op');
@@ -24,6 +24,7 @@ module.exports = {
     } catch (e) {
       console.error(e);
       order.status = 'awaiting_proof';
+      save();
       await msg.channel.send(v2([text("Impossible de transmettre la preuve pour le moment. Réessayez plus tard.")])).catch(() => {});
     }
   }

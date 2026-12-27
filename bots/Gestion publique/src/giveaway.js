@@ -269,7 +269,10 @@ async function tick(client) {
 
 function start(client) {
   if (timer) return;
-  timer = setInterval(() => tick(client).catch((e) => console.error('[giveaway]', e)), TICK_MS);
+  const mine = timer = setInterval(() => {
+    if (!client.token || client.ws?.destroyed) return clearInterval(mine); // bot arrêté ou relancé
+    tick(client).catch((e) => console.error('[giveaway]', e));
+  }, TICK_MS);
   setTimeout(() => tick(client).catch((e) => console.error('[giveaway]', e)), 3000);
 }
 

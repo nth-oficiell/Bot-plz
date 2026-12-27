@@ -37,6 +37,8 @@ const TEMPLATE_CHECK_MS = 10000;
 // Derniere empreinte du modele appliquee aux copies, par produit.
 const templateHashes = new Map();
 let templatesSyncing = false;
+// Vrai dès que le bot Manager est arrêté : plus aucun bot client ne démarre.
+let closed = false;
 
 function templateDir(product) {
   return products.templateDir(product);
@@ -191,6 +193,7 @@ function killClient(client) {
 
 async function start(sub) {
   if (!sub) return { ok: false, error: 'Bot introuvable.' };
+  if (closed) return { ok: false, superseded: true, error: 'Le manager est arrêté.' };
   const id = Number(sub.id);
   stop(id);
   if (!sub.token) return { ok: false, error: 'Aucun token.' };
@@ -204,7 +207,7 @@ async function start(sub) {
   cancelled.catch(() => {});
   cancels.set(id, cancelStart);
   const supersededError = { ok: false, superseded: true, error: 'Démarrage remplacé par un autre.' };
-  const isCurrent = () => generations.get(id) === gen;
+  const isCurrent = () => !closed && generations.get(id) === gen;
   let client;
   let readyTimer = null;
   const drop = () => {
@@ -330,11 +333,13 @@ function stop(id) {
 }
 
 function stopAll() {
+  closed = true;
   for (const id of [...running.keys()]) stop(id);
 }
 
 async function startAll() {
   for (const s of store.list()) {
+    if (closed) return;
     if (!s.token || s.disabled) continue;
     if (Number(s.expiresAt) && Number(s.expiresAt) <= Date.now()) continue;
     if (!products.isAllowed(s.product)) continue;

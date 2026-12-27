@@ -3,7 +3,7 @@ const {
   MediaGalleryBuilder, MediaGalleryItemBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle
 } = require('discord.js');
 const { COLORS, payload, resolveChannel, parseHex, validUrl } = require('../core');
-const { td, sep, V2 } = require('../ui');
+const { td, sep, V2, textBox } = require('../ui');
 
 const REACTIONS = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣'];
 const can = (ctx, perm) => ctx.can([perm], { mod: true });
@@ -87,7 +87,8 @@ function parseEmbed(ctx, text) {
 }
 
 function buildEmbed(o, author) {
-  const c = new ContainerBuilder().setAccentColor(o.color);
+  const c = new ContainerBuilder();
+  if (o.color !== null) c.setAccentColor(o.color); // couleur choisie dans la commande
   const head = o.title ? `## ${o.title}` : null;
   if (o.thumb) {
     const sec = new SectionBuilder().setThumbnailAccessory(new ThumbnailBuilder().setURL(o.thumb));
@@ -148,7 +149,7 @@ module.exports = [
       }
       if (!message) return ctx.fail(`Utilisation : \`${ctx.prefix}say [#salon] <message>\``);
       try {
-        await ch.send({ content: message.slice(0, 2000), allowedMentions: { parse: [] } });
+        await ch.send(textBox(message.slice(0, 2000)));
       } catch (e) { return ctx.fail(`Impossible d'envoyer le message : ${e.message}`); }
       if (ch.id !== ctx.channel.id) return ctx.ok('Message envoyé', `Le message a été envoyé dans <#${ch.id}>.`);
     }

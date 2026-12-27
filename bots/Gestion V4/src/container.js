@@ -11,6 +11,7 @@ const joinsettings = require('./joinsettings');
 const honeypot = require('./honeypot');
 const ghostping = require('./ghostping');
 const settings = require('./settings');
+const { ephemeral } = require('./ui');
 const config = {
   get prefix() { return settings.defaultPrefix(); },
   get helpGif() { return botconfig.get().helpGif || ''; },
@@ -83,8 +84,8 @@ function buildContainer(state, { final = false, counter = true } = {}) {
     return `attachment://${name}`;
   };
 
-  const c = new ContainerBuilder().setAccentColor(0x6366F1);
-  c.setAccentColor(state.color ?? 0x6366F1);
+  const c = new ContainerBuilder();
+  if (state.color != null) c.setAccentColor(state.color);
   if (state.spoiler) c.setSpoiler(true);
 
   for (const it of state.items) {
@@ -311,7 +312,7 @@ function renderHelp(userId, key = 'home', prefix = config.prefix) {
     ? cat.commands.map((c) => `• \`${c.name}\`\n└ ${c.desc}`).join('\n')
     : 'Aucune commande pour le moment.';
 
-  const container = new ContainerBuilder().setAccentColor(0x6366F1);
+  const container = new ContainerBuilder();
   if (config.helpGif) {
     container.addMediaGalleryComponents(
       new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(config.helpGif)),
@@ -377,7 +378,6 @@ async function onMessage(message) {
   if (sent) sessions.set(sent.id, state);
 }
 
-const ephemeral = (content) => ({ content, flags: MessageFlags.Ephemeral });
 
 async function onInteraction(interaction) {
   try {

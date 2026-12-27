@@ -35,7 +35,7 @@ function rightFor(pathname) {
   if (pathname.startsWith('/api/blacklist')) return 'blacklist';
   if (pathname === '/api/errors' || pathname === '/api/errors/clear') return 'errors';
   if (pathname === '/api/sales' || pathname === '/api/refund') return 'sales';
-  if (pathname === '/api/bots' || pathname === '/api/overview' || pathname === '/api/servers' || /^\/api\/bots\/\d+(\/|$)/.test(pathname)) return 'bots';
+  if (pathname === '/api/bots' || pathname === '/api/overview' || pathname === '/api/servers' || pathname === '/api/messages' || /^\/api\/bots\/\d+(\/|$)/.test(pathname)) return 'bots';
   return null;
 }
 

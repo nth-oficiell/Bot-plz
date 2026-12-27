@@ -1,7 +1,8 @@
 const store = require('./store');
-const { td, sep, V2, GRAY, ContainerBuilder } = require('./ui');
+const { td, sep, V2, ContainerBuilder } = require('./ui');
 
-const COLORS = { blue: GRAY, green: GRAY, red: GRAY, yellow: GRAY, gray: GRAY, dark: GRAY, light: GRAY };
+// Messages sans couleur : les noms restent pour les appels existants.
+const COLORS = { blue: null, green: null, red: null, yellow: null, gray: null, dark: null, light: null };
 const EVENT_DEFAULTS = { messages: true, moderation: true, members: true };
 // Types de salons de logs configurables (commandes de la categorie Logs)
 const TYPES = {
@@ -21,7 +22,8 @@ const TYPE_CATEGORY = {
 };
 
 function card(title, body, color = COLORS.gray) {
-  const c = new ContainerBuilder().setAccentColor(color);
+  const c = new ContainerBuilder();
+  if (color != null) c.setAccentColor(color);
   c.addTextDisplayComponents(td(`## ${title}`))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(String(body || '')))

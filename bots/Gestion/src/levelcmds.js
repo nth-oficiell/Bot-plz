@@ -2,7 +2,7 @@
 // Chaque serveur a sa propre configuration.
 const { PermissionFlagsBits: P, ChannelType } = require('discord.js');
 const { parseId, resolveRole, resolveChannel, UserError, makeContext, friendlyError } = require('./levelcore');
-const { parseDuration } = require('./slash-core');
+const { parseDuration, roleAbove } = require('./slash-core');
 const levels = require('./levels');
 const warnsanctions = require('./warnsanctions');
 
@@ -140,6 +140,7 @@ const LIST = [
       const role = resolveRole(ctx.guild, ctx.args[2]);
       if (!role || role.id === ctx.guild.id) return ctx.fail('Rôle introuvable.');
       if (role.managed || !role.editable) return ctx.fail('Je ne peux pas donner ce rôle (géré par une intégration ou au-dessus de mon rôle).');
+      if (roleAbove(ctx, role)) return ctx.fail('Ce rôle est au-dessus ou égal à ton rôle le plus haut.');
       if (c.rewards.length >= 25 && !c.rewards.some(r => r.level === level)) return ctx.fail('Maximum 25 récompenses.');
       levels.setConfig(ctx.guild.id, { rewards: [...c.rewards.filter(r => r.level !== level), { level, roleId: role.id }] });
       return ctx.ok('Récompense ajoutée', `<@&${role.id}> sera donné au niveau **${level}**.`);

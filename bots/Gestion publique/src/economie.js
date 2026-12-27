@@ -69,6 +69,7 @@ async function boutique(i) {
     if (!Number.isInteger(prix) || prix < 1) return i.reply(bad('Indique un prix positif.'));
     if (role.managed || role.id === i.guildId) return i.reply(bad('Ce rôle ne peut pas être vendu.'));
     if (i.guild.members.me && role.position >= i.guild.members.me.roles.highest.position) return i.reply(bad('Ce rôle est au-dessus du mien : je ne pourrai pas le donner.'));
+    if (require('./slash-core').roleAbove(i, role)) return i.reply(bad('Ce rôle est au-dessus ou égal à ton rôle le plus haut.'));
     if (d.shop.length >= 25 && !d.shop.some(x => x.role === role.id)) return i.reply(bad('25 rôles maximum dans la boutique.'));
     d.shop = d.shop.filter(x => x.role !== role.id).concat({ role: role.id, prix }); store.save();
     return i.reply(ok(`<@&${role.id}> est en vente pour **${fmt(prix)}** pièces.`));
@@ -80,8 +81,9 @@ async function boutique(i) {
     if (member.roles.cache.has(item.role)) return i.reply(bad('Tu as déjà ce rôle.'));
     const a = acct(d, i.user.id);
     if (a.coins < item.prix) return i.reply(bad(`Il te faut **${fmt(item.prix)}** pièces, tu en as **${fmt(a.coins)}**.`));
-    try { await member.roles.add(item.role, 'Achat boutique'); } catch { return i.reply(bad('Je n’arrive pas à donner ce rôle (permissions ?).')); }
-    a.coins -= item.prix; store.save();
+    a.coins -= item.prix; // avant l'attente : deux achats en même temps ne partagent pas le même solde
+    try { await member.roles.add(item.role, 'Achat boutique'); } catch { a.coins += item.prix; return i.reply(bad('Je n’arrive pas à donner ce rôle (permissions ?).')); }
+    store.save();
     return i.reply(ok(`## Achat réussi`, `Tu as maintenant <@&${item.role}>.`, `Solde : **${fmt(a.coins)}**`));
   }
   const list = d.shop.filter(x => i.guild.roles.cache.has(x.role)).sort((a, b) => a.prix - b.prix);

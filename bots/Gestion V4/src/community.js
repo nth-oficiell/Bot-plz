@@ -2,6 +2,7 @@
 // alertes YouTube et rappel de bump Disboard. Une seule boucle (1 min) pour tout ce qui est à l'heure.
 const store = require('./store');
 const { payload, COLORS } = require('./core');
+const { textBox } = require('./ui');
 
 const KEY = 'community';
 const TZ = 'Europe/Paris';
@@ -145,7 +146,7 @@ async function runSchedules(guild, c) {
   for (const s of c.schedules) {
     if (!s.next || s.next > now) continue;
     const ch = guild.channels.cache.get(s.channelId);
-    if (ch?.isTextBased?.()) await ch.send({ content: s.text.slice(0, 2000), allowedMentions: { parse: ['roles', 'users'] } }).catch(() => {});
+    if (ch?.isTextBased?.()) await ch.send({ ...textBox(s.text.slice(0, 2000)), allowedMentions: { parse: ['roles', 'users'] } }).catch(() => {});
     s.next = nextRun(s, now);
     changed = true;
   }
@@ -206,7 +207,7 @@ async function runYouTube(client) {
       const ch = guild.channels.cache.get(y.channelId);
       if (!ch?.isTextBased?.()) continue;
       for (const v of fresh.slice(0, 3)) {
-        await ch.send({ content: `${y.roleId ? `<@&${y.roleId}> ` : ''}**${feed.name}** a publié une vidéo : **${v.title}**\nhttps://www.youtube.com/watch?v=${v.id}`, allowedMentions: { roles: y.roleId ? [y.roleId] : [] } }).catch(() => {});
+        await ch.send({ ...payload({ title: 'Nouvelle vidéo', body: `${y.roleId ? `<@&${y.roleId}> ` : ''}**${feed.name}** a publié une vidéo : **${v.title}**\nhttps://www.youtube.com/watch?v=${v.id}`, image: `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg` }), allowedMentions: { roles: y.roleId ? [y.roleId] : [] } }).catch(() => {});
       }
     }
   }

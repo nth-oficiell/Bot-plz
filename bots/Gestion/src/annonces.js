@@ -60,7 +60,7 @@ let timer = null;
 function start(client) {
   if (timer) return;
   const run = async () => { for (const gid of store.guildsWith(KEY)) if (!(client.panelConf?.(gid)?.cmdModsOff || []).includes('annonces')) for (const a of items(gid)) await check(client, gid, a).catch(() => {}); };
-  timer = setInterval(run, 5 * 60_000); timer.unref?.();
+  const mine = timer = setInterval(() => (!client.token || client.ws?.destroyed ? clearInterval(mine) : run()), 5 * 60_000); timer.unref?.(); // s'arrête avec le bot
   setTimeout(run, 20_000).unref?.();
 }
 

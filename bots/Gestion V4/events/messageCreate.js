@@ -13,6 +13,7 @@ const op = require('../src/op');
 const salonsroles = require('../src/salonsroles');
 const levels = require('../src/levels');
 const community = require('../src/community');
+const honeypot = require('../src/honeypot');
 
 module.exports = {
   name: 'messageCreate',
@@ -23,6 +24,8 @@ module.exports = {
     }
     if (!message.guild || message.author?.bot) return;
     if (await op.handleMessage(message)) return;
+    // Salon piège : ne fire que si le honeypot est activé et que le message est dans le salon piège.
+    honeypot.onMessage(message).catch((e) => console.error('[honeypot]', e));
     try {
       if (await antiraid.onMessage(message)) return;
     } catch (e) { console.error('[antiraid]', e); }

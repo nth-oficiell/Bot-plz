@@ -13,7 +13,6 @@ const {
   MessageFlags,
 } = require('discord.js');
 
-const COLOR = 0x6366F1;
 const GREEN = 0x57F287;
 const RED = 0xED4245;
 const MAX_TEXT = 3800;
@@ -51,8 +50,9 @@ function fit(lines, max = 3300) {
 
 // Carte complète, dans le style du bot Gestion : titre, vignette, blocs séparés, boutons, pied de page.
 // `body` : un texte ou une liste de blocs (un séparateur entre chaque bloc, les blocs vides sont ignorés).
-function build({ title, desc, thumb, body, image, rows = [], footer = FOOTER, color = COLOR } = {}) {
-  const c = new ContainerBuilder().setAccentColor(color);
+// `color` est encore accepté, mais n'est plus affiché : le titre dit déjà si c'est une erreur ou un succès.
+function build({ title, desc, thumb, body, image, rows = [], footer = FOOTER } = {}) {
+  const c = new ContainerBuilder();
   const blocks = (Array.isArray(body) ? body : [body]).filter(Boolean).map(String);
   // Discord refuse plus de 4000 caractères par message : le budget est partagé entre les blocs.
   let left = MAX_TEXT;
@@ -107,7 +107,7 @@ const commandLines = (commands, prefix) => commands.map((c) =>
   `· **\`${prefix}${c.name}${c.arguments ? ` ${c.arguments}` : ''}\`**\n-# └ **${c.description || ''}**`);
 
 module.exports = {
-  COLOR, GREEN, RED, FOOTER, text, separator, linkRow,
+  GREEN, RED, FOOTER, text, separator, linkRow,
   imageOf, fit, build, payload, card, panel,
   note, success, error, commandLines,
 };

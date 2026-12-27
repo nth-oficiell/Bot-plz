@@ -121,7 +121,7 @@ function panel(guild, uid, view = 'main', member = null) {
 
 async function open(message) {
   if (!permctx.isBypass() && !canConfig(message.guild, message.member, message.author.id)) {
-    return message.channel.send("Tu n'as pas la permission de configurer le modmail.").catch(() => {});
+    return message.channel.send(box("Tu n'as pas la permission de configurer le modmail.")).catch(() => {});
   }
   await message.channel.send(panel(message.guild, message.author.id, 'main', message.member));
 }
@@ -191,7 +191,7 @@ async function close(client, userId, closer, reason) {
   const channel = client.channels.cache.get(t.channelId);
   let files;
   if (channel) {
-    await channel.send('Fermeture du modmail en cours...').catch(() => {});
+    await channel.send(box('Fermeture du modmail en cours...')).catch(() => {});
     const tr = await T.buildTranscript(channel);
     files = [{ attachment: tr.buffer, name: tr.name }];
   }
@@ -235,7 +235,7 @@ async function staffReply(message, text) {
   try {
     await relay(user, message, name, YELLOW, text);
   } catch {
-    return message.reply('Impossible de contacter ce membre (MP fermés ou serveur quitté).');
+    return message.reply(box('Impossible de contacter ce membre (MP fermés ou serveur quitté).'));
   }
   await relay(message.channel, message, message.author.username, YELLOW, text);
   await message.delete().catch(() => {});

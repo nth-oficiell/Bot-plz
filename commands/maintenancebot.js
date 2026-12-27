@@ -1,7 +1,7 @@
 const { SlashCommandBuilder } = require('discord.js');
 const config = require('../config');
 const { data, save } = require('../utils/db');
-const { text, v2, v2eph } = require('../utils/ui');
+const { text, sep, v2, v2eph } = require('../utils/ui');
 const S = require('../utils/shop');
 const runner = require('../utils/runner');
 
@@ -21,6 +21,7 @@ module.exports = {
   },
   execute: async i => {
     if (!config.ownerIds.includes(i.user.id)) return i.reply(v2eph([text('Seuls les owners peuvent faire ça.')]));
+    await i.deferReply({ ephemeral: true });
     const product = i.options.getString('bot');
     const on = i.options.getString('action') === 'on';
     const note = (i.options.getString('message') || '').trim();
@@ -33,14 +34,13 @@ module.exports = {
       else if (s.token && !s.suspended && !s.disabled) runner.start(s);
     }
     save();
-    await i.deferReply({ ephemeral: true });
     const owners = [...new Set(subs.map(s => s.ownerId))];
     let told = 0;
     for (const id of owners) {
       const t = on
-        ? `🛠️ **${product}** est en maintenance pour un moment, ton bot est arrêté le temps des travaux.${note ? `\n> ${note}` : ''}`
-        : `✅ La maintenance de **${product}** est finie : ton bot redémarre.${note ? `\n> ${note}` : ''}`;
-      try { const u = await i.client.users.fetch(id); await u.send(t); told++; } catch {}
+        ? `**${product}** est en maintenance pour un moment, ton bot est arrêté le temps des travaux.${note ? `\n> ${note}` : ''}`
+        : `La maintenance de **${product}** est finie : ton bot redémarre.${note ? `\n> ${note}` : ''}`;
+      try { const u = await i.client.users.fetch(id); await u.send(v2([text(on ? '## Maintenance en cours' : '## Maintenance terminée'), sep(), text(t)])); told++; } catch {}
     }
     return i.editReply(v2([text(`${product} : maintenance ${on ? 'commencée' : 'terminée'}. ${subs.length} bot(s) ${on ? 'arrêté(s)' : 'relancé(s)'}, ${told} client(s) prévenu(s).`)]));
   }

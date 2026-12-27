@@ -109,9 +109,19 @@ module.exports = {
         errors.push(`n°${s.id} (${s.product}) : ${e.message}`);
       }
     }
+    // Les bots arrêtés ou suspendus reçoivent aussi le nouveau code, sans démarrer : sinon ils repartiraient avec l'ancien.
+    for (const s of data.subs.filter(x => !x.expired && !subs.includes(x) && !runner.isRunning(x.id))) {
+      try {
+        const d = runner.sourceDiff(s);
+        if (!d.missing && d.added.length + d.removed.length + d.changed.length) runner.refreshSource(s);
+      } catch (e) {
+        errors.push(`n°${s.id} (${s.product}) : ${e.message}`);
+      }
+    }
     let restarted = 0;
     let startedIdle = 0;
     for (const s of [...changed, ...idleStarts]) {
+      if (runner.inMaintenance(s)) continue;
       const isChanged = changed.includes(s);
       try {
         setProgress(`Bot n°${s.id} (${s.product}) : démarrage...`);
@@ -167,10 +177,11 @@ module.exports = {
           `**Bots laissés actifs (déjà à jour) :** ${kept}` +
           (modules.installed.length ? `\n**Modules installés :** ${modules.installed.join(', ')}` : '') +
           (startedIdle ? `\n**Bots relancés (arrêtés, déjà à jour) :** ${startedIdle}` : '') +
-          (errors.length ? `\n\n**Échecs :**\n${errors.slice(0, 15).map(e => `- ${e}`).join('\n')}` : '') +
+          (errors.length ? `\n\n**Échecs :**\n${errors.slice(0, 15).map(e => `- ${e.slice(0, 180)}`).join('\n')}` : '') +
           `\n\n-# ${footer}`
         )
-      ])),
+      // Réponse impossible (plus de 15 minutes, par exemple) : le manager doit quand même redémarrer juste après.
+      ])).catch(e => console.error('[sync] réponse :', e.message)),
       logTask
     ]);
     if (restart) setTimeout(() => process.exit(RESTART_CODE), 700);

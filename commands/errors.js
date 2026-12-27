@@ -1,7 +1,7 @@
 const { SlashCommandBuilder } = require('discord.js');
 const config = require('../config');
 const errorlog = require('../utils/errorlog');
-const { text, sep, v2e } = require('../utils/ui');
+const { text, sep, fit, v2e } = require('../utils/ui');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -13,14 +13,14 @@ module.exports = {
     const clear = !!i.options.getBoolean('vider');
     const list = errorlog.recent(12);
     const body = list.length
-      ? list.map(e => {
+      ? fit(list.map(e => {
         const who = e.subId
           ? `Bot n°${e.subId} (${e.product})${e.name ? ` · ${e.name}` : ''}`
           : 'Manager';
         const source = e.source ? ` · ${e.source}` : '';
         const msg = String(e.message || '').replace(/`/g, "'").slice(0, 200);
         return `**${who}**${source} · <t:${Math.floor(e.at / 1000)}:R>\n\`${msg}\``;
-      }).join('\n\n')
+      }), '\n\n')
       : 'Aucune erreur enregistrée.';
     if (clear) errorlog.clear();
     const lines = [text('## Journal des erreurs'), sep(), text(body)];

@@ -4,7 +4,7 @@ const {
 } = require('discord.js');
 const store = require('./store');
 const permissions = require('./permissions');
-const { td, sep, V2, GRAY, ContainerBuilder, modal, short } = require('./ui');
+const { td, sep, V2, ContainerBuilder, modal, short } = require('./ui');
 const { payload } = require('./core');
 const box = (body, title = 'Vocaux temporaires') => payload({ title, body, ephemeral: true, footer: '© Glow Bots' });
 const boxEdit = (body, title = 'Vocaux temporaires') => payload({ title, body, footer: '© Glow Bots' });
@@ -227,7 +227,7 @@ async function perform(guild, channel, owner, action, arg = '') {
       if (!t) throw new Error('Mentionne un membre (ou donne un ID).');
       await channel.permissionOverwrites.edit(t.id, { ViewChannel: true, Connect: true });
       const target = await guild.members.fetch(t.id).catch(() => null);
-      if (target) await target.send(`${owner.displayName} t'invite dans son salon vocal **${channel.name}** sur **${guild.name}** : ${channel.url}`).catch(() => {});
+      if (target) await target.send(boxEdit(`${owner.displayName} t'invite dans son salon vocal **${channel.name}** sur **${guild.name}** : ${channel.url}`, 'Vocal temporaire')).catch(() => {});
       return `<@${t.id}> a été invité dans le salon`;
     }
     case 'limit': {
@@ -272,7 +272,7 @@ const row = (...b) => new ActionRowBuilder().addComponents(...b);
 
 function renderPanel(channel, owner) {
   const id = (a) => `tv_p_${a}:${channel.id}`;
-  const c = new ContainerBuilder().setAccentColor(GRAY)
+  const c = new ContainerBuilder()
     .addSectionComponents(new SectionBuilder()
       .addTextDisplayComponents(td('## Panel de Contrôle Vocal Temporaire'))
       .setButtonAccessory(new ButtonBuilder().setCustomId(id('close')).setLabel('Fermer').setStyle(ButtonStyle.Secondary)))
@@ -323,7 +323,7 @@ async function onPanelInteraction(interaction, kind, action, channelId) {
       const menu = NEEDS_USER.has(action)
         ? new UserSelectMenuBuilder().setCustomId(`tv_u_${action}:${channelId}`).setPlaceholder(PROMPT[action]).setMinValues(1).setMaxValues(1)
         : new MentionableSelectMenuBuilder().setCustomId(`tv_u_${action}:${channelId}`).setPlaceholder(PROMPT[action]).setMinValues(1).setMaxValues(5);
-      const c = new ContainerBuilder().setAccentColor(GRAY)
+      const c = new ContainerBuilder()
         .addTextDisplayComponents(td(PROMPT[action]))
         .addActionRowComponents(row(menu));
       return interaction.reply({ components: [c], flags: V2 | EPH, allowedMentions: NO_MENTIONS });
@@ -368,7 +368,7 @@ const channelText = (guild, id, fallback) => (id && guild.channels.cache.get(id)
 function renderSettings(guild, userId, page = 'main') {
   const st = state(guild.id);
   const id = (a, extra = '') => `tv_s_${a}:${userId}${extra ? `:${extra}` : ''}`;
-  const c = new ContainerBuilder().setAccentColor(GRAY);
+  const c = new ContainerBuilder();
   const back = () => row(btn(id('main'), 'Retour'));
 
   if (page === 'backup') {

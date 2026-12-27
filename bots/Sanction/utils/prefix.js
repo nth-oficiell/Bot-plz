@@ -2,7 +2,7 @@
 // Les arguments sont lus dans l'ordre des options de la commande /.
 const { MessageFlags } = require('discord.js');
 const botconfig = require('./botconfig');
-const { error } = require('./ui');
+const { error, note } = require('./ui');
 
 const T = { STRING: 3, INTEGER: 4, BOOLEAN: 5, USER: 6, CHANNEL: 7, ROLE: 8, NUMBER: 10 };
 const ID = /^\d{17,20}$/;
@@ -60,7 +60,7 @@ async function parse(message, options, tokens) {
 function fake(message, name, values, sub) {
   let first = null;
   const out = p => {
-    const o = typeof p === 'string' ? { content: p } : { ...p };
+    const o = typeof p === 'string' ? note(p) : { ...p };
     if (o.flags !== undefined) o.flags = Number(o.flags) & ~MessageFlags.Ephemeral;
     delete o.ephemeral; delete o.fetchReply; delete o.withResponse;
     o.allowedMentions = o.allowedMentions || { parse: [] };

@@ -164,11 +164,22 @@ async function restore(name, bot) {
   const kept = path.join(DIR, `${path.basename(file)}.choisie`);
   await fs.promises.copyFile(file, kept);
   try {
-    await make('avant');
-    await fs.promises.writeFile(PENDING, JSON.stringify({ file: kept, bot: id, buyer: buyerName() }), { mode: 0o600 });
+    const { left } = await make('avant');
+    await fs.promises.writeFile(PENDING, JSON.stringify({ file: kept, bot: id, buyer: buyerName(), left }), { mode: 0o600 });
   } catch (e) { await fs.promises.rm(kept, { force: true }); throw e; }
   panel.restart();
   return n;
+}
+
+const filesIn = rel => {
+  let found = [];
+  try { found = fs.readdirSync(path.join(ROOT, rel), { withFileTypes: true }); } catch {}
+  return found.filter(e => !SKIP.has(e.name)).flatMap(e => e.isDirectory() ? filesIn(`${rel}/${e.name}`) : [`${rel}/${e.name}`]);
+};
+function setAside(rel, dir) {
+  const from = path.join(ROOT, rel), to = path.join(dir, rel);
+  fs.mkdirSync(path.dirname(to), { recursive: true, mode: 0o700 });
+  try { fs.renameSync(from, to); } catch { fs.copyFileSync(from, to); fs.rmSync(from); } // autre disque
 }
 
 // Appelé en tout premier par index.js. Tout est lu et vérifié avant d'écrire le premier fichier.
@@ -179,8 +190,15 @@ function applyPending() {
     job = JSON.parse(fs.readFileSync(PENDING, 'utf8'));
     const files = wanted(unpack(zlib.gunzipSync(fs.readFileSync(job.file))), job.buyer, job.bot);
     if (!files.length) throw new Error('rien à remettre');
-    // Le dossier de données d'un bot est remplacé en entier : un fichier créé depuis ne se mélange pas à l'ancien état.
-    for (const id of new Set(files.map(([n]) => inBots(job.buyer).exec(n)?.[1]).filter(Boolean))) fs.rmSync(path.join(ROOT, job.buyer, id, 'data'), { recursive: true, force: true });
+    // Les dossiers de données sont remplacés en entier : un fichier créé depuis ne se mélange pas à l'ancien état.
+    // Il est mis de côté, pas effacé. Un fichier trop gros pour les sauvegardes reste en place s'il n'est pas remplacé.
+    const names = new Set(files.map(([n]) => n)), big = new Set(job.left);
+    const dirs = [...new Set(files.map(([n]) => inBots(job.buyer).exec(n)?.[1]).filter(Boolean))].map(id => `${job.buyer}/${id}/data`);
+    if (!job.bot) dirs.push('data');
+    const extra = dirs.flatMap(filesIn).filter(n => names.has(n) === big.has(n));
+    const aside = path.join(DIR, 'mis-de-cote', new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-'));
+    for (const n of extra) setAside(n, aside);
+    if (extra.length) console.log(`[sauvegarde] ${extra.length} fichier(s) plus récent(s) mis de côté dans ${path.relative(ROOT, aside)}.`);
     for (const [name, body] of files) {
       const to = path.join(ROOT, name);
       fs.mkdirSync(path.dirname(to), { recursive: true });
@@ -207,7 +225,8 @@ async function send(manager, uid, name) {
   if (fs.statSync(file).size > MAX_SEND) throw fail(413, 'Cette sauvegarde est trop grosse pour un message Discord (10 Mo maximum).');
   try {
     const user = await manager.users.fetch(String(uid));
-    await user.send({ content: 'Voici la sauvegarde de Glow Bots. Elle contient les tokens et les données des clients : garde-la pour toi.', files: [{ attachment: file, name: `glow-bots-${name}` }] });
+    const { text, sep, file: joint, v2 } = require('./ui');
+    await user.send({ ...v2([text('## Sauvegarde de Glow Bots'), sep(), text('Elle contient les tokens et les données des clients : garde-la pour toi.'), joint(`glow-bots-${name}`)]), files: [{ attachment: file, name: `glow-bots-${name}` }] });
   } catch (e) { throw fail(400, `Envoi impossible : ${e.code === 50007 ? 'tes messages privés sont fermés' : e.message}.`); }
 }
 

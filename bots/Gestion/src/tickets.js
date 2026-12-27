@@ -401,6 +401,7 @@ async function onInteraction(interaction) {
     const txt = (k) => f.getTextInputValue(k).trim();
     const addItem = (item) => {
       if (costOf([...p.container, item]) > MAX_COST) return err(`Limite de ${MAX_COST} composants atteinte.`);
+      if ([...p.container, item].reduce((n, x) => n + (x.content?.length || 0), 0) > 3800) return err('Limite de 3800 caractères de texte atteinte.');
       p.container.push(item);
       p.mode = 'container';
       return done();

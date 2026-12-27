@@ -37,9 +37,11 @@ function left(ms) {
 const reboursView = r => { const l = left(r.when - Date.now()); return box(l ? 0x8b5cf6 : 0x22c55e, [`## ${r.title}`, l ? `Plus que ${l}` : '## C’est maintenant !', `-# ${ts(r.when)}`]); };
 
 async function tick(client, gid, r) {
+  if (!client.token) return; // bot arrêté : ce sera fait au prochain démarrage
   timers.delete(r.id);
-  const ch = await client.channels.fetch(r.channel).catch(() => null);
   const done = r.when <= Date.now();
+  if (r.kind === 'msg' && !done) return arm(client, gid, r); // un minuteur ne dépasse pas 24,8 jours
+  const ch = await client.channels.fetch(r.channel).catch(() => null);
   if (r.kind === 'msg') {
     if (ch?.isTextBased?.()) await ch.send({ ...box(0x3b82f6, [r.text]), allowedMentions: { parse: ['users', 'roles'] } }).catch(() => {});
   } else if (ch) {

@@ -1,7 +1,7 @@
 const { SlashCommandBuilder } = require('discord.js');
 const config = require('../config');
 const { data, save } = require('../utils/db');
-const { text, sep, v2e } = require('../utils/ui');
+const { text, sep, v2, v2e } = require('../utils/ui');
 const runner = require('../utils/runner');
 
 module.exports = {
@@ -27,6 +27,7 @@ module.exports = {
     const s = data.subs.find(x => x.id === i.options.getInteger('id'));
     if (!s) return i.reply(v2e([text('Bot introuvable.')]));
     if (!s.suspended) return i.reply(v2e([text("Ce bot n'est pas suspendu.")]));
+    await i.deferReply(); // le démarrage prend souvent plus de 3 secondes
     delete s.suspended;
     delete s.suspendedReason;
     delete s.suspendedAt;
@@ -40,7 +41,7 @@ module.exports = {
     } else if (!s.token) {
       note = 'Le bot est réactivé. Le client doit enregistrer un token avec `/changetoken`.';
     }
-    return i.reply(v2e([
+    return i.editReply(v2([
       text('## Bot réactivé'),
       sep(),
       text(`**${s.name ?? 'Non setup'}** n°${s.id} (${s.product})\n${note}`)

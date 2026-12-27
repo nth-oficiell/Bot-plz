@@ -58,6 +58,7 @@ function parse(t) {
 }
 const list = gid => store.peek(gid, KEY) || [];
 async function fire(client, gid, r) {
+  if (!client.token) return; // bot arrêté : ce sera fait au prochain démarrage
   timers.delete(r.id);
   store.set(gid, KEY, list(gid).filter(x => x.id !== r.id));
   const ch = await client.channels.fetch(r.channel).catch(() => null);
@@ -65,7 +66,7 @@ async function fire(client, gid, r) {
   if (ch?.isTextBased?.()) await ch.send(p).catch(() => {});
 }
 function arm(client, gid, r) {
-  const t = setTimeout(() => (r.when - Date.now() > 2 ** 31 - 1 ? arm(client, gid, r) : fire(client, gid, r)), Math.min(Math.max(0, r.when - Date.now()), 2 ** 31 - 1));
+  const t = setTimeout(() => (r.when - Date.now() > 1000 ? arm(client, gid, r) : fire(client, gid, r)), Math.min(Math.max(0, r.when - Date.now()), 2 ** 31 - 1));
   t.unref?.(); timers.set(r.id, t);
 }
 function restore(client) { for (const gid of store.guildsWith(KEY)) for (const r of list(gid)) arm(client, gid, r); }

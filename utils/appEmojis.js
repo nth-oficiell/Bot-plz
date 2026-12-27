@@ -84,6 +84,8 @@ function transform(value, maps, key) {
 }
 
 async function sync(client, maps) {
+  // Sans setSource(), l'attente ne finirait jamais et garderait chaque bot arrêté en mémoire.
+  if (!sourceList) return;
   const source = await sourceReady;
   const own = await client.application.emojis.fetch();
   const byName = new Map();

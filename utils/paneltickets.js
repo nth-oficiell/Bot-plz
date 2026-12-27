@@ -1,6 +1,8 @@
 // Tickets du support vus depuis le panel : liste, lecture, réponse et fermeture.
 const { data, save } = require('./db');
 const T = require('./ticket');
+const { ContainerBuilder, MessageFlags } = require('discord.js');
+const { text: td } = require('./ui');
 
 const chOf = (client, id) => client?.channels?.cache?.get(String(id)) || null;
 const nameOf = (client, id) => { const u = client?.users?.cache?.get(id); return u ? (u.globalName || u.username) : id; };
@@ -36,7 +38,7 @@ async function reply(client, cid, text, actor) {
   if (!ch || !data.tickets?.[cid]) return { ok: false, error: 'Ce ticket n’existe plus.' };
   if (!body) return { ok: false, error: 'Écris un message.' };
   if (body.length > 1800) return { ok: false, error: 'Message trop long (1 800 caractères au plus).' };
-  const sent = await ch.send({ content: `**${actor.name}** (depuis le panel) :\n${body}`, allowedMentions: { users: [data.tickets[cid].userId] } }).catch(e => ({ err: e }));
+  const sent = await ch.send({ components: [new ContainerBuilder().addTextDisplayComponents(td(`**${actor.name}** (depuis le panel) :\n${body}`))], flags: MessageFlags.IsComponentsV2, allowedMentions: { users: [data.tickets[cid].userId] } }).catch(e => ({ err: e }));
   if (sent?.err) return { ok: false, error: 'Le bot n’a pas pu écrire dans ce salon.' };
   return { ok: true, message: 'Réponse envoyée.' };
 }

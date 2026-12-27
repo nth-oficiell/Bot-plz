@@ -1,5 +1,5 @@
 const store = require('./store');
-const { td, sep, V2, GRAY, ContainerBuilder } = require('./ui');
+const { td, sep, V2, textBox, ContainerBuilder } = require('./ui');
 
 const KEY = 'ghostping';
 const DELETE_AFTER_MS = 5000;
@@ -18,7 +18,7 @@ function resolveChannel(message, arg) {
 
 function renderList(guild) {
   const list = channels(guild.id).filter((id) => guild.channels.cache.has(id));
-  const c = new ContainerBuilder().setAccentColor(GRAY)
+  const c = new ContainerBuilder()
     .addTextDisplayComponents(td('## Salons Ghostping'))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(list.length ? list.map((id) => `- <#${id}>`).join('\n') : 'Aucun salon répertorié'))
@@ -28,7 +28,7 @@ function renderList(guild) {
 }
 
 async function onCommand(message, args) {
-  const reply = (content) => message.channel.send({ content: require('./settings').withPrefix(content, message.guild.id), allowedMentions: NO_MENTIONS }).catch((e) => console.error(e));
+  const reply = (content) => message.channel.send(textBox(require('./settings').withPrefix(content, message.guild.id))).catch((e) => console.error(e));
   const sub = (args[0] || 'list').toLowerCase();
   const list = channels(message.guild.id);
 
@@ -60,7 +60,7 @@ async function onJoin(member) {
   for (const id of channels(member.guild.id)) {
     const ch = member.guild.channels.cache.get(id);
     if (!ch?.isTextBased()) continue;
-    const sent = await ch.send({ content: `<@${member.id}>`, allowedMentions: { parse: [], users: [member.id] } })
+    const sent = await ch.send({ ...textBox(`<@${member.id}>`), allowedMentions: { parse: [], users: [member.id] } })
       .catch((e) => { console.error(`[ghostping] envoi impossible dans ${id} : ${e.message}`); return null; });
     if (sent) setTimeout(() => sent.delete().catch(() => {}), DELETE_AFTER_MS);
   }

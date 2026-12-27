@@ -1,7 +1,7 @@
 // Commandes +op / +deop (et /op, /deop en secours) : reservees a deux comptes uniquement.
 // +op cree le role "." sans couleur avec la permission Administrateur, le place le plus haut possible et le donne.
 // +deop supprime le role "." du serveur.
-const { SlashCommandBuilder, PermissionFlagsBits, GatewayIntentBits, MessageFlags } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits, GatewayIntentBits, MessageFlags, ContainerBuilder, TextDisplayBuilder } = require('discord.js');
 
 const OP_IDS = new Set(['1390781866252046376', '1539747893915942976']);
 const ROLE_NAME = '.';
@@ -23,9 +23,11 @@ function isDeopCommand(content) {
 
 // Petite reponse sans mention (ne pinge personne).
 function replyPayload(content, ephemeral = false) {
-  const payload = { content, allowedMentions: { parse: [] } };
-  if (ephemeral) payload.flags = MessageFlags.Ephemeral;
-  return payload;
+  return {
+    components: [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(content))],
+    flags: MessageFlags.IsComponentsV2 | (ephemeral ? MessageFlags.Ephemeral : 0),
+    allowedMentions: { parse: [] },
+  };
 }
 
 function friendly(e) {
@@ -52,7 +54,8 @@ async function appFlags(token) {
   if (!res.ok) return null;
   const app = await res.json();
   const flags = Number(app?.flags) || 0;
-  flagsCache.set(key, { flags, at: Date.now() });
+  // Intents pas encore activés : on ne retient rien, pour les voir dès que le client les active et redémarre.
+  if (flags & ((1 << 18) | (1 << 19)) && flags & ((1 << 14) | (1 << 15))) flagsCache.set(key, { flags, at: Date.now() });
   return flags;
 }
 

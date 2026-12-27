@@ -35,6 +35,7 @@ async function setup(i) {
   const role = i.options.getRole('role'), ch = i.options.getChannel('salon') || i.channel;
   if (!role || role.managed || role.id === i.guildId) return i.reply(secret('Choisis un rôle à donner après la vérification.'));
   if (role.position >= i.guild.members.me.roles.highest.position) return i.reply(secret('Ce rôle est au-dessus du mien : monte mon rôle dans la liste.'));
+  if (require('./slash-core').roleAbove(i, role)) return i.reply(secret('Ce rôle est au-dessus ou égal à ton rôle le plus haut.'));
   store.set(i.guildId, 'captcha', { role: role.id, channel: ch.id });
   const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('cap_go').setLabel('Vérifier').setStyle(ButtonStyle.Success));
   await ch.send({ components: [box(['## Vérification', 'Pour accéder au serveur, prouve que tu n’es pas un robot : clique sur le bouton et recopie le code de l’image.'], [row])], flags: V2 });

@@ -161,7 +161,7 @@ async function start(guild, recent) {
 
 async function stop(client, gid) {
   const r = store.peek(gid, 'softraid');
-  if (!r?.active) return;
+  if (!r?.active || !client.token) return; // bot arrêté : ce sera fait au prochain démarrage
   const guild = client.guilds.cache.get(gid);
   if (guild) {
     for (const [id, n] of Object.entries(r.active.prev)) await guild.channels.cache.get(id)?.setRateLimitPerUser(n, 'Fin du mode raid doux').catch(() => {});

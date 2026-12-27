@@ -90,12 +90,11 @@ module.exports = {
       code: store.genCode()
     });
 
-    try {
-      await member.send(ui.payload({
-        title: 'Nouveau bot', color: ui.GREEN,
-        body: [`Le bot **${product}** (n°${added.id}) t'a été donné sur ce manager.\n**Expiration :** ${fmtDate(expiresAt)}`, 'Utilise `/mesbots` pour le voir, puis `/changetoken` pour enregistrer le token de ton bot et le démarrer.']
-      }));
-    } catch {}
+    // Sans attendre le message privé : trop long, Discord annulait la réponse à la commande.
+    member.send(ui.payload({
+      title: 'Nouveau bot', color: ui.GREEN,
+      body: [`Le bot **${product}** (n°${added.id}) t'a été donné sur ce manager.\n**Expiration :** ${fmtDate(expiresAt)}`, 'Utilise `/mesbots` pour le voir, puis `/changetoken` pour enregistrer le token de ton bot et le démarrer.']
+    })).catch(() => {});
 
     return i.reply(ui.payload({
       title: 'Bot donné', color: ui.GREEN,

@@ -51,8 +51,8 @@ const dayKey = (t = Date.now()) => fmtDay.format(new Date(t));
 const hourOf = (t = Date.now()) => Number(fmtHour.format(new Date(t))) % 24;
 // Les n derniers jours, du plus ancien à aujourd'hui (decal : en remontant de n jours de plus).
 function lastDays(n, now = Date.now(), decal = 0) {
-  const out = [];
-  for (let k = n - 1 + decal; k >= decal; k--) out.push(dayKey(now - k * 86400000));
+  const out = [], noon = Date.parse(`${dayKey(now)}T12:00:00Z`); // depuis midi : un changement d'heure ne saute ni ne double un jour
+  for (let k = n - 1 + decal; k >= decal; k--) out.push(dayKey(noon - k * 86400000));
   return [...new Set(out)];
 }
 
@@ -167,7 +167,12 @@ function prune() {
 function start(client) {
   if (timer) clearInterval(timer);
   load();
-  timer = setInterval(() => { try { tick(client); save(); } catch (e) { console.error('[stats]', e); } }, 60000);
+  // Bot arrêté ou redémarré : ce minuteur doit s'arrêter, sinon il compte des membres qui ne sont plus là
+  // et écrit ses vieilles données par-dessus celles du nouveau démarrage.
+  const mine = timer = setInterval(() => {
+    if (client.ws.destroyed) return clearInterval(mine);
+    try { tick(client); save(); } catch (e) { console.error('[stats]', e); }
+  }, 60000);
   timer.unref?.();
 }
 

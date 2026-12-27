@@ -6,7 +6,6 @@ const config = require('../config');
 const { data, save } = require('./db');
 const { text, sep, row, box, v2eph } = require('./ui');
 
-const ACCENT = 0x5865f2;
 const brand = () => config.brand || 'Glow Bots';
 const maxOpen = () => config.ticket?.maxOpenPerUser ?? 1;
 
@@ -30,7 +29,7 @@ const DEFAULT_FAQ = {
 const faq = () => ({ ...DEFAULT_FAQ, ...(config.ticket?.faq || {}) });
 
 const withAccent = (parts, extra = {}) => ({
-  components: [box(parts).setAccentColor(ACCENT)],
+  components: [box(parts)],
   flags: MessageFlags.IsComponentsV2,
   ...extra
 });

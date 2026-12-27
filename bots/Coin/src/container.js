@@ -10,7 +10,10 @@ const MAX_REAL = 40;
 const OVERHEAD = 11;
 const MAX_TEXT = 4000;
 const sessions = new Map();
-const ephemeral = content => ({ content, flags: MessageFlags.Ephemeral });
+const ephemeral = content => ({
+  components: [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(content))],
+  flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral,
+});
 
 const newState = userId => ({ userId, items: [], color: null, spoiler: false });
 

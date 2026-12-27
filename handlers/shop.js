@@ -2,7 +2,7 @@ const path = require('path');
 const { AttachmentBuilder } = require('discord.js');
 const config = require('../config');
 const { data, save } = require('../utils/db');
-const { text, sep, v2, v2e } = require('../utils/ui');
+const { text, sep, file, fit, v2, v2e } = require('../utils/ui');
 const S = require('../utils/shop');
 const runner = require('../utils/runner');
 const rewards = require('../utils/rewards');
@@ -14,6 +14,8 @@ const isStaff = i => staffCheck(i.member, i.user);
 const dm = async (client, id, payload) => {
   try { const u = client.users.cache.get(id) ?? await client.users.fetch(id); await u.send(payload); return true; } catch { return false; }
 };
+// La commande est déjà enregistrée : une interaction expirée ne doit pas empêcher la suite.
+const answer = (i, payload) => i.update(payload).catch(() => i.message?.edit(payload).catch(() => {}));
 const findOrder = id => data.orders.find(o => o.id === id);
 const maintenance = () => S.maintenanceInfo();
 const maintenanceReply = i => {
@@ -48,8 +50,10 @@ module.exports = {
     if (S.isHiddenProduct(product)) return i.reply(v2e([text("Ce bot n'est plus disponible à l'achat.")]));
     const months = Number(i.fields.getStringSelectValues('months')[0]);
     const qty = Number(i.fields.getStringSelectValues('qty')[0]);
+    if (!(S.price(product, months) > 0)) return i.reply(v2e([text("Cette durée n'est pas vendue pour ce bot.")]));
     const s = S.getS(i.user.id);
     const ex = s.cart.find(x => x.product === product && x.months === months);
+    if (!ex && s.cart.length >= 25) return i.reply(v2e([text('Votre panier est plein.')]));
     if (ex) ex.qty += qty; else s.cart.push({ product, months, qty });
     s.touched = Date.now(); s.reminded = false;
     return i.update(v2(S.buildCart(s.cart, s.coupon)));
@@ -134,7 +138,7 @@ module.exports = {
       }
       coupon = st.coupon;
     }
-    const method = config.paymentMethods.find(m => m.id === i.values[0]);
+    const method = require('../config').paymentMethods.find(m => m.id === i.values[0]);
     if (!method) return i.reply(v2e([text('Moyen de paiement introuvable.')]));
     const base = S.subtotal(items);
     const finalTotal = S.total(items, coupon);
@@ -177,21 +181,23 @@ module.exports = {
     o.status = 'accepted';
     o.acceptedAt = Date.now();
     save();
+    // Réponse d'abord : les messages privés prennent plus que les 3 secondes laissées par Discord.
+    await answer(i, v2(S.proofView(o, 'accepted', i.user.id)));
     const extras = rewards.afterOrder(o, granted);
     for (const g of granted) {
       if (g.sub.token && !g.sub.expired && !g.sub.suspended) runner.start(g.sub);
     }
-    const lines = granted.map(g => g.renewed
+    const lines = fit(granted.map(g => g.renewed
       ? `- **${g.sub.product}** n°${g.sub.id} renouvelé, expire <t:${ts(g.sub.expiresAt)}:R>`
-      : `- **${g.sub.product}** n°${g.sub.id} - expire <t:${ts(g.sub.expiresAt)}:R>\n  Code de récupération : \`${g.sub.code}\``).join('\n');
+      : `- **${g.sub.product}** n°${g.sub.id} - expire <t:${ts(g.sub.expiresAt)}:R>\n  Code de récupération : \`${g.sub.code}\``), '\n', 3000);
     await dm(i.client, o.userId, v2([
       text('## Paiement accepté'),
       sep(),
       text(`Votre paiement a été accepté (commande \`${o.id}\`).\n\n${lines}\n\n**Pour démarrer votre bot :** faites \`/changetoken\`, choisissez le bot non setup puis collez le token.\nRetrouvez vos bots avec \`/mybots\`.\n\n-# Conservez vos codes de récupération : ils servent à \`/recupbot\` si votre compte Discord est banni et expirent avec l'abonnement.`)
     ]));
     // Le reçu en PDF, puis les cadeaux (fidélité, parrainage) à chaque personne concernée.
-    await dm(i.client, o.userId, { content: '🧾 Ton reçu :', files: [new AttachmentBuilder(rewards.receipt(o, granted), { name: `recu-${o.id}.pdf` })] });
-    for (const e of extras) await dm(i.client, e.to, { content: e.text });
+    await dm(i.client, o.userId, { ...v2([text('## Ton reçu'), sep(), file(`recu-${o.id}.pdf`)]), files: [new AttachmentBuilder(rewards.receipt(o, granted), { name: `recu-${o.id}.pdf` })] });
+    for (const e of extras) await dm(i.client, e.to, v2([text(e.text)]));
     if (granted.some(g => !g.renewed)) await dm(i.client, o.userId, v2([
       text('## 🚀 Guide de démarrage'), sep(),
       text([
@@ -204,7 +210,6 @@ module.exports = {
         '-# Un souci ? Ouvre un ticket avec `/ticket`. Tu peux suivre l’état des bots sur la page publique `/statut` du panel.'
       ].join('\n'))
     ]));
-    return i.update(v2(S.proofView(o, 'accepted', i.user.id)));
   },
 
   order_refuse: async (i, id) => {
@@ -213,12 +218,12 @@ module.exports = {
     if (!o || o.status !== 'proof_sent') return i.reply(v2e([text('Commande déjà traitée.')]));
     o.status = 'refused';
     save();
+    await answer(i, v2(S.proofView(o, 'refused', i.user.id)));
     await dm(i.client, o.userId, v2([
       text('## Paiement refusé'),
       sep(),
       text(`Votre preuve de paiement pour la commande \`${o.id}\` a été refusée. Contactez le support ou refaites une commande.`)
     ]));
-    return i.update(v2(S.proofView(o, 'refused', i.user.id)));
   },
 
   _forwardProof: async (client, msg, att, order) => {

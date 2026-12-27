@@ -1,16 +1,21 @@
 const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder,
-  ChannelType, PermissionFlagsBits: P, MessageFlags,
+  ChannelType, PermissionFlagsBits: P, MessageFlags, FileBuilder,
 } = require('discord.js');
 const T = require('./ticketdata');
-const { td, V2, GRAY, ephemeral, paragraph, modal, ContainerBuilder } = require('./ui');
+const { td, V2, ephemeral, paragraph, modal, ContainerBuilder } = require('./ui');
 
 const NO_MENTIONS = { parse: [] };
-const plain = (content) => ({ content, allowedMentions: NO_MENTIONS });
+const plain = (content) => box(content);
 const box = (text, rows = []) => {
-  const c = new ContainerBuilder().setAccentColor(GRAY).addTextDisplayComponents(td(text));
+  const c = new ContainerBuilder().addTextDisplayComponents(td(text));
   for (const r of rows) c.addActionRowComponents(r);
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
+};
+// Un container n'affiche une pièce jointe que si un composant « fichier » la cite.
+const withFiles = (payload, files) => {
+  for (const f of files) payload.components[0].addFileComponents(new FileBuilder().setURL(`attachment://${f.name}`));
+  return { ...payload, files };
 };
 const button = (id, label, style, emoji) => {
   const b = new ButtonBuilder().setCustomId(id).setStyle(style);
@@ -26,7 +31,7 @@ async function sendLog(guild, option, payload, files) {
   const ch = option?.logChannel && guild.channels.cache.get(option.logChannel);
   if (!ch?.isTextBased()) return;
   await ch.send(payload).catch(() => {});
-  if (files) await ch.send({ files, allowedMentions: NO_MENTIONS }).catch(() => {});
+  if (files) await ch.send(withFiles({ components: [new ContainerBuilder()], flags: V2, allowedMentions: NO_MENTIONS }, files)).catch(() => {});
 }
 
 /* ----------------------------------- Ouverture ----------------------------------- */
@@ -173,7 +178,7 @@ async function closeTicket(guild, channel, closer, reason, { leave = false } = {
   const file = tr ? [{ attachment: tr.buffer, name: tr.name }] : null;
 
   if (d.settings.transcriptDm && author && file) {
-    await author.send({ content: `Votre ticket a été fermé, voici le transcript du ticket : \`${channel.name}\``, files: file, allowedMentions: NO_MENTIONS }).catch(() => {});
+    await author.send(withFiles(box(`Votre ticket a été fermé, voici le transcript du ticket : \`${channel.name}\``), file)).catch(() => {});
   }
   await sendLog(guild, o, box(`## Ticket fermé\n**Ticket :** \`${channel.name}\`\n**Auteur :** <@${t.userId}>\n**Fermé par :** ${closer ? `<@${closer.id}>` : 'Automatique'}${t.claimedBy ? `\n**Claim par :** <@${t.claimedBy}>` : ''}\n**Raison :** ${reason || 'Aucune raison'}`), file);
   if (d.settings.rating && author) await rateDm(author, guild, t, channel.name);
@@ -213,8 +218,8 @@ async function reopenTicket(guild, channel, member) {
 async function sendTranscript(channel, requester, reply) {
   const tr = await T.buildTranscript(channel);
   const files = [{ attachment: tr.buffer, name: tr.name }];
-  await channel.send({ content: `Transcript du ticket : \`${channel.name}\``, files, allowedMentions: NO_MENTIONS }).catch(() => {});
-  const ok = await requester.send({ content: `Voici le transcript du ticket : \`${channel.name}\``, files: [{ attachment: tr.buffer, name: tr.name }], allowedMentions: NO_MENTIONS }).then(() => true).catch(() => false);
+  await channel.send(withFiles(box(`Transcript du ticket : \`${channel.name}\``), files)).catch(() => {});
+  const ok = await requester.send(withFiles(box(`Voici le transcript du ticket : \`${channel.name}\``), [{ attachment: tr.buffer, name: tr.name }])).then(() => true).catch(() => false);
   if (!ok) reply('Impossible de vous envoyer le transcript en MP (vos messages privés sont fermés).');
 }
 

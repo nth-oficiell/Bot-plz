@@ -89,6 +89,12 @@
     files: ['Fichier GitHub', 'ok'],
     manager: ['Manager', 'warn'],
     debug: ['Débogage', 'warn'],
+    share: ['Partage', 'muted'],
+    message: ['Message', 'muted'],
+    team: ['Équipe', 'warn'],
+    refund: ['Remboursement', 'warn'],
+    ticket_reply: ['Réponse ticket', 'muted'],
+    ticket_close: ['Ticket fermé', 'warn'],
     gestion_config: ['Réglages serveur', 'muted'],
     bot_settings: ['Réglages du bot', 'muted'],
   };
@@ -510,7 +516,7 @@
       : [statCard(fmtCount(b.total), 'Bots'), statCard(fmtCount(b.online), 'En ligne', 'ok'), statCard(fmtCount(notOnline), 'Pas en ligne', 'muted'), statCard(fmtCount(expiringTotal), 'Expirent bientôt', expiringTotal ? 'warn' : 'muted')]
     ).join('');
 
-    const maintBlock = owner ? foldMaintenance(o) : '';
+    const maintBlock = owner && S.me && S.me.isOwner ? foldMaintenance(o) : '';
 
     const expiringHtml = expiring.length
       ? `<div class="card">
@@ -1622,8 +1628,8 @@
     const p = S.page = r.page;
     S.view = p.id === 'manager' ? 'manager' : 'bot';
     if (old && scopeOf(old) === scopeOf(p) && S.cfg) { renderBotBody(); toTop(); return; }
-    S.cfg = null; S.cfgError = ''; S.base = {}; S.draft = {}; S.stats = null; S.perf = null; S.debug = null; S.dbgFile = null;
-    if (S.view === 'manager') { S.detail = null; S.search = ''; render(); toTop(); if (!S.overview) loadAll(); await loadTab(p); return; }
+    S.cfg = null; S.cfgError = ''; S.base = {}; S.draft = {}; S.stats = null; S.perf = null; S.debug = null; S.dbgFile = null; S.search = '';
+    if (S.view === 'manager') { S.detail = null; render(); toTop(); if (!S.overview) loadAll(); await loadTab(p); return; }
     const fresh = !S.detail || Number(S.detail.id) !== p.id;
     if (fresh) S.detail = null;
     render();
@@ -1780,7 +1786,7 @@
   }
 
   async function loadMonitor() {
-    if (!S.me || document.hidden || document.querySelector('.lc-wrap:hover')) return;
+    if (!S.me || document.hidden || S.search.trim() || document.querySelector('.lc-wrap:hover')) return;
     try {
       if (S.view === 'bot' && S.page && S.page.tab === 'perf' && S.detail) return await loadBotPerf();
       if (S.view === 'bot' && S.page && S.page.tab === 'debug' && S.detail) return await loadDebug();
@@ -1879,7 +1885,7 @@
     const gap = d.month.total - d.lastMonth.total;
     const STATE = { awaiting_payment: 'Pas encore payée', awaiting_proof: 'Attend la capture', proof_sent: 'À accepter sur Discord' };
     const line = o => `<div class="list-row">${o.user.avatar ? `<img class="avatar" src="${esc(o.user.avatar)}" alt="">` : ''}<div class="list-main"><div class="list-name">${esc(o.user.name)}</div><div class="list-sub">${esc(o.items.map(i => `${i.product} (${i.label}${i.qty > 1 ? `, x${i.qty}` : ''})`).join(', '))}${o.renew ? ', renouvellement' : ''}${o.coupon ? `, code ${esc(o.coupon)}` : ''}</div></div>
-      <div class="list-side"><b>${esc(euros(o.total))}</b>${o.status === 'accepted' ? `${esc(o.method)}, ${esc(fmtAgo(o.at))}` : esc(STATE[o.status] || '')}${o.status === 'accepted' && S.me && S.me.isOwner ? `<button class="btn ghost small" data-refund="${esc(o.id)}"${o.renew ? ' data-renew' : ''}>Rembourser</button>` : ''}</div></div>`;
+      <div class="list-side"><b>${esc(euros(o.total))}</b>${o.status === 'accepted' ? `${esc(o.method)}, ${esc(fmtAgo(o.at))}` : esc(STATE[o.status] || '')}${o.status === 'accepted' && S.me && (S.me.isOwner || can('sales')) ? `<button class="btn ghost small" data-refund="${esc(o.id)}"${o.renew ? ' data-renew' : ''}>Rembourser</button>` : ''}</div></div>`;
     const best = Math.max(1, ...d.products.map(p => p.total));
     return `
       <div class="stats-grid">
@@ -2273,11 +2279,12 @@
     S.search = '';
     S.modal = null;
     S.filter = 'all';
+    const filtered = Boolean(S.errorBot); // les erreurs en mémoire sont celles d'un seul bot
     S.errorBot = '';
     render();
     const c = document.getElementById('content');
     if (c) { c.classList.add('enter'); setTimeout(() => c.classList.remove('enter'), 900); }
-    if (!S.overview) loadAll();
+    if (!S.overview || filtered) loadAll();
     if (id === 'tickets') loadTickets();
     if (id === 'createur') loadMk();
     if (id === 'account' && S.me.isOwner) loadTeam();
@@ -2480,7 +2487,7 @@
         return;
       }
       if (kind === 'settings') { await saveSettings(); return; }
-      if (!Number.isFinite(id)) return;
+      if (!Number.isFinite(id) && kind !== 'mk-send') return;
       if (kind === 'token') {
         const token = String(form.querySelector('[name=token]')?.value || '').trim();
         if (!token) return toast('Colle le token du bot.', 'error');
@@ -2540,7 +2547,7 @@
 
   // ---------------------------------- événements ----------------------------------
 
-  document.addEventListener('click', async (e) => {
+  const onClick = async (e) => {
     const target = e.target instanceof Element ? e.target : null;
     if (!target) return;
     S.shift = e.shiftKey;
@@ -2570,6 +2577,8 @@
         // Un clic dans la fenêtre remonte jusqu'au fond : seul le fond lui-même, ou un bouton et son icône, ferme.
         if (actionBtn.classList.contains('modal-backdrop') && target !== actionBtn) return;
         closeModal();
+      } else if (action === 'reload') {
+        location.reload();
       } else if (action === 'back-detail') {
         S.modal = null;
         renderModal();
@@ -2689,7 +2698,7 @@
         try {
           const f = await api(`/api/files?path=${encodeURIComponent(path)}`);
           if (f.kind === 'other') throw new Error('Ce fichier se télécharge seulement sur GitHub.');
-          const url = URL.createObjectURL(f.kind === 'text' ? new Blob([f.text]) : await (await fetch(f.image)).blob());
+          const url = URL.createObjectURL(f.kind === 'text' ? new Blob([f.text]) : new Blob([Uint8Array.from(atob(f.image.split(',')[1]), ch => ch.charCodeAt(0))]));
           Object.assign(document.createElement('a'), { href: url, download: nameOf(path) }).click();
           setTimeout(() => URL.revokeObjectURL(url), 5000);
         } catch (e2) { toast(e2.message, 'error'); }
@@ -2744,7 +2753,8 @@
         }
         await loadAll();
         if (S.view === 'tickets') await loadTickets();
-        if (S.page) await openDetail(S.page.id);
+        if (S.page && S.page.id !== 'manager') await openDetail(S.page.id);
+        else if (S.page && !isDirty()) { S.cfgError = ''; S.base = {}; S.backups = null; await loadTab(S.page); }
         toast('Données actualisées.', 'info');
       } else if (action === 'ask-delete') {
         if (!S.detail) return;
@@ -2785,7 +2795,9 @@
         await runConfirm();
       }
     }
-  });
+  };
+  // Une action refusée par le serveur se voit toujours.
+  document.addEventListener('click', e => { onClick(e).catch(err => toast(err.message, 'error')); });
 
   document.addEventListener('submit', async (e) => {
     const form = e.target instanceof Element ? e.target.closest('form[data-form]') : null;
@@ -2966,7 +2978,7 @@
       await Promise.all([applyRoute(), loadAll()]);
     } catch (e) {
       if (APP) { app.innerHTML = APP.lost(e.message); return; }
-      app.innerHTML = `<div class="boot"><p>Impossible de charger le panneau : ${esc(e.message)}</p><button class="btn" onclick="location.reload()">Réessayer</button></div>`;
+      app.innerHTML = `<div class="boot"><p>Impossible de charger le panneau : ${esc(e.message)}</p><button class="btn" type="button" data-action="reload">Réessayer</button></div>`;
     }
   }
 
@@ -2975,6 +2987,8 @@
   function panelBusy() {
     const a = document.activeElement;
     if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.id !== 'search') return true;
+    // Un champ rempli puis quitté (clavier fermé sur téléphone) ne doit pas se vider.
+    if ([...document.querySelectorAll('#content input, #content textarea')].some(x => (x.type === 'checkbox' ? x.checked !== x.defaultChecked : x.value.toLowerCase() !== x.defaultValue.toLowerCase()))) return true;
     return Boolean(document.querySelector('#content details[open]'));
   }
 

@@ -44,13 +44,11 @@ module.exports = {
     }
     runner.removeDir(sub.id);
     store.remove(sub.id);
-    try {
-      const user = await i.client.users.fetch(sub.ownerId);
-      await user.send(ui.payload({
-        title: 'Bot retiré',
-        body: `Le bot **${sub.product}** (n°${sub.id}) t'a été retiré par le propriétaire du manager.`
-      }));
-    } catch {}
+    // Sans attendre le message privé : trop long, Discord annulait la réponse à la commande.
+    i.client.users.fetch(sub.ownerId).then(user => user.send(ui.payload({
+      title: 'Bot retiré',
+      body: `Le bot **${sub.product}** (n°${sub.id}) t'a été retiré par le propriétaire du manager.`
+    }))).catch(() => {});
     return i.reply(ui.payload({
       title: 'Bot retiré',
       body: `**${sub.name ?? sub.product}** n°${sub.id} (${sub.product}) retiré à <@${sub.ownerId}>.`,
