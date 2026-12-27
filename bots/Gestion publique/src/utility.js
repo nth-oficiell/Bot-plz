@@ -21,7 +21,7 @@ const NEEDED = {
 const COMMANDS = ['afk', 'firstmessage', ...Object.keys(NEEDED)];
 
 const allowed = (member, perm) =>
-  owners.isOwner(member.id) || buyers.isBuyer(member.id) || member.permissions.has(P.Administrator) || member.permissions.has(perm);
+  member.permissions.has(P.Administrator) || member.permissions.has(perm);
 
 const emojiName = (n) => (String(n || '').replace(/\W/g, '_').slice(0, 32).padEnd(2, '_'));
 
