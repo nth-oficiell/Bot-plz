@@ -29,6 +29,7 @@ module.exports = {
       try { fs.writeFileSync(file, JSON.stringify(client.db, null, 2)); }
       catch (e) { console.error('[coin db]', e.message); }
     };
+    require('../src/emojis').load(client).catch(e => console.error('[emojis]', e.message));
     try { profile.start(client); } catch (e) { console.error('[profile]', e); }
   },
 };

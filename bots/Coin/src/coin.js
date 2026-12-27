@@ -7,8 +7,11 @@ const container = require('./container');
 const games = require('./rp/games');
 const economy = require('./rp/economy');
 const teams = require('./rp/teams');
+const extras = require('./rp/extras');
+const more = require('./rp/more');
+const { emojis, icon } = require('./emojis');
 const { recover, account: rpAccount } = require('./rp/store');
-const RP = { ...games, ...economy, ...teams };
+const RP = { ...games, ...economy, ...teams, ...extras, ...more };
 delete RP.teamOf;
 
 // ---------- Affichage (Components V2, sans couleur) ----------
@@ -21,10 +24,31 @@ function box(title, body) {
     .addTextDisplayComponents(text(body));
 }
 const reply = (message, title, body) =>
-  message.reply({ components: [box(title, body)], flags: V2, allowedMentions: { parse: [] } });
+  message.reply({ components: [box(icon(title === 'Erreur' || title === 'Refusé' ? 'error' : 'coin') + title, body)], flags: V2, allowedMentions: { parse: [] } });
 
 // ---------- Help ----------
 const HELP = {
+  metierplus: ['Métiers avancés', [['arrest @membre', 'Arrêter un membre recherché (policier)'], ['braquage @membre', 'Braquer sa banque (braqueur)'],
+    ['hack @membre', 'Voler sa crypto (hacker)'], ['kill @membre', 'Exécuter un contrat (tueur)'], ['cambriolage @membre', 'Cambrioler un membre'],
+    ['pegre', 'Ton profil illégal'], ['shopillegal [nom]', 'Marché noir'], ['securite [physique|cyber]', 'Te protéger']]],
+  revenus: ['Revenus', [['crypto [buy|sell n]', 'Acheter et vendre'], ['printer [buy nom n|collect]', 'Minage crypto'], ['tycoon [buy nom n|collect]', 'Revenu passif'],
+    ['entreprise [create nom|invest n]', 'Ton entreprise'], ['recruter @membre', 'Embaucher'], ['licencier @membre', 'Licencier'], ['salaire', 'Toucher ta paye'],
+    ['coffre [1-5]', 'Coffre mystère'], ['bankupgrade', 'Améliorer la banque']]],
+  cartes: ['Cartes et ventes', [['carddrop', 'Tirer une carte'], ['mycards [@membre]', 'Ta collection'], ['duel @membre mise', 'Duel de cartes'],
+    ['casino', 'Liste des jeux'], ['enchere objet prix', 'Vendre aux enchères'], ['trade @membre objet', 'Donner un objet'], ['giveaway montant [s]', 'Giveaway (permission)']]],
+  utilitaire: ['Utilitaire', [['xp [@membre]', 'XP et niveau'], ['info', 'Infos du bot et du serveur'], ['botinfo', 'Statistiques du bot'], ['tutoriel', 'Bien démarrer'],
+    ['changelog', 'Nouveautés'], ['roleinfo @role', 'Infos d’un rôle'], ['say message', 'Faire parler le bot (permission)'], ['serverprofile pseudo|reset', 'Surnom du bot (permission)']]],
+  admin: ['Admin', [['config', 'Réglages du serveur'], ['setup', 'Réglages du serveur'], ['eco add|remove|set @membre n', 'Gérer des coins'], ['give @membre n', 'Donner des coins'],
+    ['reset @membre|all', 'Remettre à zéro'], ['setmanager @role', 'Rôle gérant'], ['logs [ici|off]', 'Salon de logs'], ['limites [rob|hack|braquage n]', 'Limites par jour']]],
+  equipes: ['Équipes avancées', [['allteams', 'Toutes les équipes'], ['ttop', 'Classement'], ['tinfos [id|@membre]', 'Fiche'], ['tcreate nom', 'Créer'], ['tdelete', 'Dissoudre'],
+    ['tinvite @membre', 'Inviter'], ['tkick @membre', 'Expulser'], ['tleave', 'Quitter'], ['tpromote @membre', 'Promouvoir'], ['tdemote @membre', 'Rétrograder'],
+    ['tdep n', 'Déposer'], ['twith n', 'Retirer'], ['tedit nom|desc texte', 'Modifier'], ['tbuy [nom]', 'Boutique d’équipe'], ['ville', 'Ta ville'], ['army', 'Armée'], ['attack id n', 'Attaquer']]],
+  illegal: ['Illégal', [['casse', 'Cambrioler une baraque'], ['carjack', 'Voler une voiture'], ['fourgon', 'Attaquer un fourgon (très risqué)'],
+    ['arnaque @membre', 'Arnaquer un membre'], ['prison', 'Voir ta peine'], ['caution', 'Sortir de prison (500)']]],
+  plus: ['Bonus', [['slut', 'Petit boulot risqué'], ['gift mise', 'Trois cartes, une gagnante'], ['drop montant', 'Lâcher des coins dans le salon'],
+    ['livret [dep|with montant]', 'Épargne à 2 % par jour'], ['cooldown', 'Tes attentes en cours'], ['badges [@membre]', 'Tes badges'],
+    ['take @membre montant', 'Retirer des coins (permission)'], ['setmoney @membre montant', 'Fixer la poche (permission)'],
+    ['setbank @membre montant', 'Fixer la banque (permission)'], ['blacklist [@membre]', 'Bloquer un membre (permission)'], ['unblacklist @membre', 'Débloquer (permission)']]],
   menu: ['Menu help', [['help', "Affiche le menu d'aide du bot"]]],
   owner: ['Owner', [
     ['owner @membre', 'Ajoute un owner (créateur)'], ['unowner @membre', 'Retire un owner (créateur)'],
@@ -68,14 +92,18 @@ const bannerFiles = () => (fs.existsSync(bannerFile()) ? [bannerFile()] : []);
 
 function helpView(client, key, userId, prefix) {
   const p = prefix || (client.config || botconfig.get()).prefix;
-  const body = key
-    ? HELP[key][1].map(([c, d]) => `\`${p}${c}\` - ${d}`).join('\n')
-    : 'Choisis une catégorie dans le menu.';
+  // Commande en gras puis description, avec la barre à gauche.
+  const entries = key ? HELP[key][1].map(([c, d]) => `> **\`${p}${c}\`**\n> ${d}`) : ['Choisis une catégorie dans le menu.'];
+  // Blocs de 8 commandes : l'appli mobile n'affiche plus le formatage d'un bloc trop chargé.
+  const blocks = [];
+  for (let i = 0; i < entries.length; i += 8) blocks.push(entries.slice(i, i + 8).join('\n> \n'));
   const menu = new StringSelectMenuBuilder()
     .setCustomId(`help:${userId}`)
     .setPlaceholder('Choisir une catégorie')
-    .addOptions(Object.entries(HELP).map(([value, [label]]) => ({ label, value, default: value === key })));
-  const view = box(key ? HELP[key][0] : 'Help - Bot Coin', body)
+    .addOptions(Object.entries(HELP).map(([value, [label]]) => ({ label, value, default: value === key, ...(emojis[value] ? { emoji: { id: emojis[value].id, name: emojis[value].name } } : {}) })));
+  const view = box(key ? icon(key) + HELP[key][0] : icon('coin') + 'Help - Bot Coin', blocks[0]);
+  for (const block of blocks.slice(1)) view.addTextDisplayComponents(text(block));
+  view
     .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
       new MediaGalleryItemBuilder().setURL(bannerFiles().length ? 'attachment://banner.png' : BANNER_URL)));
   return view
@@ -122,7 +150,7 @@ const rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 
 const known = Object.values(HELP).flatMap(([, list]) => list.map(([c]) => c.split(' ')[0]));
 const ALIASES = {
-  addmoney: 'addcoins', removemoney: 'removecoins', bj: 'blackjack', slot: 'slots', roll: 'roulette',
+  withdraw: 'with', deposit: 'dep', cd: 'cooldown', bal: 'balance', ping: 'latence', addmoney: 'addcoins', removemoney: 'removecoins', bj: 'blackjack', slot: 'slots', roll: 'roulette',
   gun: 'gunfight', gf: 'gunfight', p4: 'puissance4', power4: 'puissance4', 'pierre-feuille-ciseau': 'pfc',
   profile: 'profil', inv: 'profil', inventaire: 'profil', boutique: 'shop', bat: 'batiment', batiments: 'batiment',
   'métier': 'job', minerais: 'wagon', phone: 'mobil', mobile: 'mobil', blanchir: 'mobil', drugs: 'recolt', rt: 'recolt',
@@ -215,6 +243,7 @@ async function onMessage(message, client) {
   const no = () => reply(message, 'Refusé', "Tu n'as pas la permission.");
 
   if (!known.includes(command) && command !== 'help') return;
+  if (db.blacklist?.[gid]?.includes(me) && !isOwner) return;
   if (typeof client.commandGate === 'function' && !(await client.commandGate(message, command))) return;
   if (typeof client.supportNotice === 'function') {
     try { await client.supportNotice(message.author, message.channel); } catch {}
@@ -229,12 +258,28 @@ async function onMessage(message, client) {
   const badTarget = !!args[0] && !target;
 
   recover(client);
+  // Limites par jour réglées par le serveur
+  const limit = db.limits?.[gid]?.[command];
+  if (limit && target) {
+    const a = account(gid, me), day = new Date().toISOString().slice(0, 10);
+    if (a.used?.day !== day) a.used = { day };
+    if ((a.used[command] ?? 0) >= limit) return reply(message, 'Limite', `Maximum **${limit}** \`${command}\` par jour.`);
+    a.used[command] = (a.used[command] ?? 0) + 1;
+  }
+  const xpAcc = account(gid, me);
+  xpAcc.xp = (xpAcc.xp ?? 0) + 1;
+  saveDb();
+  // Journal des actions d'administration
+  const logId = db.logs?.[gid]?.channel;
+  if (logId && hasPerm && ['eco', 'give', 'reset', 'take', 'setmoney', 'setbank', 'addcoins', 'removecoins', 'blacklist', 'unblacklist', 'setmanager', 'giveaway'].includes(command)) {
+    message.guild.channels.cache.get(logId)?.send?.({ content: `<@${me}> : \`${command} ${args.join(' ').replace(/`/g, '')}\``.slice(0, 1900), allowedMentions: { parse: [] } })?.catch(() => {});
+  }
   const BET = { slots: 0, roulette: 0, blackjack: 0, dice: 0, coinflip: 0, gunfight: 1, pfc: 1, puissance4: 1 };
   if (cfg.maxBet && command in BET) {
     const raw = args[BET[command]];
     if (amountOf(raw, account(gid, me).wallet) > cfg.maxBet) return reply(message, 'Mise trop haute', `La mise maximum est de **${cfg.maxBet}** coins sur ce serveur.`);
   }
-  if (Object.hasOwn(RP, command)) return RP[command]({ message, client, gid, me, p, args, target, command });
+  if (Object.hasOwn(RP, command)) return RP[command]({ message, client, gid, me, p, args, target, command, hasPerm, isOwner });
 
   // Owner
   if (command === 'prefix') {

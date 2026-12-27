@@ -3,6 +3,7 @@ const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle
 } = require('discord.js');
 const shop = require('./shop.json');
+const { icon } = require('../emojis');
 
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = V2 | MessageFlags.Ephemeral;
@@ -11,7 +12,7 @@ const text = c => new TextDisplayBuilder().setContent(String(c).slice(0, 3900));
 // Container sans couleur : titre, texte, puis rangées de boutons / menus
 function box(title, body, rows = []) {
   const c = new ContainerBuilder()
-    .addTextDisplayComponents(text(`## ${title}`))
+    .addTextDisplayComponents(text(`## ${icon(title === 'Erreur' || title === 'Refusé' ? 'error' : 'coin')}${title}`))
     .addSeparatorComponents(new SeparatorBuilder())
     .addTextDisplayComponents(text(body));
   if (rows.length) c.addSeparatorComponents(new SeparatorBuilder()).addActionRowComponents(...rows);
