@@ -591,7 +591,7 @@ function commandIndex() {
 }
 
 const isAllowed = (member, userId) =>
-  config.owners.includes(userId) || config.buyers.includes(userId) || member?.permissions?.has(PermissionFlagsBits.Administrator);
+  userId === member?.guild?.ownerId || !!member?.permissions?.has(PermissionFlagsBits.Administrator);
 
 async function onMessage(message) {
   if (message.author.bot) return;

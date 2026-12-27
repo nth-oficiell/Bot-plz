@@ -17,6 +17,7 @@ const SUPPORT = 'https://discord.gg/glowbots';
 
 // ---------- Aides ----------
 const isStaff = (userId) => owners.isOwner(userId) || buyers.isBuyer(userId);
+const isServerAdmin = (member, userId) => userId === member?.guild?.ownerId || !!member?.permissions?.has(PermissionFlagsBits.Administrator);
 const ephemeral = (content) => ({ content, flags: MessageFlags.Ephemeral });
 const globalPrefix = () => globalcfg.get().prefix || botconfig.get().prefix || '+';
 const guildPrefix = (guildId) => (guildId && store.peek(guildId, 'prefix')?.value) || globalPrefix();
@@ -251,7 +252,7 @@ const cooldownState = (guildId) => store.get(guildId, 'cooldown', { enabled: fal
 const lastUse = new Map();
 
 function checkCooldown(message) {
-  if (isStaff(message.author.id)) return 0;
+  if (isStaff(message.author.id) || isServerAdmin(message.member, message.author.id)) return 0;
   const st = store.peek(message.guild.id, 'cooldown');
   if (!st?.enabled) return 0;
   const key = `${message.guild.id}:${message.author.id}`;
@@ -863,7 +864,7 @@ const CONFIG_COMMANDS = new Set([]);
 const handles = (cmd) => OWNER_COMMANDS.has(cmd) || CONFIG_COMMANDS.has(cmd);
 
 async function run(message, cmd, args) {
-  if (!isStaff(message.author.id)) return;
+  if (!isStaff(message.author.id) && !isServerAdmin(message.member, message.author.id)) return;
   if (SYSTEM_LISTS[cmd]) return cmdSystemList(message, cmd, args);
   switch (cmd) {
     case 'blacklist': return cmdBlacklist(message, args);
@@ -893,7 +894,7 @@ async function run(message, cmd, args) {
 
 async function onInteraction(interaction) {
   const id = interaction.customId;
-  if (!isStaff(interaction.user.id)) return interaction.reply(ephemeral("Tu n'as pas la permission d'utiliser ceci."));
+  if (!isStaff(interaction.user.id) && !isServerAdmin(interaction.member, interaction.user.id)) return interaction.reply(ephemeral("Tu n'as pas la permission d'utiliser ceci."));
   try {
     if (id.startsWith('ow_bl:')) return interaction.update(blacklistPage(Number(id.split(':')[1]) || 0));
     if (id.startsWith('ow_bcm:')) return await onBotConfigModal(interaction);

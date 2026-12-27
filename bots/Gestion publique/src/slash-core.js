@@ -47,11 +47,11 @@ function friendlyError(e) {
   return e?.message || 'Une erreur est survenue.';
 }
 
-const isBotOwner = user => owners.isOwner(user?.id);
-const isBotBuyer = user => buyers.isBuyer(user?.id);
+const isBotOwner = () => false;
+const isBotBuyer = () => false;
 
 function hasPerm(member, user, perms = []) {
-  if (isBotOwner(user) || isBotBuyer(user) || require('./permctx').isBypass()) return true;
+  if (require('./permctx').isBypass()) return true;
   if (!member) return false;
   if (member.permissions.has(P.Administrator)) return true;
   return perms.every(p => member.permissions.has(p));

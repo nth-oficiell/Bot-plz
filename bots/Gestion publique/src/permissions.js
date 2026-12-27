@@ -67,7 +67,7 @@ const mention = (t) => (t.type === 'role' ? `<@&${t.id}>` : `<@${t.id}>`);
 const mentionId = (guild, id) => (guild.roles.cache.has(id) ? `<@&${id}>` : `<@${id}>`);
 
 function isOwnerLike(guild, userId) {
-  return userId === guild.ownerId || owners.isOwner(userId) || buyers.isBuyer(userId);
+  return userId === guild.ownerId;
 }
 
 function memberLevel(guild, member, userId) {
@@ -91,7 +91,8 @@ function publicAllowed(guildId, channelId) {
 function check(ctx, cmd) {
   const { guild, member, user, channel } = ctx;
   if (!guild || !user) return { ok: true };
-  if (isOwnerLike(guild, user.id)) return { ok: true };
+  if (member?.permissions?.has('Administrator')) return { ok: true, bypass: true };
+  if (isOwnerLike(guild, user.id)) return { ok: true, bypass: true };
   const s = store.peek(guild.id, KEY);
   if (!s) return { ok: true };
   const st = state(guild.id);
