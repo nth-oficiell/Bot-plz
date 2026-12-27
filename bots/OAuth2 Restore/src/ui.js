@@ -4,7 +4,6 @@ const {
   SectionBuilder, ThumbnailBuilder
 } = require('discord.js');
 
-const ACCENT = 0x6366F1;
 const GREEN = 0x57F287;
 const RED = 0xED4245;
 const FOOTER = '© Glow Bots';
@@ -20,9 +19,10 @@ const imageOf = user => {
 };
 
 // `body` : un texte ou une liste de blocs séparés par une ligne (3900 caractères au total).
-// Toutes les reponses du bot sont publiques (pas d'ephemere) et dans un container Components V2, sans emoji.
-function container({ title, desc, thumb, body, rows = [], footer = FOOTER, color = ACCENT } = {}) {
-  const c = new ContainerBuilder().setAccentColor(color);
+// Toutes les reponses du bot sont publiques (pas d'ephemere) et dans un container Components V2, sans emoji ni couleur.
+// `color` est encore passé par les commandes, mais n'est plus affiché : le titre dit déjà le résultat.
+function container({ title, desc, thumb, body, rows = [], footer = FOOTER } = {}) {
+  const c = new ContainerBuilder();
   const head = `## ${title}${desc ? `\n${desc}` : ''}`;
   if (title && thumb) {
     c.addSectionComponents(new SectionBuilder()
@@ -48,4 +48,4 @@ function container({ title, desc, thumb, body, rows = [], footer = FOOTER, color
   return { components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
 }
 
-module.exports = { ACCENT, GREEN, RED, FOOTER, imageOf, text, sep, row, linkButton, container };
+module.exports = { GREEN, RED, FOOTER, imageOf, text, sep, row, linkButton, container };

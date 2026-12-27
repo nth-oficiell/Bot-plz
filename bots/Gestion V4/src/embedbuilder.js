@@ -7,7 +7,6 @@ const {
 const { ephemeral, short, paragraph, modal, radio, parseUrl, parseColor } = require('./ui');
 
 const T = 'Embed Builder';
-const DEFAULT_COLOR = 0x6366F1;
 const NO_MENTIONS = { parse: [] };
 const builders = new Map(); // id du message du constructeur -> état
 
@@ -29,7 +28,7 @@ function toEmbed(d, preview = false) {
   if (d.thumbnail) safe(() => e.setThumbnail(d.thumbnail));
   if (d.image) safe(() => e.setImage(d.image));
   if (d.timestamp) e.setTimestamp();
-  e.setColor(d.color ?? DEFAULT_COLOR);
+  e.setColor(d.color ?? null);
   for (const f of d.fields || []) safe(() => e.addFields({ name: f.name.slice(0, 256), value: f.value.slice(0, 1024), inline: !!f.inline }));
   if (preview && !hasContent(d)) e.setDescription('*Embed vide : utilise le menu ci-dessous pour le remplir.*');
   return e;

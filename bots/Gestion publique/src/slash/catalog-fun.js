@@ -68,7 +68,7 @@ defs.dice = {
   category: 'fun',
   options: b => b.addIntegerOption(o => o.setName('faces').setDescription('Nombre de faces (6 par défaut)').setMinValue(2).setMaxValue(1000)),
   execute: i => {
-    const faces = i.options.getInteger('faces') ?? 6;
+    const faces = Math.min(i.options.getInteger('faces') ?? 6, 1000);
     const result = crypto.randomInt(1, faces + 1);
     return respond(i, {
       title: `Dé à ${faces} faces`,

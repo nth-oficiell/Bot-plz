@@ -1,16 +1,18 @@
 // Apparence des messages d'un bot, serveur par serveur (réglée sur le site) : couleur, texte du bas, envoi silencieux.
 // On passe par le client REST : tous les bots en profitent, sans toucher à leurs messages un par un.
-const DEFAULT_COLOR = 0x6366f1; // couleur de base des bots ; le rouge et le vert (erreur, réussite) ne changent pas
+// Les containers n'ont pas de couleur de base : celle du site s'applique à tous ceux qui n'en ont pas.
+// Un container qui a déjà la sienne (créateur de messages, embed réglé par le client) la garde.
+const OLD_COLOR = 0x6366f1; // couleur de base des copies de bots pas encore passées par /sync
 const SILENT = 1 << 12;
 const FOOTER = '-# © Glow Bots';
-// Ces bots n'ont pas de couleur de base.
+// Ces bots n'ont pas de texte de base en bas de leurs messages.
 const PLAIN = new Set(['Event', 'Coin']);
 
 function restyle(components, look, plain) {
   return components.map(c => {
     if (c?.type !== 17) return c;
     const out = { ...c };
-    if (look.color && (out.accent_color === DEFAULT_COLOR || (plain && out.accent_color == null))) out.accent_color = parseInt(look.color.slice(1), 16);
+    if (look.color && (out.accent_color == null || out.accent_color === OLD_COLOR)) out.accent_color = parseInt(look.color.slice(1), 16);
     if (look.footer) {
       const at = (out.components || []).findLastIndex(x => x?.type === 10 && String(x.content).startsWith('-# ') && x.content.endsWith('© Glow Bots'));
       out.components = [...(out.components || [])];

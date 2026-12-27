@@ -6,7 +6,7 @@ const botconfig = require('./botconfig');
 const owners = require('./owners');
 const buyers = require('./buyers');
 const store = require('./store');
-const { td, sep, V2, ContainerBuilder } = require('./ui');
+const { td, cut, sep, V2, ContainerBuilder } = require('./ui');
 
 const COLORS = { blue: 0x5865F2, green: 0x57F287, red: 0xED4245, yellow: 0xFEE75C, gray: 0x99AAB5 };
 
@@ -14,7 +14,7 @@ function payload({ title, body, color = COLORS.blue, footer, image, rows = [], e
   const c = new ContainerBuilder();
   if (title) c.addTextDisplayComponents(td(`## ${require('./icons')(title)}`));
   if (title && (body || image || rows.length)) c.addSeparatorComponents(sep());
-  if (body) c.addTextDisplayComponents(td(String(body)));
+  if (body) c.addTextDisplayComponents(td(cut(body, 3900 - String(title || '').length - String(footer || '').length)));
   if (image) c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(image)));
   for (const r of rows) c.addActionRowComponents(r);
   if (footer) {
@@ -56,6 +56,10 @@ function hasPerm(member, user, perms = []) {
   if (member.permissions.has(P.Administrator)) return true;
   return perms.every(p => member.permissions.has(p));
 }
+
+// Rôle au-dessus ou égal à celui de l'auteur : le donner contournerait la hiérarchie du serveur
+const roleAbove = (i, role) => !isBotOwner(i.user) && !isBotBuyer(i.user) && i.user.id !== i.guild.ownerId
+  && role.position >= (i.member?.roles?.highest?.position ?? 0);
 
 function hasModAccess(member, user, guildId, perms = [P.ModerateMembers]) {
   if (hasPerm(member, user, perms)) return true;
@@ -160,7 +164,7 @@ function build(def) {
 module.exports = {
   P, COLORS, botconfig, store, td, sep, V2, ContainerBuilder,
   payload, respond, ok, fail, note, friendlyError,
-  isBotOwner, isBotBuyer, hasPerm, hasModAccess,
+  isBotOwner, isBotBuyer, hasPerm, hasModAccess, roleAbove,
   parseDuration, fmtDuration, parseHex, validUrl, parseDateInput,
   requireTarget, build
 };

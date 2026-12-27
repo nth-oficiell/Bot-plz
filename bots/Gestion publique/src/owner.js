@@ -17,7 +17,7 @@ const SUPPORT = 'https://discord.gg/glowbots';
 
 // ---------- Aides ----------
 const isServerAdmin = (member, userId) => userId === member?.guild?.ownerId || !!member?.permissions?.has(PermissionFlagsBits.Administrator);
-const ephemeral = (content) => ({ content, flags: MessageFlags.Ephemeral });
+const ephemeral = (content) => ({ components: [new ContainerBuilder().addTextDisplayComponents(td(content))], flags: V2 | MessageFlags.Ephemeral, allowedMentions: NOMENT });
 const globalPrefix = () => globalcfg.get().prefix || botconfig.get().prefix || '+';
 const guildPrefix = (guildId) => (guildId && store.peek(guildId, 'prefix')?.value) || globalPrefix();
 
@@ -98,10 +98,10 @@ function blacklistPage(page) {
     .addTextDisplayComponents(td(slice.map(([id, e]) => `**${e.tag || 'Inconnu'}** (${id})`).join('\n') || 'Aucun utilisateur.'))
     .addTextDisplayComponents(td(`-# Page ${p + 1}/${pages}`));
   const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`ow_bl:0`).setEmoji('⏮️').setStyle(ButtonStyle.Secondary).setDisabled(p === 0),
-    new ButtonBuilder().setCustomId(`ow_bl:${p - 1}`).setEmoji('◀️').setStyle(ButtonStyle.Secondary).setDisabled(p === 0),
-    new ButtonBuilder().setCustomId(`ow_bl:${p + 1}`).setEmoji('▶️').setStyle(ButtonStyle.Secondary).setDisabled(p >= pages - 1),
-    new ButtonBuilder().setCustomId(`ow_bl:${pages - 1}`).setEmoji('⏭️').setStyle(ButtonStyle.Secondary).setDisabled(p >= pages - 1),
+    new ButtonBuilder().setCustomId('ow_bl:0:first').setEmoji('⏮️').setStyle(ButtonStyle.Secondary).setDisabled(p === 0),
+    new ButtonBuilder().setCustomId(`ow_bl:${p - 1}:prev`).setEmoji('◀️').setStyle(ButtonStyle.Secondary).setDisabled(p === 0),
+    new ButtonBuilder().setCustomId(`ow_bl:${p + 1}:next`).setEmoji('▶️').setStyle(ButtonStyle.Secondary).setDisabled(p >= pages - 1),
+    new ButtonBuilder().setCustomId(`ow_bl:${pages - 1}:last`).setEmoji('⏭️').setStyle(ButtonStyle.Secondary).setDisabled(p >= pages - 1),
   );
   return { components: [c, row], flags: V2, allowedMentions: NOMENT };
 }
@@ -518,7 +518,8 @@ function syncRotation(client) {
   rotationTimer = null;
   if (!globalcfg.get().rotation) return;
   const order = ['Playing', 'Listening', 'Watching', 'Competing'];
-  rotationTimer = setInterval(() => {
+  const mine = rotationTimer = setInterval(() => {
+    if (!client.token || client.ws?.destroyed) return clearInterval(mine); // bot arrêté ou relancé
     const s = globalcfg.get().status;
     const next = order[(order.indexOf(s.type) + 1) % order.length];
     s.type = next; s.custom = false;

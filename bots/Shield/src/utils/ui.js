@@ -8,9 +8,9 @@ const MODS = require('../settings/modules');
 const e = (k) => (E[k] ? `${E[k]} ` : '');
 const emo = (k) => E[k] || undefined;
 
-const GESTION_ACCENT = 0x6366F1;
 const FOOTER = '-# © Glow Bots';
-const box = (color = GESTION_ACCENT) => new ContainerBuilder().setAccentColor(color);
+// Containers sans couleur : le paramètre est encore accepté, mais n'est plus affiché.
+const box = (_color) => new ContainerBuilder();
 const text = (c, s) => { c.addTextDisplayComponents(new TextDisplayBuilder().setContent(s)); return c; };
 const sep = (c) => { c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)); return c; };
 // Titre avec une vignette à droite (avatar ou icône), ou texte simple si aucune image n'est disponible.
@@ -73,6 +73,5 @@ const thresholdLabel = (m) => (m.seconds == null ? `${m.count} répétitions` : 
 
 module.exports = {
   e, emo, box, text, sep, header, footer, payload, ephemeral, errorPayload, okPayload, btn, moduleSelect,
-  GESTION_ACCENT,
   parseDuration, formatDuration, durationInput, sanctionLabel, thresholdLabel, SANCTIONS,
 };

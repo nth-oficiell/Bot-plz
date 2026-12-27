@@ -40,6 +40,7 @@ function recover(client) {
   recovered.add(client);
   for (const bet of Object.values(client.db.escrow ?? {})) {
     for (const id of bet.ids) account(client, bet.gid, id).wallet += bet.amount;
+    if (bet.item) (account(client, bet.gid, bet.ids[0]).items ??= []).push(bet.item); // objet d'une enchère coupée
   }
   client.db.escrow = {};
   save(client);

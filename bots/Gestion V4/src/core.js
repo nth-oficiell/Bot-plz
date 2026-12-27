@@ -5,15 +5,16 @@ const botconfig = require('./botconfig');
 const store = require('./store');
 const settings = require('./settings');
 const permctx = require('./permctx');
-const { td, sep, V2, GRAY } = require('./ui');
+const { td, sep, V2 } = require('./ui');
 
 const BRAND = '© Glow Bots';
 const onOff = value => (value ? 'Activé' : 'Désactivé');
-const COLORS = { blue: GRAY, green: GRAY, red: GRAY, yellow: GRAY, gray: GRAY, dark: GRAY, light: GRAY };
+// Messages sans couleur : les noms restent pour les appels existants.
+const COLORS = { blue: null, green: null, red: null, yellow: null, gray: null, dark: null, light: null };
 const NO_MENTIONS = { parse: [] };
 
 function payload({ title, body, color = COLORS.gray, footer, image, rows = [], ephemeral = false } = {}) {
-  const c = new ContainerBuilder().setAccentColor(0x6366F1);
+  const c = new ContainerBuilder();
   if (color !== null && color !== undefined) c.setAccentColor(color);
   if (title) c.addTextDisplayComponents(td(`## ${title}`));
   if (title && (body || image || rows.length)) c.addSeparatorComponents(sep());

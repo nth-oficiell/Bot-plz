@@ -33,7 +33,7 @@ module.exports = {
     .setDescription("Afficher le temps restant de l'abonnement et inviter le bot"),
   async execute(i, client, sub) {
     if (sub?.ownerId && i.user.id !== sub.ownerId) {
-      const denied = new ContainerBuilder().setAccentColor(0x6366F1).addTextDisplayComponents(text('Seul le propriétaire du bot peut utiliser cette commande.'));
+      const denied = new ContainerBuilder().addTextDisplayComponents(text('Seul le propriétaire du bot peut utiliser cette commande.'));
       return i.reply({ components: [denied], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
     }
     const expiresAt = Number(sub?.expiresAt);
@@ -48,7 +48,7 @@ module.exports = {
       lines.push("**Abonnement :** aucune date de fin enregistrée.");
     }
 
-    const container = new ContainerBuilder().setAccentColor(0x6366F1)
+    const container = new ContainerBuilder()
       .addTextDisplayComponents(text('## Mon bot'))
       .addSeparatorComponents(sep())
       .addTextDisplayComponents(text(lines.join('\n')));

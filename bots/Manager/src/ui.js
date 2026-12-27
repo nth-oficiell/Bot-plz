@@ -16,7 +16,7 @@ const imageOf = user => {
 
 // `body` : un texte ou une liste de blocs séparés par une ligne (3900 caractères au total).
 function payload({ title, desc, thumb, body, rows = [], color = ACCENT, ephemeral = false, edit = false } = {}) {
-  const c = new ContainerBuilder().setAccentColor(color);
+  const c = new ContainerBuilder(); // couleur retirée : conteneur sans accent (le paramètre `color` n'est plus appliqué)
   const head = `## ${title}${desc ? `\n${desc}` : ''}`;
   if (title && thumb) {
     c.addSectionComponents(new SectionBuilder().addTextDisplayComponents(td(head)).setThumbnailAccessory(new ThumbnailBuilder().setURL(thumb)));

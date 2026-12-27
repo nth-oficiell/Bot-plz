@@ -24,7 +24,7 @@ function remember(userId, key, value) {
 }
 
 function panelPayload() {
-    const container = new ContainerBuilder().setAccentColor(COLOR)
+    const container = new ContainerBuilder() // couleur retirée : conteneur sans accent
         .addTextDisplayComponents(text("## Votre salon vocal\n-# Gérez-le avec les boutons ci-dessous. Son nom et sa limite sont retenus pour la prochaine fois."))
         .addSeparatorComponents(sep())
         .addActionRowComponents(new ActionRowBuilder().addComponents(

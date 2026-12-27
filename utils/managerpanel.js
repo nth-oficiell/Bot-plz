@@ -114,7 +114,7 @@ function sections(client) {
   ].filter(s => s.fields.length);
 }
 
-const LIVE = /^(prices\.|coupons$|durations$|paymentMethods$|maxBotsPerOrder$|faq$|webPanel\.|ownerIds$)/;
+const LIVE = /^(prices\.|coupons$|durations$|paymentMethods$|maxBotsPerOrder$|faq$|webPanel\.)/;
 
 function settings(client) { return { scope: 'manager', title: 'Manager', sections: publicSections(sections(client)) }; }
 

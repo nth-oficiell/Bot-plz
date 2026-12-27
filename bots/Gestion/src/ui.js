@@ -4,12 +4,19 @@ const {
   ModalBuilder, TextInputBuilder, TextInputStyle, LabelBuilder, RadioGroupBuilder, RadioGroupOptionBuilder, StringSelectMenuBuilder,
 } = require('discord.js');
 
-const td = (content) => new TextDisplayBuilder().setContent(content);
+// Discord refuse plus de 4000 caractères de texte par message : une liste trop longue est coupée à la fin d'une ligne.
+function cut(text, max = 4000) {
+  const t = String(text);
+  if (t.length <= max) return t;
+  const end = t.lastIndexOf('\n', max - 2);
+  return `${t.slice(0, end > max / 2 ? end : max - 2)}\n…`;
+}
+const td = (content) => new TextDisplayBuilder().setContent(typeof content === 'string' ? cut(content) : content);
 const sep = (large = false, divider = true) =>
   new SeparatorBuilder().setSpacing(large ? SeparatorSpacingSize.Large : SeparatorSpacingSize.Small).setDivider(divider);
 
 const V2 = MessageFlags.IsComponentsV2;
-const ephemeral = (content) => ({ content, flags: MessageFlags.Ephemeral });
+const ephemeral = (content) => ({ components: [card(null, [content])], flags: V2 | MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
 
 function input(id, style, required, { max, min, placeholder, value } = {}) {
   const t = new TextInputBuilder().setCustomId(id).setStyle(style).setRequired(required);
@@ -71,8 +78,8 @@ function card(color, parts, extraRows = []) {
   }
   if (title) { c.addTextDisplayComponents(td(`## ${require('./icons')(title.slice(3))}`)); if (list.length || extraRows.length) c.addSeparatorComponents(sep()); }
   if (list[0] === '-') list.shift();
-  let text = [];
-  const flush = () => { if (text.length) c.addTextDisplayComponents(td(text.join('\n'))); text = []; };
+  let text = [], left = 3900 - (title ? title.length : 0);
+  const flush = () => { if (text.length && left > 1) { const t = cut(text.join('\n'), left); left -= t.length; c.addTextDisplayComponents(td(t)); } text = []; };
   for (const p of [...list, ...extraRows]) {
     if (p === '-') { flush(); c.addSeparatorComponents(sep()); }
     else if (typeof p === 'string') text.push(p);
@@ -83,4 +90,4 @@ function card(color, parts, extraRows = []) {
   return c;
 }
 
-module.exports = { card, snap, td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, parseColor, ContainerBuilder };
+module.exports = { card, snap, cut, td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, parseColor, ContainerBuilder };

@@ -237,7 +237,7 @@ defs.agecompte = {
   options: b => b.addIntegerOption(o => o.setName('jours').setDescription('Âge minimum en jours (0 pour désactiver)').setRequired(true).setMinValue(0).setMaxValue(365)),
   execute: i => {
     if (!panelAllowed(i)) return deny(i);
-    const n = i.options.getInteger('jours') || 0;
+    const n = Math.min(i.options.getInteger('jours') || 0, 365);
     antiraid.settings(i.guildId).minAge = n;
     store.save();
     return respond(i, { body: n ? `Les comptes de moins de **${n} jour${n > 1 ? 's' : ''}** seront expulsés à leur arrivée (avec un MP pour expliquer).` : 'L’âge minimum du compte est **désactivé**.', ephemeral: false });

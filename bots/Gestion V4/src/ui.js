@@ -10,8 +10,9 @@ const sep = (large = false, divider = true) =>
 
 const V2 = MessageFlags.IsComponentsV2;
 const WHITE = 0xFFFFFF;
-const GRAY = 0x6366F1;
-const ephemeral = (content) => ({ content, flags: MessageFlags.Ephemeral });
+// Texte simple dans un container sans couleur, et la même chose visible seulement par la personne.
+const textBox = (content) => ({ components: [new ContainerBuilder().addTextDisplayComponents(td(content))], flags: V2, allowedMentions: { parse: [] } });
+const ephemeral = (content) => ({ ...textBox(content), flags: V2 | MessageFlags.Ephemeral });
 
 function input(id, style, required, { max, min, placeholder, value } = {}) {
   const t = new TextInputBuilder().setCustomId(id).setStyle(style).setRequired(required);
@@ -60,4 +61,4 @@ function parseColor(str) {
   return /^[0-9a-f]{6}$/i.test(m) ? parseInt(m, 16) : null;
 }
 
-module.exports = { td, sep, V2, WHITE, GRAY, ephemeral, short, paragraph, modal, radio, parseUrl, parseColor, ContainerBuilder };
+module.exports = { td, sep, V2, WHITE, textBox, ephemeral, short, paragraph, modal, radio, parseUrl, parseColor, ContainerBuilder };

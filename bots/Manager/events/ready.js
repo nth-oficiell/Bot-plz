@@ -5,6 +5,16 @@ module.exports = {
   name: Events.ClientReady,
   once: true,
   async execute(client) {
+    if (client.__managerDestroyHooked) return;
+    client.__managerDestroyHooked = true;
+    // Avant de lancer les bots : sinon un arrêt pendant le démarrage laissait les bots clients tourner tout seuls.
+    let timer = null;
+    const original = client.destroy.bind(client);
+    client.destroy = () => {
+      clearInterval(timer);
+      try { runner.stopAll(); } catch (e) { console.error('[manager] nettoyage :', e.message); }
+      return original();
+    };
     // Met d'abord a jour les copies deja presentes avec les derniers modeles, puis lance les bots actifs.
     try {
       await runner.syncTemplates({ force: true });
@@ -16,18 +26,11 @@ module.exports = {
     } catch (e) {
       console.error('[manager] démarrage des bots clients :', e);
     }
-    if (client.__managerDestroyHooked) return;
-    client.__managerDestroyHooked = true;
-    const timer = setInterval(() => {
+    if (client.ws.destroyed) return;
+    timer = setInterval(() => {
       try { runner.sweep(); } catch {}
       runner.syncTemplates().catch(e => console.error('[manager] mise à jour des modèles :', e.message));
     }, runner.TEMPLATE_CHECK_MS);
     if (timer.unref) timer.unref();
-    const original = client.destroy.bind(client);
-    client.destroy = () => {
-      try { clearInterval(timer); } catch {}
-      try { runner.stopAll(); } catch (e) { console.error('[manager] nettoyage :', e.message); }
-      return original();
-    };
   },
 };

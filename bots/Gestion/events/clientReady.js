@@ -13,6 +13,7 @@ module.exports = {
     safe('giveaway', () => giveaway.start(client));
     safe('temprole', () => require('../src/salonsroles').start(client));
     safe('invites', () => require('../src/invites').init(client));
+    safe('voicestats', () => require('../src/voicestats').resume(client)); // compte les membres déjà en vocal
     safe('live', () => require('../src/live').start(client)); // classements en direct
     safe('compteur', () => require('../src/compteur').start(client));
     safe('status', () => require('../src/owner').start(client));

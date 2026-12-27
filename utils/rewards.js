@@ -1,5 +1,6 @@
 // Récompenses de la boutique : parrainage, points de fidélité, reçu PDF et rappel de panier abandonné.
 const { data, save } = require('./db');
+const { text, sep, v2 } = require('./ui');
 
 const DAY = 24 * 60 * 60 * 1000;
 const REFERRAL_DAYS = 7; // jours offerts au parrain et au filleul
@@ -137,7 +138,7 @@ function startCartReminders(client, sessions) {
       const n = s.cart.reduce((a, x) => a + (x.qty || 1), 0);
       try {
         const u = client.users.cache.get(id) ?? await client.users.fetch(id);
-        await u.send(`🛒 Tu as laissé ${n} bot${n > 1 ? 's' : ''} dans ton panier. Il t’attend encore : refais \`/buybot\` quand tu veux.`);
+        await u.send(v2([text('## Ton panier t’attend'), sep(), text(`Tu as laissé ${n} bot${n > 1 ? 's' : ''} dans ton panier. Refais \`/buybot\` quand tu veux.`)]));
       } catch {}
     }
   }, 15 * 60 * 1000).unref?.();
@@ -153,7 +154,7 @@ function startSurvey(client) {
       save();
       try {
         const u = client.users.cache.get(s.ownerId) ?? await client.users.fetch(s.ownerId);
-        await u.send(`👋 Ça fait une semaine que tu as **${s.product}**. Tout se passe bien ? Dis-nous ce que tu en penses avec \`/avis\`, et si quelque chose ne va pas, ouvre un ticket avec \`/ticket\`.`);
+        await u.send(v2([text('## Ton avis compte'), sep(), text(`Ça fait une semaine que tu as **${s.product}**. Tout se passe bien ? Dis-nous ce que tu en penses avec \`/avis\`, et si quelque chose ne va pas, ouvre un ticket avec \`/ticket\`.`)]));
       } catch {}
     }
   }, 60 * 60 * 1000).unref?.();

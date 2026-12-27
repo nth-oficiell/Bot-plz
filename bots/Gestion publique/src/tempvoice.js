@@ -12,6 +12,9 @@ const { td, sep, V2, ContainerBuilder, modal, short } = require('./ui');
 const KEY = 'tempvoice';
 const NO_MENTIONS = { parse: [] };
 const EPH = MessageFlags.Ephemeral;
+// Réponses éphémères en container (Components V2), sans couleur : un message V2 n'a pas de `content`.
+const ctr = (t) => new ContainerBuilder().addTextDisplayComponents(td(t));
+const ephBox = (t) => ({ components: [ctr(t)], flags: V2 | EPH, allowedMentions: NO_MENTIONS });
 const VOICE_TYPES = [ChannelType.GuildVoice, ChannelType.GuildStageVoice];
 const MAX_CHILDREN = 50;
 
@@ -307,13 +310,13 @@ async function onPanelInteraction(interaction, kind, action, channelId) {
   const st = state(guild.id);
   const channel = guild.channels.cache.get(channelId);
   const info = st.channels[channelId];
-  if (!channel || !info) return interaction.reply({ content: "Ce salon temporaire n'existe plus.", flags: EPH });
+  if (!channel || !info) return interaction.reply(ephBox("Ce salon temporaire n'existe plus."));
   if (info.ownerId !== interaction.user.id && !isOwnerLike(guild, interaction.user.id)) {
-    return interaction.reply({ content: 'Seul le propriétaire du salon peut utiliser ce panel.', flags: EPH });
+    return interaction.reply(ephBox('Seul le propriétaire du salon peut utiliser ce panel.'));
   }
   const owner = guild.members.cache.get(info.ownerId) || await guild.members.fetch(info.ownerId).catch(() => null) || interaction.member;
   const disabled = st.disabled.includes(KEY_OF[action]);
-  if (disabled && kind === 'p') return interaction.reply({ content: 'Cette commande est désactivée sur ce serveur.', flags: EPH });
+  if (disabled && kind === 'p') return interaction.reply(ephBox('Cette commande est désactivée sur ce serveur.'));
 
   if (kind === 'p') {
     if (action === 'rename') return interaction.showModal(modal(`tv_m_rename:${channelId}`, 'Renommer le salon', [['Nouveau nom', short('v', true, { max: 100, value: channel.name })]]));
@@ -322,7 +325,7 @@ async function onPanelInteraction(interaction, kind, action, channelId) {
       const menu = NEEDS_USER.has(action)
         ? new UserSelectMenuBuilder().setCustomId(`tv_u_${action}:${channelId}`).setPlaceholder(PROMPT[action]).setMinValues(1).setMaxValues(1)
         : new MentionableSelectMenuBuilder().setCustomId(`tv_u_${action}:${channelId}`).setPlaceholder(PROMPT[action]).setMinValues(1).setMaxValues(5);
-      return interaction.reply({ components: [row(menu)], flags: EPH });
+      return interaction.reply({ components: [row(menu)], flags: V2 | EPH });
     }
   }
   try {
@@ -332,11 +335,10 @@ async function onPanelInteraction(interaction, kind, action, channelId) {
       mentionArg = [...interaction.values].map((v) => (interaction.roles?.has(v) ? `<@&${v}>` : `<@${v}>`)).join(' ');
     }
     const text = await perform(guild, channel, owner, action, mentionArg);
-    if (kind === 'u') return interaction.update({ content: text, components: [], allowedMentions: NO_MENTIONS });
-    return interaction.reply({ content: text, flags: EPH, allowedMentions: NO_MENTIONS });
+    if (kind === 'u') return interaction.update({ components: [ctr(text)], allowedMentions: NO_MENTIONS });
+    return interaction.reply(ephBox(text));
   } catch (e) {
-    const payload = { content: e.message, flags: EPH };
-    return kind === 'u' ? interaction.update({ content: e.message, components: [] }) : interaction.reply(payload);
+    return kind === 'u' ? interaction.update({ components: [ctr(e.message)], allowedMentions: NO_MENTIONS }) : interaction.reply(ephBox(e.message));
   }
 }
 
@@ -345,16 +347,16 @@ async function onPanelModal(interaction, action, channelId) {
   const st = state(guild.id);
   const channel = guild.channels.cache.get(channelId);
   const info = st.channels[channelId];
-  if (!channel || !info) return interaction.reply({ content: "Ce salon temporaire n'existe plus.", flags: EPH });
+  if (!channel || !info) return interaction.reply(ephBox("Ce salon temporaire n'existe plus."));
   if (info.ownerId !== interaction.user.id && !isOwnerLike(guild, interaction.user.id)) {
-    return interaction.reply({ content: 'Seul le propriétaire du salon peut utiliser ce panel.', flags: EPH });
+    return interaction.reply(ephBox('Seul le propriétaire du salon peut utiliser ce panel.'));
   }
   const owner = guild.members.cache.get(info.ownerId) || interaction.member;
   try {
     const text = await perform(guild, channel, owner, action, interaction.fields.getTextInputValue('v'));
-    return interaction.reply({ content: text, flags: EPH, allowedMentions: NO_MENTIONS });
+    return interaction.reply(ephBox(text));
   } catch (e) {
-    return interaction.reply({ content: e.message, flags: EPH });
+    return interaction.reply(ephBox(e.message));
   }
 }
 
@@ -448,7 +450,7 @@ async function resetChannels(guild) {
 }
 
 async function onSettingsInteraction(interaction, action, userId, extra) {
-  if (interaction.user.id !== userId) return interaction.reply({ content: "Ce menu ne t'appartient pas.", flags: EPH });
+  if (interaction.user.id !== userId) return interaction.reply(ephBox("Ce menu ne t'appartient pas."));
   const guild = interaction.guild;
   const st = state(guild.id);
   const refresh = (page) => interaction.update(renderSettings(guild, userId, page));
@@ -458,7 +460,7 @@ async function onSettingsInteraction(interaction, action, userId, extra) {
     if (action === 'name') st.name = v.slice(0, 90) || '(user.name)';
     if (action === 'limit') {
       const n = Number(v);
-      if (!Number.isInteger(n) || n < 0 || n > 99) return interaction.reply({ content: 'Donne un nombre entre 0 (illimité) et 99.', flags: EPH });
+      if (!Number.isInteger(n) || n < 0 || n > 99) return interaction.reply(ephBox('Donne un nombre entre 0 (illimité) et 99.'));
       st.limit = n;
     }
     save();
@@ -479,7 +481,7 @@ async function onSettingsInteraction(interaction, action, userId, extra) {
         return refresh('main');
       case 'auto':
         await interaction.deferUpdate();
-        try { await autoConfig(guild); } catch (e) { return interaction.followUp({ content: `Auto-configuration impossible : ${e.message}`, flags: EPH }); }
+        try { await autoConfig(guild); } catch (e) { return interaction.followUp(ephBox(`Auto-configuration impossible : ${e.message}`)); }
         return interaction.editReply(renderSettings(guild, userId, 'main'));
       case 'newcat': {
         await interaction.deferUpdate();
@@ -490,7 +492,7 @@ async function onSettingsInteraction(interaction, action, userId, extra) {
       case 'reset': {
         await interaction.deferReply({ flags: EPH });
         const n = await resetChannels(guild);
-        return interaction.editReply({ content: `**${n}** salon(s) temporaire(s) supprimé(s)` });
+        return interaction.editReply({ components: [ctr(`**${n}** salon(s) temporaire(s) supprimé(s)`)], flags: V2, allowedMentions: NO_MENTIONS });
       }
       case 'clearroles':
         st.required = []; st.forbidden = [];

@@ -3,7 +3,7 @@ const path = require('path');
 const { SlashCommandBuilder } = require('discord.js');
 const config = require('../config');
 const { data, save } = require('../utils/db');
-const { text, sep, v2 } = require('../utils/ui');
+const { text, sep, fit, v2 } = require('../utils/ui');
 const runner = require('../utils/runner');
 
 const botsDir = path.join(__dirname, '..', config.botsFolder || 'bots');
@@ -79,12 +79,11 @@ module.exports = {
           text("Aucun bot Manager pour le moment. Ajoutez le produit `Manager` à un membre avec `/add bot` ou vendez-le avec `/buybot`.")
         ]));
       }
-      const lines = list.slice(0, 20).map(s => `- **#${s.id}** ${s.name ?? 'Non setup'} · <@${s.ownerId}> (${s.ownerId})\n-# Bots autorisés : ${allowedLabel(s.allowedProducts)}${s.token ? '' : ' · sans token'}${s.expired ? ' · expiré' : ''}`);
-      if (list.length > 20) lines.push(`- … et ${list.length - 20} autre(s)`);
+      const lines = list.map(s => `- **#${s.id}** ${s.name ?? 'Non setup'} · <@${s.ownerId}> (${s.ownerId})\n-# Bots autorisés : ${allowedLabel(s.allowedProducts)}${s.token ? '' : ' · sans token'}${s.expired ? ' · expiré' : ''}`);
       return i.reply(v2([
         text(`## Bots Manager (${list.length})`),
         sep(),
-        text(lines.join('\n')),
+        text(fit(lines)),
         sep(),
         text("Modifier les accès : `/manager definir bot:<n°> produits:<Gestion, Shield | tous | aucun>`")
       ]));
@@ -120,8 +119,9 @@ module.exports = {
       } else if (/^(tous|all|\*)$/i.test(raw)) {
         chosen = available;
       } else {
-        const parts = [...new Set(raw.split(/[,\s]+/).map(x => x.trim()).filter(Boolean))];
         const byLower = new Map(available.map(n => [n.toLowerCase(), n]));
+        // Un nom peut contenir un espace (Voice Master) : on ne coupe aux espaces que ce qui n'est pas déjà un nom connu.
+        const parts = [...new Set(raw.split(',').map(x => x.trim()).flatMap(x => byLower.has(x.toLowerCase()) ? [x] : x.split(/\s+/)).filter(Boolean))];
         const unknown = parts.filter(p => !byLower.has(p.toLowerCase()));
         if (unknown.length) {
           return i.reply(v2([
@@ -132,6 +132,7 @@ module.exports = {
         }
         chosen = parts.map(p => byLower.get(p.toLowerCase()));
       }
+      await i.deferReply(); // le redémarrage prend souvent plus de 3 secondes
       target.allowedProducts = chosen;
       save();
 
@@ -146,7 +147,7 @@ module.exports = {
         try { runner.writeConfig(target); } catch {}
         note = 'Les accès seront appliqués au prochain démarrage du bot Manager.';
       }
-      return i.reply(v2([
+      return i.editReply(v2([
         text('## Accès du manager mis à jour'),
         sep(),
         text(`**Manager :** n°${target.id}${target.name ? ` (${target.name})` : ''}\n**Propriétaire :** <@${target.ownerId}>\n**Bots autorisés :** ${allowedLabel(chosen)}\n\n${note}`)

@@ -238,6 +238,7 @@ async function onBuilder(i) {
     const v = (k = 'v') => f.getTextInputValue(k).trim();
     const addItem = (item) => {
       if (costOf([...m.container, item]) > MAX_COST) return err(`Limite de ${MAX_COST} composants atteinte.`);
+      if ([...m.container, item].reduce((n, x) => n + (x.content?.length || 0), 0) > 3800) return err('Limite de 3800 caractères de texte atteinte.');
       m.container.push(item);
       return refresh();
     };

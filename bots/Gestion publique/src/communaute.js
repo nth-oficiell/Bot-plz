@@ -117,7 +117,8 @@ async function bumpWatch(message) {
 let bumpTimer = null;
 function startBumpTimer(client) {
   if (bumpTimer) return;
-  bumpTimer = setInterval(async () => {
+  const mine = bumpTimer = setInterval(async () => {
+    if (!client.token || client.ws?.destroyed) return clearInterval(mine); // bot arrêté ou relancé
     for (const gid of store.guildsWith('bump')) {
       const b = store.peek(gid, 'bump');
       if (!b?.on || b.reminded || !b.next || Date.now() < b.next) continue;

@@ -3,7 +3,13 @@
 // client.commandGate(message ou interaction, nom de la commande).
 const fs = require('fs');
 const path = require('path');
-const { MessageFlags, PermissionFlagsBits } = require('discord.js');
+const { MessageFlags, PermissionFlagsBits, ContainerBuilder, TextDisplayBuilder } = require('discord.js');
+
+// Tout ce qu'on envoie ici est un container sans couleur.
+const card = (content, flags = 0) => ({
+  components: [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(content))],
+  flags: MessageFlags.IsComponentsV2 | flags,
+});
 
 const cache = new Map(); // fichier -> contenu
 const fileOf = dir => path.join(dir, 'data', 'panel-config.json');
@@ -93,7 +99,7 @@ function logUse(conf, ctx, name, why) {
   if (!ch?.send) return;
   const user = ctx.user || ctx.author;
   Promise.resolve(ch.send({
-    content: `<@${user.id}> a utilisé \`${name}\` dans <#${ctx.channelId || ctx.channel?.id}>${why ? ' (refusée)' : ''}`, allowedMentions: { parse: [] },
+    ...card(`<@${user.id}> a utilisé \`${name}\` dans <#${ctx.channelId || ctx.channel?.id}>${why ? ' (refusée)' : ''}`), allowedMentions: { parse: [] },
   })).catch(() => {});
 }
 
@@ -105,8 +111,8 @@ function customReply(conf, message) {
   const c = list.find(x => x.name === word);
   if (!c) return null;
   const g = message.guild, u = message.author;
-  const text = c.reply.replace(/\{user\}/gi, `<@${u.id}>`).replace(/\{user\.name\}/gi, message.member?.displayName || u.username)
-    .replace(/\{server\}/gi, g.name).replace(/\{members\}/gi, String(g.memberCount));
+  const text = c.reply.replace(/\{user\}/gi, `<@${u.id}>`).replace(/\{user\.name\}/gi, () => message.member?.displayName || u.username)
+    .replace(/\{server\}/gi, () => g.name).replace(/\{members\}/gi, String(g.memberCount));
   return { c, text: text.slice(0, 2000) };
 }
 
@@ -121,7 +127,7 @@ function attach(client, sub, dir) {
       const hit = customReply(conf, message);
       if (!hit) return;
       if ((conf.cmdBlockUsers || []).includes(message.author.id)) return;
-      await message.channel.send({ content: hit.text, allowedMentions: { parse: [], users: [message.author.id] } }).catch(() => {});
+      if (hit.text.trim()) await message.channel.send({ ...card(hit.text), allowedMentions: { parse: [], users: [message.author.id] } }).catch(() => {});
       if (hit.c.del) message.delete().catch(() => {});
     });
   }
@@ -140,9 +146,9 @@ function attach(client, sub, dir) {
     if (!why) return true;
     const content = conf.cmdMsg ? `${conf.cmdMsg}\n-# ${why}` : why;
     // Une commande / sans réponse affiche une erreur chez Discord : on y répond toujours.
-    if (ctx.isRepliable) await ctx.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } }).catch(() => {});
+    if (ctx.isRepliable) await ctx.reply({ ...card(content, MessageFlags.Ephemeral), allowedMentions: { parse: [] } }).catch(() => {});
     else if (!conf.cmdQuiet) {
-      const m = await ctx.reply?.({ content, allowedMentions: { parse: [], repliedUser: false } }).catch(() => null);
+      const m = await ctx.reply?.({ ...card(content), allowedMentions: { parse: [], repliedUser: false } }).catch(() => null);
       if (m?.delete) setTimeout(() => m.delete().catch(() => {}), 8000).unref?.();
     }
     return false;

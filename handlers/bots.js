@@ -99,9 +99,10 @@ module.exports = {
       // Le token est remis a l'ancienne valeur : la base n'a pas change.
       s.token = old;
       runner.writeConfig(s);
-      if (old) runner.start(s);
+      if (old && !s.disabled) runner.start(s);
       return i.editReply(v2([text(`## Échec\n${r.error}`)]));
     }
+    s.disabled = false; // le bot vient de démarrer : il doit aussi revenir après un redémarrage du manager
     save();
     botlog.log('token', { sub: s, actor: i.user.id, lines: [`Bot Discord **${r.name}**${s.appId ? ` (\`${s.appId}\`)` : ''} démarré avec le nouveau token`] });
     return i.editReply(v2([

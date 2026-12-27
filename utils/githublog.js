@@ -204,9 +204,10 @@ function panelParts(title, lines, footer) {
   return parts;
 }
 
-function payload(parts, color) {
+// La couleur n'est plus affichée : le titre dit déjà le type d'événement.
+function payload(parts, _color) {
   return {
-    components: [box(parts).setAccentColor(color)],
+    components: [box(parts)],
     flags: MessageFlags.IsComponentsV2,
     allowedMentions: { parse: [] },
   };

@@ -236,9 +236,20 @@ async function search(query, requester) {
 function cleanup() {
   const m = manager;
   if (!m) return;
-  try {
-    Promise.resolve(m.nodeManager.disconnectAll(false, true)).catch(() => {});
-  } catch {}
+  for (const node of [...m.nodeManager.nodes.values()]) {
+    try {
+      if (node.connected) { node.destroy('Arret du bot', true); continue; }
+      // Serveur en attente de reconnexion : sans ça, il se reconnectait en boucle après l'arrêt du bot.
+      const ws = node.socket;
+      node.resetReconnectionAttempts();
+      node.socket = null;
+      m.nodeManager.nodes.delete(node.id);
+      if (!ws) continue;
+      ws.removeAllListeners();
+      ws.on('error', () => {}); // couper une connexion en cours émet une erreur : sans écoute, tout le manager s'arrêtait
+      ws.terminate();
+    } catch {}
+  }
 }
 
 module.exports = {

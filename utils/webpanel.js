@@ -874,8 +874,9 @@ async function actSuspend(s, reason, actor) {
   try {
     const u = await clientRef?.users?.fetch?.(s.ownerId);
     if (u?.send) {
+      const { text, sep, v2 } = require('./ui');
       await u.send({
-        content: `## Bot suspendu\nVotre bot n°${s.id} (**${s.product}**) a été suspendu par l'équipe.\n**Raison :** ${s.suspendedReason}\n\nContactez le support pour plus d'informations.`,
+        ...v2([text('## Bot suspendu'), sep(), text(`Votre bot n°${s.id} (**${s.product}**) a été suspendu par l'équipe.\n**Raison :** ${s.suspendedReason}\n\nContactez le support pour plus d'informations.`)]),
         allowedMentions: { parse: [] },
       });
     }
@@ -918,7 +919,8 @@ async function actDelete(s, actor) {
   logAudit(actor, 'delete', `Bot n°${s.id} (${s.product}) supprimé définitivement`, info);
   try {
     const u = await clientRef?.users?.fetch?.(s.ownerId);
-    if (u?.send) await u.send({ content: `## Bot supprimé\nVotre bot n°${s.id} (**${s.product}**) a été supprimé par l'équipe.`, allowedMentions: { parse: [] } });
+    const { text, sep, v2 } = require('./ui');
+    if (u?.send) await u.send({ ...v2([text('## Bot supprimé'), sep(), text(`Votre bot n°${s.id} (**${s.product}**) a été supprimé par l'équipe.`)]), allowedMentions: { parse: [] } });
   } catch {}
   return { ok: true, message: `Bot n°${s.id} supprimé.` };
 }
@@ -1118,7 +1120,8 @@ async function actRefund(body, actor) {
   logAudit(actor, 'refund', `Commande ${o.id} remboursée (${o.total} €)${reason ? ` : ${reason}` : ''}`, { ownerId: String(o.userId) });
   try {
     const u = await clientRef?.users?.fetch?.(o.userId);
-    if (u?.send) await u.send({ content: `## Commande remboursée\nTa commande \`${o.id}\` a été remboursée (${o.total} €).${reason ? `\nRaison : ${reason}` : ''}${renewed ? '\nLes mois ajoutés par cette commande sont retirés.' : ''}${stopped.length ? '\nLes bots de cette commande sont arrêtés.' : ''}`, allowedMentions: { parse: [] } });
+    const { text, sep, v2 } = require('./ui');
+    if (u?.send) await u.send({ ...v2([text('## Commande remboursée'), sep(), text(`Ta commande \`${o.id}\` a été remboursée (${o.total} €).${reason ? `\nRaison : ${reason}` : ''}${renewed ? '\nLes mois ajoutés par cette commande sont retirés.' : ''}${stopped.length ? '\nLes bots de cette commande sont arrêtés.' : ''}`)]), allowedMentions: { parse: [] } });
   } catch {}
   return { ok: true, message: 'Commande remboursée, client prévenu.' };
 }
@@ -1133,9 +1136,23 @@ function checkMsg(b) {
     color: /^#?[0-9a-f]{6}$/i.test(String(b?.color || '')) ? String(b.color).replace('#', '') : '5865F2', plain: !!b?.plain,
   };
   if (!m.title && !m.text && !m.image) return { error: 'Écris au moins un titre, un texte ou une image.' };
-  if (m.image && !/^https:\/\/\S+$/.test(m.image)) return { error: 'Le lien de l’image doit commencer par https://' };
-  if ((m.label || m.link) && !(m.label && /^https?:\/\/\S+$/.test(m.link))) return { error: 'Pour le bouton, il faut un texte et un lien http(s).' };
+  if (m.image && !(/^https:\/\/\S+$/.test(m.image) && URL.canParse(m.image))) return { error: 'Le lien de l’image doit commencer par https://' };
+  if ((m.label || m.link) && !(m.label && /^https?:\/\/\S+$/.test(m.link) && URL.canParse(m.link))) return { error: 'Pour le bouton, il faut un texte et un lien http(s).' };
   return { m };
+}
+// Image d'un message classique : téléchargée avec une limite, sinon un lien vers un fichier énorme remplit la mémoire de tous les bots.
+const IMAGE_MAX = 10 * 1024 * 1024;
+async function fetchImage(url) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw new Error(`image introuvable (${res.status})`);
+  const parts = [];
+  let size = 0;
+  for await (const chunk of res.body || []) {
+    size += chunk.length;
+    if (size > IMAGE_MAX) throw new Error('image trop lourde (10 Mo maximum)');
+    parts.push(chunk);
+  }
+  return Buffer.concat(parts);
 }
 async function deliver(sub, m) {
   const c = runner.get(sub.id);
@@ -1147,7 +1164,7 @@ async function deliver(sub, m) {
   if (m.plain) {
     const content = [m.title && `## ${m.title}`, m.text].filter(Boolean).join('\n').slice(0, 2000);
     payload = { content: content || undefined, components: button, allowedMentions: { parse: [] } };
-    if (m.image) payload.files = [{ attachment: m.image, name: /\.gif(\?|$)/i.test(m.image) ? 'image.gif' : 'image.png' }];
+    if (m.image) try { payload.files = [{ attachment: await fetchImage(m.image), name: /\.gif(\?|$)/i.test(m.image) ? 'image.gif' : 'image.png' }]; } catch (e) { return { ok: false, error: `Image illisible : ${String(e.message || e).slice(0, 120)}` }; }
   } else {
     const k = new D.ContainerBuilder().setAccentColor(parseInt(m.color, 16));
     const tx = s => new D.TextDisplayBuilder().setContent(s);
@@ -1182,14 +1199,17 @@ async function actSend(sub, b, actor) {
   return { ok: true, message: 'Message envoyé.' };
 }
 // Envoie les messages programmés à l'heure (vérifié toutes les 20 s). Un bot hors ligne réessaie pendant une heure.
+let sendingQueue = false; // un envoi lent dure parfois plus de 20 s : sans ça, le message partirait deux fois
 setInterval(async () => {
   const due = (data.msgQueue || []).filter(x => x.at <= Date.now());
-  if (!due.length) return;
+  if (!due.length || sendingQueue) return;
+  sendingQueue = true;
   for (const q of due) {
     const s = (data.subs || []).find(x => x.id === q.subId);
     const r = s ? await deliver(s, q.msg).catch(() => ({ ok: false })) : { ok: false };
     if (r.ok || Date.now() - q.at > 3600_000) data.msgQueue = data.msgQueue.filter(x => x.id !== q.id);
   }
+  sendingQueue = false;
   save();
 }, 20_000).unref?.();
 
@@ -1425,8 +1445,10 @@ function readJson(req, max = BODY_MAX) {
     req.on('data', chunk => {
       size += chunk.length;
       if (size > max) {
+        // La suite est lue sans être gardée, pour que le navigateur reçoive la réponse ; très gros, on coupe.
+        chunks.length = 0;
         reject(httpError(413, 'Corps trop volumineux.'));
-        try { req.destroy(); } catch {}
+        if (size > max * 4) try { req.destroy(); } catch {}
         return;
       }
       chunks.push(chunk);
@@ -1673,7 +1695,7 @@ async function handle(req, res) {
         const ch = Array.isArray(parsed.body.changes) ? parsed.body.changes : [];
         if (ch.some(c => !team.folderOk(uid, c?.path) || ((c?.op === 'move' || c?.op === 'copy') && !team.folderOk(uid, c?.to)))) return denied();
         // Pas de suppression du dossier entier du bot.
-        if (ch.some(c => c?.op !== 'write' && team.foldersOf(uid).some(f => String(c.path).replace(/\/+$/, '') === `bots/${f}`))) return denied();
+        if (ch.some(c => c?.op !== 'write' && team.foldersOf(uid).some(f => String(c.path).trim().replace(/^\/+|\/+$/g, '') === `bots/${f}`))) return denied();
       }
       const result = parsed.body.undo ? await repofiles.undo(parsed.body.undo) : await repofiles.commit(parsed.body.changes, parsed.body.message);
       if (!result.unchanged) logAudit(await actorOf(uid), 'files', `GitHub : ${result.title}`);
@@ -1752,7 +1774,7 @@ async function handle(req, res) {
   // Débogage d'un bot (owners).
   const dm = /^\/api\/bots\/(\d+)\/debug$/.exec(pathname);
   if (dm) {
-    if (!isOwner) return json(res, 403, { error: 'Réservé aux owners.' });
+    if (!isOwner || asTeam) return json(res, 403, { error: 'Réservé aux owners.' });
     const sub = findBot(dm[1]);
     if (!sub) return json(res, 404, { error: 'Bot introuvable.' });
     const debug = require('./botdebug');
@@ -1828,7 +1850,7 @@ async function handle(req, res) {
     if (!sub) return json(res, 404, { error: 'Bot introuvable.' });
     if (!isOwner && !canSee(sub, uid)) return json(res, 403, { error: 'Accès refusé.' });
     const gid = sm[2];
-    const read = () => (gid ? botsettings.getGuildSettings(sub, runner, gid) : botsettings.getBotSettings(sub, runner, isOwner));
+    const read = () => (gid ? botsettings.getGuildSettings(sub, runner, gid) : botsettings.getBotSettings(sub, runner, isOwner && !asTeam));
     try {
       if (method === 'GET') return json(res, 200, await read());
       if (method !== 'POST') return json(res, 405, { error: 'Méthode non autorisée.' });
@@ -1840,7 +1862,7 @@ async function handle(req, res) {
         if (!changed.length) message = 'Aucun changement.';
         else logAudit(await actorOf(uid), 'bot_settings', `${sub.product} · ${guild.name} : ${changed.slice(0, 6).join(', ')}${changed.length > 6 ? '…' : ''}`, targetOf(sub));
       } else {
-        const { changed, restart } = await botsettings.applyBotSettings(sub, runner, isOwner, parsed.body);
+        const { changed, restart } = await botsettings.applyBotSettings(sub, runner, isOwner && !asTeam, parsed.body);
         if (!changed.length) message = 'Aucun changement.';
         else {
           logAudit(await actorOf(uid), 'bot_settings', `${sub.product} : ${changed.slice(0, 6).join(', ')}${changed.length > 6 ? '…' : ''}`, targetOf(sub));
@@ -1868,6 +1890,8 @@ async function handle(req, res) {
     }
     if (method === 'GET' && !m[2]) {
       const d = await botDetail(sub, isOwner);
+      // Ce code donne le bot à celui qui l'utilise (/recupbot) : seulement pour son propriétaire et les owners.
+      if (String(sub.ownerId) !== String(uid) && (!isOwner || asTeam)) d.code = null;
       d.canShare = isOwner || String(sub.ownerId) === String(uid);
       d.sharedWithMe = !isOwner && isShared(sub, uid);
       if (d.canShare) d.shared = await Promise.all((sub.shared || []).map(async id => { const p = await publicUser(id); return { id, name: p?.globalName || p?.username || id }; }));

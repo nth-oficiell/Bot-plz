@@ -1,10 +1,11 @@
 const owners = require('./owners');
 const botconfig = require('./botconfig');
 
+const { card, V2 } = require('./ui');
 const NO_MENTIONS = { parse: [] };
 
 function reply(message, content) {
-  return message.channel.send({ content, allowedMentions: NO_MENTIONS }).catch((e) => console.error('[+owner]', e));
+  return message.channel.send({ components: [card(null, [content])], flags: V2, allowedMentions: NO_MENTIONS }).catch((e) => console.error('[+owner]', e));
 }
 
 async function resolveUser(message, token) {

@@ -122,9 +122,12 @@ function toile(w, h) {
     const x0 = Math.max(0, Math.floor(x)), x1 = Math.min(W, Math.ceil(x + bw)), y0 = Math.max(0, Math.floor(y)), y1 = Math.min(H, Math.ceil(y + bh));
     for (let j = y0; j < y1; j++) {
       const cy = j + 0.5, ey = clamp(Math.min(cy - y, y + bh - cy) + 0.5), dy = Math.max(y + r - cy, cy - (y + bh - r), 0);
+      // L'intérieur est plein : il est rempli d'un coup, seuls les bords sont calculés point par point.
+      const side = Math.ceil(dy ? r : 0) + 1, from = ey >= 1 ? Math.min(x1, x0 + side) : x1, to = Math.max(from, x1 - side);
       for (let i = x0; i < x1; i++) {
+        if (i === from) { for (let k = (j * W + from) * 3, end = (j * W + to) * 3; k < end; k += 3) { d[k] = cr; d[k + 1] = cg; d[k + 2] = cb; } i = to; if (i >= x1) break; }
         const cx = i + 0.5, dx = Math.max(x + r - cx, cx - (x + bw - r), 0);
-        put(i, j, cr, cg, cb, dx && dy ? clamp(r - Math.hypot(dx, dy) + 0.5) : Math.min(ey, clamp(Math.min(cx - x, x + bw - cx) + 0.5)));
+        put(i, j, cr, cg, cb, dx && dy ? clamp(r - Math.sqrt(dx * dx + dy * dy) + 0.5) : Math.min(ey, clamp(Math.min(cx - x, x + bw - cx) + 0.5)));
       }
     }
   }
@@ -133,7 +136,7 @@ function toile(w, h) {
     const [cr, cg, cb] = color ? rgb(color) : [0, 0, 0];
     const side = img ? Math.min(img.width, img.height) : 0, step = side / (r * 2), at = img && sampler(img);
     for (let j = Math.floor(cy - r) - 1; j <= cy + r + 1; j++) for (let i = Math.floor(cx - r) - 1; i <= cx + r + 1; i++) {
-      const a = clamp(r + 0.5 - Math.hypot(i + 0.5 - cx, j + 0.5 - cy));
+      const a = clamp(r + 0.5 - Math.sqrt((i + 0.5 - cx) ** 2 + (j + 0.5 - cy) ** 2));
       if (!a) continue;
       if (!img) { put(i, j, cr, cg, cb, a); continue; }
       const p = at((img.width - side) / 2 + (i + 0.5 - cx + r) * step, (img.height - side) / 2 + (j + 0.5 - cy + r) * step, step);
@@ -148,7 +151,7 @@ function toile(w, h) {
       const vx = bx - ax, vy = by - ay, len = vx * vx + vy * vy || 1;
       for (let j = Math.floor(Math.min(ay, by) - t - 1); j <= Math.max(ay, by) + t + 1; j++) for (let i = Math.floor(Math.min(ax, bx) - t - 1); i <= Math.max(ax, bx) + t + 1; i++) {
         const u = clamp(((i + 0.5 - ax) * vx + (j + 0.5 - ay) * vy) / len);
-        put(i, j, cr, cg, cb, clamp(t + 0.5 - Math.hypot(i + 0.5 - ax - u * vx, j + 0.5 - ay - u * vy)));
+        put(i, j, cr, cg, cb, clamp(t + 0.5 - Math.sqrt((i + 0.5 - ax - u * vx) ** 2 + (j + 0.5 - ay - u * vy) ** 2)));
       }
     }
   }
@@ -188,7 +191,7 @@ function toile(w, h) {
     for (let y = 0, n = 0; y < H; y++) for (let x = 0; x < W; x++, n += 3) {
       let r = base[0], g = base[1], b = base[2];
       for (const [hx, hy, hr, hc, force] of halos) {
-        const q = 1 - Math.hypot(x / S - hx, y / S - hy) / hr;
+        const q = 1 - Math.sqrt((x / S - hx) ** 2 + (y / S - hy) ** 2) / hr;
         if (q <= 0) continue;
         const a = force * q;
         r += (hc[0] - r) * a; g += (hc[1] - g) * a; b += (hc[2] - b) * a;
@@ -213,11 +216,13 @@ function chunk(type, body) {
 async function png(d, W, H) {
   const head = Buffer.alloc(13); head.writeUInt32BE(W, 0); head.writeUInt32BE(H, 4); head[8] = 8; head[9] = 2;
   const row = W * 3, raw = Buffer.alloc(H * (row + 1));
-  for (let y = 0, o = 0, k = 0; y < H; y++) {
-    raw[o++] = y ? 2 : 0; // chaque ligne notée par rapport à celle du dessus : fichier plus léger
-    for (let x = 0; x < row; x++, k++) raw[o++] = y ? d[k] - d[k - row] : d[k];
+  raw.set(d.subarray(0, row), 1);
+  for (let y = 1, k = row; y < H; y++) {
+    let o = y * (row + 1);
+    raw[o++] = 2; // chaque ligne notée par rapport à celle du dessus : fichier plus léger
+    for (const end = k + row; k < end; k++) raw[o++] = d[k] - d[k - row];
   }
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', await deflate(raw, { level: 5 })), chunk('IEND', Buffer.alloc(0))]);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', await deflate(raw, { level: 4 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
 module.exports = { toile, has, measure };

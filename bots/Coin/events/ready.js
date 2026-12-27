@@ -26,7 +26,10 @@ module.exports = {
     require('../src/rp/base').apply(db.base);
     client.db = db;
     client.saveDB = () => {
-      try { fs.writeFileSync(file, JSON.stringify(client.db, null, 2)); }
+      // Bot arrêté : une partie ou un minuteur encore en cours écrirait les anciens comptes par-dessus les nouveaux.
+      if (client.ws.destroyed) return;
+      // Écrit à côté puis renomme : une coupure en pleine écriture ne perd pas tous les comptes.
+      try { fs.writeFileSync(`${file}.tmp`, JSON.stringify(client.db, null, 2)); fs.renameSync(`${file}.tmp`, file); }
       catch (e) { console.error('[coin db]', e.message); }
     };
     require('../src/emojis').load(client).catch(e => console.error('[emojis]', e.message));

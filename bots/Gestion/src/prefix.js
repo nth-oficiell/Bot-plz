@@ -1,5 +1,6 @@
-const { MessageFlags } = require('discord.js');
-const { build, payload, COLORS } = require('./slash-core');
+const { MessageFlags, PermissionsBitField } = require('discord.js');
+const { build, payload, COLORS, isBotOwner, isBotBuyer } = require('./slash-core');
+const permctx = require('./permctx');
 
 // Chargés à la demande : slash/ dépend de container.js (évite la dépendance circulaire)
 const slashMod = () => require('./slash');
@@ -66,6 +67,7 @@ async function parseArgs(message, options, tokens, greedy) {
         if (tok !== undefined && /^-?\d+(?:[.,]\d+)?$/.test(tok)) {
           const n = Number(tok.replace(',', '.'));
           value = o.type === T.INTEGER ? Math.trunc(n) : n;
+          if (value < o.min_value) return { small: o.name, min: o.min_value };
           toks.shift();
         }
         break;
@@ -89,6 +91,7 @@ async function parseArgs(message, options, tokens, greedy) {
       }
     }
     if (value === undefined && o.required) return { missing: o.name };
+    if (o.max_length && value) value = value.slice(0, o.max_length); // limites que Discord n'applique qu'aux commandes slash
     if (value !== undefined) values[o.name] = value;
   }
   return { values };
@@ -101,7 +104,14 @@ function stripColor(payload) {
   return payload;
 }
 
-function makeInteraction(message, name, values, subcommand) {
+// Owners et buyers du bot : tout. Accès donné par +change / +setperm : la permission que demande la commande.
+function permissionsOf(message, needed) {
+  if (isBotOwner(message.author) || isBotBuyer(message.author)) return new PermissionsBitField(PermissionsBitField.All);
+  const own = message.member?.permissions;
+  return own && needed && permctx.isBypass() ? new PermissionsBitField([own, needed]) : own;
+}
+
+function makeInteraction(message, name, values, subcommand, needed) {
   let first = null;
   const toSend = (p) => {
     const out = typeof p === 'string' ? { content: p } : { ...p };
@@ -128,7 +138,7 @@ function makeInteraction(message, name, values, subcommand) {
     channelId: message.channel.id,
     user: message.author,
     member: message.member,
-    memberPermissions: message.member?.permissions,
+    memberPermissions: permissionsOf(message, needed),
     locale: message.guild.preferredLocale,
     deferred: false,
     replied: false,
@@ -178,6 +188,7 @@ async function run(message, name, args, prefix) {
     tokens = args.slice(1);
   }
   const parsed = await parseArgs(message, opts, tokens, def.greedy);
+  if (parsed.small) return sendUsage(message, `Nombre trop petit : **${parsed.small}** (minimum ${parsed.min})`, [`${prefix}${name} ${subcommand ? `${subcommand} ` : ''}${usage('', '', opts)}`.trim()]);
   if (parsed.missing) {
     const head = subcommand ? `${prefix}${name} ${subcommand}` : `${prefix}${name}`;
     const lines = [`${head} ${usage('', '', opts)}`.trim()];
@@ -186,7 +197,7 @@ async function run(message, name, args, prefix) {
     }
     return sendUsage(message, `Argument manquant : **${parsed.missing}**`, lines);
   }
-  const i = makeInteraction(message, name, parsed.values, subcommand);
+  const i = makeInteraction(message, name, parsed.values, subcommand, def.perms);
   const command = slashMod().make(name);
   return command.execute(i, message.client, subcommand);
 }

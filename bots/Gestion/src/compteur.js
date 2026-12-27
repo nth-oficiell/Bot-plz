@@ -102,7 +102,10 @@ function start(client) {
     }
   };
   run();
-  timer = setInterval(run, INTERVAL_MS);
+  const mine = timer = setInterval(() => {
+    if (!client.token || client.ws?.destroyed) return clearInterval(mine); // bot arrêté ou relancé
+    run();
+  }, INTERVAL_MS);
 }
 
 function render(guild) {

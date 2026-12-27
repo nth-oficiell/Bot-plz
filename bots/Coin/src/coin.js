@@ -272,9 +272,9 @@ async function onMessage(message, client) {
   // Journal des actions d'administration
   const logId = db.logs?.[gid]?.channel;
   if (logId && hasPerm && ['eco', 'give', 'reset', 'take', 'setmoney', 'setbank', 'addcoins', 'removecoins', 'blacklist', 'unblacklist', 'setmanager', 'giveaway'].includes(command)) {
-    message.guild.channels.cache.get(logId)?.send?.({ content: `<@${me}> : \`${command} ${args.join(' ').replace(/`/g, '')}\``.slice(0, 1900), allowedMentions: { parse: [] } })?.catch(() => {});
+    message.guild.channels.cache.get(logId)?.send?.({ components: [box('Commande utilisée', `<@${me}> : \`${command} ${args.join(' ').replace(/`/g, '').slice(0, 1800)}\``)], flags: V2, allowedMentions: { parse: [] } })?.catch(() => {});
   }
-  const BET = { slots: 0, roulette: 0, blackjack: 0, dice: 0, coinflip: 0, gunfight: 1, pfc: 1, puissance4: 1 };
+  const BET = { slots: 0, roulette: 0, blackjack: 0, dice: 0, coinflip: 0, gunfight: 1, pfc: 1, puissance4: 1, gift: 0, duel: 1 };
   if (cfg.maxBet && command in BET) {
     const raw = args[BET[command]];
     if (amountOf(raw, account(gid, me).wallet) > cfg.maxBet) return reply(message, 'Mise trop haute', `La mise maximum est de **${cfg.maxBet}** coins sur ce serveur.`);

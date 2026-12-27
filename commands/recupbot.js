@@ -16,6 +16,8 @@ module.exports = {
     s.code = genCode();
     save();
     runner.writeConfig(s);
+    // Certains bots ne lisent leur propriétaire qu'au démarrage : sans ça, l'ancien compte gardait la main.
+    if (runner.isRunning(s.id)) runner.start(s);
     return i.reply(v2eph([
       text('## Bot récupéré'),
       sep(),

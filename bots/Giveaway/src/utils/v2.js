@@ -52,7 +52,7 @@ function fit(lines, max = 3300) {
 // Carte complète, dans le style du bot Gestion : titre, vignette, blocs séparés, boutons, pied de page.
 // `body` : un texte ou une liste de blocs (un séparateur entre chaque bloc, les blocs vides sont ignorés).
 function build({ title, desc, thumb, body, image, rows = [], footer = FOOTER, color = COLOR } = {}) {
-  const c = new ContainerBuilder().setAccentColor(color);
+  const c = new ContainerBuilder(); // couleur retirée : conteneur sans accent (le paramètre `color` n'est plus appliqué)
   const blocks = (Array.isArray(body) ? body : [body]).filter(Boolean).map(String);
   // Discord refuse plus de 4000 caractères par message : le budget est partagé entre les blocs.
   let left = MAX_TEXT;

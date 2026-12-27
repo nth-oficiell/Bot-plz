@@ -40,9 +40,21 @@ function row(c, x, y, w, label, value, unit, color = C.text) {
   if (unit) text(c, unit, x + 126 + vw, y + 29, 15, C.muted, { w: 500 });
 }
 const banners = new Map(); // serveur -> { url, at, img } : la bannière décodée, gardée 10 minutes
+const asking = new Map(); // demandes en cours : une seule à la fois par serveur ou par photo
+function once(key, job) {
+  if (!asking.has(key)) asking.set(key, job().finally(() => asking.delete(key)));
+  return asking.get(key);
+}
+// Déjà vue : on la donne tout de suite, et elle est relue en arrière-plan pour la fois d'après.
 async function bannerOf(guild) {
   const hit = banners.get(guild.id);
   if (hit && Date.now() - hit.at < 600000) return hit;
+  const fresh = once(`g${guild.id}`, () => readBanner(guild, hit));
+  if (!hit) return fresh;
+  fresh.catch(() => {});
+  return hit;
+}
+async function readBanner(guild, hit) {
   // La bannière du serveur (celle en haut de la liste des salons), relue sur Discord toutes les 10 minutes.
   const fresh = await guild.fetch().catch(() => guild);
   const url = fresh.bannerURL?.({ extension: 'png', size: 1024, forceStatic: true }) || null;
@@ -52,15 +64,15 @@ async function bannerOf(guild) {
   return out;
 }
 // Le fond (aurore, bannière, étincelles) coûte cher à dessiner : il est gardé tout fait, par serveur.
-const backs = new Map(); // serveur -> { url, at, data }
+const backs = new Map(); // serveur -> { img, data }
 const HALOS = [[150, 120, 520, [139, 124, 255], 0.45], [1060, 80, 420, [34, 211, 238], 0.22], [840, 640, 560, [236, 72, 153], 0.26]];
 async function background(c, guild) {
   const b = await bannerOf(guild);
   const kept = backs.get(guild.id);
-  if (kept && kept.url === b.url && Date.now() - kept.at < 600000) { c.d.set(kept.data); return; }
+  if (kept && kept.img === b.img) { c.d.set(kept.data); return; }
   c.backdrop('#0e0d1a', HALOS, b.img, 0.7); // l'aurore, puis la bannière du serveur à 70 %
   if (backs.size > 30) backs.clear();
-  backs.set(guild.id, { url: b.url, at: Date.now(), data: c.d.slice() });
+  backs.set(guild.id, { img: b.img, data: c.d.slice() });
 }
 // Texte lisible sur la bannière : une ombre sombre dessous.
 function lifted(c, s, x, y, size, color, opts = {}) {
@@ -77,11 +89,19 @@ const pics = new Map(); // adresse -> { at, img }, 10 minutes
 async function picture(url, ms = 6000) {
   if (!url) return null;
   const hit = pics.get(url);
-  if (hit && Date.now() - hit.at < 600000) return hit.img;
-  const img = await download(url, ms);
-  if (pics.size > 300) pics.clear();
-  pics.set(url, { at: Date.now(), img });
-  return img;
+  // L'adresse change quand la photo change : une photo reçue reste bonne, un échec est réessayé après une minute.
+  if (hit && (hit.img || Date.now() - hit.at < 60000)) return hit.img;
+  return once(url, async () => {
+    const img = await download(url, ms);
+    if (pics.size >= 300) pics.delete(pics.keys().next().value);
+    pics.set(url, { at: Date.now(), img });
+    return img;
+  });
+}
+// Membres pas encore connus du bot, demandés en une fois ; deux secondes au plus, sinon l'image part sans eux.
+async function known(g, ids) {
+  const user = ids.filter(id => !g.members.cache.has(id));
+  if (user.length) await g.members.fetch({ user, time: 2000 }).catch(() => null);
 }
 async function download(url, ms) {
   try {
@@ -159,7 +179,7 @@ async function user(member, page = 'g') {
   await background(c, g);
   const all14 = t.users(gid, 14), d1 = t.users(gid, 1)[uid] || [0, 0], d7 = t.users(gid, 7)[uid] || [0, 0], d14 = all14[uid] || [0, 0];
   const s = t.series(gid, 14, uid), uc = t.userChannels(gid, uid, 14);
-  await Promise.all(page === 'r' ? [...new Set([...top(all14, 0, 8), ...top(all14, 1, 8)].map(([id]) => id))].map(id => g.members.fetch(id).catch(() => null)) : []);
+  if (page === 'r') await known(g, [...new Set([...top(all14, 0, 8), ...top(all14, 1, 8)].map(([id]) => id))]);
 
   round(c, await picture(member.displayAvatarURL({ extension: 'png', size: 128, forceStatic: true })), 85, 75, 42);
   lifted(c, clean(member.displayName, member.user.username), 145, 70, 36, C.white, { max: 420 });
@@ -232,7 +252,7 @@ async function guild(g, page = 'g') {
   const u1 = t.users(gid, 1), u7 = t.users(gid, 7), u14 = t.users(gid, 14);
   const tot = all => Object.values(all).reduce((a, x) => [a[0] + x[0], a[1] + x[1]], [0, 0]);
   const T1 = tot(u1), T7 = tot(u7), T14 = tot(u14), s = t.series(gid, 14);
-  await Promise.all(page !== 's' ? [...new Set([...top(u14, 0, 8), ...top(u14, 1, 8)].map(([id]) => id))].map(id => g.members.fetch(id).catch(() => null)) : []);
+  if (page !== 's') await known(g, [...new Set([...top(u14, 0, 8), ...top(u14, 1, 8)].map(([id]) => id))]);
 
   round(c, await picture(g.iconURL({ extension: 'png', size: 128, forceStatic: true })), 85, 75, 42);
   lifted(c, clean(g.name), 145, 70, 36, C.white, { max: 420 });
@@ -297,7 +317,7 @@ async function topImage(g, { kind = 'm', days = 7, size = 10, label = '' } = {})
     prev = k => rank(before, k, i);
   }
   const ids = [...new Set(rows.flatMap(([k]) => k.split('|')))];
-  if (ids.length) await g.members.fetch({ user: ids }).catch(() => null);
+  await known(g, ids);
   const nm = nameIn(g);
   const nameOf = k => k.split('|').map(nm).join(' et ');
   const valueOf = r => (kind === 'd' ? `${hrs(r[2][4])} h ensemble` : i ? `${hrs(r[1])} h` : `${nf(r[1])} messages`);
@@ -412,4 +432,23 @@ async function warm(guild) {
   await background(c, guild);
 }
 
-module.exports = { user, guild, warm, members, top: topImage };
+// La même image redemandée dans les 20 secondes est renvoyée telle quelle, sans la redessiner.
+const ready = new Map();
+function kept(key, draw) {
+  const now = Date.now(), hit = ready.get(key);
+  if (hit && now - hit.at < 20000) return hit.image;
+  for (const [k, v] of ready) if (now - v.at >= 20000) ready.delete(k);
+  if (ready.size >= 40) ready.delete(ready.keys().next().value);
+  const image = draw();
+  ready.set(key, { at: now, image });
+  image.catch(() => ready.delete(key));
+  return image;
+}
+
+module.exports = {
+  warm,
+  user: (m, page = 'g') => kept(`u:${m.guild.id}:${m.id}:${page}`, () => user(m, page)),
+  guild: (g, page = 'g') => kept(`g:${g.id}:${page}`, () => guild(g, page)),
+  members: (g, days = 14) => kept(`m:${g.id}:${days}`, () => members(g, days)),
+  top: (g, o = {}) => kept(`t:${g.id}:${o.kind}:${o.days}:${o.size}`, () => topImage(g, o)),
+};

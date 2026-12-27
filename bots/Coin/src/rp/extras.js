@@ -102,7 +102,7 @@ function gift(ctx) {
       l.settle({ [ctx.me]: bet });
       await msg.edit(view('Trois cartes', 'Temps écoulé : mise rendue.', []));
     });
-  });
+  }, e => { l.settle({ [ctx.me]: bet }); throw e; });
 }
 
 // Premier à cliquer : rafle les coins.
@@ -125,7 +125,7 @@ function drop(ctx) {
       l.settle({ [ctx.me]: n });
       await msg.edit(view('Drop', 'Personne : les coins sont rendus.', []));
     });
-  });
+  }, e => { l.settle({ [ctx.me]: n }); throw e; });
 }
 
 // Épargne : 2 % par jour, sur 7 jours maximum sans passage.

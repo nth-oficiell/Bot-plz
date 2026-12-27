@@ -3,7 +3,7 @@ const {
   ChannelSelectMenuBuilder, ChannelType, MessageFlags, ModalBuilder, LabelBuilder, PermissionFlagsBits,
 } = require('discord.js');
 const store = require('./store');
-const { td, sep, V2, GRAY, short, ContainerBuilder } = require('./ui');
+const { td, sep, V2, short, ContainerBuilder } = require('./ui');
 const { payload } = require('./core');
 const box = (body, title = 'Compteurs') => payload({ title, body, ephemeral: true, footer: '© Glow Bots' });
 const COUNTER_VARS = [
@@ -113,7 +113,7 @@ function start(client) {
 
 function render(guild) {
   const items = list(guild.id);
-  const c = new ContainerBuilder().setAccentColor(GRAY)
+  const c = new ContainerBuilder()
     .addSectionComponents(new SectionBuilder()
       .addTextDisplayComponents(td('## Paramètres des compteurs'))
       .setButtonAccessory(new ButtonBuilder().setCustomId('cpt_vars').setLabel('Variables').setStyle(ButtonStyle.Secondary)))

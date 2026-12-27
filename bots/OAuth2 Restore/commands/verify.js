@@ -51,6 +51,10 @@ module.exports = {
   data: new SlashCommandBuilder()
     .setName('verify')
     .setDescription('Autoriser le bot à te rajouter si le serveur est recréé'),
-  execute: async (i, client, sub) => i.reply((await build(client || i.client, sub, i.guildId)).payload),
+  execute: async (i, client, sub) => {
+    // Ouvrir le port et chercher l'adresse IP peut dépasser les 3 secondes autorisées pour répondre.
+    await i.deferReply();
+    return i.editReply((await build(client || i.client, sub, i.guildId)).payload);
+  },
   build
 };

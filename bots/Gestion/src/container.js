@@ -3,7 +3,7 @@ const {
   StringSelectMenuBuilder, StringSelectMenuOptionBuilder, ContainerBuilder, SectionBuilder,
   TextDisplayBuilder, ThumbnailBuilder, SeparatorBuilder, SeparatorSpacingSize, MediaGalleryBuilder,
   MediaGalleryItemBuilder, AttachmentBuilder, ModalBuilder, TextInputBuilder, TextInputStyle,
-  LabelBuilder, FileUploadBuilder, RadioGroupBuilder, RadioGroupOptionBuilder, PermissionFlagsBits,
+  LabelBuilder, FileUploadBuilder, RadioGroupBuilder, RadioGroupOptionBuilder, PermissionFlagsBits, PermissionsBitField,
 } = require('discord.js');
 const botconfig = require('./botconfig');
 const soutien = require('./soutien');
@@ -723,10 +723,12 @@ async function runCommand(message, cmd, parts) {
   if (sent) sessions.set(sent.id, state);
 }
 
-const ephemeral = (content) => ({ content, flags: MessageFlags.Ephemeral });
+const { ephemeral } = require('./ui');
 
 async function onInteraction(interaction) {
   try {
+    // Owners et buyers du bot : mêmes droits sur les boutons que sur les commandes
+    if (interaction.memberPermissions && isAllowed(null, interaction.user.id)) interaction.memberPermissions = new PermissionsBitField(PermissionsBitField.All);
     if (interaction.customId?.startsWith('gvr_')) return await require('./gwreport').onInteraction(interaction);
     if (interaction.customId?.startsWith('qt_')) return await require('./quota').onInteraction(interaction);
     if (interaction.customId?.startsWith('ark_')) return await require('./autoreact').onInteraction(interaction);

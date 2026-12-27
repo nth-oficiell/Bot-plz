@@ -98,6 +98,8 @@ module.exports = {
     if (reasons.size) {
       why = ['**Raisons des échecs**', ...[...reasons.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, n]) => `· ${n} : ${k}`)].join('\n');
     }
-    return i.editReply(container({ title: 'Restauration terminée', color: failed ? undefined : GREEN, body: [lines.join('\n'), why] }));
+    const done = container({ title: 'Restauration terminée', color: failed ? undefined : GREEN, body: [lines.join('\n'), why] });
+    // Après 15 minutes, Discord ne laisse plus modifier la réponse : le résultat part dans le salon.
+    return i.editReply(done).catch(() => i.channel?.send(done));
   }
 };

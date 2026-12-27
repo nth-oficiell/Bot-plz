@@ -115,6 +115,10 @@ module.exports = {
       )),
   execute: async i => {
     const part = i.options.getString('partie');
-    return i.reply(build(part && PARTS[part] ? [part] : ['config', 'utilisation', 'depannage']));
+    if (part && PARTS[part]) return i.reply(build([part]));
+    // Un message par partie : ensemble elles dépassent la limite de Discord et la fin était coupée.
+    await i.reply(build(['config']));
+    await i.followUp(build(['utilisation']));
+    return i.followUp(build(['depannage']));
   }
 };

@@ -236,8 +236,8 @@ def('leaderboard', {
     const [, label, i] = LB.find(([v]) => v === st.k) || LB[0];
     const n = P(st.p), all = t.users(g.id, n), prev = n === 'all' ? null : t.users(g.id, n, n);
     const rows = sorted(all, i), pages = Math.max(1, Math.ceil(rows.length / 10));
-    const pg = Math.min(Math.max(0, Number(st.pg) || 0), pages - 1);
     const mine = rows.findIndex(([u]) => u === st.by);
+    const pg = Math.min(Math.max(0, st.pg === 'me' ? Math.floor(mine / 10) : Number(st.pg) || 0), pages - 1);
     const lines = rows.slice(pg * 10, pg * 10 + 10).map(([u, a], k) => {
       const r = pg * 10 + k + 1, mv = prev ? move(r, rankOf(prev, u, i)) : '';
       return `**${r}.** ${at(u)} : ${i ? dur(a[i]) : plural(a[i], 'message')}${mv ? `  (${mv})` : ''}${u === st.by ? ' **(toi)**' : ''}`;
@@ -253,7 +253,8 @@ def('leaderboard', {
         buttons([
           btn(id('leaderboard', st, `b.pg.${pg - 1}`), 'Précédent', { off: pg === 0 }),
           btn(id('leaderboard', st, `b.pg.${pg + 1}`), 'Suivant', { off: pg >= pages - 1 }),
-          btn(id('leaderboard', st, `b.pg.${mine >= 0 ? Math.floor(mine / 10) : pg}`), 'Ma position', { off: mine < 0 }),
+          // « me » et pas le numéro : la même page que « Suivant » donnerait deux boutons identiques, refusés par Discord.
+          btn(id('leaderboard', st, 'b.pg.me'), 'Ma position', { off: mine < 0 }),
           btn(id('leaderboard', st, 'find'), 'Rechercher'),
         ]),
       ],
@@ -474,14 +475,14 @@ def('help', {
   cat: 'help', alias: ['aide', 'h'], desc: 'Toutes les commandes, par catégorie, avec la fiche de chacune',
   usage: '[commande]', opts: [{ f: 'x', name: 'commande', type: 'string', desc: 'Une commande pour ouvrir sa fiche' }], fields: ['v', 'x', 'pg'], defaults: { v: 'home', x: '', pg: '0' },
   async build(g, st, prefix = 'S?') {
-    if (st.v === 'home' && st.x && find(st.x)) { st.v = 'cmd'; st.x = find(st.x).name; }
+    if (st.v === 'home' && st.x) { const c = find(st.x); st.v = c ? 'cmd' : 'home'; st.x = c?.name || ''; }
     const nav = extra => buttons([btn(id('help', { ...st, v: 'home', x: '', pg: '0' }, 'home'), 'Accueil', { on: st.v === 'home' }), ...extra]);
     if (st.v === 'cmd') {
       const c = C[st.x] || C.help;
       return screen({
         title: `/${c.name}`, sub: c.desc,
         blocks: [
-          `**Commande préfixe** : ${[c.name, ...c.alias].map(a => `\`${prefix}${a}\``).join(', ')}\n**Utilisation** : \`${prefix}${c.alias[0] || c.name}${c.usage ? ` ${c.usage}` : ''}\``,
+          `**Commande préfixe** : ${[...new Set([c.name, ...c.alias])].map(a => `\`${prefix}${a}\``).join(', ')}\n**Utilisation** : \`${prefix}${c.alias[0] || c.name}${c.usage ? ` ${c.usage}` : ''}\``,
           c.opts.length ? `### Options\n${c.opts.map(o => `**${o.name}** : ${o.desc}${o.choices ? ` (${o.choices.map(x => x[1]).join(', ')})` : ''}`).join('\n')}` : null,
           `Catégorie : ${CATS.find(([k]) => k === c.cat)?.[1]}`,
         ],
@@ -522,7 +523,7 @@ function decode(customId) {
   c.fields.forEach((f, k) => { st[f] = parts[3 + k]; });
   return { c, st, act: parts.slice(3 + c.fields.length).join(':') };
 }
-const find = name => { const n = String(name || '').toLowerCase().replace(/^\//, ''); return C[n] || Object.values(C).find(c => c.alias.includes(n)) || null; };
+const find = name => { const n = String(name || '').toLowerCase().replace(/^\//, ''); return Object.values(C).find(c => c.name === n) || Object.values(C).find(c => c.alias.includes(n)) || null; };
 const ALIASES = Object.fromEntries(Object.values(C).flatMap(c => [[c.name, c.name], ...c.alias.map(a => [a, c.name])]));
 
 // ---------- État de départ depuis une commande slash ou préfixe ----------

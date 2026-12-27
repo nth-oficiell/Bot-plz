@@ -1,4 +1,5 @@
-const { shop, view, send, whisper, button, row, rand, stamp, amountOf, listen, cap, ButtonStyle } = require('./ui');
+const { ContainerBuilder, TextDisplayBuilder } = require('discord.js');
+const { shop, V2, view, send, whisper, button, row, rand, stamp, amountOf, listen, cap, ButtonStyle } = require('./ui');
 const { account, lock, save } = require('./store');
 const teams = require('./teams');
 
@@ -143,7 +144,8 @@ function entreprise(ctx) {
   const [owner, f] = mine;
   if (action === 'invest') {
     const n = amountOf(rest[0], acc(ctx).wallet);
-    if (n <= 0 || !pay(ctx, n)) return;
+    if (n <= 0) return err(ctx, `\`${ctx.p}entreprise invest montant|all\``);
+    if (!pay(ctx, n)) return;
     f.cash += n; save(ctx.client);
   }
   return say(ctx, f.name, `Patron : <@${owner}>\nEmployés : ${f.staff.map(i => `<@${i}>`).join(', ') || 'aucun'}\nCapital : **${f.cash}**\nSalaire : **${wage(f)}** / heure`);
@@ -237,7 +239,11 @@ async function enchere(ctx) {
   const start = int(ctx.args.at(-1)), name = ctx.args.slice(0, -1).join(' ').toLowerCase();
   const a = acc(ctx), k = (a.items ?? []).findIndex(x => x.toLowerCase() === name);
   if (!start || k < 0) return err(ctx, `\`${ctx.p}enchere objet prix\` (objet de ton inventaire)`);
-  const [item] = a.items.splice(k, 1); save(ctx.client);
+  const [item] = a.items.splice(k, 1);
+  // Objet gardé de côté dans escrow : rendu si le bot redémarre pendant l'enchère (voir recover).
+  const held = `enchere-${Date.now()}-${rand(1000, 9999)}`;
+  (ctx.client.db.escrow ??= {})[held] = { gid: ctx.gid, ids: [ctx.me], amount: 0, item };
+  save(ctx.client);
   let bid = start, who = null;
   const step = () => (who ? bid + Math.max(1, Math.ceil(bid * 0.1)) : bid);
   const body = () => `Lot : **${item}**\n${who ? `Meilleure offre : **${bid}** par <@${who}>` : `Départ : **${bid}**`}`;
@@ -249,6 +255,7 @@ async function enchere(ctx) {
     bid = step(); who = i.user.id;
     await i.update(view('Enchère (60 s)', body(), rows()));
   }, async () => {
+    delete ctx.client.db.escrow[held];
     const buyer = who && acc(ctx, who);
     const sold = buyer && buyer.wallet >= bid;
     if (sold) { buyer.wallet -= bid; acc(ctx).wallet += bid; (buyer.items ??= []).push(item); }
@@ -297,7 +304,7 @@ function roleinfo(ctx) {
 // ---------- Administration ----------
 const repost = perm(ctx => {
   const text = ctx.args.join(' ').slice(0, 1800);
-  return text ? ctx.message.channel.send({ content: text, allowedMentions: { parse: [] } }) : err(ctx, `\`${ctx.p}say message\``);
+  return text ? ctx.message.channel.send({ components: [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(text))], flags: V2, allowedMentions: { parse: [] } }) : err(ctx, `\`${ctx.p}say message\``);
 });
 const serverprofile = perm(async ctx => {
   const name = ctx.args.join(' ').slice(0, 32);
@@ -309,7 +316,7 @@ const eco = perm(ctx => {
   const [action, , raw, where] = ctx.args, n = int(raw);
   const key = where === 'banque' ? 'bank' : 'wallet';
   const target = ctx.args[1]?.replace(/\D/g, '');
-  if (!['add', 'remove', 'set'].includes(action) || !/^\d{15,25}$/.test(target ?? '') || !/^\d+$/.test(raw ?? '')) return err(ctx, `\`${ctx.p}eco add|remove|set @membre montant [poche|banque]\``);
+  if (!['add', 'remove', 'set'].includes(action) || !/^\d{15,25}$/.test(target ?? '') || !/^\d{1,12}$/.test(raw ?? '')) return err(ctx, `\`${ctx.p}eco add|remove|set @membre montant [poche|banque]\``);
   const a = acc(ctx, target);
   a[key] = action === 'set' ? n : Math.max(0, a[key] + (action === 'add' ? n : -n));
   save(ctx.client);

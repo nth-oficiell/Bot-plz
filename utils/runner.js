@@ -1,7 +1,8 @@
 const fs = require('fs');
 const crypto = require('crypto');
 const path = require('path');
-const { Client, GatewayIntentBits, Partials, ActivityType, Events } = require('discord.js');
+const { AsyncLocalStorage } = require('async_hooks');
+const { Client, GatewayIntentBits, Partials, ActivityType, Events, ContainerBuilder, TextDisplayBuilder, MessageFlags } = require('discord.js');
 const { data, save } = require('./db');
 const errorlog = require('./errorlog');
 const config = require('../config');
@@ -22,7 +23,37 @@ const running = new Map();
 // deux clients connectes pour le meme bot : le bot repondait alors deux fois a chaque commande.
 const generations = new Map();
 const cancels = new Map();
+// setInterval lancés par chaque démarrage : ils s'arrêtent avec lui. Sinon l'ancien bot continuait à tourner
+// après un redémarrage et réécrivait les données du nouveau avec les siennes.
+const timers = new Map();
+const scope = new AsyncLocalStorage();
+const nodeInterval = globalThis.setInterval;
+globalThis.setInterval = (...a) => {
+  const t = nodeInterval(...a);
+  const box = scope.getStore();
+  if (box?.stopped) clearInterval(t);
+  else if (box) {
+    for (const x of box.list) if (x._destroyed) box.list.delete(x);
+    box.list.add(t);
+  }
+  return t;
+};
+function clearTimers(id) {
+  const box = timers.get(id);
+  if (!box) return;
+  timers.delete(id);
+  box.stopped = true;
+  for (const t of box.list) clearInterval(t);
+}
 const SUPPORT_MESSAGE = 'Serveur support : https://discord.gg/aHF89FbYR3';
+const container = content => ({
+  components: [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(content))],
+  flags: MessageFlags.IsComponentsV2,
+  allowedMentions: { parse: [] },
+});
+
+// Type de bot arrêté par /maintenancebot : rien ne doit le relancer avant la fin (surveillance, /sync, /restartall...).
+const inMaintenance = sub => Boolean(sub.maintenance && data.productMaintenance?.[sub.product]);
 
 function nextGen(id) {
   const g = (generations.get(id) || 0) + 1;
@@ -57,7 +88,7 @@ async function sendSupportOnce(sub, user, channel, interaction) {
     seen[user.id] = Date.now();
     save();
   } catch { return false; }
-  const payload = { content: SUPPORT_MESSAGE, allowedMentions: { parse: [] } };
+  const payload = container(SUPPORT_MESSAGE);
   const ch = channel || interaction?.channel || null;
   if (ch && typeof ch.send === 'function') {
     try { await ch.send(payload); return true; } catch {}
@@ -203,6 +234,8 @@ function refreshSource(sub) {
 
 function loadFrom(dir) {
   for (const k of Object.keys(require.cache)) if (k.startsWith(dir + path.sep)) delete require.cache[k];
+  // Node garde aussi chaque module chargé ici : sans ça, l'ancien bot restait en mémoire à chaque redémarrage.
+  module.children = module.children.filter(m => !m.filename?.startsWith(dir + path.sep));
   const commands = new Map();
   const events = [];
   const load = (sub, fn) => {
@@ -242,7 +275,15 @@ function applyStatus(client, sub) {
 async function start(sub) {
   const id = sub.id;
   stop(id);
+  const box = { stopped: false, list: new Set() };
+  timers.set(id, box);
+  return scope.run(box, () => launch(sub, box));
+}
+
+async function launch(sub, box) {
+  const id = sub.id;
   if (sub.suspended) return { ok: false, error: "Bot suspendu par l'équipe." };
+  if (inMaintenance(sub)) return { ok: false, error: 'Bot en maintenance.' };
   if (!sub.token) return { ok: false, error: 'Aucun token.' };
   // Chaque demarrage a son numero : un stop() ou un demarrage plus recent rend celui-ci obsolete.
   const gen = nextGen(id);
@@ -257,6 +298,7 @@ async function start(sub) {
     if (running.get(id) === client) running.delete(id);
     blacklist.unregister(`sub:${id}`, client);
     killClient(client);
+    if (timers.get(id) === box) clearTimers(id);
   };
   try {
     const dir = install(sub);
@@ -266,6 +308,8 @@ async function start(sub) {
     const partials = (botCfg.partials || []).map(n => (typeof n === 'string' ? Partials[n] : n)).filter(n => n !== undefined);
     client = new Client({ intents, partials, ...memory.options() });
     memory.track(client);
+    const { emit } = client;
+    client.emit = (...a) => scope.run(box, () => emit.apply(client, a));
     // Suivi immediat : un stop() ou un nouveau start() peut l'arreter pendant la connexion.
     running.set(id, client);
     blacklist.register(`sub:${id}`, client);
@@ -310,7 +354,7 @@ async function start(sub) {
         console.error(`[bot ${sub.id}]`, e);
         errorlog.record(sub, e, i.isChatInputCommand?.() ? `commande /${i.commandName}` : 'interaction');
         if (i.isRepliable() && !i.replied && !i.deferred) {
-          i.reply({ content: 'Une erreur est survenue.' }).catch(() => {});
+          i.reply(container('Une erreur est survenue.')).catch(() => {});
         }
       }
     });
@@ -394,12 +438,13 @@ function stop(id) {
   cancelPending(id);
   const c = running.get(id);
   if (c) { blacklist.unregister(`sub:${id}`, c); killClient(c); running.delete(id); }
+  clearTimers(id);
 }
 
 // Demarre tous les bots en parallele (plusieurs a la fois) au lieu de l'un apres l'autre :
 // chaque bot a son propre token, donc ses propres limites Discord.
 async function startAll() {
-  const list = data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended && !s.maintenance);
+  const list = data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended && !inMaintenance(s));
   const limit = Math.max(1, Math.min(16, Number(config.startConcurrency) || 6));
   const t0 = Date.now();
   let next = 0, ok = 0;
@@ -415,4 +460,4 @@ async function startAll() {
   if (list.length) console.log(`[bots] ${ok}/${list.length} bot(s) démarré(s) en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }
 
-module.exports = { start, stop, startAll, writeConfig, refreshSource, sourceDiff, metaOf, applyStatus, sendSupportOnce, get: id => running.get(id), isRunning: id => running.has(id), generation: id => generations.get(id), dirOf };
+module.exports = { start, stop, startAll, inMaintenance, writeConfig, refreshSource, sourceDiff, metaOf, applyStatus, sendSupportOnce, get: id => running.get(id), isRunning: id => running.has(id), generation: id => generations.get(id), dirOf };

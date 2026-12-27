@@ -6,6 +6,13 @@ const botconfig = require('./botconfig');
 const t = require('./tracker');
 
 const build = (c, g, st) => c.build(g, st, botconfig.prefix());
+// Prépare l'écran pendant que Discord confirme la réponse, au lieu d'attendre l'un puis l'autre.
+async function together(answer, make) {
+  const work = (async () => make())();
+  work.catch(() => {}); // l'erreur est traitée quand l'écran est demandé
+  await answer;
+  return () => work;
+}
 
 function slash(name) {
   const c = cmds.C[name];
@@ -16,8 +23,11 @@ function slash(name) {
       const st = cmds.fromSlash(c, i);
       const err = cmds.fill(c, st, i.user.id, i.channelId);
       if (err) return i.reply(ui.note(err));
-      await i.deferReply();
-      return i.editReply(await build(c, i.guild, st)).catch(e => console.error('[stats]', name, e.message));
+      const screen = await together(i.deferReply(), () => build(c, i.guild, st));
+      try { return await i.editReply(await screen()); } catch (e) {
+        console.error('[stats]', name, e);
+        return i.editReply(ui.note('Une erreur est survenue. Réessaie dans un instant.')).catch(() => {});
+      }
     },
   };
 }
@@ -29,8 +39,9 @@ async function prefix(message, client) {
   const name = cmds.ALIASES[(words.shift() || '').toLowerCase()];
   if (!name) return;
   const c = cmds.C[name];
+  if (!c) return; // « S?constructor »
   if (client.commandGate && !(await client.commandGate(message, name))) return;
-  const send = x => message.channel.send(x).catch(e => console.error('[stats] envoi', e.message));
+  const send = x => message.channel.send({ ...x, flags: ui.V2 }).catch(e => console.error('[stats] envoi', e.message));
   const st = cmds.fromWords(c, words, message.author.id);
   const err = cmds.fill(c, st, message.author.id, message.channel.id);
   if (err) return send(ui.note(`${err} Exemple : \`${p}${c.alias[0] || c.name} ${c.usage}\``.trim()));
@@ -55,14 +66,15 @@ async function interaction(i) {
   else if (act === 's.cmd') { st.v = 'cmd'; st.x = i.values[0]; }
   else if (act.startsWith('s.')) st[act.slice(2)] = i.values[0];
   else if (act.startsWith('f.')) { st.v = 'cmd'; st.x = act.slice(2); }
-  await i.deferUpdate();
-  return i.editReply(await build(c, i.guild, st)).catch(e => console.error('[stats]', c.name, e.message));
+  const screen = await together(i.deferUpdate(), () => build(c, i.guild, st));
+  try { return await i.editReply(await screen()); } catch (e) { console.error('[stats]', c.name, e.message); }
 }
 
 // Recherche dans le classement complet : ouvre la page du membre trouvé.
 async function search(i) {
   const [, k, p, by] = i.customId.split(':');
   const q = i.fields.getTextInputValue('q').trim().toLowerCase();
+  await i.deferUpdate(); // la recherche chez Discord peut dépasser 3 secondes
   const idx = { m: 0, v: 1, s: 2 }[k] ?? 0;
   const rows = Object.entries(t.users(i.guild.id, ui.days(p))).filter(([, a]) => (a[idx] || 0) > 0).sort((a, b) => b[1][idx] - a[1][idx]);
   let pos = rows.findIndex(([u]) => u === q.replace(/\D/g, '') && q.replace(/\D/g, '').length > 15);
@@ -71,9 +83,8 @@ async function search(i) {
     const ids = new Set([...(found?.keys() || []), ...i.guild.members.cache.filter(m => m.displayName.toLowerCase().includes(q) || m.user.username.toLowerCase().includes(q)).keys()]);
     pos = rows.findIndex(([u]) => ids.has(u));
   }
-  if (pos < 0) return i.reply(ui.note('Ce membre n’est pas dans le classement de cette période.'));
+  if (pos < 0) return i.followUp(ui.note('Ce membre n’est pas dans le classement de cette période.'));
   const st = { by, k, p, pg: String(Math.floor(pos / 10)) };
-  await i.deferUpdate();
   return i.editReply(await build(cmds.C.leaderboard, i.guild, st));
 }
 

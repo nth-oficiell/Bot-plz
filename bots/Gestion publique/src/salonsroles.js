@@ -3,7 +3,7 @@ const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, PermissionFlagsBits: P, MessageFlags,
 } = require('discord.js');
 const store = require('./store');
-const { td, V2, ContainerBuilder, modal, short, parseColor } = require('./ui');
+const { td, V2, ContainerBuilder, modal, short, parseColor, ephemeral } = require('./ui');
 const { hasPerm, parseDuration, fmtDuration, friendlyError, isBotOwner, isBotBuyer } = require('./slash-core');
 const ownerMod = require('./owner');
 
@@ -393,7 +393,7 @@ async function run(message, cmd, args) {
 // ---------- Panneau editrole ----------
 async function onInteraction(i) {
   const [head, userId, roleId] = i.customId.split(':');
-  const deny = (content) => i.reply({ content, flags: MessageFlags.Ephemeral });
+  const deny = (content) => i.reply(ephemeral(content));
   if (i.user.id !== userId) return deny("Ce menu ne t'appartient pas.");
   const role = i.guild.roles.cache.get(roleId);
   if (!role) return deny('Rôle introuvable.');
@@ -412,7 +412,7 @@ async function onInteraction(i) {
     if (action === 'mname') await role.setName(value, reason);
     else {
       const color = parseColor(value);
-      if (color === null) return i.followUp({ content: 'Couleur invalide (ex : #5865F2).', flags: MessageFlags.Ephemeral });
+      if (color === null) return i.followUp(ephemeral('Couleur invalide (ex : #5865F2).'));
       await role.edit({ colors: { primaryColor: color }, reason });
     }
   }
@@ -528,7 +528,10 @@ function start(client) {
   if (timer) return;
   const tick = () => sweep(client).catch((e) => console.error('[temprole]', e));
   tick();
-  timer = setInterval(tick, 15000);
+  const mine = timer = setInterval(() => {
+    if (!client.token || client.ws?.destroyed) return clearInterval(mine); // bot arrêté ou relancé
+    tick();
+  }, 15000);
 }
 
 module.exports = {

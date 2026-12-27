@@ -102,10 +102,10 @@ function commonSections({ sub, dir, conf }, guild) {
       ],
     },
     {
-      id: 'look', group: 'Général', title: 'Apparence', desc: 'Pour tous les messages du bot sur ce serveur. Les erreurs restent rouges.',
+      id: 'look', group: 'Général', title: 'Apparence', desc: 'Pour tous les messages du bot sur ce serveur.',
       fields: [
         // Gestion et Gestion V4 ont déjà leur couleur dans « Préfixe et apparence ».
-        ...(/^Gestion/.test(sub.product) ? [] : [{ key: 'cf.look.color', label: 'Couleur des messages', type: 'color', value: look.color || '', placeholder: 'Vide = couleur du bot' }]),
+        ...(/^Gestion/.test(sub.product) ? [] : [{ key: 'cf.look.color', label: 'Couleur des messages', type: 'color', value: look.color || '', placeholder: 'Vide = sans couleur' }]),
         { key: 'cf.look.footer', label: 'Texte en bas des messages', type: 'text', maxLength: 80, value: look.footer || '', placeholder: 'Ex. le nom de ton serveur' },
         { key: 'cf.look.silent', label: 'Envoyer sans notification', type: 'bool', value: Boolean(look.silent), hint: 'Les réponses aux commandes / ne changent pas.' },
       ],

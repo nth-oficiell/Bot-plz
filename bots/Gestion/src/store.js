@@ -12,6 +12,9 @@ function load() {
 }
 
 function save() {
+  // Bot redémarré : une minuterie de l'ancienne copie du module ne doit pas écraser les données de la nouvelle.
+  const cur = require.cache[__filename];
+  if (cur && cur !== module) return;
   try {
     fs.mkdirSync(DIR, { recursive: true });
     const tmp = FILE + '.tmp';
@@ -25,7 +28,8 @@ const peek = (guildId, key) => load()[guildId]?.[key];
 function get(guildId, key, defaults) {
   const d = load();
   const g = (d[guildId] ??= {});
-  g[key] = { ...structuredClone(defaults), ...(g[key] || {}) };
+  // Toujours le même objet : une valeur changée après une attente (await) ne doit pas se perdre.
+  g[key] = Object.assign(g[key] || {}, { ...structuredClone(defaults), ...g[key] });
   return g[key];
 }
 

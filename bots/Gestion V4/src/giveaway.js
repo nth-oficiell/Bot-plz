@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
 const store = require('./store');
-const { td, sep, V2, GRAY, ContainerBuilder } = require('./ui');
+const { td, sep, V2, ContainerBuilder } = require('./ui');
 const { payload } = require('./core');
 
 const KEY = 'giveaways';
@@ -57,7 +57,7 @@ function parseEmoji(str) {
 
 function render(gw) {
   const emoji = gw.emoji || DEFAULT_EMOJI;
-  const c = new ContainerBuilder().setAccentColor(GRAY);
+  const c = new ContainerBuilder();
   c.addTextDisplayComponents(td(`## ${gw.ended ? 'Giveaway terminé' : (gw.title || DEFAULT_TITLE)}`));
   c.addSeparatorComponents(sep());
 

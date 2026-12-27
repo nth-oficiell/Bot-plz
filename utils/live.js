@@ -9,7 +9,7 @@ const MAX_VISITORS = 500;
 
 const VIEWS = {
   overview: 'Accueil', bots: 'Liste des bots', servers: 'Serveurs', errors: 'Erreurs', blacklist: 'Blacklist', files: 'Fichiers',
-  live: 'En direct', sales: 'Ventes', manager: 'Manager', monitor: 'Performances', audit: 'Historique', account: 'Son compte', app: "Réglages de l'appli",
+  tickets: 'Tickets', createur: 'Créateur de messages', live: 'En direct', sales: 'Ventes', manager: 'Manager', monitor: 'Performances', audit: 'Historique', account: 'Son compte', app: "Réglages de l'appli",
 };
 const TABS = { apercu: 'aperçu', reglages: 'réglages', config: 'configuration', stats: 'statistiques', perf: 'performances', erreurs: 'erreurs', debug: 'débogage' };
 
@@ -45,9 +45,9 @@ function ping(uid, app, body, now = Date.now()) {
   if (!p.places.has(id) && p.places.size >= 10) return;
   p.places.set(id, {
     app, last: now,
-    view: VIEWS[body.view] || body.view === 'bot' ? body.view : 'overview',
+    view: Object.hasOwn(VIEWS, body.view) || body.view === 'bot' ? body.view : 'overview',
     bot: body.view === 'bot' && Number.isSafeInteger(body.bot) ? body.bot : null,
-    tab: TABS[body.tab] ? body.tab : null,
+    tab: Object.hasOwn(TABS, body.tab) ? body.tab : null,
   });
 }
 

@@ -12,6 +12,8 @@ const { helpPayload } = require('./help');
 
 const { LOADING, CHECK, TITLE, TRASH, WARN, ERROR } = ui;
 const ALL_KEYS = MODULES.map(m => m.key);
+// Serveurs en cours de restauration : deux en même temps supprimaient les salons l'une de l'autre.
+const restoring = new Set();
 
 // Lignes de contenu d'une sauvegarde (seulement les modules présents)
 function contentLines(s) {
@@ -228,6 +230,8 @@ const backupCommand = {
       await i.deferReply({ flags: MessageFlags.Ephemeral });
       const rec = store.get(i.user.id, id);
       if (!rec) return i.editReply(ui.payload({ title: `${WARN} Introuvable`, body: 'Sauvegarde introuvable dans tes sauvegardes.', edit: true }));
+      if (restoring.has(i.guild.id)) return i.editReply(ui.payload({ title: `${WARN} Déjà en cours`, body: 'Une restauration est déjà en cours sur ce serveur, attends qu’elle se termine.', edit: true }));
+      restoring.add(i.guild.id);
       try { await i.editReply(ui.payload({
         title: `${LOADING} Restauration en cours`,
         body: `**Sauvegarde :** #${rec.id} · ${rec.name}\nSuppression de l'existant pour chaque module, puis recréation complète...`,
@@ -265,6 +269,8 @@ const backupCommand = {
         }));
       } catch (e) {
         return i.editReply(ui.payload({ title: `${ERROR} Erreur`, body: e.message || 'Impossible de restaurer la sauvegarde.', edit: true }));
+      } finally {
+        restoring.delete(i.guild.id);
       }
     }
 

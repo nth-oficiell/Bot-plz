@@ -27,11 +27,11 @@ function ensureManagerOwners(dir) {
 const isPrimary = (sub, id) => Boolean(sub?.ownerId) && String(id) === String(sub.ownerId);
 const isOwner = (sub, dir, id) => isPrimary(sub, id) || managerOwners().includes(String(id)) || list(dir).includes(String(id));
 
-// Même présentation que le reste des bots : un container, un titre, un trait, le texte.
-const card = (title, body, color = 0x5865F2) => ({
+// Même présentation que le reste des bots : un container sans couleur, un titre, un trait, le texte.
+const card = (title, body, _color) => ({
   flags: MessageFlags.IsComponentsV2,
   allowedMentions: { parse: [] },
-  components: [new ContainerBuilder().setAccentColor(color)
+  components: [new ContainerBuilder()
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${title}`))
     .addSeparatorComponents(new SeparatorBuilder())
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(body))],

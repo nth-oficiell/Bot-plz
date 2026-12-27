@@ -54,6 +54,7 @@ function team(ctx) {
     if (sub === 'kick') {
       if (!mine.members.includes(id) || id === me) return fail(ctx, `\`${p}team kick @membre\``);
       mine.members = mine.members.filter(x => x !== id);
+      mine.officers = (mine.officers ?? []).filter(x => x !== id);
       save(client);
       return send(ctx.message, 'Team', `<@${id}> a été retiré.`);
     }
@@ -66,7 +67,10 @@ function team(ctx) {
     if (mine.owner === me) {
       account(client, gid, me).wallet += mine.coins;
       delete all(client, gid)[mine.id];
-    } else mine.members = mine.members.filter(x => x !== me);
+    } else {
+      mine.members = mine.members.filter(x => x !== me);
+      mine.officers = (mine.officers ?? []).filter(x => x !== me);
+    }
     save(client);
     return send(ctx.message, 'Team', 'Tu as quitté la team.');
   }

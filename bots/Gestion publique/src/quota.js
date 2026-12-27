@@ -317,7 +317,8 @@ async function tickGuild(guild) {
 let timer = null;
 function start(client) {
   if (timer) return;
-  timer = setInterval(async () => {
+  const mine = timer = setInterval(async () => {
+    if (!client.token || client.ws?.destroyed) return clearInterval(mine); // bot arrêté ou relancé
     ticks++;
     for (const gid of store.guildsWith(KEY)) {
       const guild = client.guilds.cache.get(gid);

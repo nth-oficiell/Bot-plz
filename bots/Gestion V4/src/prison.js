@@ -4,7 +4,7 @@ const {
 } = require('discord.js');
 const store = require('./store');
 const botconfig = require('./botconfig');
-const { td, sep, V2, GRAY, ContainerBuilder } = require('./ui');
+const { td, sep, V2, ContainerBuilder } = require('./ui');
 const { payload } = require('./core');
 const box = (body, title = 'Prison', ephemeral = true) => payload({ title, body, ephemeral, footer: '© Glow Bots' });
 
@@ -36,7 +36,7 @@ function render(guild, userId) {
   if (s.roleId && guild.roles.cache.has(s.roleId)) roleMenu.setDefaultRoles(s.roleId);
   const ready = !!(s.jailChannelId && s.roleId);
 
-  const c = new ContainerBuilder().setAccentColor(GRAY)
+  const c = new ContainerBuilder()
     .addTextDisplayComponents(td('## Paramètres du système de prison'))
     .addSeparatorComponents(sep())
     .addSectionComponents(new SectionBuilder()
@@ -213,7 +213,7 @@ async function jail(message, args) {
   })).catch((e) => console.error('[+jail]', e));
 
   if (s.dmEnabled) {
-    const dm = new ContainerBuilder().setAccentColor(GRAY)
+    const dm = new ContainerBuilder()
       .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(botconfig.get().helpGif || DM_GIF)))
       .addTextDisplayComponents(td(`Vous avez été emprisonné par ${message.author}`))
       .addSeparatorComponents(sep())

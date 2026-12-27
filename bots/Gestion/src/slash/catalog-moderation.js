@@ -1,6 +1,6 @@
 const { ChannelType, PermissionFlagsBits } = require('discord.js');
 const {
-  P, store, fail, respond, hasModAccess, isBotOwner, isBotBuyer, requireTarget, parseDuration, fmtDuration
+  P, store, fail, respond, payload, hasModAccess, isBotOwner, isBotBuyer, requireTarget, parseDuration, fmtDuration
 } = require('../slash-core');
 const logs = require('../logs');
 
@@ -315,7 +315,7 @@ defs.renew = {
     await fresh.setParent(old.parentId, { lockPermissions: false }).catch(() => {});
     await fresh.setPosition(old.position).catch(() => {});
     await old.delete(`Renew par ${i.user.tag}`);
-    await fresh.send({ content: `<@${i.user.id}> Salon recréé !`, allowedMentions: { users: [i.user.id] } }).catch(() => {});
+    await fresh.send({ ...payload({ body: `<@${i.user.id}> Salon recréé !` }), allowedMentions: { users: [i.user.id] } }).catch(() => {});
     await logs.record(i.guild, { type: 'renew', userId: null, moderatorId: i.user.id, body: `${i.user} a \`renew\` le salon ${old.name}` });
   }
 };
@@ -373,7 +373,7 @@ defs.clear = {
     } else {
       deleted = (await channel.bulkDelete(amount, true)).size;
     }
-    const done = await channel.send({ content: `${deleted} message(s) supprimé(s)${target ? ` de ${target.tag}` : ''}`, allowedMentions: NO_MENTIONS });
+    const done = await channel.send({ ...payload({ body: `${deleted} message(s) supprimé(s)${target ? ` de ${target.tag}` : ''}` }), allowedMentions: NO_MENTIONS });
     setTimeout(() => done.delete().catch(() => {}), 4000);
     await logs.record(i.guild, { type: 'clear', userId: target?.id || null, moderatorId: i.user.id, body: `${i.user} a \`clear\` ${deleted} message(s) dans <#${channel.id}>${target ? ` de ${target}` : ''}` });
   }
@@ -400,7 +400,7 @@ defs.purgeuser = {
     if (!mine.length) return fail(i, `Aucun message de ${user} à supprimer dans ce salon.`);
     const deleted = await channel.bulkDelete(mine, true).catch((e) => { fail(i, `Suppression impossible : ${e.message}`); return null; });
     if (!deleted) return;
-    const done = await channel.send({ content: `${deleted.size} message(s) supprimé(s) de ${user.tag}`, allowedMentions: NO_MENTIONS });
+    const done = await channel.send({ ...payload({ body: `${deleted.size} message(s) supprimé(s) de ${user.tag}` }), allowedMentions: NO_MENTIONS });
     setTimeout(() => done.delete().catch(() => {}), 4000);
     await logs.record(i.guild, { type: 'purgeuser', userId: user.id, moderatorId: i.user.id, body: `${i.user} a \`purgeuser\` ${deleted.size} message(s) de ${user} dans <#${channel.id}>` });
   }

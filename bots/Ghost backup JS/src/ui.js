@@ -11,9 +11,6 @@ const TRASH = '<:66704trash:1584338117144486110>';
 const WARN = '<a:209331warning:1584338256277934190>';
 const ERROR = '<:233446highwarning:1584338550189465814>';
 const GEAR = '<:108994silversettingsgearicon:1584338748013813861>';
-const ACCENT = 0x6366F1;
-const GREEN = 0x57F287;
-const RED = 0xED4245;
 
 const text = s => new TextDisplayBuilder().setContent(s);
 const sep = () => new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
@@ -24,13 +21,11 @@ const imageOf = user => {
   try { return user?.displayAvatarURL?.({ size: 256 }) || null; } catch { return null; }
 };
 
-// Couleur selon l'icône du titre : rouge pour une erreur, vert pour un succès.
-const colorOf = title => (String(title).startsWith(ERROR) ? RED : String(title).startsWith(CHECK) ? GREEN : ACCENT);
-
+// Containers sans couleur : le titre et son icône disent déjà si c'est une erreur ou un succès.
 // `body` : un texte ou une liste de blocs séparés par une ligne (3900 caractères au total).
 // `file` : nom d'un fichier joint au message, affiché dans la carte.
 function payload({ title, desc, thumb, body, file, footer = FOOTER, rows = [], ephemeral = false, edit = false } = {}) {
-  const c = new ContainerBuilder().setAccentColor(colorOf(title));
+  const c = new ContainerBuilder();
   const head = `## ${title}${desc ? `\n${desc}` : ''}`;
   if (title && thumb) {
     c.addSectionComponents(new SectionBuilder().addTextDisplayComponents(text(head)).setThumbnailAccessory(new ThumbnailBuilder().setURL(thumb)));
@@ -56,4 +51,4 @@ function payload({ title, desc, thumb, body, file, footer = FOOTER, rows = [], e
   return { components: [c], flags, allowedMentions: { parse: [] } };
 }
 
-module.exports = { FOOTER, LOADING, CHECK, TITLE, TRASH, WARN, ERROR, GEAR, ACCENT, linkRow, imageOf, payload };
+module.exports = { FOOTER, LOADING, CHECK, TITLE, TRASH, WARN, ERROR, GEAR, linkRow, imageOf, payload };

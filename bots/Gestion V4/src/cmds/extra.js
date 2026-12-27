@@ -5,6 +5,7 @@ const {
 } = require('../core');
 const logs = require('../logs');
 const salonsroles = require('../salonsroles');
+const { V2, textBox } = require('../ui');
 
 const deny = ctx => ctx.fail("Tu n'as pas la permission d'utiliser cette commande.");
 const ts = (ms, style = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
@@ -263,8 +264,17 @@ module.exports = [
       if (msg.author.id !== ctx.client.user.id) return ctx.fail('Je ne peux modifier que mes propres messages.');
       const text = ctx.args.slice(1).join(' ').trim();
       if (!text) return ctx.fail(`Utilisation : \`${ctx.prefix}editmsg <id_message> <nouveau texte>\``);
-      if (msg.flags?.has?.(32768)) return ctx.fail('Ce message est un container : refais-le avec la commande embed.');
-      await msg.edit({ content: text.slice(0, 2000), allowedMentions: { parse: [] } });
+      if (msg.flags?.has?.(V2)) {
+        // Texte seul dans un container (commande say) : on change le texte et on garde le reste.
+        const box = msg.components.length === 1 ? msg.components[0].toJSON() : null;
+        if (box?.type !== 17 || box.components.length !== 1 || box.components[0].type !== 10) return ctx.fail('Ce message est un container : refais-le avec la commande embed.');
+        box.components[0].content = text.slice(0, 2000);
+        await msg.edit({ components: [box], flags: V2, allowedMentions: { parse: [] } });
+      } else if (msg.embeds.length || msg.components.length || msg.attachments.size) {
+        await msg.edit({ content: text.slice(0, 2000), allowedMentions: { parse: [] } });
+      } else {
+        await msg.edit({ content: null, embeds: [], ...textBox(text.slice(0, 2000)) });
+      }
       return ctx.ok('Message modifié', `[Voir le message](${msg.url})`);
     }
   },

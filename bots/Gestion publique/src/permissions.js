@@ -6,7 +6,7 @@ const botconfig = require('./botconfig');
 const owners = require('./owners');
 const buyers = require('./buyers');
 const permctx = require('./permctx');
-const { td, sep, V2, ContainerBuilder } = require('./ui');
+const { td, sep, V2, ContainerBuilder, ephemeral } = require('./ui');
 
 const KEY = 'perms';
 const CONFIGS_KEY = 'permconfigs';
@@ -134,17 +134,18 @@ async function deny(message, cmd, verdict) {
   if (verdict.reason === 'block') return;
   const text = denyText(message.guild, message.author, cmd);
   if (!text) return;
-  const sent = await message.channel.send({ content: text, allowedMentions: { users: [message.author.id] } }).catch(() => null);
+  const c = new ContainerBuilder().addTextDisplayComponents(td(text));
+  const sent = await message.channel.send({ components: [c], flags: V2, allowedMentions: { users: [message.author.id] } }).catch(() => null);
   const delay = state(message.guild.id).noperm.delay;
   if (sent && delay > 0) setTimeout(() => sent.delete().catch(() => {}), delay * 1000);
 }
 
 async function denySlash(i, verdict, cmd) {
   if (verdict.reason === 'block') {
-    return i.reply({ content: 'Les commandes du bot sont bloquées dans ce salon.', flags: MessageFlags.Ephemeral });
+    return i.reply(ephemeral('Les commandes du bot sont bloquées dans ce salon.'));
   }
   const text = denyText(i.guild, i.user, cmd) || DEFAULT_MESSAGE;
-  return i.reply({ content: text, flags: MessageFlags.Ephemeral, allowedMentions: NO_MENTIONS });
+  return i.reply(ephemeral(text));
 }
 
 // ---------- Affichages ----------
@@ -212,7 +213,7 @@ async function onInteraction(interaction) {
   const parts = interaction.customId.split(':');
   const action = parts[0].slice(3);
   if (interaction.user.id !== parts[1]) {
-    return interaction.reply({ content: "Ce menu ne t'appartient pas.", flags: MessageFlags.Ephemeral });
+    return interaction.reply(ephemeral("Ce menu ne t'appartient pas."));
   }
   const prefix = require('./owner').guildPrefix(interaction.guildId);
   if (action === 'sel') return interaction.update(renderHelpAll(interaction.guild, parts[1], interaction.values[0], 0, prefix));

@@ -13,6 +13,7 @@ function save(guildId, list) {
 }
 
 async function unban(client, guildId, userId, reason) {
+  if (!client.token) return; // bot arrêté : ce sera fait au prochain démarrage
   const guild = client.guilds.cache.get(guildId);
   if (guild) await guild.members.unban(userId, reason || 'Fin du bannissement temporaire').catch(() => {});
   const list = items(guildId);

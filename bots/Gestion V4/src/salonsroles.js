@@ -5,10 +5,9 @@ const {
 } = require('discord.js');
 const store = require('./store');
 const { payload, UserError, hasPerm } = require('./core');
-const { modal, short, parseColor, ephemeral } = require('./ui');
+const { modal, short, parseColor, textBox, ephemeral } = require('./ui');
 
 const KEY = 'salonsroles';
-const NO_MENTIONS = { parse: [] };
 // Permissions qu'un rôle attribué automatiquement ne doit pas avoir
 const DANGEROUS = [P.Administrator, P.ManageGuild, P.ManageRoles, P.ManageChannels, P.ManageWebhooks,
   P.BanMembers, P.KickMembers, P.ModerateMembers, P.MentionEveryone, P.ManageMessages];
@@ -135,7 +134,7 @@ async function onMessage(message) {
   if (thread) {
     const name = ((message.content || '').replace(/<[^>]+>/g, '').trim() || `Fil de ${message.author.username}`).slice(0, 90);
     const t = await message.startThread({ name, reason: 'Autothread' }).catch(() => null);
-    if (t && thread.message) await t.send({ content: thread.message, allowedMentions: NO_MENTIONS }).catch(() => {});
+    if (t && thread.message) await t.send(textBox(thread.message)).catch(() => {});
   }
   return false;
 }

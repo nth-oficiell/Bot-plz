@@ -199,6 +199,11 @@ function bind(manager) {
   manager.on('trackError', onTrackError);
   manager.on('trackStuck', onTrackStuck);
   manager.on('playerDestroy', onPlayerDestroy);
+  // Bot déplacé dans un autre salon : sinon plus personne ne pouvait commander la musique.
+  manager.on('playerMove', (player, from, to) => {
+    const s = states.get(player.guildId);
+    if (s && to) s.voiceChannelId = to;
+  });
 }
 
 // A appeler quand le bot Discord est pret (events/ready.js).
