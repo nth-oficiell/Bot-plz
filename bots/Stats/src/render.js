@@ -358,10 +358,58 @@ async function topImage(g, { kind = 'm', days = 7, size = 10, label = '' } = {})
   return c.png();
 }
 
+// ---------- Membres : évolution, arrivées et départs ----------
+const COME = '#5fc98f', GO = '#e8697c';
+function tag(c, x, w, label, value, color) {
+  box(c, x, 40, w, 70, C.panel, 16, true);
+  c.disc(x + 22, 62, 5, color);
+  text(c, label, x + 34, 67, 14, C.muted, { w: 500 });
+  text(c, value, x + 17, 96, 23, C.text, { max: w - 30 });
+}
+async function members(g, days = 14) {
+  const c = toile(W, H);
+  await background(c, g);
+  const { list, from } = t.growth(g, days);
+  const come = list.reduce((a, d) => a + d.j, 0), gone = list.reduce((a, d) => a + d.l, 0);
+  round(c, await picture(g.iconURL({ extension: 'png', size: 128, forceStatic: true })), 85, 75, 42);
+  lifted(c, clean(g.name), 145, 70, 36, C.white, { max: 420 });
+  lifted(c, 'Membres', 147, 100, 17, '#ebe7ff', { w: 500 });
+  tag(c, 590, 180, 'Membres', nf(g.memberCount), C.msg);
+  tag(c, 785, 180, 'Arrivées', nf(come), COME);
+  tag(c, 980, 180, 'Départs', nf(gone), GO);
+
+  box(c, 40, 150, 1120, 470, C.panel, 18, true);
+  const x0 = 110, x1 = 1136, y0 = 186, y1 = 574, slot = (x1 - x0) / list.length, max = Math.max(4, ...list.map(d => d.n));
+  for (let k = 0; k <= 4; k++) {
+    const y = y1 - ((y1 - y0) * k) / 4;
+    c.box(x0, Math.round(y), x1 - x0, 1, k ? '#2c2a4a' : C.line);
+    text(c, nf(Math.round((max * k) / 4)), x0 - 14, y + 5, 14, C.muted, { w: 500, align: 'right' });
+  }
+  const mid = k => x0 + slot * (k + 0.5), pts = list.map((d, k) => [mid(k), y1 - ((y1 - y0) * d.n) / max]);
+  if (pts.length === 1) { pts[0][0] = x0; pts.push([x1, pts[0][1]]); }
+  c.area(pts, y1, C.msg, 0.4, 0.04);
+  // Arrivées et départs : leur propre échelle (le nombre est écrit au-dessus), sous la courbe.
+  const most = Math.max(1, ...list.map(d => Math.max(d.j, d.l))), bw = Math.min(20, slot * 0.36), room = (y1 - y0) * 0.55;
+  list.forEach((d, k) => {
+    for (const [v, side, color] of [[d.j, -1, COME], [d.l, 1, GO]]) {
+      if (!v) continue;
+      const h = Math.max(5, (room * v) / most), bx = mid(k) + (side < 0 ? -bw - 1 : 1);
+      c.box(bx, y1 - h, bw, h, color, Math.min(4, bw / 3));
+      if (slot >= 34) text(c, nf(v), bx + bw / 2, y1 - h - 7, 13, C.text, { align: 'center' });
+    }
+  });
+  c.line(pts, C.msg, 3);
+  if (list.length <= 30) for (const [px, py] of pts) c.disc(px, py, 4, C.msg);
+  const step = Math.max(1, Math.ceil(list.length / 8));
+  for (let k = list.length - 1; k >= 0; k -= step) text(c, short(list[k].day), mid(k), y1 + 26, 14, C.muted, { w: 500, align: 'center' });
+  lifted(c, `${days === 1 ? 'Aujourd’hui' : `${days} derniers jours`}, heure de Paris${list[0].day < from ? `. Départs comptés depuis le ${short(from)}` : ''}`, W - 40, H - 22, 14, '#e4e0ff', { w: 500, align: 'right' });
+  return c.png();
+}
+
 // Prépare le fond de chaque serveur au démarrage : la première commande répond aussi vite que les suivantes.
 async function warm(guild) {
   const c = toile(W, H);
   await background(c, guild);
 }
 
-module.exports = { user, guild, warm, top: topImage };
+module.exports = { user, guild, warm, members, top: topImage };
