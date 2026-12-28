@@ -447,3 +447,36 @@ test('Gestion : un rôle perso demande 2 boosts, n’a aucune permission et part
   await fait(chef, 'rp_s_allow', { values: ['20'] });
   assert.match((await fait(fan, 'rp_open')).t, /pas encore de rôle perso/);
 });
+
+test('Gestion : « Créer la configuration » crée les salons une seule fois, et cache ceux du staff', async () => {
+  const { M, P, serveur, fait } = monde(), g = serveur('1000', 'Yensai', 'x');
+  g.role('30', 'Modo', 30, P.BanMembers); g.role('31', 'Membre', 2); g.role('45', 'Fondateur', 45, P.Administrator);
+  const chef = g.membre('10', P.ManageGuild | P.ManageChannels), petit = g.membre('11', P.ManageGuild), clic = (m, id) => fait(m, id);
+  let refus = null; const crees = [];
+  g.channels.create = async o => { if (refus === o.name) throw new Error('refus'); const ch = Object.assign(g.salon(`c${crees.length}`), o); crees.push(ch); return ch; };
+  assert.match((await clic(chef, 'pnx_auto:absences')).t, /me manque la permission « Gérer les salons »/);
+  g.members.me.permissions = new PermissionsBitField(P.ManageChannels | P.ManageRoles | P.ViewChannel | P.SendMessages);
+  assert.match((await clic(petit, 'pnx_auto:absences')).t, /Il faut la permission « Gérer les salons »/);
+  assert.equal(crees.length, 0);
+  // Une création coupée en route reprend sans rien refaire en double.
+  refus = 'panneau-absences';
+  assert.match((await clic(chef, 'pnx_auto:absences')).t, /arrêté en route/);
+  refus = null;
+  await clic(chef, 'pnx_auto:absences');
+  assert.deepEqual(crees.map(c => c.name), ['Panneaux', 'absences-staff', 'panneau-absences']);
+  const [cat, staff, panneau] = crees, regle = (ch, id) => ch.permissionOverwrites.find(o => o.id === id);
+  assert.ok(staff.parent === cat.id && panneau.parent === cat.id);
+  assert.ok(regle(staff, '1000').deny.includes(P.ViewChannel) && regle(staff, '30').allow.includes(P.ViewChannel));
+  assert.ok(!regle(staff, '31') && !regle(staff, '45'), 'ni les membres, ni les administrateurs en double');
+  assert.match(texte(panneau.sent[0]), /Absences Staff — Yensai/);
+  assert.equal(M('absences').conf('1000').channel, staff.id);
+  assert.equal(g.roles.cache.get(M('absences').conf('1000').role).name, 'Absent');
+  // Les quatre d'un coup : le reste est créé, les absences sont gardées.
+  const tout = await clic(chef, 'pnx_all:recrutement');
+  assert.deepEqual(crees.slice(3).map(c => c.name), ['demandes-deban', 'demande-de-deban', 'candidatures', 'recrutement-staff', 'roles-perso']);
+  assert.match(tout.t, /Créé : .*choisir le rôle/s);
+  assert.ok(!regle(crees.at(-1), '1000').deny.includes(P.ViewChannel), 'le panneau des membres reste visible');
+  assert.equal(M('appel').conf('1000').on, true);
+  assert.match((await clic(chef, 'pnx_all:recrutement')).t, /Tout était déjà en place/);
+  assert.equal(crees.length, 8);
+});

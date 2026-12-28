@@ -103,4 +103,4 @@ async function onInteraction(i) {
   }
 }
 
-module.exports = { command, settings, action, onInteraction, isOpen };
+module.exports = { command, settings, action, onInteraction, isOpen, conf };

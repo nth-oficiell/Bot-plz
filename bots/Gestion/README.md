@@ -21,6 +21,7 @@ Commande slash : `/mybot` (nom du bot, numéro, abonnement et temps restant, bou
 
 ### Panneaux du serveur
 - `+panneaux` ouvre les réglages des quatre panneaux : demande de déban (`+appel`), absences du staff (`+absences`), recrutement (`+recrutement`), rôles perso des boosters (`+roleperso`). Chaque page permet d'envoyer le panneau dans un salon et de changer son texte. `{serveur}` met le nom du serveur, que « Choisir le nom du serveur » remplace par celui que tu veux.
+- « Créer la configuration » crée les salons du panneau (dans une catégorie « Panneaux »), le rôle « Absent » pour les absences, règle tout et envoie le panneau. Un second clic ne crée que ce qui manque.
 - Demande de déban : le panneau peut être sur un autre serveur que celui des bans. Il faut « Bannir des membres » sur le serveur concerné pour le choisir et pour accepter une demande.
 - Rôles perso : Discord ne donne pas le nombre de boosts d'un membre. Le bot compte les messages de boost du salon système ; le staff peut autoriser un membre à la main. Les dégradés et les icônes dépendent du niveau de boost du serveur.
 

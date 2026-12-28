@@ -353,4 +353,4 @@ async function start(client) {
   }
 }
 
-module.exports = { command, settings, action, onInteraction, onMessage, onMemberUpdate, onLeave, start, minimum, preview, _test: { conf, color, nameError, count, can, scan, look } };
+module.exports = { command, settings, action, onInteraction, onMessage, onMemberUpdate, onLeave, start, minimum, preview, conf, _test: { conf, color, nameError, count, can, scan, look } };

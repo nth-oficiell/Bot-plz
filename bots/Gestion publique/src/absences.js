@@ -103,4 +103,4 @@ function onLeave(member) {
   if (list?.[member.id]) { delete list[member.id]; store.save(); }
 }
 
-module.exports = { command, settings, onInteraction, onLeave };
+module.exports = { command, settings, onInteraction, onLeave, conf };
