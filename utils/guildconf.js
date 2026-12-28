@@ -132,14 +132,23 @@ function attach(client, sub, dir) {
     });
   }
   require('./botlook').attach(client, sub, gid => get(dir, gid).look);
+  // Permissions réglées depuis Gestion (utils/permbots.js). commandGranted : la personne a cette commande par ce réglage,
+  // le bot peut passer ses propres contrôles. commandRun : lance la commande en le faisant savoir au reste du code du bot.
+  const permbots = require('./permbots');
+  permbots.attach(client, sub, dir);
+  const verdict = (ctx, name) => permbots.check(sub, dir, { guild: ctx?.guild, member: ctx?.member, userId: (ctx?.user || ctx?.author)?.id }, name);
+  client.commandGranted = (ctx, name) => verdict(ctx, String(name || '').toLowerCase())?.ok === true;
+  client.commandRun = (ctx, name, fn) => (client.commandGranted(ctx, name) ? permbots.run(String(name).toLowerCase(), fn) : fn());
   client.commandGate = async (ctx, rawName) => {
     if (!ctx?.guild) return true;
     const name = String(rawName || '').toLowerCase();
     const conf = get(dir, ctx.guild.id);
-    const why = refusal(conf, sub, {
+    let why = refusal(conf, sub, {
       guild: ctx.guild, channel: ctx.channel, channelId: ctx.channelId || ctx.channel?.id,
       member: ctx.member, userId: (ctx.user || ctx.author)?.id,
     }, name);
+    const perm = why || !conf.permBots ? null : verdict(ctx, name);
+    if (perm && !perm.ok) why = permbots.refusal(perm);
     if (conf.cmdLog) logUse(conf, ctx, name, why);
     // Après un court délai : le bot doit encore pouvoir répondre au message.
     if (conf.cmdClean && !ctx.isRepliable && ctx.delete) setTimeout(() => Promise.resolve(ctx.delete()).catch(() => {}), 6000).unref?.();

@@ -563,7 +563,7 @@ async function onClaim(interaction, gw) {
 
 // « Refaire le tirage » : une confirmation d'abord, un clic de trop ferait perdre son lot à un gagnant.
 async function onReroll(interaction, gw, confirmed) {
-  if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.ManageMessages)) return reply(interaction, 'Il faut la permission **Gérer les messages** pour refaire le tirage.');
+  if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.ManageMessages) && !interaction.client.commandGranted?.(interaction, 'reroll')) return reply(interaction, 'Il faut la permission **Gérer les messages** pour refaire le tirage.');
   if (!gw?.ended) return reply(interaction, 'Ce giveaway est introuvable ou pas encore terminé.');
   if (!confirmed) {
     return interaction.reply(card({

@@ -5,6 +5,11 @@ const perms = require('../permissions');
 const levelName = n => (n === 0 ? 'Public' : `Perm${n}`);
 const cleanCmd = raw => String(raw || '').trim().toLowerCase().replace(/^[^a-z0-9]+/, '');
 const canManage = ctx => ctx.guild.ownerId === ctx.author.id || perms.memberLevel(ctx.guild, ctx.member, ctx.author.id) >= 9 || ctx.can([P.Administrator]);
+// « -absence » : la commande d'un autre bot. Répond et renvoie la réponse si c'en était une.
+const other = (ctx, raw, what) => {
+  const r = perms.elsewhere({ client: ctx.client, guild: ctx.guild, userId: ctx.author.id, prefix: ctx.prefix, raw, ...what });
+  return r && (r.ok ? ctx.ok('Permission', r.text) : ctx.fail(r.text));
+};
 const deny = ctx => ctx.fail("Tu n'as pas la permission d'utiliser cette commande.");
 
 module.exports = [
@@ -133,6 +138,8 @@ module.exports = [
       const arg = String(ctx.args[1] || '').trim();
       const rest = ctx.args.slice(2).join(' ').trim();
       if (!cmd || !arg) return ctx.fail(`Utilisation : \`${ctx.prefix}change <commande|all> <niveau|@membre|@role> [niveau de destination]\``);
+      const away = other(ctx, ctx.args[0], { level: perms.parseLevel(/^perm$/i.test(arg) ? arg + rest : arg), ids: perms.parseTargets(ctx.guild, `${arg} ${rest}`).map(t => t.id) });
+      if (away) return away;
       if (cmd === 'all' || cmd === 'toutes') {
         const from = perms.parseLevel(arg);
         const to = perms.parseLevel(rest);
@@ -168,6 +175,8 @@ module.exports = [
       const cmd = cleanCmd(ctx.args[0]);
       const level = perms.parseLevel(ctx.args[1]);
       if (!cmd || level === null) return ctx.fail(`Utilisation : \`${ctx.prefix}setcmd <commande|all> <niveau>\` (niveau : public, 1 à 9 ou perm1 à perm9)`);
+      const away = other(ctx, ctx.args[0], { level });
+      if (away) return away;
       if (cmd === 'all' || cmd === 'toutes') {
         const targets = perms.commandNames().filter(c => !perms.EXEMPT.has(c));
         for (const c of targets) st.levels[c] = level;
@@ -190,6 +199,8 @@ module.exports = [
       const rest = ctx.args.slice(2).join(' ').trim();
       if (!cmd || !arg) return ctx.fail(`Utilisation : \`${ctx.prefix}unchange <commande|all> <niveau|@membre|@role>\``);
       const level = perms.parseLevel(arg);
+      const away = other(ctx, ctx.args[0], { level, ids: perms.parseTargets(ctx.guild, `${arg} ${rest}`).map(t => t.id), remove: true });
+      if (away) return away;
       if (cmd === 'all' || cmd === 'toutes') {
         if (level !== null) {
           let n = 0;
@@ -220,6 +231,15 @@ module.exports = [
     }
   },
   {
+    name: 'permbots', description: 'Choisir quelle perm donne accès aux commandes de tes autres bots', category: 'permission',
+    execute: ctx => {
+      if (!canManage(ctx)) return deny(ctx);
+      const others = globalThis.__glowPermBots;
+      if (!others) return ctx.fail('Indisponible pour le moment : le manager doit être redémarré.');
+      return ctx.channel.send(perms.renderOthers(others.home(ctx.client, ctx.guild, ctx.author.id)));
+    }
+  },
+  {
     name: 'resetperm', description: "Supprimer une permission (rôles, membres, commandes) ou les accès d'une cible", category: 'permission', usage: '<all|public|role|command|specific|niveau|@membre|@role>',
     execute: ctx => {
       if (!canManage(ctx)) return deny(ctx);
@@ -227,10 +247,12 @@ module.exports = [
       const raw = ctx.args.join(' ').trim();
       if (!raw) return ctx.fail(`Utilisation : \`${ctx.prefix}resetperm <all|public|role|command|specific|niveau|@membre|@role>\``);
       const word = raw.toLowerCase();
+      // Les règles posées sur les autres bots suivent.
+      const also = (what, ids) => { const n = globalThis.__glowPermBots?.reset({ client: ctx.client, guild: ctx.guild, userId: ctx.author.id, what, ids }) || 0; return n ? `\nEt sur tes autres bots : **${n}** commande${n > 1 ? 's' : ''}.` : ''; };
       if (word === 'all' || word === 'tout') {
         st.grants = {}; st.levels = {}; st.specific = {}; st.public = { enabled: true, channels: {} };
         perms.save();
-        return ctx.ok('Permission', 'Toutes les permissions du serveur ont été réinitialisées.');
+        return ctx.ok('Permission', `Toutes les permissions du serveur ont été réinitialisées.${also('all')}`);
       }
       if (word === 'public') {
         st.public = { enabled: true, channels: {} };
@@ -245,12 +267,12 @@ module.exports = [
       if (word === 'command' || word === 'commande') {
         st.levels = {};
         perms.save();
-        return ctx.ok('Permission', 'Tous les niveaux de commandes ont été réinitialisés.');
+        return ctx.ok('Permission', `Tous les niveaux de commandes ont été réinitialisés.${also('command')}`);
       }
       if (word === 'specific' || word === 'specifique' || word === 'spécifique') {
         st.specific = {};
         perms.save();
-        return ctx.ok('Permission', 'Tous les accès spécifiques aux commandes ont été supprimés.');
+        return ctx.ok('Permission', `Tous les accès spécifiques aux commandes ont été supprimés.${also('specific')}`);
       }
       const level = perms.parseLevel(raw);
       if (level !== null && level >= 1) {
@@ -263,7 +285,7 @@ module.exports = [
       for (const n of Object.keys(st.grants)) st.grants[n] = st.grants[n].filter(id => !targets.some(t => t.id === id));
       for (const c of Object.keys(st.specific)) st.specific[c] = st.specific[c].filter(id => !targets.some(t => t.id === id));
       perms.save();
-      return ctx.ok('Permission', `Tous les accès de ${targets.map(perms.mention).join(', ')} ont été supprimés.`);
+      return ctx.ok('Permission', `Tous les accès de ${targets.map(perms.mention).join(', ')} ont été supprimés.${also('ids', targets.map(t => t.id))}`);
     }
   },
   {

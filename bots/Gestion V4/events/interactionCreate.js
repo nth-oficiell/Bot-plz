@@ -26,6 +26,7 @@ module.exports = {
       if (cid.startsWith('tk_')) return await ticketrun.onInteraction(interaction);
       if (cid.startsWith('verify_')) return await verify.onInteraction(interaction);
       if (cid.startsWith('sgt_')) return await suggestions.onInteraction(interaction);
+      if (cid.startsWith('pb_')) return await permissions.onOthers(interaction);
       if (cid.startsWith('pm_')) return await permissions.onInteraction(interaction);
       if (cid.startsWith('gw_')) return await giveaway.onInteraction(interaction);
       if (cid.startsWith('ar_')) return await antiraid.onInteraction(interaction);

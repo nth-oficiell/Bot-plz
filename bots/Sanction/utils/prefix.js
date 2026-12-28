@@ -115,7 +115,8 @@ async function onMessage(message, client) {
   }
   const r = await parse(message, opts, tokens);
   if (r.missing) return message.channel.send(error(`Il manque **${r.missing.name}**.\n\`${sub ? usage(`${name} ${sub}`, opts) : usage(name, opts)}\``)).catch(() => {});
-  return command.execute(fake(message, name, r.values, sub), client);
+  const go = () => command.execute(fake(message, name, r.values, sub), client);
+  return client.commandRun ? client.commandRun(message, name, go) : go();
 }
 
 module.exports = { onMessage, prefix, parse };

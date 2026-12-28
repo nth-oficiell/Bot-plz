@@ -127,6 +127,17 @@ function getUserPerm(member) {
   if (!member) return 0;
   // Le proprietaire du bot, le proprietaire du serveur et le role owner ont tous les droits.
   if (isOwner(member)) return 12;
+  return Math.max(rolePerm(member), grantedPerm());
+}
+
+// Commande donnée depuis le bot Gestion : elle s'ouvre avec le niveau qu'elle demande, sans donner les autres droits.
+function levelOf(name) {
+  for (let p = 1; p <= 12; p++) if (getCommandsForPerm(p).includes(name)) return p;
+  return 0;
+}
+const grantedPerm = () => levelOf(globalThis.__glowGranted?.());
+
+function rolePerm(member) {
   const db = load();
   for (let p = 12; p >= 1; p--) {
     // Les roles Chef gestion donnent la Perm 7 (voir /perm).
@@ -156,12 +167,14 @@ function getCommandsForPerm(perm) {
   return commandsByPerm[perm] || [];
 }
 
-function getAllCommandsUpToPerm(userPerm) {
+function getAllCommandsUpToPerm(userPerm, ctx = null) {
   const all = [];
   for (let p = 1; p <= userPerm; p++) {
     const cmds = getCommandsForPerm(p);
     cmds.forEach(c => { if (!all.includes(c)) all.push(c); });
   }
+  // Et celles données depuis Gestion à cette personne.
+  if (ctx?.client?.commandGranted) for (let p = userPerm + 1; p <= 11; p++) all.push(...getCommandsForPerm(p).filter(c => ctx.client.commandGranted(ctx, c)));
   return all.sort();
 }
 

@@ -6,7 +6,7 @@ const botconfig = require('./botconfig');
 const owners = require('./owners');
 const buyers = require('./buyers');
 const permctx = require('./permctx');
-const { td, sep, V2, ContainerBuilder, ephemeral } = require('./ui');
+const { card, td, sep, V2, ContainerBuilder, ephemeral } = require('./ui');
 
 const KEY = 'perms';
 const CONFIGS_KEY = 'permconfigs';
@@ -37,6 +37,19 @@ function commandNames() {
   return [...new Set([...Object.keys(slashDefs()), ...EXTRA_COMMANDS, ...require('./levelcmds').COMMANDS, 'container', 'soutien', 'ghostping', 'honeypot', 'joinsettings', 'variables', ...require('./owner').OWNER_COMMANDS, ...require('./owner').CONFIG_COMMANDS])].sort();
 }
 const isKnownCommand = (name) => commandNames().includes(name);
+// « -absence », « sanction:absence » : la commande d'un autre bot, réglée par le manager (utils/permbots.js).
+// Renvoie { ok, text }, ou null quand c'est une commande de ce bot.
+function elsewhere({ client, guild, userId, prefix, raw, ...what }) {
+  const others = globalThis.__glowPermBots, word = String(raw || '').trim().toLowerCase(), mine = prefix.toLowerCase();
+  if (!others || !word) return null;
+  const own = word.startsWith(mine) ? word.slice(mine.length) : word.replace(/^\//, '');
+  if (own === 'all' || isKnownCommand(own)) return null;
+  const done = others.change({ client, guild, userId, raw: word, ...what });
+  if (done) return done;
+  if (word.startsWith(mine) || !/^[^a-z0-9/]|:/.test(word)) return null;
+  return { ok: false, text: `Aucun de tes bots en ligne ici n’a la commande \`${word}\`. \`${prefix}permbots\` montre ceux que tu peux régler.` };
+}
+
 function publicByDefault(cmd) {
   const def = slashDefs()[cmd];
   return !!def && !def.perms;
@@ -181,12 +194,15 @@ function effectiveLevel(st, cmd) {
 
 function renderHelpAll(guild, userId, level = '0', page = 0, prefix = '+') {
   const st = state(guild.id);
-  const all = commandNames().filter((c) => effectiveLevel(st, c) === level);
+  // Les commandes des autres bots ouvertes à cette perm viennent à la suite.
+  const others = level === 'd' ? [] : (globalThis.__glowPermBots?.lines(guild.client, guild.id, Number(level)) || []).map((text) => ({ text }));
+  const all = [...commandNames().filter((c) => effectiveLevel(st, c) === level), ...others];
   const pages = Math.max(1, Math.ceil(all.length / PAGE_SIZE));
   const p = Math.min(Math.max(0, page), pages - 1);
   const slice = all.slice(p * PAGE_SIZE, (p + 1) * PAGE_SIZE);
   const label = level === '0' ? 'Public' : level === 'd' ? 'Permissions Discord' : `Perm ${level}`;
   const body = slice.length ? slice.map((c) => {
+    if (c.text) return c.text;
     const extra = (st.specific[c] || []).length ? ` (+${st.specific[c].length} accès spécifique${st.specific[c].length > 1 ? 's' : ''})` : '';
     return `${prefix}${c}${extra}`;
   }).join('\n') : 'Aucune commande';
@@ -207,6 +223,15 @@ function renderHelpAll(guild, userId, level = '0', page = 0, prefix = '+') {
     '---',
     `__**${label}**__\n${body}`,
   ], [new ActionRowBuilder().addComponents(select), nav]);
+}
+
+// Panneau des autres bots (+permbots) : les écrans viennent du manager, la présentation est celle de ce bot.
+function renderOthers({ title, body, rows }) {
+  return { components: [card(null, [`## ${title}`, body, ...(rows.length ? ['-'] : [])], rows)], flags: V2, allowedMentions: NO_MENTIONS };
+}
+function onOthers(interaction) {
+  const next = globalThis.__glowPermBots?.onInteraction(interaction) || { error: 'Indisponible pour le moment.' };
+  return next.error ? interaction.reply(ephemeral(next.error)) : interaction.update(renderOthers(next));
 }
 
 async function onInteraction(interaction) {
@@ -237,7 +262,7 @@ function applySnapshot(guildId, snap) {
 const configs = (guildId) => store.get(guildId, CONFIGS_KEY, {});
 
 module.exports = {
-  EXEMPT, state, save, parseLevel, parseTargets, mention, mentionId, isOwnerLike, memberLevel, isKnownCommand, commandNames,
-  check, deny, denySlash, renderPerm, renderHelpAll, onInteraction, snapshot, applySnapshot, configs,
+  EXEMPT, state, save, parseLevel, parseTargets, mention, mentionId, isOwnerLike, memberLevel, isKnownCommand, commandNames, elsewhere,
+  check, deny, denySlash, renderPerm, renderHelpAll, renderOthers, onOthers, onInteraction, snapshot, applySnapshot, configs,
   run: permctx.run, isBypass: permctx.isBypass,
 };

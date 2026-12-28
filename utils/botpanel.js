@@ -810,4 +810,4 @@ function saveConf(dir, gid, v) {
   if (Object.keys(patch).length) guildconf.set(dir, gid, patch);
 }
 
-module.exports = { GUILD, BOT, commonSections, checkCommon, statusSection, saveStatus, saveConf };
+module.exports = { GUILD, BOT, commandNames, commonSections, checkCommon, statusSection, saveStatus, saveConf };

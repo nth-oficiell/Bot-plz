@@ -36,6 +36,7 @@ function djRefusal(i, action) {
   const roles = (confOf(i.guildId).dj || []).filter((id) => i.guild.roles.cache.has(id));
   if (!roles.length || roles.some((id) => i.member?.roles?.cache?.has(id))) return null;
   if (i.member?.permissions?.has?.(PermissionFlagsBits.ManageGuild)) return null;
+  if (globalThis.__glowGranted?.() || i.client?.commandGranted?.(i, action)) return null; // accès donné depuis Gestion
   const humans = i.member?.voice?.channel?.members?.filter?.((m) => !m.user.bot).size;
   if (humans === 1) return null;
   return `Réservé aux DJ : ${roles.slice(0, 5).map((id) => `<@&${id}>`).join(', ')}.`;

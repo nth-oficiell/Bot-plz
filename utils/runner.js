@@ -372,7 +372,7 @@ async function launch(sub, box) {
           if (c && await client.commandGate(i, i.commandName)) {
             // Sans attendre : la réponse à la commande ne doit pas être retardée par ce message.
             sendSupportOnce(sub, i.user, i.channel, i).catch(() => {});
-            await c.execute(i, client, sub);
+            await client.commandRun(i, i.commandName, () => c.execute(i, client, sub));
           }
         } else if (i.isAutocomplete()) {
           const c = commands.get(i.commandName);
@@ -458,7 +458,7 @@ function stop(id) {
   cancelPending(id);
   vitesse.flushData();
   const c = running.get(id);
-  if (c) { blacklist.unregister(`sub:${id}`, c); killClient(c); running.delete(id); }
+  if (c) { blacklist.unregister(`sub:${id}`, c); require('./permbots').forget(id); killClient(c); running.delete(id); }
   clearTimers(id);
 }
 

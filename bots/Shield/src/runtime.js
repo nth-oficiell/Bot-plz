@@ -24,7 +24,8 @@ const usage = (cmd) => `${botconfig.prefix()}${cmd.name} ${(cmd.args || []).map(
 
 async function runCommand(cmd, ctx) {
   ctx.rank = rank(ctx.member);
-  if (!hasAccess(cmd.access, ctx.member)) return ctx.reply(errorPayload("Tu n'as pas la permission d'utiliser cette commande."));
+  // Un accès donné depuis Gestion vaut les droits du bot pour cette commande.
+  if (!hasAccess(cmd.access, ctx.member) && !ctx.client.commandGranted?.(ctx, cmd.name)) return ctx.reply(errorPayload("Tu n'as pas la permission d'utiliser cette commande."));
   const missing = (cmd.args || []).find((a) => a.required && !ctx.args[a.name]);
   if (missing) return ctx.reply(errorPayload(`Argument manquant : **${missing.name}**\nUsage : \`${usage(cmd)}\``));
   try { await cmd.run(ctx); } catch (err) {
@@ -71,7 +72,7 @@ async function onComponent(i) {
   const [ns, ...parts] = i.customId.split(':');
   const cmd = handlerCommands().get(ns);
   if (!cmd) return;
-  if (!hasAccess(cmd.access, i.member)) return i.reply(ephemeral(errorPayload("Tu n'as plus la permission d'utiliser ce panneau.")));
+  if (!hasAccess(cmd.access, i.member) && !i.client.commandGranted?.(i, cmd.name)) return i.reply(ephemeral(errorPayload("Tu n'as plus la permission d'utiliser ce panneau.")));
   return cmd.handler.handle(i, parts);
 }
 

@@ -67,7 +67,7 @@ Le bot doit avoir « Voir les logs du serveur » pour que l'antiraid retrouve l'
 `+modlog`, `+messagelog`, `+raidlog`, `+boostlog`, `+ticketlog`, `+embedlog`, `+setalerte`, `+setsuggest`, `+presetlogs`.
 
 ### Permission (11)
-`+perm`, `+helpall`, `+block`, `+public`, `+setperm`, `+delperm`, `+change`, `+unchange`, `+resetperm`, `+noperm`, `+configperm`.
+`+perm`, `+helpall`, `+block`, `+public`, `+setperm`, `+delperm`, `+change`, `+unchange`, `+permbots` (perms des autres bots), `+resetperm`, `+noperm`, `+configperm`.
 Niveaux Public, Perm1 à Perm9. Une commande sans niveau garde ses permissions Discord ; dès qu'on lui donne un niveau (`+change <commande> <niveau>`) ou un accès spécifique, le niveau remplace ces permissions.
 
 ### Gestion des vocals (18)
