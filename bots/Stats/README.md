@@ -7,7 +7,7 @@ Toutes les commandes existent en slash et en préfixe. La liste complète est da
 - Statistiques : `S?u` (/stats, en image), `S?p` (/profile), `S?act` (/activity), `S?hist` (/historique), `S?rec` (/records), `S?prog` (/progression), `S?recap` (/recap), `S?wrapped` (/wrapped)
 - Classements : `S?t` (/top, en image), `S?lb` (/leaderboard)
 - Social : `S?vs` (/compare), `S?fl` (/flammes), `S?pair` (/duo), `S?amis` (/friends)
-- Serveur : `S?s` (/serveur, en image), `S?members` (/members, en image), `S?c` (/channel), `S?tc` (/topchannels), `S?tr` (/toproles), `S?live` (/lives)
+- Serveur : `S?s` (/serveur, en image), `S?members` (/members, en image), `S?c` (/channel), `S?tc` (/topchannels), `S?tr` (/toproles), `S?live` (/lives), `S?fond` (/fond, fond des images : pièce jointe, couleur, bannière ou `reset`, réservé à « Gérer le serveur »)
 - Aide : `S?help` (/help)
 
 Seule la personne qui a lancé une commande peut se servir de ses boutons et menus.
