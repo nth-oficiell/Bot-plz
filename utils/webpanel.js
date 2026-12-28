@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const zlib = require('zlib');
 const os = require('os');
 const crypto = require('crypto');
 const { data, save } = require('./db');
@@ -305,10 +306,16 @@ function currentUid(req) {
 
 // ------------------------------- réponses HTTP -------------------------------
 
+const gzip = require('util').promisify(zlib.gzip);
+const wantsGzip = res => /\bgzip\b/.test(String(res.req?.headers['accept-encoding'] || ''));
+
+// Les grosses réponses partent compressées, hors du fil principal : les bots n'attendent pas.
 function json(res, status, obj) {
   if (res.headersSent) return;
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(obj));
+  const body = Buffer.from(JSON.stringify(obj)), small = body.length < 1400 || !wantsGzip(res);
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', Vary: 'Accept-Encoding', ...(small ? {} : { 'Content-Encoding': 'gzip' }) });
+  if (small) return void res.end(body);
+  zlib.gzip(body, { level: 4 }, (e, z) => (e ? res.destroy() : res.end(z)));
 }
 
 function html(res, status, body) {
@@ -345,14 +352,28 @@ function setupPage(res, brand) {
     `<a class="btn" href="/">Retour</a>`));
 }
 
-function serveStatic(res, pathname) {
+// Les fichiers du site : lus et compressés une fois, puis « rien de neuf » (304) tant qu'un /sync ne les change pas.
+const staticCache = new Map(); // nom -> { stamp, buf, gz, tag }
+async function staticFile(name) {
+  const file = path.join(WEB_DIR, name), st = await fs.promises.stat(file), stamp = `${st.mtimeMs}-${st.size}`;
+  const old = staticCache.get(name);
+  if (old?.stamp === stamp) return old;
+  const buf = await fs.promises.readFile(file);
+  const f = { stamp, buf, gz: /\.(js|css|html|svg|webmanifest|txt)$/.test(name) ? await gzip(buf, { level: 9 }) : null, tag: crypto.createHash('sha1').update(buf).digest('base64url').slice(0, 16) };
+  staticCache.set(name, f);
+  return f;
+}
+
+async function serveStatic(res, pathname) {
   const name = STATIC_FILES.get(pathname);
   if (!name) return json(res, 404, { error: 'Introuvable.' });
   try {
-    const buf = fs.readFileSync(path.join(WEB_DIR, name));
-    const type = MIME[path.extname(name)] || 'application/octet-stream';
-    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': name.endsWith('.woff2') ? 'public, max-age=604800' : 'no-store' });
-    res.end(buf);
+    const f = await staticFile(name), zip = f.gz && wantsGzip(res), tag = `"${f.tag}${zip ? '-gz' : ''}"`;
+    const head = { 'Cache-Control': name.endsWith('.woff2') ? 'public, max-age=604800' : 'no-cache', ETag: tag, Vary: 'Accept-Encoding' };
+    if (String(res.req?.headers['if-none-match'] || '').includes(tag)) { res.writeHead(304, head); return void res.end(); }
+    const body = zip ? f.gz : f.buf;
+    res.writeHead(200, { ...head, 'Content-Type': MIME[path.extname(name)] || 'application/octet-stream', 'Content-Length': body.length, ...(zip ? { 'Content-Encoding': 'gzip' } : {}) });
+    res.end(body);
   } catch {
     json(res, 404, { error: 'Fichier introuvable.' });
   }
@@ -2034,6 +2055,7 @@ async function start(client, options = {}) {
       else try { res.end(); } catch {}
     });
   });
+  instance.keepAliveTimeout = 65_000; instance.headersTimeout = 66_000; // une connexion sert à plusieurs demandes : l'appli et le site répondent plus vite
   instance.on('error', e => console.error('[web] serveur :', e.message));
 
   let lastError = null;

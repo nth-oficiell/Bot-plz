@@ -307,6 +307,8 @@ test('l’IA du manager parle à une API compatible OpenAI et ne montre jamais s
   assert.deepEqual(await ia.ask({ system: 'a', user: 'b' }), { ok: true, n: 3 }, 'sans mode JSON, avec du texte autour');
   assert.deepEqual(vus.map(v => v[1]), ['/v1/models', '/v1/chat/completions', '/v1/chat/completions']);
   assert.equal(vus[2][2], 'Bearer secret-123'); assert.equal(vus[2][3].model, 'openai/gpt-oss-120b');
+  assert.equal(vus[1][3].reasoning_effort, 'low'); assert.equal(vus[2][3].reasoning_effort, undefined);
+  await ia.ask({ system: 'a', user: 'b' }); assert.equal(vus.length, 4, 'ce que le modèle ne comprend pas n’est pas redemandé');
   texteIA = 'désolé'; await assert.rejects(ia.ask({ system: 'a', user: 'b' }), /n’importe quoi/);
   for (const [code, dit] of [[401, /refuse la clé/], [429, /limite gratuite/], [503, /en panne/]]) { etat = code; await assert.rejects(ia.ask({ system: 'a', user: 'b' }), e => dit.test(e.message) && !/secret/.test(e.message) && e.ia); }
   cfg.ai = { key: 'gsk_x' }; assert.equal(ia.settings().url, 'https://api.groq.com/openai/v1');
@@ -328,6 +330,12 @@ test('l’IA du manager parle à une API compatible OpenAI et ne montre jamais s
   await wp.start({ user: { id: '9', tag: 'M#1', displayAvatarURL: () => '' }, users: { fetch: async id => ({ id, username: `u${id}`, displayAvatarURL: () => '' }), cache: new Collection() }, guilds: { cache: new Collection() }, channels: { cache: new Collection() }, on() {}, ws: { ping: 1 } }, { port });
   t.after(() => wp.stop());
   const site = async (uid, method, route) => { const r = await fetch(`http://127.0.0.1:${port}${route}`, { method, headers: { Authorization: `Bearer ${jeton(uid)}`, 'Content-Type': 'application/json' }, body: method === 'POST' ? '{}' : undefined }), b = await r.json(); assert.ok(!JSON.stringify(b).includes('secret-123')); return [r.status, b]; };
+  // Le site : compressé, puis « rien de neuf » tant que le fichier ne change pas.
+  const brut = (route, headers = {}) => new Promise((ok, non) => require('http').get({ host: '127.0.0.1', port, path: route, headers }, r => { const c = []; r.on('data', d => c.push(d)).on('end', () => ok([r.statusCode, r.headers, Buffer.concat(c)])); }).on('error', non));
+  const vrai = fs.readFileSync(path.join(dir, 'web/app.js')), [, h1, z] = await brut('/app.js', { 'accept-encoding': 'gzip' });
+  assert.ok(z.length < vrai.length / 3 && require('zlib').gunzipSync(z).equals(vrai)); assert.ok((await brut('/app.js'))[2].equals(vrai));
+  const encore = await brut('/app.js', { 'accept-encoding': 'gzip', 'if-none-match': h1.etag }); assert.deepEqual([encore[0], encore[2].length], [304, 0]);
+  fs.appendFileSync(path.join(dir, 'web/app.js'), '\n// nouveau'); assert.equal((await brut('/app.js', { 'accept-encoding': 'gzip', 'if-none-match': h1.etag }))[0], 200);
   assert.equal((await site('2', 'POST', '/api/manager/ia'))[0], 403);
   assert.equal((await site('1', 'GET', '/api/manager'))[1].about.ia, true);
   const [code, bon] = await site('1', 'POST', '/api/manager/ia'); assert.equal(code, 200); assert.match(bon.message, /répond bien : mon-modele/);
