@@ -7,7 +7,9 @@ const store = require('./store');
 
 const NONE = { parse: [] };
 const DAY = 86400_000, WAIT = 7 * DAY;
-const conf = gid => store.get(gid, 'panneaux', { txt: {}, posts: {} });
+const conf = gid => store.get(gid, 'panneaux', { name: '', txt: {}, posts: {} });
+// Le nom écrit dans les panneaux et les MP : celui choisi dans les réglages, sinon le vrai nom du serveur.
+const nameOf = (guild, real = guild.name) => conf(guild.id).name || real;
 const secret = (...parts) => ({ components: [card(null, parts)], flags: V2 | MessageFlags.Ephemeral, allowedMentions: NONE });
 const row = c => new ActionRowBuilder().addComponents(c);
 const btn = (id, label, style = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
@@ -65,15 +67,15 @@ const KINDS = {
   },
 };
 const textOf = (gid, k) => { const { title, body, closed, note } = KINDS[k]; return { title, body, closed, note, ...conf(gid).txt[k] }; };
-function vars(guild) {
+function vars(guild, k) {
   const n = require('./roleperso').minimum(guild.id);
-  return { serveur: guild.name, fois: `${n} fois`, boosts: `${n} boost${n > 1 ? 's' : ''}` };
+  return { serveur: nameOf(guild, k === 'deban' ? require('./appel').targetOf(guild).name : guild.name), fois: `${n} fois`, boosts: `${n} boost${n > 1 ? 's' : ''}` };
 }
 const fill = (s, v) => String(s).replace(/\{(\w+)\}/g, (all, k) => (k in v ? v[k] : all));
 
 // Le panneau que voient les membres.
 function view(guild, k) {
-  const t = textOf(guild.id, k), v = vars(guild), f = s => emo(guild.client, fill(s, v)).trim();
+  const t = textOf(guild.id, k), v = vars(guild, k), f = s => emo(guild.client, fill(s, v)).trim();
   const body = k === 'recrutement' && !require('./recrutement').isOpen(guild.id) ? t.closed : t.body;
   return card(null, [`## ${f(t.title).replace(/\n/g, ' ')}`, f(body), row(KINDS[k].buttons(guild.id)), t.note ? '-' : null, t.note ? `-# ${f(t.note)}` : null]);
 }
@@ -92,8 +94,9 @@ async function refresh(guild, k) {
 // ---------- Réglages ----------
 async function page(guild, k, user, note) {
   const K = KINDS[k], s = await K.mod().settings(guild, user);
-  const actions = [['edit', 'Modifier le texte du panneau', 'Titre, texte et petite note'], ['see', 'Voir le panneau', 'Tel que les membres le voient'], ['raz', 'Remettre le texte de base', 'Efface tes changements de texte'], ...(s.actions || [])];
-  return card(null, [`## ${K.label}`, ...s.lines, note ? '-' : null, note ? `-# ${note}` : null], [
+  const name = vars(guild, k).serveur;
+  const actions = [['name', 'Choisir le nom du serveur', `Affiché en ce moment : ${name}`.slice(0, 100)], ['edit', 'Modifier le texte du panneau', 'Titre, texte et petite note'], ['see', 'Voir le panneau', 'Tel que les membres le voient'], ['raz', 'Remettre le texte de base', 'Efface tes changements de texte'], ...(s.actions || [])];
+  return card(null, [`## ${K.label}`, ...s.lines, `**Nom du serveur affiché :** ${name}`, note ? '-' : null, note ? `-# ${note}` : null], [
     ...s.rows.map(row),
     row(new ChannelSelectMenuBuilder().setCustomId(`pnx_pub:${k}`).setPlaceholder('Envoyer le panneau dans un salon').setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setMinValues(1).setMaxValues(1)),
     row(new StringSelectMenuBuilder().setCustomId(`pnx_do:${k}`).setPlaceholder('Texte et actions').addOptions(actions.map(([value, label, description]) => ({ value, label, description })))),
@@ -128,6 +131,9 @@ async function onInteraction(i) {
     const what = i.values[0], t = textOf(i.guildId, k);
     if (what === 'see') return i.reply({ ...message(i.guild, k), flags: V2 | MessageFlags.Ephemeral });
     if (what === 'raz') { delete c.txt[k]; store.save(); await back(i, k, 'Texte de base remis.'); return refresh(i.guild, k); }
+    if (what === 'name') return i.showModal(modal(`pnx_n:${k}`, 'Nom du serveur', [
+      ['Nom affiché (vide : le vrai nom)', short('name', false, { max: 80, value: c.name || vars(i.guild, k).serveur, placeholder: i.guild.name })],
+    ]));
     if (what === 'edit') return i.showModal(modal(`pnx_m:${k}`, KINDS[k].label, [
       ['Titre', short('title', true, { max: 200, value: t.title })],
       [k === 'recrutement' ? 'Texte (candidatures ouvertes)' : 'Texte', paragraph('body', true, { max: 2500, value: t.body })],
@@ -135,6 +141,16 @@ async function onInteraction(i) {
       ['Petite note en bas (facultatif)', short('note', false, { max: 200, value: t.note, placeholder: '{serveur} met le nom du serveur' })],
     ]));
     return KINDS[k].mod().action(i, what);
+  }
+
+  // Un seul nom pour les quatre panneaux : ceux déjà envoyés sont mis à jour.
+  if (id === 'pnx_n') {
+    const name = i.fields.getTextInputValue('name').replace(/\s+/g, ' ').trim();
+    if (name !== vars(i.guild, k).serveur) c.name = name === i.guild.name ? '' : name;
+    store.save();
+    await back(i, k, c.name ? 'Nom enregistré. Les panneaux déjà envoyés sont à jour.' : 'Les panneaux affichent le vrai nom du serveur.');
+    for (const x of Object.keys(KINDS)) await refresh(i.guild, x);
+    return;
   }
 
   if (id === 'pnx_m') {
@@ -163,4 +179,4 @@ function roleError(i, role) {
 }
 const who = id => `<@${id}> (\`${id}\`)`;
 
-module.exports = { EMOJIS, GAVEL, TIMER, CROWN, STAR, KINDS, emo, open, onInteraction, view, refresh, page, back, secret, row, btn, wait, roleError, who, isAdmin, NEED, NONE };
+module.exports = { EMOJIS, GAVEL, TIMER, CROWN, STAR, KINDS, emo, nameOf, open, onInteraction, view, refresh, page, back, secret, row, btn, wait, roleError, who, isAdmin, NEED, NONE };

@@ -212,7 +212,7 @@ async function mine(member, note) {
 // Pourquoi cette personne n'a pas encore droit au rôle.
 function refusal(member) {
   const c = conf(member.guild.id), n = count(member);
-  if (!n) return `Le rôle perso est réservé aux membres qui boostent **${member.guild.name}** ${c.min} fois. Merci d’avance si tu te lances !`;
+  if (!n) return `Le rôle perso est réservé aux membres qui boostent **${P.nameOf(member.guild)}** ${c.min} fois. Merci d’avance si tu te lances !`;
   return `Il faut **${c.min} boosts**, et j’en ai compté **${n}** pour toi. Discord ne donne pas le nombre exact aux bots : je compte les messages de boost. S’il en manque un, demande au staff de t’autoriser.`;
 }
 
@@ -325,7 +325,7 @@ async function action(i, what) {
 // Plus de boost : le rôle part, les choix restent pour la prochaine fois.
 async function lost(member) {
   if (!(await drop(member.guild, member.id, 'Le membre ne booste plus'))) return;
-  await member.user?.send?.({ components: [card(null, ['## Rôle perso', `Tu ne boostes plus **${member.guild.name}**, ton rôle perso a donc été retiré. Tes choix sont gardés : tu le retrouveras si tu boostes à nouveau.`])], flags: V2 }).catch(() => {});
+  await member.user?.send?.({ components: [card(null, ['## Rôle perso', `Tu ne boostes plus **${P.nameOf(member.guild)}**, ton rôle perso a donc été retiré. Tes choix sont gardés : tu le retrouveras si tu boostes à nouveau.`])], flags: V2 }).catch(() => {});
 }
 async function onMemberUpdate(old, member) {
   const c = store.peek(member.guild.id, KEY);
