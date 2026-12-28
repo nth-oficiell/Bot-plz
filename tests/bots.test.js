@@ -510,14 +510,14 @@ function vraiServeur(M, nom, { salons = [], roles = [], bots = [] } = {}) {
     if (method === 'DELETE' && quoi === 'messages') { supprimes.push(b); return; }
     if (method === 'DELETE') { supprimes.push(a); const c = g.channels.cache.get(a); return { ...brut({ name: c?.name || '', type: c?.type || 0 }, a) }; }
     if (method === 'PATCH' && quoi === undefined) return brut({ ...g.channels.cache.get(a).toJSON(), parent_id: g.channels.cache.get(a).parentId, permission_overwrites: [], ...body }, a);
-    if (method === 'GET' && quoi === 'messages') throw Object.assign(new Error('x'), { code: 10008 });
+    if (method === 'GET' && quoi === 'messages') { if (supprimes.includes(b) || !envois.some(e => e[2] === b)) throw Object.assign(new Error('x'), { code: 10008 }); return { id: b, channel_id: a, author: user(moi, 'Gestion', true), content: '', timestamp: new Date().toISOString(), embeds: [], attachments: [], mentions: [], mention_roles: [], components: [], type: 0, flags: 0 }; }
     return [];
   };
   const pages = [], dit = p => { pages.push(texte(p)); pages.brut = p; };
   // Un clic, un menu ou le formulaire, par le vrai aiguillage des boutons.
   const clic = async (customId, { values = [], champs = {}, droits = B.Administrator } = {}) => {
     const i = { customId, values, user: { id: '55', tag: 'chef' }, member: { id: '55' }, guild: g, guildId: gid, client, memberPermissions: new PermissionsBitField(droits), isButton: () => false, isStringSelectMenu: () => false, isRepliable: () => true,
-      fields: { getTextInputValue: k => champs[k], getRadioGroup: k => champs[k] }, reply: async p => dit(p), update: async p => dit(p), editReply: async p => dit(p), showModal: async m => { pages.modal = m.toJSON(); } };
+      fields: { getTextInputValue: k => champs[k], getRadioGroup: k => champs[k] }, reply: async p => dit(p), update: async p => dit(p), editReply: async p => dit(p), deferUpdate: async () => {}, showModal: async m => { pages.modal = m.toJSON(); } };
     await M('container').onInteraction(i);
     return pages.at(-1);
   };
@@ -605,7 +605,12 @@ test('Gestion publique : +setupall monte un serveur vide de zéro, et cache les 
   assert.ok(!w.salon('annonces').permissionsFor(w.gid).has(P.SendMessages) && w.salon('annonces').permissionsFor('110000000000000001').has(P.SendMessages));
   assert.ok(!w.salon('discussion-staff').permissionsFor(w.gid).has(P.ViewChannel));
   assert.equal(M('ticketdata').get(w.gid).options.length, 3);
-  assert.match(await w.clic('sua_plan'), /Tickets :\*\* déjà réglés.*Classements en direct :\*\* trois salons/s);
+  assert.match(await w.clic('sua_plan'), /Tickets :\*\* déjà réglés.*Classements en direct :\*\* trois salons.*Panneaux :\*\* déjà envoyés/s);
+  // Un panneau supprimé à la main est à refaire, même si son salon est resté.
+  for (const n of ['tickets', 'recrutement-staff']) w.supprimes.push(w.envois.find(([c]) => c === w.salon(n).id)[2]);
+  assert.match(await w.clic('sua_plan'), new RegExp(`Tickets :\\*\\* panneau dans <#${w.salon('tickets').id}>.*tes 3 choix.*Panneaux :\\*\\* recrutement staff \\(<#${w.salon('recrutement-staff').id}>\\)\\n`, 's'));
+  await w.clic('sua_run');
+  assert.equal(w.envois.filter(([c]) => c === w.salon('tickets').id).length, 2);
 
   // Serveur fermé : le général ne se voit qu'avec le rôle Membre.
   const M2 = (d => f => charge(d, `src/${f}.js`))(copieBot('Gestion publique')), clos = [['100000000000000000', 0n, P.ViewChannel], ['110000000000000004', P.ViewChannel, 0n]];
