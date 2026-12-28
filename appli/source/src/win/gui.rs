@@ -1,8 +1,8 @@
 //! La fenêtre dessine l'appli elle-même : Windows donne la souris et le clavier, egui dit quoi peindre,
 //! et les pixels partent à l'écran avec GDI. Pas de moteur web, pas de carte graphique obligatoire.
-use crate::ui::{kit, soft::{bgra, Paint}, App, Out};
+use crate::ui::{kit, soft::Paint, App, Out};
 use egui::{pos2, vec2, Event as E, Key, Modifiers, PointerButton, Pos2, Rect};
-use std::{cell::RefCell, time::Instant};
+use std::{cell::{Cell, RefCell}, time::{Duration, Instant}};
 use windows::core::PCWSTR;
 use windows::Win32::{Foundation::*, Graphics::Gdi::*, System::{DataExchange::*, Memory::*}, UI::{HiDpi::GetDpiForWindow, Input::KeyboardAndMouse::*, WindowsAndMessaging::*}};
 
@@ -14,7 +14,6 @@ struct Gui {
     paint: Paint,
     events: Vec<E>,
     start: Instant,
-    px: Vec<u32>,
     pw: i32,
     ph: i32,
     zoom: f32,
@@ -24,7 +23,11 @@ struct Gui {
     shown: bool,
 }
 
-thread_local! { static G: RefCell<Option<Gui>> = const { RefCell::new(None) }; }
+thread_local! {
+    static G: RefCell<Option<Gui>> = const { RefCell::new(None) };
+    /// Quand la prochaine image est déjà prévue.
+    static DUE: Cell<Option<Instant>> = const { Cell::new(None) };
+}
 
 /// Si Windows rappelle la fenêtre pendant qu'elle se dessine, on passe au lieu de planter.
 fn with<R>(f: impl FnOnce(&mut Gui) -> R) -> Option<R> { G.with(|g| g.try_borrow_mut().ok()?.as_mut().map(f)) }
@@ -43,7 +46,7 @@ fn fonts() -> kit::Fonts {
 pub fn open(app: App, zoom: i64) {
     let ctx = egui::Context::default();
     ctx.set_fonts(kit::fonts(fonts()));
-    G.with(|g| *g.borrow_mut() = Some(Gui { app, ctx, paint: Paint::default(), events: vec![], start: Instant::now(), px: vec![], pw: 0, ph: 0, zoom: zoom as f32 / 100.0, cursor: Default::default(), inside: false, high: 0, shown: true }));
+    G.with(|g| *g.borrow_mut() = Some(Gui { app, ctx, paint: Paint::default(), events: vec![], start: Instant::now(), pw: 0, ph: 0, zoom: zoom as f32 / 100.0, cursor: Default::default(), inside: false, high: 0, shown: true }));
 }
 
 /// Agir sur l'appli (réponses, connexion…). Ne pas appeler Windows dedans.
@@ -51,8 +54,14 @@ pub fn app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> { with(|g| f(&mut g.ap
 pub fn zoom(pct: i64) { with(|g| g.zoom = pct as f32 / 100.0); }
 pub fn shown(on: bool) { with(|g| g.shown = on); }
 
-/// Redessiner bientôt.
-pub fn soon(h: HWND, ms: u32) { unsafe { SetTimer(Some(h), T_FRAME, ms.max(1), None); } }
+/// Redessiner bientôt. Relancer un minuteur le remet à zéro : si une image est déjà prévue avant, on n'y touche pas,
+/// sinon l'appli resterait figée tant que la souris bouge.
+pub fn soon(h: HWND, ms: u32) {
+    let at = Instant::now() + Duration::from_millis(ms as u64);
+    if DUE.get().is_some_and(|d| d <= at) { return; }
+    DUE.set(Some(at));
+    unsafe { SetTimer(Some(h), T_FRAME, ms.max(1), None); }
+}
 
 fn scale(h: HWND) -> f32 { with(|g| g.zoom).unwrap_or(1.0) * unsafe { GetDpiForWindow(h) }.max(96) as f32 / 96.0 }
 
@@ -176,11 +185,12 @@ pub fn input(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
 /// Une image de l'appli : renvoie ce qu'elle demande, et quand redessiner.
 pub fn frame(h: HWND) -> Vec<Out> {
     unsafe { let _ = KillTimer(Some(h), T_FRAME); }
+    DUE.set(None);
     let mut r = RECT::default();
     unsafe { let _ = GetClientRect(h, &mut r); }
     let (w, hh) = (r.right.max(1), r.bottom.max(1));
     let z = scale(h);
-    let Some((outs, copy, delay)) = with(|g| {
+    let Some((outs, copy, delay, zone)) = with(|g| {
         let input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(w as f32 / z, hh as f32 / z))),
             time: Some(g.start.elapsed().as_secs_f64()),
@@ -196,19 +206,19 @@ pub fn frame(h: HWND) -> Vec<Out> {
         out.textures_delta.clear();
         g.cursor = out.platform_output.cursor_icon;
         let copy: Vec<String> = out.platform_output.commands.iter().filter_map(|c| match c { egui::OutputCommand::CopyText(t) => Some(t.clone()), _ => None }).collect();
+        let mut zone = None;
         if g.shown {
             let list = g.ctx.tessellate(out.shapes, out.pixels_per_point);
-            let mut px = std::mem::take(&mut g.px);
-            bgra(g.paint.draw(z, w as usize, hh as usize, &list), &mut px);
-            g.px = px;
+            zone = g.paint.draw(z, w as usize, hh as usize, list);
             (g.pw, g.ph) = (w, hh);
         }
-        let delay = out.viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.repaint_delay).unwrap_or(std::time::Duration::MAX);
-        (std::mem::take(&mut g.app.out), copy, delay)
+        let delay = out.viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.repaint_delay).unwrap_or(Duration::MAX);
+        (std::mem::take(&mut g.app.out), copy, delay, zone)
     }) else { return vec![] };
     for t in copy { clip_set(h, &t); }
-    unsafe { let _ = InvalidateRect(Some(h), None, false); }
-    if delay < std::time::Duration::from_secs(60) { soon(h, (delay.as_millis() as u32).max(33)); }
+    // Windows ne recopie à l'écran que la partie qui a changé.
+    if let Some([left, top, right, bottom]) = zone { unsafe { let _ = InvalidateRect(Some(h), Some(&RECT { left, top, right, bottom }), false); } }
+    if delay < Duration::from_secs(60) { soon(h, (delay.as_millis() as u32).max(15)); }
     outs
 }
 
@@ -218,9 +228,10 @@ pub fn paint(h: HWND) {
         let mut ps = PAINTSTRUCT::default();
         let dc = BeginPaint(h, &mut ps);
         with(|g| {
-            if g.px.is_empty() { return; }
+            let px = g.paint.image();
+            if px.len() != (g.pw * g.ph) as usize || px.is_empty() { return; }
             let bi = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: g.pw, biHeight: -g.ph, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default() }, ..Default::default() };
-            SetDIBitsToDevice(dc, 0, 0, g.pw as u32, g.ph as u32, 0, 0, 0, g.ph as u32, g.px.as_ptr() as *const _, &bi, DIB_RGB_COLORS);
+            SetDIBitsToDevice(dc, 0, 0, g.pw as u32, g.ph as u32, 0, 0, 0, g.ph as u32, px.as_ptr() as *const _, &bi, DIB_RGB_COLORS);
         });
         let _ = EndPaint(h, &ps);
     }
