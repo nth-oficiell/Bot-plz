@@ -239,7 +239,7 @@ async function onMessage(message, client) {
   db.users ??= {};
   const isOwner = isCreator || db.owners.map(String).includes(me);
   const rolesPerm = Array.isArray(db.perms[gid]) ? db.perms[gid] : (db.perms[gid] = []);
-  const hasPerm = isOwner || (message.member?.roles?.cache?.some?.(r => rolesPerm.includes(r.id)) ?? false);
+  const hasPerm = isOwner || (message.member?.roles?.cache?.some?.(r => rolesPerm.includes(r.id)) ?? false) || Boolean(client.commandGranted?.(message, command)); // ou accès donné depuis Gestion
   const no = () => reply(message, 'Refusé', "Tu n'as pas la permission.");
 
   if (!known.includes(command) && command !== 'help') return;

@@ -65,14 +65,15 @@ async function handleComponent(interaction, client) {
     return interaction.reply(error('Utilise ce panneau sur un serveur.', { ephemeral: true }));
   }
   const userPerm = getUserPerm(interaction.member);
-  if (need > 0 && userPerm < need) {
+  // Les boutons d'une commande donnée depuis Gestion marchent aussi.
+  if (need > 0 && userPerm < need && !client?.commandGranted?.(interaction, action === 'avert' ? 'avertlist' : action)) {
     return interaction.reply(error(`Permission insuffisante (Perm ${need}).`, { ephemeral: true }));
   }
 
   if (interaction.isButton()) {
     if (action === 'help') {
       const page = parts[0];
-      const allCmds = getAllCommandsUpToPerm(userPerm);
+      const allCmds = getAllCommandsUpToPerm(userPerm, interaction);
       const result = buildHelpEmbed(page, userPerm, allCmds, allCmds.length);
       await interaction.update({ components: result.components, flags: result.flags });
       return;

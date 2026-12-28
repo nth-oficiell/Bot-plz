@@ -51,7 +51,7 @@ Commandes publiques reprises de Gestion classic, limitées aux permissions Disco
 `modlog`, `messagelog`, `raidlog`, `boostlog`, `ticketlog`, `embedlog`, `setalerte`, `setsuggest`, `presetlogs`.
 
 ### Permission (12)
-`perm`, `helpall`, `block`, `public`, `setperm`, `delperm`, `change`, `setcmd`, `unchange`, `resetperm`, `noperm`, `configperm`.
+`perm`, `helpall`, `block`, `public`, `setperm`, `delperm`, `change`, `setcmd`, `unchange`, `permbots` (perms des autres bots), `resetperm`, `noperm`, `configperm`.
 
 ### Vocal (12)
 `bring`, `bringcc`, `rolemove`, `cleanup`, `find`, `joinvoc`, `wakeup`, `antijoinvoc`, `blvoc`, `voiceroles`, `tempvoice`, `pv`.

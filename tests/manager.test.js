@@ -195,3 +195,80 @@ test('/duree change la fin d’un bot, pour les owners et le rôle du staff seul
   assert.equal(jours(), 7);
   assert.equal(sub.expired, false);
 });
+
+// Une petite scène à plusieurs bots : chacun lit les messages du même serveur, comme en vrai.
+function scene(produits) {
+  const { EventEmitter } = require('events');
+  const dir = copieManager({ ownerIds: ['900000000000000009'] }), guild = serveur(), sent = [];
+  // Les minuteries lancées par les bots ne doivent pas garder l'essai ouvert.
+  if (!setInterval.essai) { const vrai = globalThis.setInterval; globalThis.setInterval = Object.assign((...a) => vrai(...a).unref(), { essai: true }); }
+  guild.ownerId = '900000000000000001';
+  guild.members.fetch = async id => guild.members.cache.get(String(id?.user || id));
+  const conf = require(path.join(dir, 'utils/guildconf.js'));
+  const channel = { ...guild.channels.cache.first(), guild, permissionsFor: () => new PermissionsBitField(PermissionsBitField.All), sendTyping: async () => {}, send: async p => { sent.push(typeof p === 'string' ? p : texte(p) || p.content || ''); return { edit: async () => {}, delete: async () => {} }; } };
+  const bot = (produit, k, ownerId, config) => {
+    const d = copieBot(produit, { ownerId, ...config }, dir), client = new EventEmitter(), sub = { id: k + 1, product: produit, name: produit, ownerId };
+    Object.assign(client, { isReady: () => true, user: { id: `80000000000000000${k}`, username: produit, displayAvatarURL: () => 'https://exemple.fr/a.png' }, guilds: { cache: new Collection([[guild.id, guild]]) }, users: { fetch: async id => ({ id }) }, commands: new Collection() });
+    conf.attach(client, sub, d);
+    for (const f of fs.readdirSync(path.join(d, 'commands'))) for (const c of [require(path.join(d, 'commands', f))].flat()) client.commands.set(c.data?.name || c.name, c);
+    return { d, client, sub };
+  };
+  const all = Object.fromEntries(produits.map(([p, ownerId = '900000000000000001', config], k) => [p, bot(p, k, ownerId, config)]));
+  const membre = (id, ...r) => { const m = { id, guild, user: { id, username: `m${id.slice(-1)}`, bot: false, displayAvatarURL: () => 'https://exemple.fr/a.png' }, permissions: new PermissionsBitField(0n), roles: { cache: new Collection(r.map(x => [x, guild.roles.cache.get(x)])), highest: { position: 1 } } }; guild.members.cache.set(id, m); return m; };
+  const dit = async (m, content) => {
+    sent.length = 0;
+    for (const { d, client } of Object.values(all)) {
+      const message = { id: '1', guild, guildId: guild.id, channel, channelId: channel.id, content, author: m.user, member: m, client, createdTimestamp: Date.now(), attachments: new Collection(), mentions: { users: new Collection(), members: new Collection(), roles: new Collection() }, inGuild: () => true, reply: async p => channel.send(p), delete: async () => {} };
+      await require(path.join(d, 'events/messageCreate.js')).execute(message, client);
+    }
+    return sent.join('\n');
+  };
+  return { dir, guild, all, membre, dit, permbots: require(path.join(dir, 'utils/permbots.js')) };
+}
+
+test('Gestion ouvre les commandes d’un autre bot à une de ses perms, et seul un owner de ce bot peut le faire', async () => {
+  const s = scene([['Gestion', undefined, { prefix: '+' }], ['Sanction', undefined, { prefix: '-' }]]);
+  const chef = s.membre('900000000000000001'), staff = s.membre('900000000000000002', '300000000000000021'), autre = s.membre('900000000000000003');
+  const avant = await s.dit(staff, '-absence vacances');
+  assert.match(avant, /Permission insuffisante/, 'sans réglage, les règles du bot');
+  await s.dit(chef, '+setperm perm 1 <@&300000000000000021>');
+  assert.match(await s.dit(chef, '+change -absence 1'), /-absence.*Sanction.*Perm 1/);
+  assert.match(await s.dit(staff, '-absence vacances'), /Absence enregistrée/);
+  assert.match(await s.dit(autre, '-absence vacances'), /demande la \*\*Perm 1\*\*/);
+  assert.match(await s.dit(staff, '-banlist'), /Permission insuffisante/, 'rien de plus que la commande donnée');
+  // Un rôle ou un membre précis, puis retour aux règles du bot.
+  await s.dit(chef, '+change -absence <@900000000000000003>');
+  assert.match(await s.dit(autre, '-absence vacances'), /Absence enregistrée/);
+  s.guild.client = s.all.Gestion.client;
+  assert.match(texte(require(path.join(s.all.Gestion.d, 'src/permissions.js')).renderHelpAll(s.guild, chef.id, '1')), /-absence \(Sanction\)/);
+  await s.dit(chef, '+resetperm all');
+  assert.match(await s.dit(staff, '-absence vacances'), /Permission insuffisante/);
+  // Donner des droits dans Sanction ne se règle pas d'ici, et une faute de frappe est dite.
+  assert.match(await s.dit(chef, '+change -setperm 1'), /Aucun de tes bots/);
+  assert.match(await s.dit(chef, '+change ban 2'), /ban/);
+  assert.match(await s.dit(chef, '+change -all 1'), /une par une.*rank/s);
+  assert.match(await s.dit(staff, '-rank <@900000000000000003>'), /Perm 6/, 'monter en grade ne s’ouvre pas avec « all »');
+  await s.dit(chef, '+unchange -all 1');
+  assert.equal(s.permbots.change({ client: s.all.Gestion.client, guild: s.guild, userId: '900000000000000003', raw: '-absence', level: 0 }).ok, false);
+  // Sans Gestion en ligne, le bot reprend ses règles.
+  await s.dit(chef, '+change absence 0');
+  assert.match(await s.dit(staff, '-absence vacances'), /Absence enregistrée/);
+  s.permbots.forget(s.all.Gestion.sub.id);
+  assert.match(await s.dit(staff, '-absence vacances'), /Permission insuffisante/);
+});
+
+test('le bot d’une autre personne n’est ni montré ni réglable, et le panneau reste à celui qui l’ouvre', async () => {
+  const s = scene([['Gestion', undefined, { prefix: '+' }], ['Sanction', '900000000000000005', { prefix: '-' }], ['Giveaway', undefined, { prefix: '!' }]]);
+  const chef = s.membre('900000000000000001'), g = s.all.Gestion.client;
+  assert.match(await s.dit(chef, '+change -absence 1'), /Aucun de tes bots/);
+  assert.match(await s.dit(chef, '+permbots'), /Giveaway/);
+  const clic = (customId, values = [], id = chef.id) => s.permbots.onInteraction({ customId, values, user: { id }, client: g, guild: s.guild });
+  assert.match(clic(`pb_bot:${chef.id}`, ['3'], '900000000000000003').error, /ne t’appartient pas/);
+  assert.match(clic(`pb_bot:${chef.id}`, ['2']).error, /plus en ligne/);
+  const liste = clic(`pb_bot:${chef.id}`, ['3']);
+  assert.ok(liste.rows.length >= 2);
+  clic(`pb_lvl:${chef.id}:3:reroll`, ['2']);
+  assert.match(clic(`pb_who:${chef.id}:3:reroll`, ['300000000000000021']).body, /Perm 2.*<@&300000000000000021>/);
+  assert.match(clic(`pb_lvl:${chef.id}:3:reroll`, ['d']).body, /<@&300000000000000021>/);
+  for (const r of [...liste.rows, ...clic(`pb_cmd0:${chef.id}:3`, ['*']).rows]) r.toJSON();
+});

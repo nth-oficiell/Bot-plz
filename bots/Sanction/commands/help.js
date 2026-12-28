@@ -9,7 +9,7 @@ module.exports = {
 
   async execute(interaction) {
     const userPerm = getUserPerm(interaction.member);
-    const allCmds = getAllCommandsUpToPerm(userPerm);
+    const allCmds = getAllCommandsUpToPerm(userPerm, interaction);
     const result = buildHelpEmbed('moderation', userPerm, allCmds, allCmds.length);
 
     await interaction.reply({

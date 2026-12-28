@@ -9,7 +9,7 @@ module.exports = {
 
   async execute(interaction) {
     const userPerm = getUserPerm(interaction.member);
-    const allCmds = getAllCommandsUpToPerm(userPerm);
+    const allCmds = getAllCommandsUpToPerm(userPerm, interaction);
 
     const list = allCmds.length > 0
       ? allCmds.map(c => `\`/${c}\``).join(', ')

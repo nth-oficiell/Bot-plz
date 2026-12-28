@@ -56,6 +56,7 @@ const ALIASES = {
   perm: ['perms'],
   public: ['pub'],
   setperm: ['sp'],
+  permbots: ['permsbots', 'permbot', 'autresbots'],
   delperm: ['dp'],
 
   // Vocal

@@ -762,6 +762,7 @@ async function onInteraction(interaction) {
     if (interaction.customId?.startsWith('hp_')) return await honeypot.onInteraction(interaction);
     if (interaction.customId?.startsWith('pr_')) return await prison.onInteraction(interaction);
     if (interaction.customId?.startsWith('tv_')) return await require('./tempvoice').onInteraction(interaction);
+    if (interaction.customId?.startsWith('pb_')) return await permissions.onOthers(interaction);
     if (interaction.customId?.startsWith('pm_')) return await permissions.onInteraction(interaction);
     if (interaction.customId?.startsWith('ar_')) return await require('./antiraid').onInteraction(interaction);
     if (interaction.customId === 'var_cat') return await require('./variables').onInteraction(interaction);

@@ -23,10 +23,12 @@ module.exports = {
     const command = client.commands.get(commandName) || client.commands.find(c => c.aliases && c.aliases.includes(commandName));
     if (!command || !command.execute) return;
 
-    if (command.botOwnerOnly && !owners.includes(message.author.id)) return;
-    if (command.guildOwnerOnly && message.guild.ownerId != message.author.id && !owners.includes(message.author.id)) return;
+    // Accès donné depuis Gestion : les contrôles du bot sont déjà passés.
+    const granted = Boolean(client.commandGranted?.(message, command.name));
+    if (!granted && command.botOwnerOnly && !owners.includes(message.author.id)) return;
+    if (!granted && command.guildOwnerOnly && message.guild.ownerId != message.author.id && !owners.includes(message.author.id)) return;
 
-    if (command.permissions?.length) {
+    if (!granted && command.permissions?.length) {
       const perms = message.channel.permissionsFor(message.author) || message.member.permissions;
       if (!perms.has(command.permissions) && !owners.includes(message.author.id)) {
         return message.reply(error("Vous n'avez pas les permissions nécessaires pour exécuter cette commande.")).catch(() => {});

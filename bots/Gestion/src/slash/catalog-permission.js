@@ -7,6 +7,11 @@ const say = (i, body) => respond(i, { body, ephemeral: false });
 const deny = i => fail(i, "Tu n'as pas la permission d'utiliser cette commande.");
 const canManage = i => isBotOwner(i.user) || isBotBuyer(i.user) || require('../permctx').isBypass() || i.user.id === i.guild.ownerId
   || !!i.member?.permissions?.has(P.Administrator) || perms.memberLevel(i.guild, i.member, i.user.id) >= 9;
+// « -absence » : la commande d'un autre bot. Répond et renvoie true si c'en était une.
+const other = (i, raw, what) => {
+  const r = perms.elsewhere({ client: i.client, guild: i.guild, userId: i.user.id, prefix: prefix(i), raw, ...what });
+  return r && (r.ok ? say(i, r.text) : fail(i, r.text));
+};
 const levelName = n => (n === 0 ? 'Public' : `Perm${n}`);
 const cleanCmd = raw => String(raw || '').trim().toLowerCase().replace(/^[^a-z0-9]+/, '');
 const choices = (...names) => names.map(n => ({ name: n, value: n }));
@@ -124,9 +129,11 @@ defs.setperm = {
     .addStringOption(o => o.setName('cible').setDescription('@membre ou @rôle (ou IDs séparés par des virgules)').setRequired(true)),
   execute: i => {
     if (!canManage(i)) return deny(i);
-    const level = perms.parseLevel(i.options.getString('permission'));
+    let word = i.options.getString('permission'), cible = i.options.getString('cible');
+    if (/^perm$/i.test(word) && /^\d\s/.test(cible)) { word += cible[0]; cible = cible.slice(2); } // « perm 1 @role »
+    const level = perms.parseLevel(word);
     if (!level) return fail(i, 'Niveau invalide : utilise un nombre de 1 à 9 (ex: `3` ou `perm3`).');
-    const targets = perms.parseTargets(i.guild, i.options.getString('cible'));
+    const targets = perms.parseTargets(i.guild, cible);
     if (!targets.length) return fail(i, 'Mentionne au moins un rôle ou un membre (ou donne un ID).');
     const st = perms.state(i.guildId);
     const list = st.grants[level] || [];
@@ -180,8 +187,10 @@ defs.change = {
     if (!canManage(i)) return deny(i);
     const st = perms.state(i.guildId);
     const cmd = cleanCmd(i.options.getString('commande'));
-    const arg = i.options.getString('niveau').trim();
-    const dest = i.options.getString('cible');
+    let arg = i.options.getString('niveau').trim(), dest = i.options.getString('cible');
+    if (/^perm$/i.test(arg) && /^\d\b/.test(dest || '')) { arg += dest[0]; dest = dest.slice(1).trim(); } // « perm 1 »
+    const away = other(i, i.options.getString('commande'), { level: perms.parseLevel(arg), ids: perms.parseTargets(i.guild, `${arg} ${dest || ''}`).map(t => t.id) });
+    if (away) return away;
 
     if (cmd === 'all') {
       const from = perms.parseLevel(arg);
@@ -226,6 +235,8 @@ defs.unchange = {
     const cmd = cleanCmd(i.options.getString('commande'));
     const arg = i.options.getString('niveau').trim();
     const level = perms.parseLevel(arg);
+    const away = other(i, i.options.getString('commande'), { level, ids: perms.parseTargets(i.guild, arg).map(t => t.id), remove: true });
+    if (away) return away;
 
     if (cmd === 'all') {
       if (level !== null) {
@@ -272,6 +283,8 @@ defs.setcmd = {
     const cmd = cleanCmd(i.options.getString('commande'));
     const level = perms.parseLevel(i.options.getString('niveau'));
     if (!cmd || level === null) return fail(i, `Utilisation : \`${prefix(i)}setcmd <commande/all> <niveau>\` (niveau : public, 1 à 9 ou perm1 à perm9)`);
+    const away = other(i, i.options.getString('commande'), { level });
+    if (away) return away;
 
     if (cmd === 'all') {
       const targets = perms.commandNames().filter(c => !perms.EXEMPT.has(c));
@@ -287,6 +300,19 @@ defs.setcmd = {
   }
 };
 
+// permbots : le panneau des permissions des autres bots (Sanction, Giveaway…)
+defs.permbots = {
+  ...base,
+  name: 'permbots',
+  description: 'Choisir quelle perm donne accès aux commandes de tes autres bots',
+  execute: i => {
+    if (!canManage(i)) return deny(i);
+    const others = globalThis.__glowPermBots;
+    if (!others) return fail(i, 'Indisponible pour le moment : le manager doit être redémarré.');
+    return i.reply(perms.renderOthers(others.home(i.client, i.guild, i.user.id)));
+  }
+};
+
 // resetperm <permission/public/all/role/command/specific/@user/@role>
 defs.resetperm = {
   ...base,
@@ -298,11 +324,13 @@ defs.resetperm = {
     const st = perms.state(i.guildId);
     const raw = i.options.getString('cible').trim();
     const word = raw.toLowerCase();
+    // Les règles posées sur les autres bots suivent.
+    const also = (what, ids) => { const n = globalThis.__glowPermBots?.reset({ client: i.client, guild: i.guild, userId: i.user.id, what, ids }) || 0; return n ? `\nEt sur tes autres bots : **${n}** commande${n > 1 ? 's' : ''}` : ''; };
 
     if (word === 'all') {
       st.grants = {}; st.levels = {}; st.specific = {}; st.public = { enabled: true, channels: {} };
       perms.save();
-      return say(i, 'Toutes les permissions du serveur ont été réinitialisées');
+      return say(i, `Toutes les permissions du serveur ont été réinitialisées${also('all')}`);
     }
     if (word === 'public') {
       st.public = { enabled: true, channels: {} };
@@ -317,12 +345,12 @@ defs.resetperm = {
     if (word === 'command') {
       st.levels = {};
       perms.save();
-      return say(i, 'Tous les niveaux de commandes ont été réinitialisés');
+      return say(i, `Tous les niveaux de commandes ont été réinitialisés${also('command')}`);
     }
     if (word === 'specific') {
       st.specific = {};
       perms.save();
-      return say(i, 'Tous les accès spécifiques aux commandes ont été supprimés');
+      return say(i, `Tous les accès spécifiques aux commandes ont été supprimés${also('specific')}`);
     }
     const level = perms.parseLevel(raw);
     if (level !== null && level >= 1) {
@@ -335,7 +363,7 @@ defs.resetperm = {
     for (const n of Object.keys(st.grants)) st.grants[n] = st.grants[n].filter(id => !targets.some(t => t.id === id));
     for (const c of Object.keys(st.specific)) st.specific[c] = st.specific[c].filter(id => !targets.some(t => t.id === id));
     perms.save();
-    return say(i, `Tous les accès de ${targets.map(perms.mention).join(', ')} ont été supprimés`);
+    return say(i, `Tous les accès de ${targets.map(perms.mention).join(', ')} ont été supprimés${also('ids', targets.map(t => t.id))}`);
   }
 };
 
