@@ -116,7 +116,8 @@ async function onInteraction(i) {
       c.target = g.id;
     }
     store.save();
-    return P.back(i, 'deban', id === 'ap_chan' ? 'Salon enregistré.' : 'Serveur enregistré.');
+    await P.back(i, 'deban', id === 'ap_chan' ? 'Salon enregistré.' : 'Serveur enregistré.');
+    return id === 'ap_target' ? P.refresh(i.guild, 'deban') : undefined; // le panneau porte le nom de ce serveur
   }
 
   // Bouton du panneau (ap_ask) : le serveur est celui du panneau. Bouton du MP (ap_open) : le serveur du ban.
@@ -128,10 +129,11 @@ async function onInteraction(i) {
     const dm = id === 'ap_open', srv = dm ? guild : targetOf(guild);
     if (!c.channel || (dm && !c.on)) return i.reply(secret('Les demandes de déban ne sont pas ouvertes pour le moment.'));
     if (!dm && c.target && srv.id !== c.target) return i.reply(secret('Je ne suis plus sur le serveur concerné. Préviens le staff.'));
-    const later = P.wait(c.cases[i.user.id], 'demande');
+    const test = !dm && P.isAdmin(i); // un administrateur peut essayer le panneau sans être banni
+    const later = !test && P.wait(c.cases[i.user.id], 'demande');
     if (later) return i.reply(secret(later));
     const ban = await srv.bans.fetch(i.user.id).catch(() => null);
-    if (!ban && (dm || srv.id !== guild.id)) return i.reply(secret(`Tu n’es pas banni de **${srv.name}**.`));
+    if (!ban && !test) return i.reply(secret(`Tu n’es pas banni de **${P.nameOf(guild, srv.name)}**.`));
     return i.showModal(modal(`ap_send:${guild.id}:${srv.id}`, 'Demande de déban', [
       ['Raison du ban', short('reason', true, { max: 200, value: ban?.reason?.slice(0, 200), placeholder: 'Pourquoi as-tu été banni ?' })],
       ['Explications', paragraph('why', true, { min: 10, max: 1500, placeholder: 'Explique ce qui s’est passé et pourquoi lever ton ban.' })],
@@ -139,7 +141,7 @@ async function onInteraction(i) {
   }
 
   if (id === 'ap_send') {
-    const later = P.wait(c.cases[i.user.id], 'demande');
+    const later = !(i.guild && P.isAdmin(i)) && P.wait(c.cases[i.user.id], 'demande');
     if (later) return i.reply(secret(later));
     const ch = guild.channels.cache.get(c.channel);
     if (!ch) return i.reply(secret('Le salon des demandes n’existe plus. Contacte le staff autrement.'));
@@ -151,7 +153,7 @@ async function onInteraction(i) {
     if (!sent) { delete c.cases[i.user.id]; store.save(); return i.reply(secret('Je n’arrive pas à écrire dans le salon des demandes. Préviens le staff.')); }
     k.msg = sent.id;
     store.save();
-    return i.reply(secret('## Demande envoyée', `Ta demande est arrivée chez le staff de **${guild.name}**. Tu recevras la réponse en MP, si tes messages privés sont ouverts.`));
+    return i.reply(secret('## Demande envoyée', `Ta demande est arrivée chez le staff de **${P.nameOf(guild)}**. Tu recevras la réponse en MP, si tes messages privés sont ouverts.`));
   }
 
   if (id === 'ap_yes' || id === 'ap_no') {
@@ -167,10 +169,10 @@ async function onInteraction(i) {
       if (why) { k.state = undefined; k.done = undefined; return i.reply(secret(`Je n’arrive pas à débannir ce membre. ${why}`)); }
     }
     store.save();
-    const user = await i.client.users.fetch(uid).catch(() => null);
+    const name = P.nameOf(guild, srv.name), user = await i.client.users.fetch(uid).catch(() => null);
     await user?.send({ components: [card(null, [
       yes ? '## Demande de déban acceptée' : '## Demande de déban refusée',
-      yes ? `Ton ban de **${srv.name}** est levé. Tu peux revenir sur le serveur.` : `Le staff de **${srv.name}** a refusé de lever ton ban. Tu pourras refaire une demande dans 7 jours.`,
+      yes ? `Ton ban de **${name}** est levé. Tu peux revenir sur le serveur.` : `Le staff de **${name}** a refusé de lever ton ban. Tu pourras refaire une demande dans 7 jours.`,
     ])], flags: V2 }).catch(() => {});
     const done = staffCard(i.client, gid, uid, true);
     delete k.text; delete k.real; // la carte garde le texte, inutile de le garder en double
@@ -178,4 +180,4 @@ async function onInteraction(i) {
   }
 }
 
-module.exports = { command, notify, onBanAdd, onInteraction, settings, action };
+module.exports = { command, notify, onBanAdd, onInteraction, settings, action, targetOf };

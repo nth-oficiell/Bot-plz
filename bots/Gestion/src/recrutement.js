@@ -97,8 +97,8 @@ async function onInteraction(i) {
     delete k.answers; // la carte garde les réponses, inutile de les garder en double
     store.save();
     await member?.send({ components: [card(null, yes
-      ? ['## Candidature acceptée', `Bienvenue dans l’équipe de **${i.guild.name}** !`]
-      : ['## Candidature refusée', `Ta candidature pour **${i.guild.name}** n’a pas été retenue. Tu pourras en envoyer une autre dans 7 jours.`])], flags: V2 }).catch(() => {});
+      ? ['## Candidature acceptée', `Bienvenue dans l’équipe de **${P.nameOf(i.guild)}** !`]
+      : ['## Candidature refusée', `Ta candidature pour **${P.nameOf(i.guild)}** n’a pas été retenue. Tu pourras en envoyer une autre dans 7 jours.`])], flags: V2 }).catch(() => {});
     return i.editReply({ components: [done], flags: V2, allowedMentions: P.NONE });
   }
 }

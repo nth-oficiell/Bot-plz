@@ -335,10 +335,14 @@ test('Gestion : une demande de déban se fait depuis un autre serveur, et il fau
   await fait(chef, 'ap_chan', { values: ['s'] });
   assert.match((await fait(petit, 'ap_target', { values: ['1000'] })).t, /Bannir des membres/);
   assert.match((await fait(chef, 'ap_target', { values: ['1000'] })).t, /Bans concernés :\*\* Yensai/);
-  assert.match(texte({ components: [M('panneaux').view(deban, 'deban')] }), /^## ✨ Demande de Déban — Déban\n+Tu as été banni et tu souhaites contester/);
+  assert.match(texte({ components: [M('panneaux').view(deban, 'deban')] }), /^## ✨ Demande de Déban — Yensai\n+Tu as été banni et tu souhaites contester/);
   client.emojis.cache.set('1586755294825029803', {});
   assert.match(texte({ components: [M('panneaux').view(deban, 'deban')] }), /^## <:415018pastelwhitegavel:1586755294825029803> Demande/, 'l’emoji ne s’écrit que si le bot peut l’afficher');
   assert.match((await fait(deban.membre('21'), 'ap_ask')).t, /pas banni de \*\*Yensai/);
+  assert.ok((await fait(chef, 'ap_ask')).modal, 'un administrateur peut essayer le panneau');
+  // Sur le serveur des bans lui-même, un membre présent n'est pas banni.
+  const present = main.membre('30'); M('store').get('1000', 'appeals', {}).channel = 's';
+  assert.match((await fait(present, 'ap_ask')).t, /pas banni/);
   const form = await fait(banni, 'ap_ask');
   assert.equal(form.modal.components[0].component.value, 'Spam', 'la raison connue est déjà écrite');
   assert.match((await fait(banni, form.modal.custom_id, { champs: { reason: 'J’ai trop d’aura', why: 'Le goat tout simplement' } })).t, /Demande envoyée/);
@@ -385,6 +389,14 @@ test('Gestion : absences et recrutement, du panneau à la réponse', async () =>
   assert.match((await fait(chef, 'rec_yes:21', { message })).t, /acceptée par <@10>/);
   assert.ok(autre.roles.cache.has('30'));
   assert.match(mp.at(-1)[1], /Bienvenue dans l’équipe/);
+  // Nom du serveur choisi : tous les panneaux le prennent, même ceux déjà envoyés. Vide : le vrai nom.
+  assert.equal((await fait(chef, 'pnx_do:absences', { values: ['name'] })).modal.custom_id, 'pnx_n:absences');
+  assert.match((await fait(chef, 'pnx_n:absences', { champs: { name: ' REGROUPEMENT  YENSAI ' } })).t, /Nom du serveur affiché :\*\* REGROUPEMENT YENSAI/);
+  assert.match(panneau.edit, /Recrutement Staff — REGROUPEMENT YENSAI/);
+  assert.match(texte({ components: [M('panneaux').view(g, 'roleperso')] }), /soutenir \*\*REGROUPEMENT YENSAI\*\*/);
+  assert.match((await fait(autre, 'pnx_n:absences', { champs: { name: 'x' } })).t, /Gérer le serveur/);
+  await fait(chef, 'pnx_n:absences', { champs: { name: '' } });
+  assert.match(panneau.edit, /Recrutement Staff — Yensai/);
   // Texte modifié, puis remis comme au départ.
   await fait(chef, 'pnx_m:absences', { champs: { title: 'Congés {serveur}', body: 'Un texte', note: '' } });
   assert.equal(texte({ components: [M('panneaux').view(g, 'absences')] }).split('\n')[0], '## ✨ Congés Yensai');
