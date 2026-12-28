@@ -671,3 +671,244 @@ test('Gestion : l’IA de +setupall aide à reconnaître les salons, sans rien r
   // Refusée dans le formulaire : rien ne part.
   assert.ok(!/IA/.test(await envoie('no'))); assert.equal(recu.length, 2);
 });
+
+// ---------- Rank ----------
+const n = x => `1${String(x).padStart(17, '0')}`; // un identifiant Discord plausible
+function staff(config = {}) {
+  const dir = copieBot('Rank', config), M = f => charge(dir, `src/${f}.js`), P = PermissionsBitField.Flags, mp = [], ecrit = [];
+  const g = { id: n(1), name: 'Serveur', ownerId: n(100), available: true, roles: { cache: new Collection() }, members: { cache: new Collection() }, channels: { cache: new Collection() } };
+  const client = { user: { id: n(99) }, isReady: () => true, guilds: { cache: new Collection([[g.id, g]]) }, botOwner: id => id === n(101) };
+  const role = (id, name, position, { managed = false, perms = 0n } = {}) => { g.roles.cache.set(n(id), { id: n(id), name, position, managed, guild: g, permissions: new PermissionsBitField(perms), get editable() { return !managed && position < 50; } }); return n(id); };
+  // Comme Discord : le changement est renvoyé tout de suite, mais le cache ne suit qu'à l'évènement (`recu`).
+  const membre = (id, perms = 0n, ...ids) => {
+    const make = list => {
+      const cache = new Collection(list.map(r => [r, g.roles.cache.get(r)]));
+      const m = { id: n(id), guild: g, client, displayName: `m${id}`, permissions: new PermissionsBitField(perms), send: async p => { mp.push(texte(p)); }, user: { id: n(id), username: `m${id}`, bot: false } };
+      m.roles = { cache, get highest() { return [...cache.values()].sort((a, b) => b.position - a.position)[0] || { position: 0 }; }, set: async (next, why) => { ecrit.push([next, why]); const after = make(next); after.recu = () => g.members.cache.set(m.id, after); recus.push(after.recu); return after; } };
+      return m;
+    };
+    const m = make(ids); g.members.cache.set(m.id, m); return m;
+  };
+  const recus = [], recu = () => { for (const f of recus.splice(0)) f(); };
+  g.members.fetch = async id => { if (id === undefined) return g.members.cache; const m = g.members.cache.get(id); if (!m) throw Object.assign(new Error('x'), { code: 10007 }); return m; };
+  const salon = id => { const ch = { id: n(id), sent: [], edits: [], messages: { edit: async (mid, p) => { ch.edits.push(texte(p)); }, delete: async () => {} }, send: async p => { ch.sent.push(texte(p)); return { id: `${ch.sent.length}` }; } }; g.channels.cache.set(ch.id, ch); return ch; };
+  role(1, '@everyone', 0);
+  const helper = role(11, 'Helper', 10), modo = role(12, 'Modérateur', 11), chef = role(13, 'Super Modo', 12), anim = role(21, 'Animateur', 8), commun = role(31, 'Staff', 5), bas = role(41, 'Recruteur', 20), haut = role(42, 'Direction', 30);
+  g.members.me = membre(99, P.ManageRoles, role(50, 'Bot', 50));
+  // Les limites de Discord, vérifiées sur chaque écran.
+  const lu = p => {
+    const all = [], walk = c => { all.push(c); for (const x of [...(c.components || []), c.accessory].filter(Boolean)) walk(x); };
+    for (const c of p.components) walk(c.toJSON ? c.toJSON() : c);
+    assert.ok(all.length <= 40, `${all.length} composants`);
+    assert.ok(all.filter(c => c.type === 10).reduce((s, c) => s + c.content.length, 0) <= 4000, 'texte trop long');
+    const ids = all.map(c => c.custom_id).filter(Boolean);
+    assert.equal(new Set(ids).size, ids.length, 'deux boutons ont le même identifiant');
+    assert.ok(all.every(c => c.accent_color == null && !c.emoji), 'ni couleur ni emoji');
+    return texte(p);
+  };
+  const ch = salon(900);
+  const dit = async (m, content) => { let out = null; await M('run').prefix({ content, guild: g, member: g.members.cache.get(m.id), author: m.user, channel: { ...ch, send: async p => { out = lu(p); } } }, client); return out; };
+  const clic = async (m, customId, { values, champs } = {}) => {
+    const out = {};
+    await M('run').interaction({ customId, values, guild: g, client, user: m.user, member: g.members.cache.get(m.id), isModalSubmit: () => Boolean(champs), fields: { getTextInputValue: k => champs[k] }, deferUpdate: async () => {}, reply: async p => { out.refus = lu(p); }, editReply: async p => { out.t = lu(p); }, showModal: async x => { out.modal = x.toJSON(); } });
+    return out;
+  };
+  const a = id => [...g.members.cache.get(n(id)).roles.cache.keys()].sort();
+  return { dir, M, P, g, client, role, membre, salon, recu, dit, clic, a, mp, ecrit, r: { helper, modo, chef, anim, commun, bas, haut } };
+}
+
+test('Rank : on crée les catégories, puis /rank remplace le rang dans sa catégorie seulement', async () => {
+  const w = staff(), { r } = w, boss = w.membre(100), lea = w.membre(200, 0n, r.anim), log = w.salon(901), ann = w.salon(902);
+  assert.match(await w.dit(boss, 'R?rank @x'), /Il manque : \*\*membre/);
+  assert.match(await w.dit(boss, `R?rank <@${lea.id}>`), /pas encore de catégorie/);
+  assert.match(await w.dit(boss, 'R?categorie creer Modération'), /est créée/);
+  assert.match(await w.dit(boss, 'r?cat creer moderation'), /existe déjà/);
+  await w.dit(boss, 'R?categorie creer Équipe Animation');
+  // Ajoutés dans le désordre : rangés comme sur le serveur.
+  for (const x of [r.chef, r.helper]) await w.dit(boss, `R?role ajouter modération <@&${x}>`);
+  assert.match(await w.dit(boss, 'R?role ajouter Modération Modérateur'), /rang 2 de/);
+  await w.dit(boss, `R?role ajouter équipe animation ${r.anim}`);
+  await w.dit(boss, `R?role commun Modération <@&${r.commun}>`);
+  assert.match(await w.dit(boss, `R?role ajouter Équipe Animation <@&${r.modo}>`), /sert déjà dans la catégorie/);
+  const g = w.M('store').get(w.g.id), [mod, ani] = g.cats;
+  assert.deepEqual(mod.roles, [r.helper, r.modo, r.chef]);
+  g.log = log.id; g.ann = ann.id;
+
+  // Par le panneau : catégorie, puis rang.
+  assert.match(await w.dit(boss, `R?rank <@${lea.id}>`), /Choisis une catégorie/);
+  assert.match((await w.clic(boss, `rk:cat:${boss.id}:${lea.id}`, { values: [mod.id] })).t, /### Modération/);
+  assert.match((await w.clic(lea, `rk:set:${boss.id}:${lea.id}:${mod.id}`, { values: [r.chef] })).refus, /Seule la personne/);
+  assert.match((await w.clic(boss, `rk:set:${boss.id}:${lea.id}:${mod.id}`, { values: [r.modo] })).t, /est maintenant <@&/);
+  // Un deuxième clic avant que Discord ait prévenu du premier : rien ne se perd.
+  assert.match((await w.clic(boss, `rk:up:${boss.id}:${lea.id}:${mod.id}`)).t, /passe de/);
+  w.recu();
+  assert.deepEqual(w.a(200), [r.anim, r.chef, r.commun].sort());
+  assert.match(await w.dit(boss, `R?rankup <@${lea.id}> Modération`), /rang le plus haut/);
+  // Par la commande : les noms avec espaces, puis la raison.
+  assert.match(await w.dit(boss, `R?rank <@${lea.id}> Super Modo`), /a déjà ce rang/);
+  assert.match(await w.dit(boss, `R?rank <@${lea.id}> Modération Helper trop absente`), /passe de/); w.recu();
+  assert.deepEqual(w.a(200), [r.anim, r.helper, r.commun].sort());
+  assert.equal(w.ecrit.at(-1)[1], 'Rank par m100 : trop absente');
+  assert.match(log.sent.at(-1), /Descente de rang[\s\S]*trop absente/);
+  assert.equal(ann.sent.length, 2, 'une descente ne s’annonce pas');
+  assert.match(w.mp.at(-1), /Tu es maintenant \*\*Helper\*\*/);
+  assert.match(await w.dit(boss, `R?derank <@${lea.id}> Modération`), /déjà au premier rang/);
+  assert.match(await w.dit(boss, `R?unrank <@${lea.id}>`), /n’est plus[\s\S]*n’est plus/); w.recu();
+  assert.deepEqual(w.a(200), []);
+  assert.match(await w.dit(lea, 'R?rankinfo'), /Aucun rang[\s\S]*Derniers changements/);
+  assert.match(await w.dit(lea, 'R?historique'), /réservé/);
+  for (const c of ['R?ranks', 'R?ranks Modération', 'R?historique', 'R?help', 'R?config', 'R?config Modération', 'R?acces liste', 'R?role', 'R?affiche']) assert.ok(await w.dit(boss, c), c);
+  for (const p of w.M('cmds').CATS) assert.ok((await w.clic(boss, `rk:help:${boss.id}`, { values: [p[0]] })).t);
+  assert.equal(ani.roles.length, 1);
+});
+
+test('Rank : les accès sont respectés, et personne ne monte plus haut que permis', async () => {
+  const w = staff(), { r, P } = w, boss = w.membre(100), S = w.M('store'), R = w.M('reglages');
+  const { c: mod } = R.create(w.g.id, 'Modération'), { c: ani } = R.create(w.g.id, 'Animation');
+  R.setRoles(w.g, null, mod, [r.helper, r.modo, r.chef]); R.setRoles(w.g, null, ani, [r.anim]);
+  const rec = w.membre(300, 0n, r.bas), cible = w.membre(200), pote = w.membre(201, 0n, r.chef), rien = w.membre(202);
+  assert.match(await w.dit(rec, `R?rank <@${cible.id}> Helper`), /pas accès/);
+  assert.match(await w.dit(rien, 'R?config'), /réservée/);
+  assert.match(await w.dit(boss, `R?acces ajouter <@&${r.bas}> Modération Modérateur`), /jusqu’à/);
+  assert.match(await w.dit(boss, `R?acces ajouter <@&${w.g.id}>`), /Tout le monde/);
+  assert.match(await w.dit(rec, `R?rank <@${cible.id}> Super Modo`), /jusqu’à/);
+  assert.match(await w.dit(rec, `R?rank <@${cible.id}> Animateur`), /pas accès/);
+  assert.match(await w.dit(rec, `R?rank <@${rec.id}> Helper`), /propre rang/);
+  assert.match(await w.dit(rec, `R?derank <@${pote.id}>`), /plus haut que ceux/);
+  assert.match(await w.dit(rec, `R?rankup <@${cible.id}>`), /est maintenant/); w.recu();
+  assert.deepEqual(w.a(200), [r.helper]);
+  // Le menu ne propose que les rangs permis, et un vieux menu ne contourne rien.
+  const vu = await w.dit(rec, `R?rank <@${cible.id}>`);
+  assert.ok(/### Modération/.test(vu) && !/Animation/.test(vu));
+  assert.match((await w.clic(rec, `rk:set:${rec.id}:${cible.id}:${mod.id}`, { values: [r.chef] })).t, /jusqu’à/);
+  assert.match((await w.clic(rec, `rk:roles:${rec.id}:${mod.id}`, { values: [r.haut] })).refus, /réservée/);
+  // Hiérarchie : quelqu'un d'aussi haut que soi.
+  const dir = w.membre(203, 0n, r.haut, r.helper);
+  assert.match(await w.dit(rec, `R?rankup <@${dir.id}>`), /aussi haut/);
+  // Retirer le rang qui sert de limite descend la limite, sans jamais l'ouvrir.
+  R.dropRole(mod, r.modo);
+  assert.equal(mod.acc[0].max, r.helper);
+  R.dropRole(mod, r.helper);
+  assert.equal(mod.acc.length, 0);
+  // Un administrateur ne peut pas ajouter un rôle plus haut que le sien, ni choisir la hiérarchie.
+  const adm = w.membre(301, P.Administrator, r.bas);
+  const haut = await w.clic(adm, `rk:roles:${adm.id}:${mod.id}`, { values: [r.haut, r.chef] });
+  assert.match(haut.t, /plus haut que ton propre rôle/);
+  assert.deepEqual(mod.roles, [r.chef]);
+  assert.match((await w.clic(adm, `rk:opts:${adm.id}`, { values: ['reason'] })).t, /Seul le propriétaire/);
+  assert.ok(S.get(w.g.id).hier && S.get(w.g.id).reason && !S.get(w.g.id).dm);
+  // Un gérant règle le bot, mais ne choisit pas les autres gérants.
+  await w.dit(boss, `R?gerant <@${rien.id}>`);
+  assert.match(await w.dit(rien, 'R?config'), /Configuration/);
+  assert.match(await w.dit(rien, `R?gerant <@${rec.id}>`), /administrateur/);
+  assert.match((await w.clic(rien, `rk:mng:${rien.id}`, { values: [rec.id] })).refus, /administrateur/);
+  // Raison obligatoire : demandée dans une fenêtre, puis notée.
+  assert.match(await w.dit(boss, `R?rank <@${cible.id}> Super Modo`), /raison est demandée/);
+  const f = await w.clic(boss, `rk:set:${boss.id}:${cible.id}:${mod.id}`, { values: [r.chef] });
+  assert.ok(f.modal.custom_id.length <= 100);
+  assert.match((await w.clic(boss, f.modal.custom_id, { champs: { r: 'bravo' } })).t, /est maintenant/);
+  assert.equal(S.get(w.g.id).hist.at(-1).r, 'bravo');
+  // Un rôle au-dessus du bot : dit clairement.
+  const top = w.role(60, 'Trop haut', 60);
+  assert.match(R.addRole(w.g, null, mod, top), /au-dessus de mon rôle/);
+});
+
+test('Rank : un rang temporaire rend l’ancien rang, et le réglage « garder les rangs du dessous » marche', async () => {
+  const w = staff(), { r } = w, boss = w.membre(100), S = w.M('store'), R = w.M('reglages'), K = w.M('ranks');
+  const { c } = R.create(w.g.id, 'Modération');
+  R.setRoles(w.g, null, c, [r.helper, r.modo, r.chef]);
+  w.membre(200, 0n, r.helper);
+  assert.equal(w.M('run').duration('7j'), 7 * 864e5);
+  assert.equal(w.M('run').duration('9999j'), null);
+  assert.match(await w.dit(boss, `R?rank <@${n(200)}> Super Modo 7j intérim`), /jusqu’au/); w.recu();
+  const g = S.get(w.g.id);
+  assert.equal(g.temp.length, 1);
+  await K.tick(w.client); w.recu();
+  assert.deepEqual(w.a(200), [r.chef], 'pas encore fini');
+  g.temp[0].at = Date.now() - 1;
+  await K.tick(w.client); w.recu();
+  assert.deepEqual(w.a(200), [r.helper]);
+  assert.equal(g.temp.length, 0);
+  // Changé à la main entre-temps : le bot n'y touche plus.
+  await w.dit(boss, `R?rank <@${n(200)}> Super Modo 7j`); w.recu();
+  w.membre(200, 0n, r.modo);
+  K.seen(w.g, n(200));
+  g.temp[0].at = Date.now() - 1;
+  await K.tick(w.client); w.recu();
+  assert.deepEqual([w.a(200), g.temp.length], [[r.modo], 0]);
+  await w.clic(boss, `rk:keep:${boss.id}:${c.id}`, { values: ['1'] });
+  await w.dit(boss, `R?rank <@${n(200)}> Super Modo`); w.recu();
+  assert.deepEqual(w.a(200), [r.helper, r.modo, r.chef].sort());
+  await w.dit(boss, `R?derank <@${n(200)}>`); w.recu();
+  assert.deepEqual(w.a(200), [r.helper, r.modo].sort());
+  // La liste du staff suit, et un rôle supprimé sort de la catégorie.
+  const ch = w.salon(903);
+  assert.match((await w.clic(boss, `rk:board:${boss.id}`, { values: [ch.id] })).t, /envoyée/);
+  assert.match(ch.sent[0], /Super Modo|<@&/);
+  charge(w.dir, 'events/roleDelete.js').execute({ id: r.modo, guild: w.g });
+  assert.deepEqual(c.roles, [r.helper, r.chef]);
+  await w.M('annonces').update(w.g);
+  assert.equal(ch.edits.length, 1);
+  // Rien ne se perd à l'arrêt.
+  S.flush();
+  assert.equal(JSON.parse(require('fs').readFileSync(path.join(w.dir, 'data/rank.json'), 'utf8'))[w.g.id].cats[0].name, 'Modération');
+});
+
+test('Rank : tous les menus de /config répondent, sans dépasser les limites de Discord', async () => {
+  const w = staff(), { r } = w, boss = w.membre(100), R = w.M('reglages'), by = boss.id, S = w.M('store');
+  // Le pire cas : noms longs, 25 rangs, 25 accès.
+  const { c } = R.create(w.g.id, 'M'.repeat(50), 'd'.repeat(200));
+  const many = Array.from({ length: 25 }, (_, k) => w.role(500 + k, `${'R'.repeat(95)}${k}`, 21 + k % 8));
+  R.setRoles(w.g, null, c, many);
+  R.setAccess(w.g, c, Array.from({ length: 25 }, (_, k) => w.membre(600 + k).id));
+  for (const a of c.acc) a.max = many[3];
+  for (let k = 0; k < 19; k++) R.create(w.g.id, `${'C'.repeat(45)}${k}`, 'd'.repeat(200));
+  assert.ok(R.create(w.g.id, 'une de trop').error);
+  const cible = w.membre(200);
+  assert.ok(await w.dit(boss, `R?rank <@${cible.id}>`));
+  for (const x of ['conf', 'gen', 'ppl']) assert.ok((await w.clic(boss, `rk:${x}:${by}`)).t, x);
+  assert.ok((await w.clic(boss, `rk:open:${by}`, { values: [c.id] })).t);
+  assert.ok((await w.clic(boss, `rk:pick:${by}:${c.id}`, { values: [many[4]] })).t);
+  const avant = c.roles.indexOf(many[4]);
+  await w.clic(boss, `rk:rup:${by}:${c.id}:${many[4]}`);
+  assert.equal(c.roles.indexOf(many[4]), avant + 1);
+  assert.match((await w.clic(boss, `rk:lim:${by}:${c.id}`, { values: [c.acc[0].id] })).t, /peut donner/);
+  await w.clic(boss, `rk:max:${by}:${c.id}:${c.acc[0].id}`, { values: ['*'] });
+  assert.equal(c.acc[0].max, null);
+  const f = await w.clic(boss, `rk:new:${by}`);
+  assert.equal(f.modal.title, 'Créer une catégorie');
+  assert.ok((await w.clic(boss, `rk:txt:${by}`)).modal && (await w.clic(boss, `rk:ren:${by}:${c.id}`)).modal);
+  await w.clic(boss, `rk:ren:${by}:${c.id}`, { champs: { n: 'Modération', d: '' } });
+  assert.deepEqual([c.name, c.desc], ['Modération', '']);
+  await w.clic(boss, `rk:txt:${by}`, { champs: { t: '{membre} : {rang}' } });
+  assert.equal(S.get(w.g.id).annText, '{membre} : {rang}');
+  await w.clic(boss, `rk:cup:${by}:${S.get(w.g.id).cats[1].id}`);
+  assert.equal(S.get(w.g.id).cats[1], c);
+  assert.match((await w.clic(boss, `rk:del:${by}:${c.id}`)).t, /Supprimer Modération/);
+  assert.match((await w.clic(boss, `rk:delyes:${by}:${c.id}`)).t, /est supprimée/);
+  assert.ok(!S.get(w.g.id).cats.includes(c));
+  assert.match((await w.clic(boss, `rk:keep:${by}:${c.id}`, { values: ['1'] })).t, /n’existe plus/);
+});
+
+test('Rank : les commandes slash et leurs propositions suivent les mêmes droits', async () => {
+  const w = staff(), { r } = w, R = w.M('reglages'), rec = w.membre(300, 0n, r.bas), cible = w.membre(200);
+  const { c: mod } = R.create(w.g.id, 'Modération'), { c: ani } = R.create(w.g.id, 'Animation');
+  R.setRoles(w.g, null, mod, [r.helper, r.modo, r.chef]); R.setRoles(w.g, null, ani, [r.anim]);
+  R.grant(w.g, mod, r.bas, r.modo);
+  const slash = async (m, name, opts = {}, sub, focus) => {
+    const out = {}, get = k => opts[k] ?? null;
+    const i = { guild: w.g, client: w.client, user: m.user, member: m, channel: w.g.channels.cache.first(), reply: async p => { out.t = texte(p); }, deferReply: async o => { out.discret = Boolean(o.flags); }, editReply: async p => { out.t = texte(p); }, respond: async l => { out.l = l.map(x => x.name); },
+      options: { getSubcommand: () => sub, getUser: get, getRole: get, getMentionable: get, getChannel: get, getInteger: get, getString: get, getFocused: () => focus } };
+    await charge(w.dir, `commands/${name}.js`)[focus ? 'autocomplete' : 'execute'](i);
+    return out;
+  };
+  assert.deepEqual((await slash(rec, 'rank', {}, null, { name: 'categorie', value: '' })).l, ['Modération']);
+  assert.deepEqual((await slash(rec, 'rank', { categorie: mod.id }, null, { name: 'rang', value: 'MOD' })).l, ['Modérateur']);
+  assert.match((await slash(rec, 'rank', { membre: cible.user, rang: r.modo, duree: '2h', raison: 'essai' })).t, /est maintenant.*jusqu’au/); w.recu();
+  assert.deepEqual(w.a(200), [r.modo]);
+  assert.match((await slash(rec, 'rank', { membre: cible.user, rang: 'inconnu' })).t, /Aucun rang/);
+  assert.match((await slash(rec, 'rank', { membre: cible.user, rang: r.modo, duree: 'demain' })).t, /Durée non comprise/);
+  assert.match((await slash(rec, 'categorie', { nom: 'X' }, 'creer')).t, /réservée/);
+  const ok = await slash(w.membre(100), 'categorie', { nom: 'Gestion' }, 'creer');
+  assert.ok(ok.discret && /est créée/.test(ok.t));
+});
