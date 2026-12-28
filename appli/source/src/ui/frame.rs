@@ -4,7 +4,10 @@ use egui::{pos2, vec2, Align2, Color32, Key, Margin, Modifiers, Rect, Sense, Ui,
 
 const GAP: f32 = 12.0;
 /// La plus récente en premier. À compléter à chaque version.
-const NEWS: [(&str, &[(&str, &str, &str)]); 15] = [
+const NEWS: [(&str, &[(&str, &str, &str)]); 16] = [
+    ("3.7.2", &[
+        (ico::SLIDERS, "Beaucoup plus fluide", "L’appli ne redessine que ce qui change, au lieu de toute la fenêtre à chaque mouvement de souris. Elle ne se fige plus quand la souris bouge, et défiler demande deux fois moins de travail."),
+    ]),
     ("3.7.1", &[
         (ico::SLIDERS, "Plus rapide", "L’appli garde sa connexion ouverte avec le manager et reçoit des réponses compressées : les pages arrivent plus vite, surtout avec une connexion lente."),
     ]),

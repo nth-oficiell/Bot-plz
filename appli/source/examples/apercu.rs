@@ -1,9 +1,9 @@
 //! Dessine l'appli dans des images PNG, sans Windows, pour l'essayer pendant qu'on la construit.
 //! `cargo run --example apercu -- <dossier> <largeur> <hauteur> <thème> [étape]...`
 //! Étapes : `#/bots` ouvre une page, `clic:Nom` clique, `droit:Nom` clic droit, `texte:…` écrit, `touche:Escape`, `molette:300`, `photo:nom` enregistre.
-use egui::{epaint::{ImageDelta, Primitive}, pos2, vec2, Color32, Event, Modifiers, Pos2, Rect, TextureId};
+use egui::{pos2, vec2, Event, Modifiers, Pos2, Rect};
 use glow::{app::settings::Settings, ui::{soft::Paint, images, kit, App, Out, Route}};
-use std::{collections::HashMap, io::{Read, Write}, net::TcpStream, time::Instant};
+use std::{io::{Read, Write}, net::TcpStream, time::Instant};
 
 const HOST: &str = "127.0.0.1:4599";
 const Z: f32 = 2.0;
@@ -75,7 +75,7 @@ fn main() {
     let (dir, w, h, theme) = (&a[0], a[1].parse::<f32>().unwrap(), a[2].parse::<f32>().unwrap(), &a[3]);
     let read = |p: &str| std::fs::read(p).unwrap_or_default();
     let ctx = egui::Context::default();
-    ctx.enable_accesskit();
+    if !a.iter().any(|s| s.starts_with("mesure")) { ctx.enable_accesskit(); }
     let inter = "/usr/share/fonts/opentype/inter/";
     ctx.set_fonts(kit::fonts(kit::Fonts { body: vec![read(&format!("{inter}Inter-Regular.otf")), read("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")], strong: Some(read(&format!("{inter}Inter-SemiBold.otf"))), mono: Some(read("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")) }));
     let mut set = Settings::default();
@@ -97,10 +97,48 @@ fn main() {
             "photo" => {
                 let (pw, ph) = ((w * Z) as usize, (h * Z) as usize);
                 let t = Instant::now();
-                let image = x.paint.draw(Z, pw, ph, &x.last);
+                x.paint.draw(Z, pw, ph, x.last.clone());
+                let image = x.paint.image();
                 println!("{arg} : peint en {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
-                let px: Vec<u8> = image.iter().flat_map(|c| c.map(|v| v.round().clamp(0.0, 255.0) as u8)).collect();
+                let px: Vec<u8> = image.iter().flat_map(|c| [c[2], c[1], c[0]]).collect();
                 image::RgbImage::from_raw(pw as u32, ph as u32, px).unwrap().save(format!("{dir}/{arg}.png")).unwrap();
+            }
+            // Le temps d'une image quand la souris bouge, à la taille `largeur*zoom` : `mesure:1.25`. `defile:1.25` : quand la page défile.
+            "mesure" | "defile" => {
+                let z: f32 = arg.parse().unwrap();
+                let (pw, ph) = ((w * z) as usize, (h * z) as usize);
+                let mut t = [vec![], vec![], vec![], vec![]];
+                for i in 0..40 {
+                    let p = pos2(w * (0.05 + 0.02 * i as f32), h * (0.2 + 0.015 * i as f32));
+                    let mut events = vec![Event::PointerMoved(p)];
+                    if what == "defile" { events = vec![Event::PointerMoved(pos2(w * 0.7, h * 0.6)), Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, if i / 10 % 2 == 0 { -30.0 } else { 30.0 }), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: Modifiers::NONE }]; }
+                    let a = Instant::now();
+                    let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, x.size)), time: Some(x.time + i as f64 * 0.016), events, focused: true, viewports: std::iter::once((egui::ViewportId::ROOT, egui::ViewportInfo { native_pixels_per_point: Some(z), ..Default::default() })).collect(), ..Default::default() };
+                    let app = &mut x.app;
+                    let mut out = x.ctx.run_ui(input, |ui| app.frame(ui));
+                    for (id, all) in &out.textures_delta.set { for d in all { x.paint.set(*id, d); } }
+                    out.textures_delta.clear();
+                    let b = Instant::now();
+                    let list = x.ctx.tessellate(out.shapes, out.pixels_per_point);
+                    let c = Instant::now();
+                    let last = list.clone();
+                    let c2 = Instant::now();
+                    x.paint.draw(z, pw, ph, list);
+                    let part = c2.elapsed();
+                    // Tout repeindre, et vérifier que l'image est la même.
+                    let mut clean = Paint::default();
+                    clean.tex = x.paint.tex.clone();
+                    clean.draw(z, pw, ph, last.clone());
+                    let id = *clean.tex.keys().next().unwrap(); let kept = clean.tex[&id].clone(); clean.set(id, &egui::epaint::ImageDelta::full(egui::ColorImage::filled([1, 1], egui::Color32::WHITE), Default::default())); clean.tex.insert(id, kept);
+                    let d = Instant::now();
+                    clean.draw(z, pw, ph, last);
+                    let full = d.elapsed();
+                    assert!(clean.image() == x.paint.image(), "image différente");
+                    for (k, v) in [b - a, c - b, part, full].into_iter().enumerate() { t[k].push(v.as_secs_f64() * 1000.0); }
+                }
+                x.time += 1.0;
+                let m = t.map(|mut v| { v.sort_by(f64::total_cmp); (v[20], v[36]) });
+                println!("{pw}x{ph} : interface {:.1}, triangles {:.1}, peinture {:.1} (lentes : {:.1}), tout repeindre {:.1} ms", m[0].0, m[1].0, m[2].0, m[2].1, m[3].0);
             }
             _ if s.starts_with('#') => { x.app.go(Route::read(s)); x.settle(); }
             _ => panic!("étape inconnue : {s}"),

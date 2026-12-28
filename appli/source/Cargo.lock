@@ -506,7 +506,7 @@ dependencies = [
 
 [[package]]
 name = "glow-bots"
-version = "3.7.1"
+version = "3.7.2"
 dependencies = [
  "chrono",
  "egui",
