@@ -282,6 +282,17 @@ const counted = x => (store.peek(x.gid, 'compteurs')?.list || []).filter(c => x.
 const liveOn = x => { const c = store.peek(x.gid, 'live'); return !!c?.enabled && Object.keys(require('./live').KINDS).every(k => x.here(c.channels?.[k])); };
 const panelsLeft = x => { const p = store.peek(x.gid, 'panneaux')?.posts || {}; return PANELS.filter(k => !p[k]?.some(([ch]) => x.here(ch))); };
 
+// Un panneau supprimé à la main ne compte plus comme réglé, même si son salon est encore là.
+async function forget(guild) {
+  const gone = async ([ch, id]) => !!(await guild.channels.cache.get(ch)?.messages.fetch({ message: id, force: true }).then(() => false, e => e?.code === 10008));
+  const panel = store.peek(guild.id, 'tickets')?.panel, posts = store.peek(guild.id, 'panneaux')?.posts || {};
+  await Promise.all([
+    panel?.sent && gone([panel.sent.channelId, panel.sent.messageId]).then(x => { if (x) panel.sent = null; }),
+    ...Object.values(posts).flatMap(list => [...list].map(p => gone(p).then(x => { if (x) list.splice(list.indexOf(p), 1); }))),
+  ]);
+  store.save();
+}
+
 // ---------- Annuler ----------
 // Les réglages que +setupall peut changer. Une liste : seuls ces champs sont remis (le reste est la vie du serveur : tickets ouverts, absences en cours…).
 const TOUCHED = {
@@ -395,6 +406,7 @@ async function onInteraction(i) {
   if (!allowed(i)) return i.reply(secret(NEED));
   const { guild, customId: id } = i, c = conf(guild.id);
   const page = (...p) => i.update({ components: p, flags: V2, allowedMentions: NONE });
+  const look = async () => { await i.deferUpdate(); await forget(guild); return i.editReply({ components: [plan(guild)], flags: V2, allowedMentions: NONE }); };
   if (busy.has(guild.id)) return i.reply(secret('Je suis déjà en train de régler ce serveur, laisse-moi finir.'));
   if (id === 'sua_go') return i.showModal(form(guild));
   if (id === 'sua_form') {
@@ -402,7 +414,7 @@ async function onInteraction(i) {
     c.ready = i.fields.getRadioGroup('ready') !== 'no';
     c.off = Object.keys(scan(guild).rivals); // un autre bot s'en occupe déjà : à cocher si on veut quand même
     store.save();
-    return page(plan(guild));
+    return look();
   }
   if (id === 'sua_pick') {
     const x = context(guild);
@@ -411,7 +423,7 @@ async function onInteraction(i) {
     return page(plan(guild));
   }
   if (id === 'sua_staff') { c.staff = i.values.filter(r => r !== guild.id && !guild.roles.cache.get(r)?.managed); store.save(); return page(plan(guild)); }
-  if (id === 'sua_plan') return page(plan(guild));
+  if (id === 'sua_plan') return look();
   if (id === 'sua_undo') {
     const u = undoable(c);
     if (!u) return i.reply(secret('On ne peut annuler que pendant une heure après le réglage.'));
