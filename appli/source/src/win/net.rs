@@ -13,14 +13,32 @@ fn handle(p: *mut c_void) -> Result<Handle> { if p.is_null() { Err(windows::core
 
 pub const MAX: usize = 64 << 20;
 
+/// Une seule session pour toute l'appli : Windows garde les connexions ouvertes et ne recherche le proxy qu'une fois.
+fn session() -> Result<*mut c_void> {
+    static ONE: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
+    let mut one = ONE.lock().unwrap();
+    if *one == 0 { *one = unsafe { WinHttpOpen(w!("GlowBots"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0) } as usize; }
+    if *one == 0 { Err(windows::core::Error::from_thread()) } else { Ok(*one as *mut c_void) }
+}
+
+/// La connexion gardée venait d'être fermée par le manager : une lecture se redemande sans risque.
+const LOST: u32 = 12030; // ERROR_WINHTTP_CONNECTION_ERROR
+
 pub fn request(method: &str, base: &str, path: &str, headers: &[(&str, &str)], body: &[u8], seconds: i32) -> Result<Reply> {
+    let r = once(method, base, path, headers, body, seconds);
+    match &r { Err(e) if method == "GET" && e.code() == windows::core::HRESULT::from_win32(LOST) => once(method, base, path, headers, body, seconds), _ => r }
+}
+
+fn once(method: &str, base: &str, path: &str, headers: &[(&str, &str)], body: &[u8], seconds: i32) -> Result<Reply> {
     let (https, rest) = match base.strip_prefix("https://") { Some(r) => (true, r), None => (false, base.trim_start_matches("http://")) };
     let (host, port) = match rest.rsplit_once(':') { Some((h, p)) => (h, p.parse().unwrap_or(80)), None => (rest, if https { 443 } else { 80 }) };
     unsafe {
-        let s = handle(WinHttpOpen(w!("GlowBots"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0))?;
-        WinHttpSetTimeouts(s.0, 8000, 8000, seconds * 1000, seconds * 1000)?;
-        let c = handle(WinHttpConnect(s.0, &HSTRING::from(host), port, 0))?;
+        let c = handle(WinHttpConnect(session()?, &HSTRING::from(host), port, 0))?;
         let r = handle(WinHttpOpenRequest(c.0, &HSTRING::from(method), &HSTRING::from(path), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), if https { WINHTTP_FLAG_SECURE } else { WINHTTP_OPEN_REQUEST_FLAGS(0) }))?;
+        WinHttpSetTimeouts(r.0, 8000, 8000, seconds * 1000, seconds * 1000)?;
+        // Aucun cookie gardé d'une demande à l'autre, et des réponses compressées quand Windows sait les ouvrir.
+        WinHttpSetOption(Some(r.0), WINHTTP_OPTION_DISABLE_FEATURE, Some(&WINHTTP_DISABLE_COOKIES.to_le_bytes()))?;
+        let _ = WinHttpSetOption(Some(r.0), WINHTTP_OPTION_DECOMPRESSION, Some(&WINHTTP_DECOMPRESSION_FLAG_GZIP.to_le_bytes()));
         // Pas de redirection : la session ne part jamais vers une autre adresse.
         WinHttpSetOption(Some(r.0), WINHTTP_OPTION_REDIRECT_POLICY, Some(&WINHTTP_OPTION_REDIRECT_POLICY_NEVER.to_le_bytes()))?;
         let head: String = headers.iter().filter(|(k, v)| !k.contains(['\r', '\n']) && !v.contains(['\r', '\n'])).map(|(k, v)| format!("{k}: {v}\r\n")).collect();

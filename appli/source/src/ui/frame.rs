@@ -4,7 +4,10 @@ use egui::{pos2, vec2, Align2, Color32, Key, Margin, Modifiers, Rect, Sense, Ui,
 
 const GAP: f32 = 12.0;
 /// La plus récente en premier. À compléter à chaque version.
-const NEWS: [(&str, &[(&str, &str, &str)]); 14] = [
+const NEWS: [(&str, &[(&str, &str, &str)]); 15] = [
+    ("3.7.1", &[
+        (ico::SLIDERS, "Plus rapide", "L’appli garde sa connexion ouverte avec le manager et reçoit des réponses compressées : les pages arrivent plus vite, surtout avec une connexion lente."),
+    ]),
     ("3.7.0", &[
         (ico::SLIDERS, "IA de +setupall", "Dans Manager, la partie « IA » règle l’IA qui aide +setupall à reconnaître les salons, et « Vérifier l’IA » dit si elle répond."),
     ]),

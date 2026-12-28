@@ -54,15 +54,20 @@ function json(text) {
   throw fail('L’IA a répondu n’importe quoi.');
 }
 
+// Ce qu'un modèle ne comprend pas (mode JSON, effort de réflexion) n'est pas redemandé pendant une heure.
+const simple = new Map(); // adresse et modèle -> jusqu'à quand
+
 async function once({ system, user, maxTokens = 2500, timeout = TIMEOUT }) {
   const s = settings();
   if (!s.url || !s.key) throw fail('Aucune IA n’est réglée.');
   const model = await modelOf(s), body = { model, temperature: 0, max_tokens: maxTokens, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
-  const post = b => call(s, '/chat/completions', b, timeout);
+  const post = b => call(s, '/chat/completions', b, timeout), id = `${s.url} ${model}`;
+  // gpt-oss réfléchit longtemps par défaut : trier des noms de salons n'en a pas besoin.
+  const full = simple.get(id) > Date.now() ? body : { ...body, response_format: { type: 'json_object' }, ...(/gpt-oss/.test(model) ? { reasoning_effort: 'low' } : {}) };
   let r;
-  try { r = await post({ ...body, response_format: { type: 'json_object' } }); } catch (e) {
-    if (e.status === 429 && e.wait > 0 && e.wait <= 10) { await new Promise(ok => setTimeout(ok, e.wait * 1000)); r = await post(body); }
-    else if (e.status === 400 || e.status === 422) r = await post(body); // modèle sans mode JSON
+  try { r = await post(full); } catch (e) {
+    if (e.status === 429 && e.wait > 0 && e.wait <= 10) { await new Promise(ok => setTimeout(ok, e.wait * 1000)); r = await post(full); }
+    else if (full !== body && (e.status === 400 || e.status === 422)) { r = await post(body); simple.set(id, Date.now() + HOUR); }
     else throw e;
   }
   return { data: json(r?.choices?.[0]?.message?.content), model };
@@ -85,5 +90,8 @@ async function test() {
   return { model, ms: Date.now() - t0, host: new URL(settings().url).host };
 }
 
-globalThis.__glowAI = { ready, ask };
-module.exports = { ready, ask, test, settings };
+// Choisir le modèle d'avance, pendant que la personne remplit le formulaire. Rien du serveur ne part ici.
+const warm = () => { if (ready()) modelOf(settings()).catch(() => {}); };
+
+globalThis.__glowAI = { ready, ask, warm };
+module.exports = { ready, ask, test, warm, settings };

@@ -414,7 +414,7 @@ async function run(i) {
   store.save();
   const progress = now => say(['## Je règle tout', 'Ça peut prendre une minute ou deux, Discord ralentit quand il y a beaucoup de salons.', '-', ...done, now && `**${now} :** en cours…`]);
   await i.update(progress(todo[0]?.[1].label));
-  let failed = 0;
+  let failed = 0, sending = null; // l'avancement s'affiche sans faire attendre le travail
   for (const [n, [, m]] of todo.entries()) {
     try { done.push(`**${m.label} :** ${await m.run(x)}`); } catch (e) {
       failed++;
@@ -422,7 +422,7 @@ async function run(i) {
       done.push(`**${m.label} :** pas terminé. ${globalThis.__glowWhy?.(e) || 'Discord a refusé.'}`);
     }
     store.save();
-    if (todo[n + 1]) await i.editReply(progress(todo[n + 1][1].label)).catch(() => {});
+    if (todo[n + 1]) sending ??= i.editReply(progress(todo[n + 1][1].label)).catch(() => {}).finally(() => { sending = null; });
   }
   if (failed) x.notes.unshift(`Corrige ce qui bloque, puis relance \`${prefix()}setupall\` : je reprends là où je me suis arrêté, sans rien refaire en double.`);
   if (x.s.gated && !x.s.audience) x.notes.push('Les nouveaux salons sont cachés : ouvre-les au rôle de tes membres.');
@@ -430,6 +430,7 @@ async function run(i) {
   const end = { components: [card(null, [`## ${failed ? 'Presque fini' : 'Tout est réglé'}`, ...done, '-', ...x.notes.map(t => `-# ${t}`)],
     [new ActionRowBuilder().addComponents(btn('sua_plan', 'Vérifier'), btn('sua_undo', 'Tout annuler', ButtonStyle.Danger))])], flags: V2, allowedMentions: NONE };
   c.undo.at = Date.now(); store.save();
+  await sending;
   await i.editReply(end).catch(() => i.channel?.send(end).catch(() => {}));
 }
 
@@ -438,12 +439,11 @@ async function onInteraction(i) {
   const { guild, customId: id } = i, c = conf(guild.id);
   const page = (...p) => i.update({ components: p, flags: V2, allowedMentions: NONE });
   const look = async ai => {
-    if (ai) { await i.update(say(['## Je regarde ton serveur', 'Quelques secondes, le temps de tout analyser.'])); await think(guild); } else await i.deferUpdate();
-    await forget(guild);
+    await Promise.all([ai ? i.update(say(['## Je regarde ton serveur', 'Quelques secondes, le temps de tout analyser.'])) : i.deferUpdate(), ai && think(guild), forget(guild)]);
     return i.editReply({ components: [plan(guild)], flags: V2, allowedMentions: NONE });
   };
   if (busy.has(guild.id)) return i.reply(secret('Je travaille déjà sur ce serveur, laisse-moi finir.'));
-  if (id === 'sua_go') return i.showModal(form(guild));
+  if (id === 'sua_go') { analyse.warm(); return i.showModal(form(guild)); }
   if (id === 'sua_form') {
     c.name = i.fields.getTextInputValue('name').replace(/\s+/g, ' ').trim().slice(0, 80);
     c.ready = i.fields.getRadioGroup('ready') !== 'no';
