@@ -58,7 +58,7 @@ const command = i => P.open(i, 'deban');
 // ---------- MP au banni ----------
 function dmCard(guild, reason, can) {
   return card(null, [
-    `## Banni de ${guild.name}`,
+    `## Banni de ${P.nameOf(guild)}`,
     `**Raison :** ${reason || 'Aucune raison'}`,
     can ? 'Si tu penses que c’est une erreur, tu peux contester ce ban. Le staff lira ta demande.' : null,
   ], can ? [new ActionRowBuilder().addComponents(btn(`ap_open:${guild.id}`, 'Contester mon ban', ButtonStyle.Primary))] : []);
@@ -180,4 +180,4 @@ async function onInteraction(i) {
   }
 }
 
-module.exports = { command, notify, onBanAdd, onInteraction, settings, action, targetOf };
+module.exports = { command, notify, onBanAdd, onInteraction, settings, action, targetOf, conf };

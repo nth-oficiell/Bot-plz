@@ -81,6 +81,13 @@ function view(guild, k) {
 }
 const message = (guild, k) => ({ components: [view(guild, k)], flags: V2, allowedMentions: NONE });
 
+async function publish(guild, k, ch) {
+  const sent = await ch?.send(message(guild, k)).catch(() => null), { posts } = conf(guild.id);
+  if (!sent) return false;
+  posts[k] = [...(posts[k] || []), [ch.id, sent.id]].slice(-5);
+  store.save();
+  return true;
+}
 // Les panneaux déjà envoyés suivent les réglages (texte changé, candidatures fermées…).
 async function refresh(guild, k) {
   const posts = conf(guild.id).posts[k] || [];
@@ -97,6 +104,7 @@ async function page(guild, k, user, note) {
   const name = vars(guild, k).serveur;
   const actions = [['name', 'Choisir le nom du serveur', `Affiché en ce moment : ${name}`.slice(0, 100)], ['edit', 'Modifier le texte du panneau', 'Titre, texte et petite note'], ['see', 'Voir le panneau', 'Tel que les membres le voient'], ['raz', 'Remettre le texte de base', 'Efface tes changements de texte'], ...(s.actions || [])];
   return card(null, [`## ${K.label}`, ...s.lines, `**Nom du serveur affiché :** ${name}`, note ? '-' : null, note ? `-# ${note}` : null], [
+    new ActionRowBuilder().addComponents(btn(`pnx_auto:${k}`, 'Créer la configuration'), btn(`pnx_all:${k}`, 'Créer les 4 configurations')),
     ...s.rows.map(row),
     row(new ChannelSelectMenuBuilder().setCustomId(`pnx_pub:${k}`).setPlaceholder('Envoyer le panneau dans un salon').setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setMinValues(1).setMaxValues(1)),
     row(new StringSelectMenuBuilder().setCustomId(`pnx_do:${k}`).setPlaceholder('Texte et actions').addOptions(actions.map(([value, label, description]) => ({ value, label, description })))),
@@ -110,6 +118,7 @@ async function open(i, k = 'deban') {
   return i.reply({ components: [await page(i.guild, k, i.user)], flags: V2, allowedMentions: NONE });
 }
 
+const busy = new Set(); // serveurs où une création est en cours
 async function onInteraction(i) {
   if (!isAdmin(i)) return i.reply(secret(NEED));
   const [id, arg] = i.customId.split(':');
@@ -120,11 +129,21 @@ async function onInteraction(i) {
 
   if (id === 'pnx_pub') {
     const ch = i.guild.channels.cache.get(i.values[0]);
-    const sent = await ch?.send(message(i.guild, k)).catch(() => null);
-    if (!sent) return i.reply(secret('Je n’arrive pas à écrire dans ce salon. Vérifie que je peux y voir et envoyer des messages.'));
-    c.posts[k] = [...(c.posts[k] || []), [ch.id, sent.id]].slice(-5);
-    store.save();
+    if (!(await publish(i.guild, k, ch))) return i.reply(secret('Je n’arrive pas à écrire dans ce salon. Vérifie que je peux y voir et envoyer des messages.'));
     return back(i, k, `Panneau envoyé dans <#${ch.id}>.`);
+  }
+
+  // Un bouton : les salons (et le rôle « Absent ») sont créés, réglés, et le panneau est envoyé.
+  if (id === 'pnx_auto' || id === 'pnx_all') {
+    const auto = require('./panneauxauto'), why = auto.refusal(i);
+    if (why) return i.reply(secret(why));
+    if (busy.has(i.guildId)) return i.reply(secret('La création est déjà en cours, attends quelques secondes.'));
+    busy.add(i.guildId);
+    try {
+      await back(i, k, 'Création en cours, attends quelques secondes…');
+      const note = await auto.run(i.guild, id === 'pnx_all' ? Object.keys(KINDS) : [k], c);
+      return await i.editReply({ components: [await page(i.guild, k, i.user, note)], flags: V2, allowedMentions: NONE });
+    } finally { busy.delete(i.guildId); }
   }
 
   if (id === 'pnx_do') {
@@ -179,4 +198,4 @@ function roleError(i, role) {
 }
 const who = id => `<@${id}> (\`${id}\`)`;
 
-module.exports = { EMOJIS, GAVEL, TIMER, CROWN, STAR, KINDS, emo, nameOf, open, onInteraction, view, refresh, page, back, secret, row, btn, wait, roleError, who, isAdmin, NEED, NONE };
+module.exports = { EMOJIS, GAVEL, TIMER, CROWN, STAR, KINDS, emo, nameOf, open, onInteraction, view, publish, refresh, page, back, secret, row, btn, wait, roleError, who, isAdmin, NEED, NONE };
