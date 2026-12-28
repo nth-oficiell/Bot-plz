@@ -1747,10 +1747,10 @@ async function handle(req, res) {
   }
 
   // Réglages du manager lui-même et redémarrage (owners).
-  if (pathname === '/api/manager' || pathname === '/api/manager/restart') {
+  if (pathname === '/api/manager' || pathname === '/api/manager/restart' || pathname === '/api/manager/ia') {
     if (!isOwner) return json(res, 403, { error: 'Réservé aux owners.' });
     const panel = require('./managerpanel');
-    const view = () => ({ ...panel.settings(clientRef), about: { tag: clientRef?.user?.tag || null, avatar: pictureOf(clientRef?.user), ...readSync(), uptime: process.uptime() * 1000, node: process.version, canRestart: panel.canRestart() } });
+    const view = () => ({ ...panel.settings(clientRef), about: { tag: clientRef?.user?.tag || null, avatar: pictureOf(clientRef?.user), ...readSync(), uptime: process.uptime() * 1000, node: process.version, canRestart: panel.canRestart(), ia: require('./ia').ready() } });
     try {
       if (method === 'GET' && pathname === '/api/manager') return json(res, 200, view());
       if (method !== 'POST') return json(res, 405, { error: 'Méthode non autorisée.' });
@@ -1761,6 +1761,15 @@ async function handle(req, res) {
         panel.restart();
         logAudit(await actorOf(uid), 'manager', 'Manager redémarré depuis le site');
         return json(res, 200, { ok: true, message: 'Le manager redémarre. Il revient dans une minute environ.' });
+      }
+      // Vérifie que l'IA réglée répond, comme /ia. La clé ne sort jamais d'ici.
+      if (pathname === '/api/manager/ia') {
+        const ia = require('./ia');
+        if (!ia.ready()) return json(res, 400, { error: 'Aucune IA n’est réglée, ou elle est éteinte.' });
+        try { const r = await ia.test(); return json(res, 200, { ok: true, message: `L’IA répond bien : ${r.model}, en ${(r.ms / 1000).toFixed(1).replace('.', ',')} s.` }); } catch (e) {
+          if (!e.ia) throw e;
+          return json(res, 502, { error: e.message });
+        }
       }
       const { changed, restart } = panel.apply(clientRef, parsed.body, uid);
       if (changed.length) logAudit(await actorOf(uid), 'manager', `Manager : ${changed.slice(0, 6).join(', ')}${changed.length > 6 ? '…' : ''}`);

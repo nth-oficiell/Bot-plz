@@ -1940,7 +1940,10 @@
       <div class="hero-card bot-hero"><div class="bot-head">${productBadge('Manager', a.avatar, 'online')}
         <div class="bot-title"><h2>${esc(a.tag || S.brand)}</h2><div class="sub">En marche depuis ${esc(duration(a.uptime))}${a.sha ? `, version ${esc(a.sha)}` : ''}, Node ${esc(a.node)}</div></div></div>
         <div class="hero-actions"><button class="btn" type="button" data-action="manager-restart" ${a.canRestart ? '' : 'disabled title="Redémarre le serveur depuis l’hébergeur"'}>Redémarrer le manager</button><a class="btn ghost" href="#/monitor">Voir la console</a></div></div>` : '';
-    return `${head}${backupsHtml()}<div id="bot-body">${settingsHtml()}</div>
+    // `ia` manque sur un manager plus ancien : la carte ne s'affiche pas.
+    const ia = a && a.ia !== undefined ? `<div class="card"><div class="toolbar"><h3 class="card-title">IA</h3><div class="toolbar-right"><button class="btn small ghost" type="button" data-action="ia-set">Régler</button><button class="btn small" type="button" data-action="ia-test" ${a.ia ? '' : 'disabled'}>Vérifier l’IA</button></div></div>
+      <p class="hint">${a.ia ? 'Elle aide +setupall à reconnaître les salons d’un serveur.' : 'Pas encore réglée. Clique sur « Régler », mets ta clé, puis enregistre.'}</p></div>` : '';
+    return `${head}${ia}${backupsHtml()}<div id="bot-body">${settingsHtml()}</div>
       <p class="hint">Le code du manager et des bots se met à jour avec <code>/sync</code>. Son token se change seulement dans <code>config.js</code>, sur l’hébergeur.</p>`;
   }
 
@@ -2615,6 +2618,13 @@
         if (isDirty()) return toast('Enregistre ou annule d’abord tes changements.', 'error');
         S.confirm = { kind: 'manager-restart', title: 'Redémarrer le manager ?', text: 'Tous les bots s’arrêtent puis reviennent tout seuls, en une minute environ.', label: 'Redémarrer' };
         renderModal();
+      } else if (action === 'ia-set') {
+        location.hash = '#/manager/ia';
+        setTimeout(() => document.querySelector('form[data-form="settings"]')?.scrollIntoView(), 60); // une fois la page redessinée
+      } else if (action === 'ia-test') {
+        if (isDirty()) return toast('Enregistre ou annule d’abord tes changements.', 'error');
+        actionBtn.disabled = true;
+        try { toast((await api('/api/manager/ia', { method: 'POST', body: {} })).message, 'success'); } catch (err) { toast(err.message, 'error'); } finally { actionBtn.disabled = false; }
       } else if (action === 'alert-test') {
         try { toast((await api('/api/alerts', { method: 'POST', body: { test: true } })).message, 'success'); } catch (err) { toast(err.message, 'error'); }
       } else if (action === 'backup-make' || action === 'backup-send') {

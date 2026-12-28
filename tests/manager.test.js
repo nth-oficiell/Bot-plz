@@ -319,4 +319,18 @@ test('l’IA du manager parle à une API compatible OpenAI et ne montre jamais s
   Object.assign(require(path.join(dir, 'config.js')), { ai: { url: `http://127.0.0.1:${srv.address().port}/v1`, key: 'secret-123', model: 'mon-modele' }, ownerIds: ['1'] });
   await execute(i('2')); await execute(i('1'));
   assert.match(dits[0], /réservée aux owners/); assert.match(dits[1], /répond bien.*mon-modele/s); assert.ok(!dits.join().includes('secret-123'));
+  // Le bouton « Vérifier l’IA » du site et de l'appli : owners seulement, et une phrase claire si ça rate.
+  fs.writeFileSync(path.join(dir, 'data/web.json'), JSON.stringify({ secret: 'a'.repeat(64) }));
+  const regle = ai => { const c = path.join(dir, 'config.js'); fs.writeFileSync(c, `module.exports = ${JSON.stringify({ ...require(c), ai })};`); delete require.cache[require.resolve(c)]; };
+  regle(require(path.join(dir, 'config.js')).ai);
+  const port = await new Promise(ok => { const s = require('net').createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+  const wp = require(path.join(dir, 'utils/webpanel.js')), jeton = uid => { const p = Buffer.from(JSON.stringify({ uid, iat: Date.now(), exp: Date.now() + 3600000 })).toString('base64url'); return `${p}.${require('crypto').createHmac('sha256', 'a'.repeat(64)).update(p).digest('base64url')}`; };
+  await wp.start({ user: { id: '9', tag: 'M#1', displayAvatarURL: () => '' }, users: { fetch: async id => ({ id, username: `u${id}`, displayAvatarURL: () => '' }), cache: new Collection() }, guilds: { cache: new Collection() }, channels: { cache: new Collection() }, on() {}, ws: { ping: 1 } }, { port });
+  t.after(() => wp.stop());
+  const site = async (uid, method, route) => { const r = await fetch(`http://127.0.0.1:${port}${route}`, { method, headers: { Authorization: `Bearer ${jeton(uid)}`, 'Content-Type': 'application/json' }, body: method === 'POST' ? '{}' : undefined }), b = await r.json(); assert.ok(!JSON.stringify(b).includes('secret-123')); return [r.status, b]; };
+  assert.equal((await site('2', 'POST', '/api/manager/ia'))[0], 403);
+  assert.equal((await site('1', 'GET', '/api/manager'))[1].about.ia, true);
+  const [code, bon] = await site('1', 'POST', '/api/manager/ia'); assert.equal(code, 200); assert.match(bon.message, /répond bien : mon-modele/);
+  etat = 401; assert.deepEqual(await site('1', 'POST', '/api/manager/ia'), [502, { error: 'L’IA refuse la clé.' }]);
+  regle({}); assert.equal((await site('1', 'POST', '/api/manager/ia'))[0], 400);
 });
