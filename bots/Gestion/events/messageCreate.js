@@ -6,6 +6,7 @@ const op = require('../src/op');
 module.exports = {
   name: 'messageCreate',
   async execute(message) {
+    try { require('../src/roleperso').onMessage(message); } catch (e) { console.error('[roleperso]', e); }
     try { require('../src/msgstats').onMessage(message); } catch (e) { console.error('[msgstats]', e); }
     require('../src/autoreact').onMessage(message).catch(e => console.error('[autoreact]', e));
     if (await op.handleMessage(message)) return;

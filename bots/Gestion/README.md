@@ -19,6 +19,11 @@ Au démarrage, le manager n'enregistre que `/mybot` en slash : les anciennes com
 `+help`, `+onepage`, `+search`, `+ping`, `+botinfo`, `+uptime`, `+serverinfo`, `+membercount`, `+userinfo`, `+avatar`, `+banner`, `+roleinfo`, `+channelinfo`, `+roles`, `+emojis`, `+boosters`, `+inviteinfo`, `+support`, `+botinvite`.
 Commande slash : `/mybot` (nom du bot, numéro, abonnement et temps restant, bouton **Inviter**).
 
+### Panneaux du serveur
+- `+panneaux` ouvre les réglages des quatre panneaux : demande de déban (`+appel`), absences du staff (`+absences`), recrutement (`+recrutement`), rôles perso des boosters (`+roleperso`). Chaque page permet d'envoyer le panneau dans un salon et de changer son texte (`{serveur}` met le nom du serveur).
+- Demande de déban : le panneau peut être sur un autre serveur que celui des bans. Il faut « Bannir des membres » sur le serveur concerné pour le choisir et pour accepter une demande.
+- Rôles perso : Discord ne donne pas le nombre de boosts d'un membre. Le bot compte les messages de boost du salon système ; le staff peut autoriser un membre à la main. Les dégradés et les icônes dépendent du niveau de boost du serveur.
+
 ### Alias et recherche de commande
 - Chaque commande peut avoir des alias (ex. `+b` = `+ban`, `+purge` = `+clear`, `+avert` = `+warn`, `+gw` = `+giveaway`, `+fermer` = `+close`). Un alias est remplacé par le nom d'origine avant tous les contrôles : permissions (`+setperm`, `+block`...), cooldown, logs et blocages s'appliquent donc exactement comme pour la commande d'origine.
 - `+search <commande>` affiche l'utilisation, la description, la catégorie, les alias et la permission requise (si définie) d'une commande. Il accepte un nom, un alias ou un mot-clé (`+search purge`, `+search b`, `+search avertir`). Sans correspondance exacte, il propose des commandes proches.

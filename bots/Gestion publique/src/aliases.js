@@ -27,6 +27,11 @@ const ALIASES = {
   // Modération
   ban: ['b', 'bannir'],
   unban: ['ub', 'deban'],
+  appel: ['demandedeban'],
+  absences: ['absence'],
+  recrutement: ['recrute', 'candidatures'],
+  roleperso: ['rolesperso', 'roleboost'],
+  panneaux: ['panneau'],
   kick: ['k', 'expulser'],
   mute: ['tempmute', 'tm', 'timeout'],
   unmute: ['um', 'untimeout'],

@@ -688,6 +688,10 @@ async function onInteraction(interaction) {
     if (interaction.customId?.startsWith('cm_')) return await require('./communaute').onInteraction(interaction);
     if (interaction.customId?.startsWith('st_')) return await require('./staff').onInteraction(interaction);
     if (interaction.customId?.startsWith('ap_')) return await require('./appel').onInteraction(interaction);
+    if (interaction.customId?.startsWith('pnx_')) return await require('./panneaux').onInteraction(interaction);
+    if (interaction.customId?.startsWith('abs_')) return await require('./absences').onInteraction(interaction);
+    if (interaction.customId?.startsWith('rec_')) return await require('./recrutement').onInteraction(interaction);
+    if (interaction.customId?.startsWith('rp_')) return await require('./roleperso').onInteraction(interaction);
     if (interaction.isButton() && interaction.customId.startsWith('inv:')) return await require('./invites').onInteraction(interaction);
 
     if (interaction.isStringSelectMenu() && interaction.customId.startsWith('help_menu:')) {

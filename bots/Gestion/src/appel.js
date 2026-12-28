@@ -1,45 +1,63 @@
-// Appel de ban : un membre banni reçoit en MP un bouton pour contester son ban.
+// Demande de déban : un membre banni conteste, avec le panneau d'un salon ou avec le bouton reçu en MP.
 // Sa demande arrive dans un salon du staff, qui accepte (débannit) ou refuse en un bouton.
-// +appel : panneau de réglage (activer, salon du staff).
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, ChannelType, MessageFlags, PermissionFlagsBits } = require('discord.js');
-const { card, V2, modal, paragraph } = require('./ui');
+// +appel : réglages (salon du staff, serveur concerné, MP au moment du ban).
+const { ActionRowBuilder, ButtonStyle, ChannelSelectMenuBuilder, ChannelType, PermissionFlagsBits, StringSelectMenuBuilder } = require('discord.js');
+const { card, V2, modal, short, paragraph } = require('./ui');
+const { isBotOwner, isBotBuyer } = require('./slash-core');
 const store = require('./store');
+const P = require('./panneaux');
 
 const KEY = 'appeals';
-const DEF = { on: false, channel: null, cases: {} };
-const BLUE = 0x5865F2, RED = 0xED4245, GREEN = 0x57F287;
+const DEF = { on: false, channel: null, target: null, cases: {} };
 const conf = gid => store.get(gid, KEY, DEF);
-const secret = (t, color = RED) => ({ components: [card(color, [t])], flags: V2 | MessageFlags.Ephemeral });
-const btn = (id, label, style = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
+const { secret, btn } = P;
 const recent = new Map(); // `${gid}:${uid}` -> heure du MP, pour ne pas l'envoyer deux fois
 
-// ---------- Réglages ----------
-function panel(guild, note) {
-  const c = conf(guild.id);
-  const rows = [
-    new ActionRowBuilder().addComponents(new ChannelSelectMenuBuilder().setCustomId('ap_chan').setPlaceholder('Salon où arrivent les appels').setChannelTypes(ChannelType.GuildText).setMinValues(1).setMaxValues(1)),
-    new ActionRowBuilder().addComponents(btn('ap_toggle', c.on ? 'Désactiver' : 'Activer', c.on ? ButtonStyle.Danger : ButtonStyle.Success)),
-  ];
-  return card(BLUE, [
-    '## Appels de ban',
-    'Quand un membre est banni, il reçoit en MP un bouton pour contester. Sa demande arrive dans le salon choisi, et le staff accepte ou refuse.',
-    `**État :** ${c.on ? 'activé' : 'désactivé'}\n**Salon :** ${c.channel ? `<#${c.channel}>` : 'aucun'}`,
-    !c.channel ? '-# Choisis un salon pour que les appels arrivent quelque part.' : null,
-    '-# Le MP n’arrive que si le membre accepte les MP du bot. Il est envoyé avant le ban quand celui-ci passe par la commande ban.',
-    note ? `-# ${note}` : null,
-  ], rows);
+// ---------- Réglages (page « Demande de déban » de panneaux.js) ----------
+// Le serveur dont on lève les bans : celui-ci, ou un autre quand le panneau est sur un serveur de déban.
+const targetOf = guild => guild.client.guilds.cache.get(conf(guild.id).target) || guild;
+async function canBan(guild, user) {
+  if (guild.ownerId === user.id || isBotOwner(user) || isBotBuyer(user)) return true;
+  const m = guild.members.cache.get(user.id) || await guild.members.fetch(user.id).catch(() => null);
+  return !!m?.permissions.has(PermissionFlagsBits.BanMembers);
+}
+// Seulement les serveurs où cette personne peut bannir : les autres serveurs du bot ne la regardent pas.
+async function targets(guild, user) {
+  const all = [...guild.client.guilds.cache.values()].filter(g => g.id !== guild.id);
+  const near = all.length > 30 ? all.filter(g => g.ownerId === user.id || g.members.cache.has(user.id)) : all;
+  const ok = await Promise.all(near.map(g => canBan(g, user)));
+  return near.filter((g, n) => ok[n]).slice(0, 24);
 }
 
-const isAdmin = i => i.memberPermissions?.has(PermissionFlagsBits.ManageGuild);
-
-async function command(i) {
-  if (!isAdmin(i)) return i.reply(secret('Il faut la permission « Gérer le serveur ».'));
-  return i.reply({ components: [panel(i.guild)], flags: V2 });
+async function settings(guild, user) {
+  const c = conf(guild.id), target = targetOf(guild), others = await targets(guild, user);
+  const waiting = Object.values(c.cases).filter(k => !k.state).length;
+  return {
+    lines: [
+      'Un membre banni conteste son ban, avec le panneau ou avec le bouton reçu en MP. Sa demande arrive dans le salon choisi, et le staff accepte (le ban est levé) ou refuse.',
+      `**Salon des demandes :** ${c.channel ? `<#${c.channel}>` : 'aucun, choisis-en un'}\n**Bans concernés :** ${target.id === guild.id ? 'ce serveur' : target.name}\n**MP au moment du ban :** ${c.on ? 'activé' : 'désactivé'}\n**Demandes en attente :** ${waiting}`,
+      '-# Un membre banni ne voit plus ce serveur : mets le panneau sur un serveur de déban et choisis ici le serveur concerné, ou active le MP.',
+    ],
+    rows: [
+      new ChannelSelectMenuBuilder().setCustomId('ap_chan').setPlaceholder('Salon où arrivent les demandes').setChannelTypes(ChannelType.GuildText).setMinValues(1).setMaxValues(1),
+      ...(others.length ? [new StringSelectMenuBuilder().setCustomId('ap_target').setPlaceholder('Serveur dont les bans sont levés').addOptions(
+        { label: 'Ce serveur', value: 'here', default: target.id === guild.id },
+        ...others.map(g => ({ label: g.name.slice(0, 100), value: g.id, default: g.id === target.id })))] : []),
+    ],
+    actions: [['dm', c.on ? 'Désactiver le MP au moment du ban' : 'Activer le MP au moment du ban', 'Le banni reçoit un bouton pour contester']],
+  };
 }
+async function action(i, what) {
+  if (what !== 'dm') return;
+  const c = conf(i.guildId);
+  c.on = !c.on; store.save();
+  return P.back(i, 'deban', c.on ? 'MP activé.' : 'MP désactivé.');
+}
+const command = i => P.open(i, 'deban');
 
 // ---------- MP au banni ----------
 function dmCard(guild, reason, can) {
-  return card(RED, [
+  return card(null, [
     `## Banni de ${guild.name}`,
     `**Raison :** ${reason || 'Aucune raison'}`,
     can ? 'Si tu penses que c’est une erreur, tu peux contester ce ban. Le staff lira ta demande.' : null,
@@ -68,79 +86,96 @@ async function onBanAdd(ban) {
 }
 
 // ---------- Demande et décision ----------
-function staffCard(gid, uid, text, state) {
-  const c = conf(gid).cases[uid] || {};
-  const rows = state ? [] : [new ActionRowBuilder().addComponents(
+function staffCard(client, gid, uid, done) {
+  const k = conf(gid).cases[uid] || {};
+  const srv = k.srv && k.srv !== gid ? client.guilds.cache.get(k.srv) : null;
+  return card(null, [
+    `## ${P.emo(client, `${P.GAVEL} Nouvelle demande de déban`)}`,
+    `**Utilisateur :** ${P.who(uid)}\n**Raison du ban :** ${k.reason || 'Aucune raison'}`,
+    k.real && k.real !== k.reason ? `**Raison notée au moment du ban :** ${k.real}` : null,
+    srv ? `**Serveur :** ${srv.name}` : null,
+    `\n**Explications :**\n${k.text}`,
+    done ? '-' : null,
+    done ? `-# ${k.state === 'yes' ? 'Demande acceptée, ban levé' : 'Demande refusée'} par <@${k.by}>.` : null,
+  ], done ? [] : [new ActionRowBuilder().addComponents(
     btn(`ap_yes:${gid}:${uid}`, 'Accepter et débannir', ButtonStyle.Success),
-    btn(`ap_no:${gid}:${uid}`, 'Refuser', ButtonStyle.Danger))];
-  return card(state === 'yes' ? GREEN : state === 'no' ? RED : BLUE, [
-    '## Appel de ban',
-    `**Membre :** <@${uid}> (${uid})`,
-    c.reason ? `**Raison du ban :** ${c.reason}` : null,
-    `**Sa demande :**\n${text}`,
-    state ? `-# ${state === 'yes' ? 'Accepté' : 'Refusé'} par <@${c.by}>.` : null,
-  ], rows);
+    btn(`ap_no:${gid}:${uid}`, 'Refuser', ButtonStyle.Danger))]);
 }
 
 async function onInteraction(i) {
   const [id, gid, uid] = i.customId.split(':');
 
-  if (id === 'ap_chan' || id === 'ap_toggle') {
-    if (!isAdmin(i)) return i.reply(secret('Il faut la permission « Gérer le serveur ».'));
+  if (id === 'ap_chan' || id === 'ap_target') {
+    if (!P.isAdmin(i)) return i.reply(secret(P.NEED));
     const c = conf(i.guildId);
-    let note;
-    if (id === 'ap_chan') { c.channel = i.values?.[0] || null; note = 'Salon enregistré.'; }
-    else { c.on = !c.on; note = c.on ? 'Appels activés.' : 'Appels désactivés.'; }
+    if (id === 'ap_chan') c.channel = i.values?.[0] || null;
+    else if (i.values[0] === 'here') c.target = null;
+    else {
+      const g = i.client.guilds.cache.get(i.values[0]);
+      if (!g || !(await canBan(g, i.user))) return i.reply(secret('Il faut la permission « Bannir des membres » sur ce serveur-là.'));
+      c.target = g.id;
+    }
     store.save();
-    return i.update({ components: [panel(i.guild, note)], flags: V2 });
+    return P.back(i, 'deban', id === 'ap_chan' ? 'Salon enregistré.' : 'Serveur enregistré.');
   }
 
-  const guild = i.client.guilds.cache.get(gid);
+  // Bouton du panneau (ap_ask) : le serveur est celui du panneau. Bouton du MP (ap_open) : le serveur du ban.
+  const guild = id === 'ap_ask' ? i.guild : i.client.guilds.cache.get(gid);
   if (!guild) return i.reply(secret('Je ne suis plus sur ce serveur.'));
-  const c = conf(gid);
+  const c = conf(guild.id);
 
-  if (id === 'ap_open') {
-    if (!c.on || !c.channel) return i.reply(secret('Les appels sont fermés sur ce serveur.'));
-    const prev = c.cases[i.user.id];
-    if (prev) return i.reply(secret(prev.state ? `Ton appel a déjà été ${prev.state === 'yes' ? 'accepté' : 'refusé'}.` : 'Ton appel est déjà envoyé, le staff va le lire.', BLUE));
-    if (!(await guild.bans.fetch(i.user.id).catch(() => null))) return i.reply(secret('Tu n’es plus banni de ce serveur.', BLUE));
-    return i.showModal(modal(`ap_send:${gid}`, 'Contester mon ban', [
-      ['Pourquoi lever ton ban ?', paragraph('why', true, { min: 20, max: 1500, placeholder: 'Explique ce qui s’est passé et pourquoi tu mérites une seconde chance.' })],
+  if (id === 'ap_ask' || id === 'ap_open') {
+    const dm = id === 'ap_open', srv = dm ? guild : targetOf(guild);
+    if (!c.channel || (dm && !c.on)) return i.reply(secret('Les demandes de déban ne sont pas ouvertes pour le moment.'));
+    if (!dm && c.target && srv.id !== c.target) return i.reply(secret('Je ne suis plus sur le serveur concerné. Préviens le staff.'));
+    const later = P.wait(c.cases[i.user.id], 'demande');
+    if (later) return i.reply(secret(later));
+    const ban = await srv.bans.fetch(i.user.id).catch(() => null);
+    if (!ban && (dm || srv.id !== guild.id)) return i.reply(secret(`Tu n’es pas banni de **${srv.name}**.`));
+    return i.showModal(modal(`ap_send:${guild.id}:${srv.id}`, 'Demande de déban', [
+      ['Raison du ban', short('reason', true, { max: 200, value: ban?.reason?.slice(0, 200), placeholder: 'Pourquoi as-tu été banni ?' })],
+      ['Explications', paragraph('why', true, { min: 10, max: 1500, placeholder: 'Explique ce qui s’est passé et pourquoi lever ton ban.' })],
     ]));
   }
 
   if (id === 'ap_send') {
-    if (c.cases[i.user.id]) return i.reply(secret('Ton appel est déjà envoyé.', BLUE));
+    const later = P.wait(c.cases[i.user.id], 'demande');
+    if (later) return i.reply(secret(later));
     const ch = guild.channels.cache.get(c.channel);
-    if (!ch) return i.reply(secret('Le salon des appels n’existe plus. Contacte le staff autrement.'));
-    const text = i.fields.getTextInputValue('why').trim();
-    const ban = await guild.bans.fetch(i.user.id).catch(() => null);
-    c.cases[i.user.id] = { text, reason: ban?.reason || null, at: Date.now() };
-    const msg = await ch.send({ components: [staffCard(gid, i.user.id, text)], flags: V2, allowedMentions: { parse: [] } }).catch(() => null);
-    if (!msg) { delete c.cases[i.user.id]; store.save(); return i.reply(secret('Je n’arrive pas à écrire dans le salon des appels.')); }
+    if (!ch) return i.reply(secret('Le salon des demandes n’existe plus. Contacte le staff autrement.'));
+    const val = f => i.fields.getTextInputValue(f).trim();
+    const k = c.cases[i.user.id] = { text: val('why'), reason: val('reason'), srv: uid || guild.id, at: Date.now() };
+    const ban = await i.client.guilds.cache.get(k.srv)?.bans.fetch(i.user.id).catch(() => null);
+    if (ban?.reason) k.real = ban.reason.slice(0, 500);
+    const sent = await ch.send({ components: [staffCard(i.client, guild.id, i.user.id)], flags: V2, allowedMentions: P.NONE }).catch(() => null);
+    if (!sent) { delete c.cases[i.user.id]; store.save(); return i.reply(secret('Je n’arrive pas à écrire dans le salon des demandes. Préviens le staff.')); }
+    k.msg = sent.id;
     store.save();
-    return i.reply({ components: [card(GREEN, ['## Appel envoyé', `Ta demande est arrivée chez le staff de **${guild.name}**. Tu recevras la réponse ici.`])], flags: V2 });
+    return i.reply(secret('## Demande envoyée', `Ta demande est arrivée chez le staff de **${guild.name}**. Tu recevras la réponse en MP, si tes messages privés sont ouverts.`));
   }
 
   if (id === 'ap_yes' || id === 'ap_no') {
-    if (!i.memberPermissions?.has(PermissionFlagsBits.BanMembers)) return i.reply(secret('Il faut la permission « Bannir des membres ».'));
-    const k = c.cases[uid];
-    if (!k) return i.reply(secret('Cet appel n’existe plus.'));
-    if (k.state) return i.reply(secret('Cet appel a déjà reçu une réponse.', BLUE));
+    const k = c.cases[uid], srv = k && i.client.guilds.cache.get(k.srv || gid);
+    if (!k || (k.msg && i.message && k.msg !== i.message.id)) return i.reply(secret('Cette demande n’existe plus, ou ce membre en a envoyé une plus récente.'));
+    if (!srv) return i.reply(secret('Je ne suis plus sur le serveur concerné.'));
+    if (!(srv.id === i.guildId ? i.memberPermissions?.has(PermissionFlagsBits.BanMembers) : await canBan(srv, i.user))) return i.reply(secret(`Il faut la permission « Bannir des membres »${srv.id === i.guildId ? '' : ` sur **${srv.name}**`}.`));
+    if (k.state) return i.reply(secret('Cette demande a déjà reçu une réponse.'));
     const yes = id === 'ap_yes';
+    k.state = yes ? 'yes' : 'no'; k.by = i.user.id; k.done = Date.now(); // noté avant d'attendre : deux clics ne comptent qu'une fois
     if (yes) {
-      const ok = await guild.bans.remove(uid, `Appel accepté par ${i.user.tag}`).then(() => true).catch(e => e?.code === 10026);
-      if (!ok) return i.reply(secret('Je n’arrive pas à débannir ce membre (permission « Bannir des membres » ?).'));
+      const why = await srv.bans.remove(uid, `Demande de déban acceptée par ${i.user.tag}`).then(() => null, e => (e?.code === 10026 ? null : globalThis.__glowWhy?.(e) || 'Discord a refusé.'));
+      if (why) { k.state = undefined; k.done = undefined; return i.reply(secret(`Je n’arrive pas à débannir ce membre. ${why}`)); }
     }
-    k.state = yes ? 'yes' : 'no'; k.by = i.user.id;
     store.save();
     const user = await i.client.users.fetch(uid).catch(() => null);
-    await user?.send({ components: [card(yes ? GREEN : RED, [
-      yes ? '## Appel accepté' : '## Appel refusé',
-      yes ? `Ton ban de **${guild.name}** est levé. Tu peux revenir sur le serveur.` : `Le staff de **${guild.name}** a refusé de lever ton ban.`,
+    await user?.send({ components: [card(null, [
+      yes ? '## Demande de déban acceptée' : '## Demande de déban refusée',
+      yes ? `Ton ban de **${srv.name}** est levé. Tu peux revenir sur le serveur.` : `Le staff de **${srv.name}** a refusé de lever ton ban. Tu pourras refaire une demande dans 7 jours.`,
     ])], flags: V2 }).catch(() => {});
-    return i.update({ components: [staffCard(gid, uid, k.text, k.state)], flags: V2, allowedMentions: { parse: [] } });
+    const done = staffCard(i.client, gid, uid, true);
+    delete k.text; delete k.real; // la carte garde le texte, inutile de le garder en double
+    return i.update({ components: [done], flags: V2, allowedMentions: P.NONE });
   }
 }
 
-module.exports = { command, notify, onBanAdd, onInteraction };
+module.exports = { command, notify, onBanAdd, onInteraction, settings, action };

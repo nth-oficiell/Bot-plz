@@ -46,9 +46,17 @@ defs.ban = {
   }
 };
 
-// +appel : réglages des appels de ban (le banni conteste en MP, le staff répond en un bouton).
-defs.appel = { name: 'appel', description: 'Régler les appels de ban', category: 'moderation', perms: P.ManageGuild,
+// Les panneaux du serveur : un réglage chacun, et +panneaux pour passer de l'un à l'autre.
+defs.appel = { name: 'appel', description: 'Régler les demandes de déban', category: 'moderation', perms: P.ManageGuild,
   execute: i => require('../appel').command(i) };
+defs.absences = { name: 'absences', description: 'Régler le panneau des absences du staff', category: 'moderation', perms: P.ManageGuild,
+  execute: i => require('../absences').command(i) };
+defs.recrutement = { name: 'recrutement', description: 'Régler le panneau de recrutement du staff', category: 'moderation', perms: P.ManageGuild,
+  execute: i => require('../recrutement').command(i) };
+defs.roleperso = { name: 'roleperso', description: 'Régler les rôles perso des boosters', category: 'utilitaires', perms: P.ManageGuild,
+  execute: i => require('../roleperso').command(i) };
+defs.panneaux = { name: 'panneaux', description: 'Demande de déban, absences, recrutement, rôles perso', category: 'utilitaires', perms: P.ManageGuild,
+  execute: i => require('../panneaux').open(i) };
 
 defs.unban = {
   name: 'unban',
