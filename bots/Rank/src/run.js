@@ -82,7 +82,7 @@ function slash(name) {
       if (f.name === 'categorie') list = cats.map(x => [x.name, x.id]);
       else {
         const picked = ranks.findCat(i.guild.id, i.options.getString('categorie') || ''), from = picked ? cats.filter(x => x === picked) : cats;
-        list = from.flatMap(x => [...x.roles].slice(0, give ? ranks.cap(i.member, x, ok) + 1 : undefined).reverse().map(r => [picked ? ranks.roleName(i.guild, r) : `${ranks.roleName(i.guild, r)} (${x.name})`, r]));
+        list = from.flatMap(x => (give ? ranks.allowed(i.member, x, ok) : [...x.roles]).reverse().map(r => [picked ? ranks.roleName(i.guild, r) : `${ranks.roleName(i.guild, r)} (${x.name})`, r]));
       }
       return i.respond(list.filter(([n]) => ranks.flat(n).includes(q)).slice(0, 25).map(([n, value]) => ({ name: ui.short(n, 100), value })));
     },
@@ -205,6 +205,21 @@ async function interaction(i) {
       case 'all': case 'mng': reglages.setPeople(guild, act === 'all' ? 'all' : 'managers', i.values); return ecrans.people(guild, by, 'Accès enregistrés.');
     }
     if (!c) return ecrans.config(guild, by, 'Cette catégorie n’existe plus.');
+    // Les réglages d'un rang : b = le rang, x = la catégorie des rangs qu'il peut donner.
+    if (['pick', 'rup', 'rdn', 'can', 'cans', 'add', 'rem'].includes(act)) {
+      const role = b || i.values[0];
+      if (!c.roles.includes(role)) return ecrans.category(guild, by, c, 'Ce rang n’est plus dans la catégorie.');
+      const other = ranks.cat(gid, act === 'cans' ? i.values[0] : x);
+      if ((act === 'can' || act === 'cans') && !other) return ecrans.rang(guild, by, c, role, 'Cette catégorie n’existe plus.');
+      if (act === 'cans') return ecrans.can(guild, by, c, role, other);
+      if (act === 'can') {
+        const said = problems(reglages.setCan(guild, i.member, c, role, other, [...i.values])) || 'Enregistré.';
+        return other === c ? ecrans.rang(guild, by, c, role, said) : ecrans.can(guild, by, c, role, other, said);
+      }
+      if (act === 'add' || act === 'rem') return ecrans.rang(guild, by, c, role, problems(reglages.setExtra(guild, i.member, c, role, act === 'add' ? 'add' : 'del', [...i.values])) || 'Rôles enregistrés, pour les prochains changements de rang.');
+      if (act !== 'pick') { reglages.moveRole(c, role, c.roles.indexOf(role) + (act === 'rup' ? 1 : -1)); annonces.refresh(guild); }
+      return ecrans.rang(guild, by, c, role);
+    }
     const back = said => { annonces.refresh(guild); return ecrans.category(guild, by, c, said); };
     switch (act) {
       case 'ren': { const bad = reglages.rename(gid, c, field('n')); reglages.describe(c, field('d')); return back(bad || 'Nom et description enregistrés.'); }
@@ -213,8 +228,6 @@ async function interaction(i) {
       case 'acc': reglages.setAccess(guild, c, [...i.values]); return back('Accès enregistrés.');
       case 'keep': c.keep = i.values[0] === '1'; store.save(); return back('Enregistré, pour les prochains changements de rang.');
       case 'cup': reglages.move(gid, c, g.cats.indexOf(c) - 1); return back();
-      case 'pick': return ecrans.place(guild, by, c, i.values[0]);
-      case 'rup': case 'rdn': reglages.moveRole(c, b, c.roles.indexOf(b) + (act === 'rup' ? 1 : -1)); annonces.refresh(guild); return ecrans.place(guild, by, c, b);
       case 'lim': return ecrans.limit(guild, by, c, i.values[0]);
       case 'max': if (c.acc.some(p => p.id === b)) reglages.grant(guild, c, b, i.values[0] === '*' ? null : i.values[0]); return ecrans.limit(guild, by, c, b);
       case 'del': return ecrans.confirm(guild, by, c);

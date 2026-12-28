@@ -368,6 +368,14 @@ test('Rank : les catégories se règlent aussi sur le site, sans perdre l’ordr
   const avant = JSON.stringify(g.cats), [x, y] = lu();
   for (const faux of [[{ ...x, roles: [bots] }, y], [{ ...x, roles: [haut] }, y], [{ ...x, roles: [a] }, y], [{ ...x, name: 'animation' }, y], [{ ...x, base: [a] }, y]]) await assert.rejects(save({ 'rk.cats': faux }), e => e.status === 400);
   assert.equal(JSON.stringify(g.cats), avant);
+  // Les réglages de chaque rang : ce qu'il peut donner, et ses rôles en plus.
+  const membre = '300000000000000021', regles = () => reglages.getGuildSettings(sub, runner, guild.id).sections.find(z => z.id === 'rankrules').fields[0].value;
+  await save({ 'rk.ranks': [{ role: c, can: [a, b], add: [membre], del: [] }] });
+  assert.deepEqual(regles(), [{ _id: c, role: c, can: [a, b], add: [membre], del: [] }]);
+  const rk = JSON.stringify(g.cats), [k] = regles();
+  for (const faux of [[{ ...k, add: [a] }], [{ ...k, del: [a] }], [{ ...k, del: [membre] }], [{ ...k, add: [bots] }], [k, { ...k, _id: undefined }]]) await assert.rejects(save({ 'rk.ranks': faux }), e => e.status === 400);
+  await assert.rejects(save({ 'rk.cats': [{ ...x, roles: [membre] }, y] }), e => e.status === 400);
+  assert.equal(JSON.stringify(g.cats), rk);
   await save({ 'rk.cats': [y] });
   assert.equal(g.cats.length, 1);
 });

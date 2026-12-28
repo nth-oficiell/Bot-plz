@@ -1,5 +1,6 @@
 // Les données du bot, par serveur, dans data/rank.json.
-//   cats  : [{ id, name, desc, roles: [du plus bas au plus haut], base: [rôles donnés avec chaque rang], keep, acc: [{ id, max }] }]
+//   cats  : [{ id, name, desc, roles: [du plus bas au plus haut], base: [rôles donnés avec chaque rang], keep, acc: [{ id, max }], rk }]
+//           rk : { <rôle d'un rang>: { add: [rôles donnés avec lui], del: [rôles enlevés avec lui], can: [rangs qu'il peut donner, de toutes les catégories] } }
 //   all   : rôles et membres qui peuvent utiliser /rank dans toutes les catégories
 //   managers : rôles et membres qui peuvent aussi régler le bot
 //   temp  : rangs temporaires en cours ; hist : derniers changements
@@ -25,7 +26,7 @@ function load() {
 }
 function get(gid) {
   const all = load(), g = (all[gid] ||= fresh());
-  if (!ready.has(g)) { for (const [k, v] of Object.entries(fresh())) g[k] ??= v; ready.add(g); }
+  if (!ready.has(g)) { for (const [k, v] of Object.entries(fresh())) g[k] ??= v; for (const c of g.cats) c.rk ??= {}; ready.add(g); }
   return g;
 }
 function write() {

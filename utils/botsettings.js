@@ -769,6 +769,7 @@ const GUILD_ADAPTERS = {
     load: dir => ({ store: req(dir, 'src/store.js'), set: req(dir, 'src/reglages.js'), ann: req(dir, 'src/annonces.js'), ranks: req(dir, 'src/ranks.js') }),
     sections(m, guild) {
       const g = m.store.get(guild.id), isRole = id => guild.roles.cache.has(id), users = ids => ids.filter(id => !isRole(id));
+      const all = g.cats.flatMap(c => [...c.roles].reverse().filter(isRole).map(id => ({ value: id, label: `${guild.roles.cache.get(id).name} (${c.name})` })));
       const who = (key, label, ids, hint) => [
         { key: `${key}Roles`, label: `${label} : rôles`, type: 'roles', maxItems: 25, value: ids.filter(isRole), hint },
         { key: `${key}Users`, label: `${label} : membres`, type: 'lines', format: 'id', maxItems: 25, maxLength: 22, value: users(ids), hint: 'Identifiants Discord, un par ligne.' },
@@ -789,7 +790,20 @@ const GUILD_ADAPTERS = {
             { key: 'keep', label: 'Garder les rangs du dessous', type: 'bool', value: false },
           ],
         }],
-      }, {
+      }, ...(all.length ? [{
+        id: 'rankrules', group: 'Rangs', title: 'Réglages d’un rang',
+        desc: 'Les rangs qu’il peut donner, et les rôles ajoutés ou enlevés avec lui. Un nouveau rang apparaît ici après l’enregistrement de sa catégorie.',
+        fields: [{
+          key: 'rk.ranks', label: 'Rangs réglés', type: 'list', maxItems: 100, itemLabel: 'Rang', addLabel: 'Régler un rang',
+          value: g.cats.flatMap(c => c.roles.filter(id => isRole(id) && c.rk[id]).map(id => ({ _id: id, role: id, can: [...c.rk[id].can], add: c.rk[id].add.filter(isRole), del: c.rk[id].del.filter(isRole) }))),
+          fields: [
+            { key: 'role', label: 'Rang', type: 'select', options: all, value: all[0].value },
+            { key: 'can', label: 'Rangs qu’il peut donner', type: 'choices', options: all, value: [] },
+            { key: 'add', label: 'Rôles ajoutés avec ce rang', type: 'roles', maxItems: m.set.EXTRA, value: [], hint: 'Ils partent quand le membre quitte ce rang.' },
+            { key: 'del', label: 'Rôles enlevés avec ce rang', type: 'roles', maxItems: m.set.EXTRA, value: [], hint: 'Ils ne reviennent pas tout seuls.' },
+          ],
+        }],
+      }] : []), {
         id: 'rankaccess', group: 'Rangs', title: 'Accès généraux',
         desc: 'Le propriétaire du serveur, les administrateurs et les owners du bot ont déjà tous les droits.',
         fields: [...who('rk.all', 'Toutes les catégories', g.all, 'Peuvent utiliser /rank partout.'), ...who('rk.managers', 'Gérants', g.managers, 'Règlent aussi les catégories, les rôles et les accès.')],
@@ -807,23 +821,30 @@ const GUILD_ADAPTERS = {
     },
     save(m, guild, v) {
       const g = m.store.get(guild.id);
-      if ('rk.cats' in v) {
-        // Tout est vérifié avant de changer quoi que ce soit.
-        const names = v['rk.cats'].map(x => m.ranks.flat(x.name)), top = guild.members.me.roles.highest.position, used = new Map();
+      // Tout est vérifié avant de changer quoi que ce soit.
+      if ('rk.cats' in v || 'rk.ranks' in v) {
+        const cats = v['rk.cats'] || g.cats, names = cats.map(x => m.ranks.flat(x.name)), top = guild.members.me.roles.highest.position, used = new Map();
+        const nom = id => `« ${guild.roles.cache.get(id)?.name || 'rôle supprimé'} »`, old = g.cats.flatMap(c => Object.entries(c.rk).map(([role, k]) => ({ role, ...k })));
         if (new Set(names).size !== names.length) throw fail(400, 'Deux catégories ont le même nom.');
-        for (const x of v['rk.cats']) for (const id of x.roles) {
-          if (used.has(id)) throw fail(400, `Le rôle « ${guild.roles.cache.get(id).name} » est un rang deux fois : ${used.get(id)} et ${x.name}.`);
-          used.set(id, x.name);
+        for (const x of cats) for (const id of x.roles) {
+          if (used.has(id)) throw fail(400, `Le rôle ${nom(id)} est un rang deux fois : ${used.get(id).name} et ${x.name}.`);
+          used.set(id, x);
         }
-        const before = new Set(g.cats.flatMap(c => [...c.roles, ...c.base]));
-        for (const x of v['rk.cats']) {
-          for (const id of [...x.roles, ...x.base]) {
-            const r = guild.roles.cache.get(id);
-            if (!before.has(id) && (r.managed || r.position >= top)) throw fail(400, `Le bot ne peut pas donner le rôle « ${r.name} »${r.managed ? ' : il appartient à un bot ou aux boosts' : ' : place le rôle du bot au-dessus'}.`);
-          }
-          const both = x.base.find(id => used.has(id));
-          if (both) throw fail(400, `Le rôle « ${guild.roles.cache.get(both).name} » ne peut pas être à la fois un rang et un rôle commun.`);
+        const rules = (v['rk.ranks'] || old).filter(k => used.has(k.role)), before = new Set([...g.cats.flatMap(c => [...c.roles, ...c.base]), ...old.flatMap(k => [...k.add, ...k.del])]);
+        if (new Set(rules.map(k => k.role)).size !== rules.length) throw fail(400, 'Le même rang est réglé deux fois.');
+        for (const id of [...cats.flatMap(x => [...x.roles, ...x.base]), ...rules.flatMap(k => [...k.add, ...k.del])]) {
+          const r = guild.roles.cache.get(id);
+          if (r && !before.has(id) && (r.managed || r.position >= top)) throw fail(400, `Le bot ne peut pas donner ou enlever le rôle ${nom(id)}${r.managed ? ' : il appartient à un bot ou aux boosts' : ' : place le rôle du bot au-dessus'}.`);
         }
+        const both = [...cats.flatMap(x => x.base), ...rules.flatMap(k => k.add)].find(id => used.has(id));
+        if (both) throw fail(400, `Le rôle ${nom(both)} est déjà un rang : il ne peut pas être donné avec un autre.`);
+        if (v['rk.ranks']) for (const k of rules) {
+          const twice = k.del.find(id => k.add.includes(id) || used.get(k.role).base.includes(id)), own = k.del.find(id => used.get(k.role).roles.includes(id));
+          if (twice) throw fail(400, `Avec le rang ${nom(k.role)}, le rôle ${nom(twice)} est à la fois donné et enlevé.`);
+          if (own) throw fail(400, `Le rôle ${nom(own)} est un rang de la même catégorie : il est déjà remplacé tout seul.`);
+        }
+      }
+      if ('rk.cats' in v) {
         const kept = new Set(v['rk.cats'].map(x => x._id));
         for (const c of [...g.cats]) if (!kept.has(c.id)) m.set.remove(guild.id, c);
         // Les noms d'abord mis de côté : deux catégories peuvent échanger le leur.
@@ -831,13 +852,17 @@ const GUILD_ADAPTERS = {
         const pairs = v['rk.cats'].map(x => { const c = g.cats.find(y => y.id === x._id); if (c) { m.set.rename(guild.id, c, x.name); m.set.describe(c, x.desc); return [c, x]; } return [m.set.create(guild.id, x.name, x.desc).c, x]; });
         g.cats = pairs.map(([c]) => c);
         // Tout ce qui part d'abord, pour qu'un rôle puisse changer de catégorie.
-        for (const [c, x] of pairs) { for (const id of [...c.roles]) if (!x.roles.includes(id)) m.set.dropRole(c, id); c.base = c.base.filter(id => x.base.includes(id)); }
+        for (const [c, x] of pairs) { for (const id of [...c.roles]) if (!x.roles.includes(id)) m.set.dropRole(guild.id, c, id); c.base = c.base.filter(id => x.base.includes(id)); }
         for (const [c, x] of pairs) {
           m.set.setRoles(guild, null, c, x.roles);
           m.set.setBase(guild, null, c, x.base);
           m.set.setAccess(guild, c, [...x.acc, ...x.users]);
           c.keep = x.keep;
         }
+      }
+      if (v['rk.ranks']) for (const c of g.cats) for (const id of c.roles) {
+        const k = v['rk.ranks'].find(x => x.role === id);
+        m.set.edit(c, id, { add: k?.add || [], del: k?.del || [], can: (k?.can || []).filter(x => g.cats.some(y => y.roles.includes(x))) });
       }
       for (const key of ['all', 'managers']) {
         const r = v[`rk.${key}Roles`], u = v[`rk.${key}Users`];
