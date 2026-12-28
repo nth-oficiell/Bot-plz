@@ -19,6 +19,11 @@ Au démarrage, le manager n'enregistre que `/mybot` en slash : les anciennes com
 `+help`, `+onepage`, `+search`, `+ping`, `+botinfo`, `+uptime`, `+serverinfo`, `+membercount`, `+userinfo`, `+avatar`, `+banner`, `+roleinfo`, `+channelinfo`, `+roles`, `+emojis`, `+boosters`, `+inviteinfo`, `+support`, `+botinvite`.
 Commande slash : `/mybot` (nom du bot, numéro, abonnement et temps restant, bouton **Inviter**).
 
+### Tout régler d'un coup
+- `+setupall` (administrateurs) : tu donnes le nom du serveur et tu dis si tes salons sont déjà faits. Le bot retrouve tes salons, catégories et rôles d'après leurs noms, montre son plan, puis règle les tickets, les logs, la bienvenue et les départs, compteurs, les vocaux temporaires, les niveaux, les classements et les panneaux. Il crée ce qui manque.
+- Ce qui est déjà réglé ne change pas, et on peut décocher ce qu'on ne veut pas ou choisir les rôles du staff. « Tout annuler » supprime ce qui a été créé et remet les anciens réglages, pendant une heure.
+- Les protections qui sanctionnent (anti-raid, anti-liens) ne sont jamais allumées toutes seules.
+
 ### Panneaux du serveur
 - `+panneaux` ouvre les réglages des quatre panneaux : demande de déban (`+appel`), absences du staff (`+absences`), recrutement (`+recrutement`), rôles perso des boosters (`+roleperso`). Chaque page permet d'envoyer le panneau dans un salon et de changer son texte. `{serveur}` met le nom du serveur, que « Choisir le nom du serveur » remplace par celui que tu veux.
 - « Créer la configuration » crée les salons du panneau (dans une catégorie « Panneaux »), le rôle « Absent » pour les absences, règle tout et envoie le panneau. Un second clic ne crée que ce qui manque.
