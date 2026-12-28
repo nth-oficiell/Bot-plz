@@ -149,8 +149,9 @@ function scan(guild, { ai = null, fix = {} } = {}) {
   // Le staff, c'est aussi ceux qui voient les salons cachés du staff, des logs et des tickets, quel que soit le nom du rôle.
   const secret = [...text, ...cats].filter(c => !open(c) && /\bstaff\b|\bmodo|moderat|\blogs?\b|ticket|\badmin/.test(`${nameOf.get(c.id)} ${under(c)}`));
   const inside = roles.filter(r => r !== member && r !== audience && !r.permissions.has(F.Administrator) && secret.length > 1 && secret.reduce((n, c) => n + sees(r, c), 0) >= Math.max(2, secret.length / 2)).map(r => r.id);
-  // L'IA peut écarter un rôle trouvé seulement par son nom, et en ajouter un s'il ressemble vraiment à un rôle d'équipe.
-  const said = (ai?.staff || []).map(id => roles.find(r => r.id === id)).filter(r => r && r !== member && r !== audience && !r.permissions.has(F.Administrator) && (r.hoist || r.permissions.any([...MOD, F.MoveMembers, F.MuteMembers, F.ManageRoles, F.ManageChannels]) || secret.some(c => sees(r, c)))).map(r => r.id);
+  // L'IA peut écarter un rôle trouvé seulement par son nom, et en ajouter un s'il a un pouvoir de staff ou voit ses salons.
+  // Être affiché à part ne prouve rien : un rôle VIP ou Booster l'est aussi, et le staff lit les tickets.
+  const said = (ai?.staff || []).map(id => roles.find(r => r.id === id)).filter(r => r && r !== member && r !== audience && !r.permissions.has(F.Administrator) && (r.permissions.any([...MOD, F.MoveMembers, F.MuteMembers, F.ManageRoles, F.ManageChannels]) || secret.some(c => sees(r, c)))).map(r => r.id);
   const named = said.length ? byName.filter(id => ai.staff.includes(id)) : byName;
   const bots = guild.members.cache.filter(m => m.user.bot && m.id !== guild.client.user.id);
   const rivals = Object.fromEntries(Object.entries(RIVALS).map(([k, re]) => [k, bots.find(m => re.test(plain(m.user.username)))]).filter(x => x[1]));
