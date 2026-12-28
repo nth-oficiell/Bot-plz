@@ -845,10 +845,18 @@ test('Rank : un rang temporaire rend l’ancien rang, et le réglage « garder l
   const ch = w.salon(903);
   assert.match((await w.clic(boss, `rk:board:${boss.id}`, { values: [ch.id] })).t, /envoyée/);
   assert.match(ch.sent[0], /Super Modo|<@&/);
-  charge(w.dir, 'events/roleDelete.js').execute({ id: r.modo, guild: w.g });
-  assert.deepEqual(c.roles, [r.helper, r.chef]);
-  await w.M('annonces').update(w.g);
-  assert.equal(ch.edits.length, 1);
+  const vrai = globalThis.setTimeout, delais = [];
+  globalThis.setTimeout = (f, ms) => { if (ms === 4000) delais.push(f); return { unref() {} }; };
+  try {
+    charge(w.dir, 'events/roleDelete.js').execute({ id: r.modo, guild: w.g });
+    assert.deepEqual(c.roles, [r.helper, r.chef]);
+    await delais.shift()();
+    assert.equal(ch.edits.length, 1);
+    // Les commandes de réglage la mettent à jour aussi, pas seulement le panneau.
+    for (const s of ['renommer Modération Modos', 'renommer Modos Modération']) { await w.dit(boss, `R?categorie ${s}`); assert.equal(delais.length, 1, s); delais.shift()(); }
+    await w.dit(boss, `R?role place Modération <@&${r.helper}> 2`); assert.equal(delais.length, 1); delais.shift()();
+  } finally { globalThis.setTimeout = vrai; }
+  assert.equal(c.roles[1], r.helper);
   // Rien ne se perd à l'arrêt.
   S.flush();
   assert.equal(JSON.parse(require('fs').readFileSync(path.join(w.dir, 'data/rank.json'), 'utf8'))[w.g.id].cats[0].name, 'Modération');

@@ -24,7 +24,12 @@ const def = (name, o) => {
   C[name] = { name, alias: [], opts: [], ...o };
   for (const a of [name, ...C[name].alias]) ALIASES[a] = name;
 };
-const done = (ctx, error, text) => (error ? ui.note(error) : ui.note(text));
+// Un réglage fait par commande : la liste du staff affichée dans un salon suit.
+function done(ctx, error, text) {
+  if (error) return ui.note(error);
+  annonces.refresh(ctx.guild);
+  return ui.note(text);
+}
 
 // ---------- Donner un rang ----------
 // La catégorie visée : celle donnée, sinon la seule possible. Renvoie { c } ou { error }.
