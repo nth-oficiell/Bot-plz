@@ -4,6 +4,7 @@ const t = require('./tracker');
 const { toile, hasNoto, measure } = require('./toile');
 const { picture, known } = require('./photos');
 const { dur } = require('./ui');
+const fond = require('./fond');
 
 const W = 1200, H = 636, DAYS = 14, L = 48, R = 1152;
 const C = { back: '#181818', card: '#1e1e1e', line: '#262626', dash: '#2c2c2c', ring: '#363636', text: '#ededed', soft: '#c4c4c4', muted: '#9c9c9c', gold: '#cda566' };
@@ -35,6 +36,7 @@ const rank = (all, id, of) => { const mine = all[id] ? of(all[id]) : 0; return m
 const points = a => (a[0] || 0) + (a[1] || 0) / 60;
 
 function frame(c, x, y, w, h) {
+  if (c.own) return c.box(x, y, w, h, C.card, 18, fond.SEEN);
   c.box(x, y, w, h, C.line, 18);
   c.box(x + 1.5, y + 1.5, w - 3, h - 3, C.card, 16.5);
 }
@@ -78,19 +80,25 @@ function recap(c, x, y, pairs) {
 // Le haut de chaque page : la photo, le nom, et un rang à droite.
 async function header(c, member, title, place, count) {
   const img = await picture(member.displayAvatarURL({ extension: 'png', size: 256, forceStatic: true }), 6000, C.card);
-  c.disc(100, 100, 55, C.ring);
-  c.disc(100, 100, 52, C.card, img);
+  // Sur un fond choisi avec S?fond, le haut a son cadre comme le reste : le nom se lit sur n'importe quelle image.
+  const o = c.own ? 28 : 0, X = 100 + o, N = 178 + o, E = R - o;
+  if (c.own) frame(c, L, 30, 1104, 140);
+  c.disc(X, 100, 55, C.ring);
+  c.disc(X, 100, 52, C.card, img);
   const user = clean(member.user.username) || 'membre', name = clean(member.displayName) || user;
-  if (!img) bold(c, [...name][0].toUpperCase(), 100, 117, 46, C.muted, { align: 'center' });
-  label(c, title, R, 68, 14, C.muted, { align: 'right' });
-  const n = place ? nf(place) : '-', size = 56, wide = bold(c, n, R, 125, size, place ? C.text : C.muted, { align: 'right' });
-  if (place) bold(c, '#', R - wide - 3, 125, 34, C.gold, { align: 'right' });
-  const under = text(c, `sur ${nf(count)} actif${count > 1 ? 's' : ''}`, R, 154, 20, C.muted, { align: 'right' });
-  const max = R - Math.max(wide + 40, under, measure(title, 14, 'n7', 0.8)) - 40 - 178;
-  bold(c, name, 178, 100, 44, C.text, { max });
-  text(c, `@${user}${member.joinedTimestamp ? ` · Membre depuis le ${date(member.joinedTimestamp)}` : ''}`, 178, 138, 22, C.muted, { max });
+  if (!img) bold(c, [...name][0].toUpperCase(), X, 117, 46, C.muted, { align: 'center' });
+  label(c, title, E, 68, 14, C.muted, { align: 'right' });
+  const n = place ? nf(place) : '-', size = 56, wide = bold(c, n, E, 125, size, place ? C.text : C.muted, { align: 'right' });
+  if (place) bold(c, '#', E - wide - 3, 125, 34, C.gold, { align: 'right' });
+  const under = text(c, `sur ${nf(count)} actif${count > 1 ? 's' : ''}`, E, 154, 20, C.muted, { align: 'right' });
+  const max = E - Math.max(wide + 40, under, measure(title, 14, 'n7', 0.8)) - 40 - N;
+  bold(c, name, N, 100, 44, C.text, { max });
+  text(c, `@${user}${member.joinedTimestamp ? ` · Membre depuis le ${date(member.joinedTimestamp)}` : ''}`, N, 138, 22, C.muted, { max });
 }
-const sign = c => text(c, 'Stats by Glow Bots', R, 612, 14.5, C.muted, { align: 'right' });
+function sign(c) {
+  if (c.own) { const w = measure('Stats by Glow Bots', 14.5, 'n5') + 24; c.box(R - w, 597, w, 24, C.card, 12); }
+  text(c, 'Stats by Glow Bots', c.own ? R - 12 : R, c.own ? 614 : 612, 14.5, C.muted, { align: 'right' });
+}
 // Le bandeau du bas : trois colonnes séparées par un trait fin. Chaque colonne dessine sa valeur.
 function strip(c, columns) {
   frame(c, L, 488, 1104, 103);
@@ -113,7 +121,7 @@ function channel(c, g, x, kind, best, y = 566, size = 24, room = 312) {
 
 async function carte(member, page = 'g') {
   const g = member.guild, gid = g.id, uid = member.id, c = toile(W, H);
-  c.box(0, 0, W, H, C.back);
+  c.own = await fond.paint(c, g, { w: W, h: H, color: C.back });
   const all = t.users(gid, DAYS), zero = [0, 0], mine = all[uid] || zero, day = t.users(gid, 1)[uid] || zero, week = t.users(gid, 7)[uid] || zero;
   const chans = t.userChannels(gid, uid, DAYS), series = t.series(gid, DAYS, uid), actives = i => Object.values(all).filter(a => (i === undefined ? points(a) : a[i]) > 0).length;
   const place = i => rank(all, uid, a => a[i] || 0);

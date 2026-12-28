@@ -138,6 +138,7 @@ function attach(client, sub, dir) {
   permbots.attach(client, sub, dir);
   const verdict = (ctx, name) => permbots.check(sub, dir, { guild: ctx?.guild, member: ctx?.member, userId: (ctx?.user || ctx?.author)?.id }, name);
   client.commandGranted = (ctx, name) => verdict(ctx, String(name || '').toLowerCase())?.ok === true;
+  client.botOwner = id => require('./botowners').isOwner(sub, dir, id);
   client.commandRun = (ctx, name, fn) => (client.commandGranted(ctx, name) ? permbots.run(String(name).toLowerCase(), fn) : fn());
   client.commandGate = async (ctx, rawName) => {
     if (!ctx?.guild) return true;

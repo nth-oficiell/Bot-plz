@@ -4,6 +4,7 @@ const { ChannelType, SlashCommandBuilder } = require('discord.js');
 const t = require('./tracker');
 const ui = require('./ui');
 const render = require('./render');
+const fond = require('./fond');
 
 const { nf, dur, plural, pct, move, btn, buttons, select, periodSelect, screen } = ui;
 const P = p => ui.days(p);
@@ -466,6 +467,56 @@ def('inactifs', {
     });
   },
 });
+// Le fond des images de ce serveur. `staff` : réservé (voir run.js). `before` fait le changement, puis l'écran montre le résultat.
+const NAMED = { origine: 'Celui d’origine', banniere: 'Bannière du serveur', image: 'Image envoyée' };
+const COLOR_NAMES = { noir: 'Noir', gris: 'Gris', bleu: 'Bleu', nuit: 'Bleu nuit', violet: 'Violet', rose: 'Rose', rouge: 'Rouge', bordeaux: 'Bordeaux', orange: 'Orange', marron: 'Marron', vert: 'Vert', turquoise: 'Turquoise', blanc: 'Blanc' };
+const OPACITIES = ['20', '40', '60', '70', '80', '100'];
+def('fond', {
+  cat: 'server', alias: ['background', 'bg'], staff: true, desc: 'Changer le fond des images : une image, la bannière du serveur ou une couleur',
+  usage: '[image, couleur, bannière ou reset]',
+  opts: [
+    { f: 'i', name: 'image', type: 'image', desc: 'L’image à mettre en fond (PNG, JPG, WEBP ou GIF)' },
+    { f: 'x', name: 'choix', type: 'string', desc: 'Une couleur (#1e1e2e, violet...), « bannière » ou « reset »' },
+    { f: 'o', name: 'opacite', type: 'choice', desc: 'Force de l’image, en pourcentage', choices: OPACITIES.map(v => [v, `${v} %`]), words: Object.fromEntries(OPACITIES.map(v => [`${v}%`, v])) },
+  ],
+  fields: [],
+  // `source` : l'image reçue avec la commande, s'il y en a une. Renvoie une phrase si le changement n'est pas possible.
+  async before(g, st, source) {
+    const x = String(st.x || '').trim(), word = x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (st.o) { if (!OPACITIES.includes(st.o)) return 'Choisis une opacité de la liste.'; fond.set(g.id, { opacity: Number(st.o) }); }
+    if (source) return fond.saveImage(g.id, source);
+    if (!x) return null;
+    if (/^(reset|origine|defaut|off|aucun|retirer|enlever|supprimer)$/.test(word)) { fond.set(g.id, { kind: 'origine', opacity: fond.OPACITY }); return null; }
+    if (/^banni?ere$/.test(word)) {
+      if (!(await fond.bannerOf(g)).img) return 'Ce serveur n’a pas de bannière. Envoie plutôt une image avec la commande.';
+      fond.set(g.id, { kind: 'banniere' }); return null;
+    }
+    if (word === 'image') { if (!fond.hasImage(g.id)) return 'Aucune image gardée. Envoie-en une avec la commande.'; fond.set(g.id, { kind: 'image' }); return null; }
+    const color = fond.color(word);
+    if (color) { fond.set(g.id, { kind: 'couleur', color }); return null; }
+    if (/^<?https?:/i.test(x)) return fond.saveImage(g.id, { url: x.replace(/^<|>$/g, '') });
+    return 'Je n’ai pas compris. Envoie une image avec la commande, ou écris une couleur (`violet`, `#1e1e2e`), `bannière` ou `reset`.';
+  },
+  async build(g, st, prefix = 'S?') {
+    const f = fond.get(g.id), named = Object.keys(COLOR_NAMES).find(k => fond.COLORS[k] === f.color), pic = f.kind === 'image' || f.kind === 'banniere';
+    const now = f.kind === 'couleur' ? `Couleur ${named ? COLOR_NAMES[named].toLowerCase() : `\`${f.color}\``}` : NAMED[f.kind];
+    const who = await member(g, st.by);
+    return screen({
+      title: 'Fond des images', sub: `**${now}**${pic ? `, opacité ${f.opacity} %` : ''}. Il sert pour toutes les images de ce serveur.`,
+      image: who ? await render.user(who) : await render.guild(g),
+      blocks: [`Envoie \`${prefix}fond\` avec une image en pièce jointe, ou en réponse à une image.\nSinon : \`${prefix}fond #1e1e2e\`, \`${prefix}fond bannière\`, \`${prefix}fond reset\`.`],
+      rows: [
+        select(id('fond', st, 's.x'), 'Choisir le fond', [
+          ['origine', NAMED.origine, 'Sombre pour S?u, violet avec la bannière pour le serveur'.replace('S?', prefix)],
+          ['banniere', NAMED.banniere, 'Suit la bannière si elle change'],
+          ...(fond.hasImage(g.id) ? [['image', NAMED.image, 'La dernière image envoyée']] : []),
+          ...Object.entries(COLOR_NAMES).map(([k, n]) => [k, n]),
+        ], f.kind === 'couleur' ? named : f.kind),
+        pic ? select(id('fond', st, 's.o'), 'Opacité de l’image', OPACITIES.map(v => [v, `Opacité ${v} %`]), f.opacity) : null,
+      ],
+    });
+  },
+});
 def('lives', {
   cat: 'server', alias: ['live', 'direct'], desc: 'Activité en direct : membres en vocal, salons occupés, messages par minute, état de la collecte',
   usage: '', opts: [], fields: ['r'],
@@ -568,6 +619,7 @@ function fromSlash(c, i) {
   for (const o of c.opts) {
     if (o.type === 'user') st[o.f] = i.options.getUser(o.name)?.id;
     else if (o.type === 'channel') st[o.f] = i.options.getChannel(o.name)?.id;
+    else if (o.type === 'image') continue; // lue dans run.js
     else st[o.f] = i.options.getString(o.name) || undefined;
   }
   return st;
@@ -594,6 +646,7 @@ function slashData(c) {
   for (const o of c.opts) {
     if (o.type === 'user') b.addUserOption(x => x.setName(o.name).setDescription(o.desc));
     else if (o.type === 'channel') b.addChannelOption(x => x.setName(o.name).setDescription(o.desc).addChannelTypes(ChannelType.GuildText, ChannelType.GuildVoice, ChannelType.GuildAnnouncement, ChannelType.GuildStageVoice));
+    else if (o.type === 'image') b.addAttachmentOption(x => x.setName(o.name).setDescription(o.desc));
     else if (o.type === 'choice') b.addStringOption(x => x.setName(o.name).setDescription(o.desc).addChoices(...o.choices.map(([value, name]) => ({ name, value }))));
     else b.addStringOption(x => x.setName(o.name).setDescription(o.desc));
   }

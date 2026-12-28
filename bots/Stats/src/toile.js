@@ -155,7 +155,8 @@ function toile(w, h) {
     d[k] += (r - d[k]) * a; d[k + 1] += (g - d[k + 1]) * a; d[k + 2] += (b - d[k + 2]) * a;
   };
 
-  function box(x, y, bw, bh, color, r = 0) {
+  // `force` : de 0 à 1, pour laisser voir le fond à travers.
+  function box(x, y, bw, bh, color, r = 0, force = 1) {
     x *= S; y *= S; bw *= S; bh *= S; r = Math.max(0, Math.min(r * S, bw / 2, bh / 2));
     const [cr, cg, cb] = rgb(color);
     const x0 = Math.max(0, Math.floor(x)), x1 = Math.min(W, Math.ceil(x + bw)), y0 = Math.max(0, Math.floor(y)), y1 = Math.min(H, Math.ceil(y + bh));
@@ -164,9 +165,15 @@ function toile(w, h) {
       // L'intérieur est plein : il est rempli d'un coup, seuls les bords sont calculés point par point.
       const side = Math.ceil(dy ? r : 0) + 1, from = ey >= 1 ? Math.min(x1, x0 + side) : x1, to = Math.max(from, x1 - side);
       for (let i = x0; i < x1; i++) {
-        if (i === from) { for (let k = (j * W + from) * 3, end = (j * W + to) * 3; k < end; k += 3) { d[k] = cr; d[k + 1] = cg; d[k + 2] = cb; } i = to; if (i >= x1) break; }
+        if (i === from) {
+          const end = (j * W + to) * 3;
+          let k = (j * W + from) * 3;
+          if (force < 1) for (; k < end; k += 3) { d[k] += (cr - d[k]) * force; d[k + 1] += (cg - d[k + 1]) * force; d[k + 2] += (cb - d[k + 2]) * force; }
+          else for (; k < end; k += 3) { d[k] = cr; d[k + 1] = cg; d[k + 2] = cb; }
+          i = to; if (i >= x1) break;
+        }
         const cx = i + 0.5, dx = Math.max(x + r - cx, cx - (x + bw - r), 0);
-        put(i, j, cr, cg, cb, dx && dy ? clamp(r - Math.sqrt(dx * dx + dy * dy) + 0.5) : Math.min(ey, clamp(Math.min(cx - x, x + bw - cx) + 0.5)));
+        put(i, j, cr, cg, cb, force * (dx && dy ? clamp(r - Math.sqrt(dx * dx + dy * dy) + 0.5) : Math.min(ey, clamp(Math.min(cx - x, x + bw - cx) + 0.5))));
       }
     }
   }

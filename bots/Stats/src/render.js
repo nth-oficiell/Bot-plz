@@ -1,7 +1,8 @@
 // Les stats du serveur en images (sans emoji) : carte du serveur, tops et membres. Le dessin est dans toile.js, la carte d'un membre dans carte.js.
 const t = require('./tracker');
 const { toile, has } = require('./toile');
-const { once, picture, known } = require('./photos');
+const { picture, known } = require('./photos');
+const fond = require('./fond');
 const { carte } = require('./carte');
 
 const W = 1200, H = 680;
@@ -20,6 +21,7 @@ const stamp = () => new Date().toLocaleString('fr-FR', { timeZone: 'Europe/Paris
 const short = k => `${k.slice(8, 10)}/${k.slice(5, 7)}`;
 
 function box(c, x, y, w, h, fill = C.panel, r = 16, shadow = false) {
+  if (c.own && fill === C.panel) return c.box(x, y, w, h, fill, r, fond.SEEN);
   if (shadow) c.box(x + 3, y + 5, w, h, C.shadow, r);
   c.box(x, y, w, h, fill, r);
 }
@@ -38,39 +40,9 @@ function row(c, x, y, w, label, value, unit, color = C.text) {
   const vw = text(c, value, x + 118, y + 30, 21, color);
   if (unit) text(c, unit, x + 126 + vw, y + 29, 15, C.muted, { w: 500 });
 }
-const banners = new Map(); // serveur -> { url, at, img } : la bannière décodée, gardée 10 minutes
-// Déjà vue : on la donne tout de suite, et elle est relue en arrière-plan pour la fois d'après.
-async function bannerOf(guild) {
-  const hit = banners.get(guild.id);
-  if (hit && Date.now() - hit.at < 600000) return hit;
-  const fresh = once(`g${guild.id}`, () => readBanner(guild, hit));
-  if (!hit) return fresh;
-  fresh.catch(() => {});
-  return hit;
-}
-async function readBanner(guild, hit) {
-  // La bannière du serveur (celle en haut de la liste des salons), relue sur Discord toutes les 10 minutes.
-  const fresh = await guild.fetch().catch(() => guild);
-  const url = fresh.bannerURL?.({ extension: 'png', size: 1024, forceStatic: true }) || null;
-  const img = url ? (hit?.url === url && hit.img ? hit.img : await picture(url, 10000)) : null;
-  const out = { url, at: Date.now(), img };
-  banners.set(guild.id, out);
-  return out;
-}
-// Le fond avec la bannière coûte cher à dessiner : il est gardé tout fait pour 12 serveurs (5 Mo chacun).
-const BACKS = 12;
-const backs = new Map(); // serveur -> { img, data }
 const HALOS = [[150, 120, 520, [139, 124, 255], 0.45], [1060, 80, 420, [34, 211, 238], 0.22], [840, 640, 560, [236, 72, 153], 0.26]];
-async function background(c, guild) {
-  const b = await bannerOf(guild);
-  const kept = backs.get(guild.id);
-  if (kept && kept.img === b.img) { c.d.set(kept.data); backs.delete(guild.id); backs.set(guild.id, kept); return; }
-  await c.backdrop('#0e0d1a', HALOS, b.img, 0.7); // l'aurore, puis la bannière du serveur à 70 %
-  backs.delete(guild.id);
-  if (!b.img) return; // sans bannière, le fond est le même partout et déjà gardé dans toile.js
-  if (backs.size >= BACKS) backs.delete(backs.keys().next().value); // le moins utilisé s'en va
-  backs.set(guild.id, { img: b.img, data: c.d.slice() });
-}
+// L'aurore, puis la bannière du serveur à 70 %, ou le fond choisi avec S?fond.
+const background = async (c, guild) => { c.own = await fond.paint(c, guild, { w: W, h: H, color: '#0e0d1a', halos: HALOS, banner: true, veil: true }); };
 // Texte lisible sur la bannière : une ombre sombre dessous.
 function lifted(c, s, x, y, size, color, opts = {}) {
   text(c, s, x, y + 2, size, '#07060f', { ...opts, alpha: 0.75 });
@@ -331,9 +303,9 @@ function kept(key, draw) {
 }
 
 module.exports = {
-  warm, BACKS,
-  user: (m, page = 'g') => kept(`u:${m.guild.id}:${m.id}:${page}`, () => carte(m, page)),
-  guild: (g, page = 'g') => kept(`g:${g.id}:${page}`, () => guild(g, page)),
-  members: (g, days = 14) => kept(`m:${g.id}:${days}`, () => members(g, days)),
-  top: (g, o = {}) => kept(`t:${g.id}:${o.kind}:${o.days}:${o.size}`, () => topImage(g, o)),
+  warm, BACKS: fond.BACKS,
+  user: (m, page = 'g') => kept(`u:${m.guild.id}:${fond.version(m.guild.id)}:${m.id}:${page}`, () => carte(m, page)),
+  guild: (g, page = 'g') => kept(`g:${g.id}:${fond.version(g.id)}:${page}`, () => guild(g, page)),
+  members: (g, days = 14) => kept(`m:${g.id}:${fond.version(g.id)}:${days}`, () => members(g, days)),
+  top: (g, o = {}) => kept(`t:${g.id}:${fond.version(g.id)}:${o.kind}:${o.days}:${o.size}`, () => topImage(g, o)),
 };

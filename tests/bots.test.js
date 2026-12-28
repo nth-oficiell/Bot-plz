@@ -150,6 +150,42 @@ test('Stats : la carte d’un membre (S?u) se dessine sur ses quatre pages, mêm
   for (const png of [await guild(g), await guild(g, 's'), await top(g, { kind: 'm', days: 7, size: 5, label: '7 jours' })]) assert.equal(png.readUInt32BE(20), 1020);
 });
 
+test('Stats : S?fond change le fond des images, réservé au staff, sans jamais ouvrir un lien inconnu', async () => {
+  const dir = copieBot('Stats', { prefix: 'S?' }), sent = [], demandes = [];
+  const fond = charge(dir, 'src/fond.js'), run = charge(dir, 'src/run.js'), { toile } = charge(dir, 'src/toile.js');
+  const rouge = toile(40, 24); rouge.box(0, 0, 40, 24, '#ff0000');
+  const image = await rouge.png(), vrai = globalThis.fetch;
+  globalThis.fetch = async url => { demandes.push(url); return { ok: true, headers: new Map(), arrayBuffer: async () => image.buffer.slice(image.byteOffset, image.byteOffset + image.length) }; };
+  try {
+    const cache = new Map(), g = { id: 'g', name: 'S', client: { users: { cache: new Map() } }, members: { cache, fetch: async () => null }, channels: { cache: new Map() }, bannerURL: () => null, fetch: async () => g };
+    const channel = { id: 'c', send: async p => { sent.push(p); }, sendTyping: async () => {}, messages: { fetch: async () => null } };
+    const dit = async (content, { staff = true, fichier } = {}) => {
+      const m = { id: 'a', guild: g, displayName: 'Léa', user: { id: 'a', username: 'lea' }, joinedTimestamp: 1, displayAvatarURL: () => null, permissions: { has: () => staff } };
+      cache.set('a', m);
+      await run.prefix({ id: '1', content, author: { id: 'a' }, member: m, guild: g, channel, client: {}, attachments: new Collection(fichier ? [['x', { contentType: 'image/png', url: fichier, proxyURL: fichier, width: 4000, height: 2000 }]] : []), embeds: [] }, {});
+      return texte(sent.at(-1));
+    };
+    assert.match(await dit('S?fond violet', { staff: false }), /Gérer le serveur/);
+    assert.equal(fond.get('g').kind, 'origine');
+    assert.match(await dit('S?fond', { fichier: 'https://media.discordapp.net/attachments/1/2/a.png?ex=1' }), /Image envoyée/);
+    assert.deepEqual(demandes, ['https://media.discordapp.net/attachments/1/2/a.png?ex=1&format=png&width=1360&height=680']);
+    // Le fond est bien peint, et l'image reste un PNG à la bonne taille.
+    const c = toile(1200, 636);
+    assert.equal(await fond.paint(c, g, { w: 1200, h: 636, color: '#181818' }), true);
+    assert.ok(c.d[0] > 150 && c.d[1] < 40, 'rouge à 70 % sur du sombre');
+    assert.equal(sent.at(-1).files[0].attachment.readUInt32BE(20), 954);
+    assert.match(await dit('S?fond #123456'), /#123456/);
+    assert.match(await dit('S?fond bleu nuit'), /bleu nuit/);
+    assert.match(await dit('S?fond bannière'), /pas de bannière/);
+    demandes.length = 0;
+    for (const lien of ['http://127.0.0.1/a.png', 'https://discordapp.net.exemple.fr/a.png', 'https://exemple.fr/a.png']) assert.equal(fond.viaDiscord({ url: lien }), null);
+    assert.match(await fond.saveImage('g', { url: 'http://169.254.169.254/a' }), /pièce jointe/);
+    assert.deepEqual(demandes, []);
+    assert.match(await dit('S?fond reset'), /Celui d’origine/);
+    assert.equal(await fond.paint(toile(1200, 636), g, { w: 1200, h: 636, color: '#181818' }), false);
+  } finally { globalThis.fetch = vrai; }
+});
+
 test('Giveaway : les conditions et les annonces réglées sur le site sont appliquées', async () => {
   const dir = copieBot('Giveaway');
   const g = charge(dir, 'src/giveaway.js'), sent = [], mp = [];
