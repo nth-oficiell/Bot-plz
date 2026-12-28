@@ -287,3 +287,36 @@ test('les emojis demandés par un bot sont copiés une fois, puis remplacés dan
   assert.equal(envois[0].content, '<:1marteau:8> <:2deja:7> <:3casse:30000000000000000>');
   assert.ok(client.emo('10000000000000000') && !client.emo('30000000000000000'));
 });
+
+test('l’IA du manager parle à une API compatible OpenAI et ne montre jamais sa clé', async t => {
+  const dir = copieManager({ ai: { url: '', key: '' } }), ia = require(path.join(dir, 'utils/ia.js')), cfg = require(path.join(dir, 'config.js'));
+  const vus = []; let etat = 200, texteIA = '<think>hum {</think>Voici : {"ok":true,"n":3} voilà';
+  const srv = require('http').createServer((q, r) => { let b = ''; q.on('data', d => { b += d; }).on('end', () => {
+    vus.push([q.method, q.url, q.headers.authorization, b && JSON.parse(b)]);
+    const dit = (code, o) => { r.writeHead(code, { 'content-type': 'application/json' }); r.end(JSON.stringify(o)); };
+    if (etat !== 200) return dit(etat, { error: { message: 'secret-123' } });
+    if (q.url === '/v1/models') return dit(200, { data: [{ id: 'whisper-large-v3' }, { id: 'petit-modele' }, { id: 'openai/gpt-oss-120b' }] });
+    if (JSON.parse(b).response_format) return dit(400, { error: { message: 'response_format' } });
+    dit(200, { choices: [{ message: { content: texteIA } }] });
+  }); });
+  await new Promise(ok => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close());
+  assert.equal(ia.ready(), false);
+  await assert.rejects(ia.ask({ system: 'a', user: 'b' }), /Aucune IA/);
+  cfg.ai = { url: `http://127.0.0.1:${srv.address().port}/`, key: 'secret-123' };
+  assert.equal(ia.ready(), true);
+  assert.deepEqual(await ia.ask({ system: 'a', user: 'b' }), { ok: true, n: 3 }, 'sans mode JSON, avec du texte autour');
+  assert.deepEqual(vus.map(v => v[1]), ['/v1/models', '/v1/chat/completions', '/v1/chat/completions']);
+  assert.equal(vus[2][2], 'Bearer secret-123'); assert.equal(vus[2][3].model, 'openai/gpt-oss-120b');
+  texteIA = 'désolé'; await assert.rejects(ia.ask({ system: 'a', user: 'b' }), /n’importe quoi/);
+  for (const [code, dit] of [[401, /refuse la clé/], [429, /limite gratuite/], [503, /en panne/]]) { etat = code; await assert.rejects(ia.ask({ system: 'a', user: 'b' }), e => dit.test(e.message) && !/secret/.test(e.message) && e.ia); }
+  cfg.ai = { key: 'gsk_x' }; assert.equal(ia.settings().url, 'https://api.groq.com/openai/v1');
+  cfg.ai = { key: 'gsk_x', on: false }; assert.equal(ia.ready(), false);
+  // La commande répond sans montrer la clé, et le site ne la reçoit jamais.
+  const vu = JSON.stringify(require(path.join(dir, 'utils/managerpanel.js')).settings(null));
+  assert.match(vu, /Clé de l’IA/); assert.ok(!vu.includes('gsk_x'));
+  const dits = [], i = id => ({ user: { id }, reply: async p => dits.push(texte(p)), deferReply: async () => {}, editReply: async p => dits.push(texte(p)) }), { execute } = require(path.join(dir, 'commands/ia.js'));
+  etat = 200; texteIA = '{"ok":true}';
+  Object.assign(require(path.join(dir, 'config.js')), { ai: { url: `http://127.0.0.1:${srv.address().port}/v1`, key: 'secret-123', model: 'mon-modele' }, ownerIds: ['1'] });
+  await execute(i('2')); await execute(i('1'));
+  assert.match(dits[0], /réservée aux owners/); assert.match(dits[1], /répond bien.*mon-modele/s); assert.ok(!dits.join().includes('secret-123'));
+});

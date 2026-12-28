@@ -106,6 +106,13 @@ function sections(client) {
     { id: 'site', group: 'Site et technique', title: 'Site',
       fields: [link('webPanel.publicUrl', 'Adresse publique du site', { hint: 'Celle que donne /site. Vide = trouvée toute seule.' }), text('webPanel.bannerInvite', 'Serveur dont la bannière sert de fond', { maxLength: 60, placeholder: 'glowbots' }),
         { key: 'webPanel.files', label: 'Page « Fichiers »', type: 'bool', value: at(cfg, 'webPanel.files') !== false }] },
+    { id: 'ia', group: 'Site et technique', title: 'IA', desc: 'Aide +setupall à reconnaître les salons d’un serveur. Elle ne reçoit que les noms et descriptions des salons et les noms des rôles. /ia vérifie qu’elle répond.',
+      fields: [
+        { key: 'ai.on', label: 'IA allumée', type: 'bool', value: at(cfg, 'ai.on') !== false },
+        link('ai.url', 'Adresse de l’IA', { placeholder: 'http://ip:3001/v1', hint: 'FreeLLMAPI ou toute API compatible OpenAI. Vide pour une clé Groq (gsk_) ou OpenRouter (sk-or-) : trouvée toute seule.' }),
+        { key: 'ai.key', label: 'Clé de l’IA', type: 'secret', maxLength: 300, noSpace: true, value: at(cfg, 'ai.key') || '', hint: 'Laisse vide pour garder l’actuelle.' },
+        text('ai.model', 'Modèle', { maxLength: 120, hint: 'Vide = choisi tout seul.' }),
+      ] },
     { id: 'technique', group: 'Site et technique', title: 'Technique',
       fields: [
         { key: 'githubToken', label: 'Token GitHub', type: 'secret', maxLength: 300, noSpace: true, value: cfg.githubToken || '', hint: 'Pour /sync et la page Fichiers. Laisse vide pour garder l’actuel.' },
@@ -115,7 +122,7 @@ function sections(client) {
   ].filter(s => s.fields.length);
 }
 
-const LIVE = /^(prices\.|coupons$|durations$|paymentMethods$|maxBotsPerOrder$|faq$|autoSync$|webPanel\.)/;
+const LIVE = /^(prices\.|coupons$|durations$|paymentMethods$|maxBotsPerOrder$|faq$|autoSync$|webPanel\.|ai\.)/;
 
 function settings(client) { return { scope: 'manager', title: 'Manager', sections: publicSections(sections(client)) }; }
 

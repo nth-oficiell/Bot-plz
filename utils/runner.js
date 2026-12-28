@@ -6,6 +6,7 @@ const { Client, GatewayIntentBits, Partials, ActivityType, Events, ContainerBuil
 const { data, save } = require('./db');
 const errorlog = require('./errorlog');
 const explain = require('./explain');
+require('./ia');
 const vitesse = require('./vitesse');
 const config = require('../config');
 const op = require('./op');

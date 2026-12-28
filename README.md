@@ -28,6 +28,14 @@ Alertes en MP (`utils/alerts.js`) : quand un bot est hors ligne depuis 3 minutes
 
 Guide des containers Discord (Components V2) pour les futurs bots et panneaux : `docs/containers.md`.
 
+## IA de `+setupall` (facultatif)
+
+Site, page « Manager », partie « IA » (ou `ai: { on, url, key, model }` dans `config.js`, jamais sur GitHub). Marche avec toute API compatible OpenAI :
+- **FreeLLMAPI** : adresse de ton installation (`http://ip:3001/v1`) et clé `freellmapi-…`. C'est un programme à part, à héberger ailleurs que dans le manager. Son auteur le destine à l'essai personnel, pas à un service vendu.
+- **Groq** ou **OpenRouter** : la clé suffit (`gsk_…`, `sk-or-…`), l'adresse et un modèle sont trouvés tout seuls (gratuit sur OpenRouter).
+
+`/ia` (owners) vérifie qu'elle répond, sans montrer la clé. Sans IA ou en cas de panne, `+setupall` reconnaît les salons par leurs noms.
+
 ## Dépôt GitHub privé
 
 Le manager télécharge son code depuis GitHub au démarrage et avec `/sync`. Si le dépôt est privé, il lui faut un token GitHub :
