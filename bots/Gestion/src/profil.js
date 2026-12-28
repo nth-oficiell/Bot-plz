@@ -62,4 +62,4 @@ async function profil(i) {
   return i.viaPrefix ? i.reply(p) : i.editReply(p);
 }
 
-module.exports = { profil, card };
+module.exports = { profil, card, avatar, clean };

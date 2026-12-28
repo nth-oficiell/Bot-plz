@@ -301,3 +301,137 @@ test('Blacklist : la raison se corrige sans toucher au reste', async () => {
   assert.equal(saved, 1);
   assert.match(out, /Avant :\*\* fote/);
 });
+
+// ---------- Gestion : les panneaux (déban, absences, recrutement, rôles perso) ----------
+function monde() {
+  const dir = copieBot('Gestion'), M = f => charge(dir, `src/${f}.js`), P = PermissionsBitField.Flags;
+  const client = { user: { id: 'bot' }, guilds: { cache: new Collection() }, emojis: { cache: new Collection() }, users: { fetch: async id => ({ id, send: async p => { mp.push([id, texte(p)]); } }) } }, mp = [];
+  const serveur = (id, name, ownerId) => {
+    const g = { id, name, ownerId, client, features: [], systemChannel: null, channels: { cache: new Collection() }, roles: { cache: new Collection() }, members: { cache: new Collection() }, bans: { liste: new Map(), fetch: async u => { if (!g.bans.liste.has(u)) throw Object.assign(new Error('x'), { code: 10026 }); return { reason: g.bans.liste.get(u) }; }, remove: async u => { g.bans.liste.delete(u); } } };
+    g.role = (rid, nom, position, perms = 0n) => { const r = { id: rid, name: nom, position, guild: g, managed: false, editable: position < 50, permissions: new PermissionsBitField(perms), comparePositionTo: x => r.position - x.position, edit: async o => Object.assign(r, o), delete: async () => { g.roles.cache.delete(rid); }, setPosition: async p => { r.place = p; } }; g.roles.cache.set(rid, r); return r; };
+    g.roles.create = async o => Object.assign(g.role(String(700 + g.roles.cache.size), o.name, 1), { cree: o });
+    g.membre = (uid, perms = 0n, since = null, ...ids) => { const u = { id: uid, username: `m${uid}`, tag: `m${uid}`, bot: false, displayAvatarURL: () => 'x', send: async p => { mp.push([uid, texte(p)]); } }; const m = { id: uid, user: u, guild: g, displayName: `m${uid}`, permissions: new PermissionsBitField(perms), premiumSinceTimestamp: since, joinedTimestamp: 1e12, send: u.send, roles: { cache: new Collection(ids.map(r => [r, g.roles.cache.get(r)])), highest: { id: '50', position: perms ? 40 : 1 }, add: async r => { m.roles.cache.set(r.id || r, true); }, remove: async r => { m.roles.cache.delete(r.id || r); } } }; g.members.cache.set(uid, m); return m; };
+    g.members.fetch = async u => { const m = g.members.cache.get(u); if (!m) throw Object.assign(new Error('x'), { code: 10007 }); return m; };
+    g.salon = cid => { const ch = { id: cid, sent: [], send: async p => { ch.sent.push(p); return { id: `${cid}${ch.sent.length}` }; }, messages: { edit: async (mid, p) => { ch.edit = texte(p); } } }; g.channels.cache.set(cid, ch); return ch; };
+    g.role(id, '@everyone', 0); g.role('50', 'Bot', 50); g.members.me = g.membre('bot', P.ManageRoles);
+    client.guilds.cache.set(id, g);
+    return g;
+  };
+  // Un clic, un choix de menu ou un formulaire rempli. Renvoie ce que le bot répond.
+  const fait = async (m, customId, { values = [], champs = {}, message } = {}) => {
+    const out = {}, dit = p => { out.p = p; out.t = texte(p); };
+    const i = { customId, values, user: m.user, member: m, guild: m.guild, guildId: m.guild.id, client, message, memberPermissions: m.permissions, isButton: () => false, isStringSelectMenu: () => false, isRepliable: () => true, fields: { getTextInputValue: k => { if (!(k in champs)) throw new Error(`champ ${k}`); return champs[k]; }, fields: { get: k => (k in champs ? { value: champs[k] } : undefined) } }, reply: async p => dit(p), update: async p => dit(p), editReply: async p => dit(p), deferReply: async () => {}, deferUpdate: async () => {}, showModal: async x => { out.modal = x.toJSON(); } };
+    await M('container').onInteraction(i);
+    return out;
+  };
+  return { M, P, client, mp, serveur, fait };
+}
+
+test('Gestion : une demande de déban se fait depuis un autre serveur, et il faut pouvoir bannir là-bas pour l’accepter', async () => {
+  const { M, P, mp, client, serveur, fait } = monde();
+  const main = serveur('1000', 'Yensai', 'x'), deban = serveur('2000', 'Déban', 'y');
+  const salon = deban.salon('s'), chef = deban.membre('10', P.ManageGuild | P.BanMembers), petit = deban.membre('11', P.ManageGuild | P.BanMembers), banni = deban.membre('20');
+  main.membre('10', P.BanMembers); main.membre('11'); main.bans.liste.set('20', 'Spam');
+  await fait(chef, 'ap_chan', { values: ['s'] });
+  assert.match((await fait(petit, 'ap_target', { values: ['1000'] })).t, /Bannir des membres/);
+  assert.match((await fait(chef, 'ap_target', { values: ['1000'] })).t, /Bans concernés :\*\* Yensai/);
+  assert.match(texte({ components: [M('panneaux').view(deban, 'deban')] }), /^## ✨ Demande de Déban — Déban\n+Tu as été banni et tu souhaites contester/);
+  client.emojis.cache.set('1586755294825029803', {});
+  assert.match(texte({ components: [M('panneaux').view(deban, 'deban')] }), /^## <:415018pastelwhitegavel:1586755294825029803> Demande/, 'l’emoji ne s’écrit que si le bot peut l’afficher');
+  assert.match((await fait(deban.membre('21'), 'ap_ask')).t, /pas banni de \*\*Yensai/);
+  const form = await fait(banni, 'ap_ask');
+  assert.equal(form.modal.components[0].component.value, 'Spam', 'la raison connue est déjà écrite');
+  assert.match((await fait(banni, form.modal.custom_id, { champs: { reason: 'J’ai trop d’aura', why: 'Le goat tout simplement' } })).t, /Demande envoyée/);
+  assert.match(texte(salon.sent[0]), /Nouvelle demande de déban\n+\*\*Utilisateur :\*\* <@20> \(`20`\)\n\*\*Raison du ban :\*\* J’ai trop d’aura\n.*Spam\n.*Yensai\n\n\*\*Explications :\*\*\nLe goat tout simplement/s);
+  assert.match((await fait(banni, 'ap_ask')).t, /déjà envoyée/);
+  const oui = 'ap_yes:2000:20', message = { id: 's1' };
+  assert.match((await fait(petit, oui, { message })).t, /sur \*\*Yensai/);
+  assert.ok(main.bans.liste.has('20'));
+  assert.match((await fait(chef, oui, { message })).t, /Demande acceptée.*<@10>/);
+  assert.ok(!main.bans.liste.has('20'));
+  assert.match(mp.at(-1)[1], /Ton ban de \*\*Yensai\*\* est levé/);
+  assert.match((await fait(chef, 'ap_no:2000:20', { message })).t, /déjà reçu une réponse/);
+});
+
+test('Gestion : absences et recrutement, du panneau à la réponse', async () => {
+  const { M, P, mp, serveur, fait } = monde();
+  const g = serveur('1000', 'Yensai', 'x'), salon = g.salon('s'), panneau = g.salon('p');
+  g.role('30', 'Staff', 30, P.BanMembers); g.role('31', 'Absent', 5); g.role('45', 'Fondateur', 45, P.Administrator);
+  const chef = g.membre('10', P.ManageGuild | P.ManageRoles), staff = g.membre('20', 0n, null, '30'), autre = g.membre('21');
+  await fait(chef, 'abs_chan', { values: ['s'] }); await fait(chef, 'abs_staff', { values: ['30'] }); await fait(chef, 'abs_role', { values: ['31'] });
+  assert.match((await fait(chef, 'abs_role', { values: ['45'] })).t, /Tu ne peux pas donner/, 'un rôle plus haut que le sien ne se donne pas par ce chemin');
+  assert.match((await fait(autre, 'abs_go')).t, /réservé au staff/);
+  assert.equal((await fait(staff, 'abs_go')).modal.components.length, 3);
+  await fait(staff, 'abs_send', { champs: { start: 'Aujourd’hui', end: '2 heures', why: 'Tkt' } });
+  assert.match(texte(salon.sent[0]), /Nouvelle absence déclarée\n+\*\*Membre :\*\* <@20> \(`20`\)\n\*\*Début :\*\* Aujourd’hui\n\*\*Retour prévu :\*\* 2 heures\n\*\*Raison :\*\* Tkt/);
+  assert.ok(staff.roles.cache.has('31'));
+  await fait(staff, 'abs_back');
+  assert.match(texte(salon.sent[1]), /Retour d’absence/);
+  assert.ok(!staff.roles.cache.has('31'));
+  assert.match((await fait(staff, 'abs_back')).t, /pas d’absence/);
+
+  await fait(chef, 'rec_chan', { values: ['s'] }); await fait(chef, 'rec_role', { values: ['30'] });
+  assert.match((await fait(chef, 'pnx_pub:recrutement', { values: ['p'] })).t, /Panneau envoyé/);
+  assert.match(texte(panneau.sent[0]), /actuellement \*\*ouvertes\*\*.*\[Postuler\].*Candidatures staff • Yensai/s);
+  await fait(chef, 'rec_open', { values: ['no'] });
+  assert.match(panneau.edit, /\*\*fermées\*\*/, 'le panneau déjà envoyé suit');
+  assert.match((await fait(autre, 'rec_go')).t, /fermées/);
+  await fait(chef, 'rec_open', { values: ['yes'] });
+  assert.equal((await fait(autre, 'rec_go')).modal.components.length, 4);
+  await fait(autre, 'rec_send', { champs: { a0: '18', a1: 'le soir', a2: 'non', a3: 'pour aider' } });
+  assert.match(texte(salon.sent.at(-1)), /Nouvelle candidature staff.*<@21> \(`21`\).*pour aider/s);
+  const message = { id: `s${salon.sent.length}` };
+  assert.match((await fait(staff, 'rec_yes:21', { message })).t, /Gérer les rôles/);
+  assert.match((await fait(chef, 'rec_yes:21', { message })).t, /acceptée par <@10>/);
+  assert.ok(autre.roles.cache.has('30'));
+  assert.match(mp.at(-1)[1], /Bienvenue dans l’équipe/);
+  // Texte modifié, puis remis comme au départ.
+  await fait(chef, 'pnx_m:absences', { champs: { title: 'Congés {serveur}', body: 'Un texte', note: '' } });
+  assert.equal(texte({ components: [M('panneaux').view(g, 'absences')] }).split('\n')[0], '## ✨ Congés Yensai');
+  await fait(chef, 'pnx_do:absences', { values: ['raz'] });
+  assert.match(texte({ components: [M('panneaux').view(g, 'absences')] }), /Absences Staff — Yensai.*Gestion des absences • Yensai/s);
+});
+
+test('Gestion : un rôle perso demande 2 boosts, n’a aucune permission et part avec le boost', async t => {
+  const { M, P, serveur, fait } = monde(), rp = M('roleperso'), now = Date.now();
+  t.mock.method(Date, 'now', () => (t.temps = (t.temps || now) + 5000)); // chaque clic arrive 5 secondes après le précédent
+  const g = serveur('1000', 'Yensai', 'x'); g.role('30', 'Modérateur', 30, P.BanMembers); g.role('5', 'Niveau 5', 5);
+  const chef = g.membre('10', P.ManageGuild), fan = g.membre('20', 0n, now), ami = g.membre('21'), autre = g.membre('22');
+  const boost = (content = '') => rp.onMessage({ guild: g, type: 8, content, author: fan.user, member: fan, createdTimestamp: now });
+  const form = (name, c1 = 'rose', c2 = '', emoji = '') => fait(fan, 'rp_form', { champs: { name, c1, c2, emoji } });
+  boost();
+  assert.match((await fait(fan, 'rp_open')).t, /\*\*2 boosts\*\*, et j’en ai compté \*\*1\*\*/);
+  assert.match((await form('Pirate')).t, /2 boosts/, 'le formulaire vérifie aussi');
+  boost();
+  assert.match((await fait(fan, 'rp_open')).t, /pas encore de rôle perso/);
+  for (const nom of ['Modérateur', '𝓐𝓭𝓶𝓲𝓷', 'niveau 5', 'discord.gg/x']) assert.doesNotMatch((await form(nom)).t, /est prêt/, nom);
+  assert.match((await form('Étoile', 'arc-en-ciel')).t, /connais pas cette couleur/);
+  assert.equal(g.roles.cache.size, 4);
+  const fini = await form('Étoile', 'rose', '#8b5cf6', '🌸');
+  assert.match(fini.t, /est prêt.*dégradé est gardé/s);
+  assert.equal(fini.p.files.length, 1, 'un aperçu en image');
+  const role = [...g.roles.cache.values()].at(-1);
+  assert.deepEqual([role.cree.name, role.cree.permissions, role.cree.mentionable, role.cree.colors], ['🌸 Étoile', [], false, { primaryColor: 0xFF7AB6, secondaryColor: null }]);
+  assert.equal(role.place, 2, 'juste sous le rôle du staff');
+  assert.ok(fan.roles.cache.has(role.id));
+  g.features = ['ENHANCED_ROLE_COLORS'];
+  await form('Étoile', 'rose', '#8b5cf6');
+  assert.equal(g.roles.cache.size, 5, 'toujours un seul rôle');
+  assert.equal(role.colors.secondaryColor, 0x8b5cf6);
+  // Un ami reçoit le rôle, et peut s'en débarrasser pour de bon.
+  await fait(fan, 'rp_friends', { values: ['21'] });
+  assert.ok(ami.roles.cache.has(role.id));
+  await fait(ami, 'rp_do', { values: ['leave.20'] });
+  assert.ok(!ami.roles.cache.has(role.id));
+  assert.match((await fait(fan, 'rp_friends', { values: ['21'] })).t, /a retiré ton rôle/);
+  assert.match((await fait(autre, 'rp_do', { values: ['make'] })).t, /réservé aux membres qui boostent/);
+  // Fin du boost : le rôle part, puis un nouveau boost repart de zéro.
+  const avant = { premiumSinceTimestamp: now }; fan.premiumSinceTimestamp = null;
+  await rp.onMemberUpdate(avant, fan);
+  assert.ok(!g.roles.cache.has(role.id));
+  assert.equal(rp._test.conf('1000').users['20'].name, 'Étoile', 'les choix sont gardés');
+  fan.premiumSinceTimestamp = now + 1e6;
+  assert.equal(rp._test.count(fan), 1);
+  await fait(chef, 'rp_s_allow', { values: ['20'] });
+  assert.match((await fait(fan, 'rp_open')).t, /pas encore de rôle perso/);
+});

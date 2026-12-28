@@ -8,6 +8,7 @@ module.exports = {
     require('../src/morelogs').leave(member);
     try { require('../src/salonsroles').onLeave(member); } catch (e) { console.error('[rolesave]', e); }
     try { require('../src/invites').onLeave(member); } catch (e) { console.error('[invites]', e); }
+    try { require('../src/absences').onLeave(member); await require('../src/roleperso').onLeave(member); } catch (e) { console.error('[panneaux]', e); }
     try { await leave.onLeave(member); } catch (e) { console.error('[leave]', e); }
     try { await ticketrun.onLeave(member); } catch (e) { console.error('[ticket]', e); }
     try { await logs.memberLeave(member); } catch (e) { console.error('[logs]', e); }

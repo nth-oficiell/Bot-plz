@@ -10,6 +10,8 @@ module.exports = {
   async execute(client) {
     client.cmdStats = (gid, n) => require('../src/cmdstats').series(gid, n);
     safe('emojis', () => require('../src/appemojis').install(client)); // sans await
+    safe('emojis des panneaux', () => client.copyEmojis?.(require('../src/panneaux').EMOJIS));
+    safe('roleperso', () => require('../src/roleperso').start(client));
     safe('giveaway', () => giveaway.start(client));
     safe('temprole', () => require('../src/salonsroles').start(client));
     safe('invites', () => require('../src/invites').init(client));

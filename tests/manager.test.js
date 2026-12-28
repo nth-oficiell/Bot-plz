@@ -272,3 +272,18 @@ test('le bot d’une autre personne n’est ni montré ni réglable, et le panne
   assert.match(clic(`pb_lvl:${chef.id}:3:reroll`, ['d']).body, /<@&300000000000000021>/);
   for (const r of [...liste.rows, ...clic(`pb_cmd0:${chef.id}:3`, ['*']).rows]) r.toJSON();
 });
+
+test('les emojis demandés par un bot sont copiés une fois, puis remplacés dans ses messages', async () => {
+  const { EventEmitter } = require('events');
+  const emojis = require(path.join(copieManager(), 'utils/appEmojis.js')), envois = [], crees = [];
+  const own = new Collection([['7', { id: '7', name: '2deja' }]]);
+  const client = Object.assign(new EventEmitter(), { user: { tag: 'bot' }, rest: { request: async o => { envois.push(o.body); } }, application: { emojis: { fetch: async () => own, create: async o => { if (o.name === '3casse') throw new Error('refus'); crees.push(o.name); return { id: '8', name: o.name }; } } } });
+  emojis.attach(client);
+  const pret = client.copyEmojis([{ id: '10000000000000000', name: '1marteau' }, { id: '20000000000000000', name: '2deja' }, { id: '30000000000000000', name: '3casse' }]);
+  client.emit('clientReady');
+  const log = console.error; console.error = () => {}; await pret; console.error = log;
+  await client.rest.request({ body: { content: '<:1marteau:10000000000000000> <:2deja:20000000000000000> <:3casse:30000000000000000>' } });
+  assert.deepEqual(crees, ['1marteau']);
+  assert.equal(envois[0].content, '<:1marteau:8> <:2deja:7> <:3casse:30000000000000000>');
+  assert.ok(client.emo('10000000000000000') && !client.emo('30000000000000000'));
+});

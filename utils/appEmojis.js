@@ -83,6 +83,8 @@ function transform(value, maps, key) {
     [k, isOption && k === 'description' ? v : transform(v, maps, k)]));
 }
 
+const entryOf = e => ({ id: e.id, name: e.name, animated: !!e.animated, text: `<${e.animated ? 'a' : ''}:${e.name}:${e.id}>` });
+
 async function sync(client, maps) {
   // Sans setSource(), l'attente ne finirait jamais et garderait chaque bot arrêté en mémoire.
   if (!sourceList) return;
@@ -93,7 +95,7 @@ async function sync(client, maps) {
     try {
       const copy = own.find(e => e.name === src.name)
         ?? await client.application.emojis.create({ name: src.name, attachment: src.imageURL() });
-      const entry = { id: copy.id, name: copy.name, animated: !!copy.animated, text: `<${copy.animated ? 'a' : ''}:${copy.name}:${copy.id}>` };
+      const entry = entryOf(copy);
       maps.byRootId.set(src.id, entry);
       byName.set(bare(src.name), entry);
     } catch (e) {
@@ -116,9 +118,23 @@ function attach(client) {
       ? { ...options, body: transform(options.body, maps) }
       : options
   );
+  let done; const synced = new Promise(r => { done = r; });
   client.once('clientReady', () => {
-    sync(client, maps).catch(e => console.error('[emojis]', e.message));
+    sync(client, maps).catch(e => console.error('[emojis]', e.message)).finally(done);
   });
+  // Emojis demandés par un bot pour ses textes ({ id, name }) : copiés sur son application, puis remplacés dans ses messages.
+  client.copyEmojis = async list => {
+    await synced;
+    const own = await client.application.emojis.fetch();
+    for (const src of list) {
+      if (maps.byRootId.has(src.id)) continue;
+      try {
+        const copy = own.find(e => e.id === src.id || e.name === src.name)
+          ?? await client.application.emojis.create({ name: src.name, attachment: `https://cdn.discordapp.com/emojis/${src.id}.png` });
+        maps.byRootId.set(src.id, entryOf(copy));
+      } catch (e) { console.error(`[emojis] ${client.user.tag} : ${src.name} :`, e.message); }
+    }
+  };
 }
 
 module.exports = { setSource, attach, transform };
