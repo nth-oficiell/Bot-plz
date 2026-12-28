@@ -8,7 +8,7 @@ appli Windows en Rust. Règles du projet : `.specify/memory/constitution.md` (à
 - `utils/runner.js` : charge chaque bot ; `utils/guildconf.js` : modules par serveur ;
   `utils/slash.js` : envoi des commandes slash ; `utils/relance.js` : redémarrage après `/sync` ;
   `utils/botowners.js` : owners de tous les bots ; `utils/arrivee.js` : MP au propriétaire à l'arrivée sur un
-  serveur ; `utils/explain.js` : erreurs en clair (`globalThis.__glowWhy` dans les bots) ; `utils/webpanel.js` + `web/` : panel web.
+  serveur ; `utils/explain.js` : erreurs en clair (`globalThis.__glowWhy` dans les bots) ; `utils/ia.js` : IA facultative (`globalThis.__glowAI`) ; `utils/webpanel.js` + `web/` : panel web.
 - `bots/<Nom>/` : un dossier par bot. Gestion : `src/ui.js` (`card`), `src/container.js`
   (routage des boutons par customId), catalogues slash = commandes préfixe.
 - `appli/source/` : appli Windows (Rust, egui). `appli/version.json` : version servie à l'auto-update.

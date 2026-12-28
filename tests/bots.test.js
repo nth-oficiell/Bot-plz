@@ -621,3 +621,52 @@ test('Gestion publique : +setupall monte un serveur vide de zéro, et cache les 
   await f.clic('sua_run');
   for (const n of ['tickets', 'recrutement-staff', 'Créer ton salon']) assert.ok(!f.salon(n).permissionsFor(f.gid).has(P.ViewChannel) && f.salon(n).permissionsFor('110000000000000004').has(P.ViewChannel), n);
 });
+
+test('Gestion : l’IA de +setupall aide à reconnaître les salons, sans rien recevoir de privé ni décider seule', async t => {
+  const dir = copieBot('Gestion'), M = f => charge(dir, `src/${f}.js`), P = PermissionsBitField.Flags, G = '100000000000000000', cache = [[G, 0n, P.ViewChannel]];
+  const w = vraiServeur(M, 'Nova', {
+    roles: [['110000000000000001', 'Fondateur', 30, P.Administrator], ['110000000000000002', '🐉 Dragon', 20, P.ModerateMembers], ['110000000000000003', 'Cookie', 10], ['110000000000000004', 'Bg du coin', 5], ['110000000000000006', 'Support Twitch', 3]],
+    salons: [['Le QG', 4], ['la-loi', 0, 'Le QG'], ['porte-dentrée', 0, 'Le QG'], ['sos', 0, 'Le QG'], ['blabl', 0], ['anonces', 0], ['oeil-de-sauron', 0, null, cache], ['HELP', 4, null, cache], ['ticket-lea', 0, 'HELP', cache], ['journal-intime', 0, null, [...cache, ['990000000000000001', P.ViewChannel, 0n]]], ['+ ton voc', 2]],
+  });
+  w.g.channels.cache.get(w.ids['journal-intime']).permissionOverwrites.cache.get('990000000000000001').type = 1; // un membre, pas un rôle
+  const { ids, gid, clic } = w, recu = [], num = n => new RegExp(`^(\\d+) (CATÉGORIE )?${n.replace('+', '\\+')} `, 'm').exec(recu.at(-1).user + ' ')?.[1] || recu.at(-1).user.split('\n').find(l => l.includes(n)).split(' ')[0];
+  t.after(() => { delete globalThis.__glowAI; });
+  let reponse = () => { throw Object.assign(new Error('L’IA a atteint sa limite gratuite pour l’instant.'), { ia: true }); };
+  globalThis.__glowAI = { ready: () => true, ask: async o => { recu.push(o); return reponse(); } };
+  await clic('sua_go');
+  assert.equal(w.pages.modal.components.length, 3); assert.equal(w.pages.modal.components[2].component.options[0].default, true);
+  const envoie = ai => clic('sua_form', { champs: { name: 'Nova', ready: 'yes', ai } });
+
+  // En panne : on continue sans elle, et une faute de frappe ne gêne pas.
+  let plan = await envoie('yes');
+  assert.match(plan, /limite gratuite pour l’instant\. J’ai donc analysé ton serveur sans elle/);
+  assert.equal(M('setupall').context(w.g).s.slots.news.id, ids.anonces);
+  assert.ok(!/ticket-lea|journal-intime|990000000000000001|\d{17}/.test(recu[0].user), 'ni ticket, ni salon privé, ni identifiant');
+  assert.match(recu[0].user, /oeil-de-sauron \(texte, caché/);
+
+  // Une réponse mêlée de bêtises : les vraies infos servent, le reste est ignoré.
+  reponse = () => ({
+    salons: { rules: num('la-loi'), welcome: Number(num('porte-dentrée')), tickets: num('sos'), general: 999, news: num('oeil-de-sauron'), media: num('Le QG') }, logs: { modlog: num('oeil-de-sauron') }, categorie_tickets: num('HELP'), vocal_creation: num('+ ton voc'),
+    roles_staff: ['2', 3, 4, 1, 99], role_membre: 5, conseils: [`Le salon [${num('sos')}] est vu de tous, va sur https://pirate.example <@&1> @everyone **vite**`, 12, 'ok'],
+  });
+  plan = await envoie('yes');
+  const s = M('setupall').context(w.g).s;
+  assert.deepEqual([s.slots.rules.id, s.slots.welcome.id, s.slots.tickets.id, s.ticketCat.id, s.temp.id, s.logs.modlog.id], [ids['la-loi'], ids['porte-dentrée'], ids.sos, ids.HELP, ids['+ ton voc'], ids['oeil-de-sauron']]);
+  assert.equal(s.slots.news.id, ids.anonces, 'un salon caché n’est pas celui des annonces'); assert.equal(s.slots.media, undefined, 'une catégorie n’est pas un salon');
+  assert.deepEqual(s.staff, ['110000000000000002'], 'un rôle sans aucun signe de staff n’ouvre pas les tickets, même si l’IA le dit');
+  assert.equal(s.member.id, '110000000000000004');
+  const conseil = plan.split('Conseils de l’IA**')[1];
+  assert.match(conseil, new RegExp(`- Le salon <#${ids.sos}> est vu de tous, va sur &1 everyone vite|- Le salon <#${ids.sos}> est vu de tous, va sur`)); assert.ok(!/pirate|@everyone|<@/.test(conseil));
+  assert.equal(M('serveur').scan(w.g, { ai: { slots: { tickets: ids['oeil-de-sauron'] } } }).slots.tickets, undefined, 'pas de panneau de tickets dans un salon caché');
+  await envoie('yes'); assert.equal(recu.length, 2, 'pas deux demandes dans la même minute');
+
+  // La correction de l'administrateur passe avant tout.
+  assert.match(await clic('sua_fix', { values: ['tickets'] }), new RegExp(`Salon des tickets\n+En ce moment : <#${ids.sos}>`));
+  await clic('sua_set:tickets', { values: [ids.blabl] });
+  assert.equal(M('setupall').context(w.g).s.slots.tickets.id, ids.blabl);
+  await clic('sua_none:tickets'); assert.equal(M('setupall').context(w.g).s.slots.tickets, undefined);
+  assert.match(await clic('sua_set:ticketCat', { values: [ids.sos] }), /ne va pas ici/);
+
+  // Refusée dans le formulaire : rien ne part.
+  assert.ok(!/IA/.test(await envoie('no'))); assert.equal(recu.length, 2);
+});

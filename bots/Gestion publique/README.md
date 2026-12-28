@@ -23,6 +23,7 @@ Commande slash : `/mybot` (nom du bot, numéro, abonnement et temps restant, bou
 
 ### Tout régler d'un coup
 - `+setupall` (administrateurs) : tu donnes le nom du serveur et tu dis si tes salons sont déjà faits. Le bot retrouve tes salons, catégories et rôles d'après leurs noms, montre son plan, puis règle les tickets, les logs, la bienvenue et les départs, les vocaux temporaires, les niveaux, les classements et les panneaux. Il crée ce qui manque.
+- Si une IA est réglée dans le manager, elle aide à reconnaître les salons aux noms originaux et donne des conseils. Elle ne lit que les noms et descriptions des salons et les noms des rôles, jamais les messages, les membres ni les tickets ouverts. On peut dire non dans le formulaire. « Corriger un salon mal reconnu » passe avant l'IA.
 - Ce qui est déjà réglé ne change pas, et on peut décocher ce qu'on ne veut pas ou choisir les rôles du staff. « Tout annuler » supprime ce qui a été créé et remet les anciens réglages, pendant une heure.
 - Les protections qui sanctionnent (anti-raid, anti-liens) ne sont jamais allumées toutes seules.
 

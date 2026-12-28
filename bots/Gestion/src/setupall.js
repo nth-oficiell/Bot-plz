@@ -1,16 +1,17 @@
 // +setupall : règle tout un serveur communautaire. On donne le nom du serveur, on dit si les salons sont déjà faits,
 // le bot regarde ce qui existe (serveur.js), montre son plan, puis règle et crée ce qui manque.
 // Ce qui est déjà réglé n'est jamais changé. Tout peut être annulé pendant une heure.
-const { ActionRowBuilder, ButtonStyle, ChannelType: T, OverwriteType, PermissionFlagsBits: F, RoleSelectMenuBuilder, StringSelectMenuBuilder } = require('discord.js');
+const { ActionRowBuilder, ButtonStyle, ChannelSelectMenuBuilder, ChannelType: T, OverwriteType, PermissionFlagsBits: F, RadioGroupOptionBuilder, RoleSelectMenuBuilder, StringSelectMenuBuilder } = require('discord.js');
 const { card, V2, modal, short, radio } = require('./ui');
 const { row, btn, secret } = require('./panneaux');
 const { scan, plain, everyone } = require('./serveur');
 const auto = require('./panneauxauto');
+const analyse = require('./analyse');
 const store = require('./store');
 const botconfig = require('./botconfig');
 
 const KEY = 'setupall', UNDO_MS = 3600_000, NONE = { parse: [] };
-const conf = gid => store.get(gid, KEY, { name: '', ready: true, off: [], staff: null, undo: null });
+const conf = gid => store.get(gid, KEY, { name: '', ready: true, off: [], staff: null, useAi: true, ai: null, aiNote: '', fix: {}, undo: null });
 const option = f => { try { return require(f); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return null; } }; // absent de la version publique
 const LOG_NAMES = {
   modlog: 'logs-mod', messagelog: 'logs-message', joinlog: 'logs-arrivees', voicelog: 'logs-vocal', ticketlog: 'logs-ticket', rolelog: 'logs-roles', channellog: 'logs-salons',
@@ -33,7 +34,7 @@ const say = parts => ({ components: [card(null, parts)], flags: V2, allowedMenti
 
 // ---------- Outils d'une analyse ----------
 function context(guild) {
-  const c = conf(guild.id), s = scan(guild), x = { guild, gid: guild.id, c, s, ready: c.ready, name: c.name || guild.name, notes: [] };
+  const c = conf(guild.id), s = scan(guild, { ai: c.ai, fix: c.fix }), x = { guild, gid: guild.id, c, s, ready: c.ready, name: c.name || guild.name, notes: [] };
   const picked = c.staff?.filter(id => guild.roles.cache.has(id));
   if (picked) s.staff = picked;
   x.mods = picked || auto.staffRoles(guild); // les logs montrent des messages supprimés : un simple « Support » ne les voit pas, sauf s'il a été choisi
@@ -330,6 +331,20 @@ async function undo(guild) {
 }
 
 // ---------- Pages ----------
+// Ce qu'on peut corriger à la main quand l'analyse s'est trompée.
+const FIX = {
+  tickets: 'Salon des tickets', ticketCat: 'Catégorie des tickets', welcome: 'Bienvenue', leave: 'Départs', rules: 'Règlement', news: 'Annonces', general: 'Discussion générale', levels: 'Niveaux', logCat: 'Catégorie des logs',
+  temp: 'Vocal « créer ton salon »', deban: 'Demandes de déban', absences: 'Absences du staff', recrutement: 'Recrutement', roleperso: 'Rôles perso', media: 'Médias', commands: 'Commandes', verif: 'Vérification',
+};
+const kindOf = k => (/Cat$/.test(k) ? [T.GuildCategory] : k === 'temp' ? [T.GuildVoice] : [T.GuildText, T.GuildAnnouncement]);
+const foundAs = (x, k) => (['ticketCat', 'logCat', 'temp'].includes(k) ? x.s[k] : x.s.slots[k]);
+function fixPage(guild, k) {
+  const c = foundAs(context(guild), k);
+  return card(null, [`## ${FIX[k]}`, c ? `En ce moment : ${link(c)}` : 'En ce moment : rien trouvé, je le créerai si j’en ai besoin.', 'Choisis le bon salon.'], [
+    row(new ChannelSelectMenuBuilder().setCustomId(`sua_set:${k}`).setPlaceholder('Choisir').setChannelTypes(...kindOf(k)).setMinValues(1).setMaxValues(1)),
+    new ActionRowBuilder().addComponents(btn(`sua_none:${k}`, 'Il n’existe pas'), btn('sua_back', 'Retour')),
+  ]);
+}
 const shown = x => Object.entries(MODULES).filter(([, m]) => !m.show || m.show(x));
 function plan(guild) {
   const x = context(guild), rows = [], off = new Set(x.c.off), todo = [], u = undoable(x.c);
@@ -342,6 +357,8 @@ function plan(guild) {
   if (todo.length) rows.push(row(new StringSelectMenuBuilder().setCustomId('sua_pick').setPlaceholder('Ce que je règle').setMinValues(0).setMaxValues(todo.length)
     .addOptions(todo.map(([k, m]) => ({ value: k, label: m.label, description: m.desc, default: !off.has(k) })))));
   if (todo.length) rows.push(row(new RoleSelectMenuBuilder().setCustomId('sua_staff').setPlaceholder('Choisir les rôles du staff').setMinValues(0).setMaxValues(20).setDefaultRoles(x.s.staff)));
+  if (todo.length) rows.push(row(new StringSelectMenuBuilder().setCustomId('sua_fix').setPlaceholder('Corriger un salon mal reconnu')
+    .addOptions(Object.entries(FIX).map(([value, label]) => ({ value, label, description: (foundAs(x, value)?.name || 'Rien trouvé').slice(0, 100) })))));
   const n = todo.filter(([k]) => !off.has(k)).length;
   const buttons = [btn('sua_go', 'Changer mes réponses')];
   if (todo.length) buttons.unshift(btn('sua_run', 'Tout régler', ButtonStyle.Success).setDisabled(!n || !!stop));
@@ -351,16 +368,30 @@ function plan(guild) {
     `J’ai regardé tes salons (${x.s.text.length + x.s.voice.length}) et tes rôles (${guild.roles.cache.size - 1}). Rien ne change tant que tu ne cliques pas sur « Tout régler ».`,
     `**Staff :** ${x.s.staff.length ? x.s.staff.slice(0, 8).map(id => `<@&${id}>`).join(', ') : 'aucun rôle trouvé, seuls les administrateurs verront les salons privés'}`,
     x.s.gated ? `**Serveur fermé :** il faut un rôle pour voir tes salons. Les nouveaux seront ${x.s.audience ? `visibles avec <@&${x.s.audience.id}>` : 'cachés, tu les ouvriras au bon rôle'}` : null,
-    '-', ...lines, '-', `-# ${stop || (todo.length ? 'Ce qui est déjà réglé ne bouge pas. Décoche dans le menu ce que tu ne veux pas.' : 'Tout est déjà en place, je n’ai rien à faire.')}`], rows);
+    '-', ...lines, x.c.ai?.tips?.length ? '-' : null, x.c.ai?.tips?.length ? `**Conseils de l’IA**\n${x.c.ai.tips.map(t => `- ${t}`).join('\n')}` : null, '-', x.c.aiNote ? `-# ${x.c.aiNote}` : null, `-# ${stop || (todo.length ? 'Ce qui est déjà réglé ne bouge pas. Décoche dans le menu ce que tu ne veux pas.' : 'Tout est déjà en place, je n’ai rien à faire.')}`], rows);
 }
 const start = guild => card(null, ['## Tout régler', 'Je règle tout ton serveur communautaire : tickets, logs, bienvenue, compteurs, vocaux temporaires, niveaux, classements et panneaux.',
   'Donne-moi juste le **nom de ton serveur** et dis-moi si tes **salons sont déjà faits**. Je regarde ce que tu as, je te montre mon plan, et tu valides.'],
 [row(btn('sua_go', 'Commencer', ButtonStyle.Success))].concat(undoable(conf(guild.id)) ? [row(btn('sua_undo', 'Annuler la dernière fois', ButtonStyle.Danger))] : []));
+// L'avis de l'IA, ou rien : sans elle, les noms suffisent.
+async function think(guild) {
+  const c = conf(guild.id);
+  c.ai = null; c.aiNote = '';
+  if (c.useAi && analyse.ready()) {
+    try { c.ai = await analyse.analyse(guild); c.aiNote = 'Analyse faite avec une IA, qui n’a lu que les noms et descriptions des salons et les noms des rôles. Elle peut se tromper : vérifie avant de valider.'; } catch (e) {
+      if (!e?.ia) console.error('[setupall] IA :', e?.message);
+      c.aiNote = `${e?.ia ? e.message : 'L’IA n’a pas répondu.'} J’ai donc analysé ton serveur sans elle.`;
+    }
+  }
+  store.save();
+}
 function form(guild, name) {
   const c = conf(guild.id);
+  const ia = [['yes', 'Oui', 'Elle lit les noms et descriptions des salons et les rôles, jamais les messages'], ['no', 'Non', 'Je reconnais les salons tout seul, d’après leurs noms']];
   return modal('sua_form', 'Tout régler', [
     ['Nom de ton serveur', short('name', true, { max: 80, value: name || c.name || guild.name })],
     ['Tes salons sont déjà faits ?', radio('ready', [['yes', 'Oui, ils sont faits', 'Je les retrouve et je ne crée que ce qui manque'], ['no', 'Non, crée-les', 'Je crée aussi règlement, annonces, général, vocaux…']])],
+    ...(analyse.ready() ? [['Analyser avec une IA ?', radio('ai', ia).setOptions(...ia.map(([value, label, description]) => new RadioGroupOptionBuilder({ value, label, description, default: (value === 'yes') === c.useAi })))]] : []),
   ]);
 }
 
@@ -406,15 +437,21 @@ async function onInteraction(i) {
   if (!allowed(i)) return i.reply(secret(NEED));
   const { guild, customId: id } = i, c = conf(guild.id);
   const page = (...p) => i.update({ components: p, flags: V2, allowedMentions: NONE });
-  const look = async () => { await i.deferUpdate(); await forget(guild); return i.editReply({ components: [plan(guild)], flags: V2, allowedMentions: NONE }); };
-  if (busy.has(guild.id)) return i.reply(secret('Je suis déjà en train de régler ce serveur, laisse-moi finir.'));
+  const look = async ai => {
+    if (ai) { await i.update(say(['## Je regarde ton serveur', 'Quelques secondes, le temps de tout analyser.'])); await think(guild); } else await i.deferUpdate();
+    await forget(guild);
+    return i.editReply({ components: [plan(guild)], flags: V2, allowedMentions: NONE });
+  };
+  if (busy.has(guild.id)) return i.reply(secret('Je travaille déjà sur ce serveur, laisse-moi finir.'));
   if (id === 'sua_go') return i.showModal(form(guild));
   if (id === 'sua_form') {
     c.name = i.fields.getTextInputValue('name').replace(/\s+/g, ' ').trim().slice(0, 80);
     c.ready = i.fields.getRadioGroup('ready') !== 'no';
     c.off = Object.keys(scan(guild).rivals); // un autre bot s'en occupe déjà : à cocher si on veut quand même
+    if (analyse.ready()) c.useAi = i.fields.getRadioGroup('ai') !== 'no';
     store.save();
-    return look();
+    busy.add(guild.id);
+    try { return await look(true); } finally { busy.delete(guild.id); }
   }
   if (id === 'sua_pick') {
     const x = context(guild);
@@ -424,6 +461,18 @@ async function onInteraction(i) {
   }
   if (id === 'sua_staff') { c.staff = i.values.filter(r => r !== guild.id && !guild.roles.cache.get(r)?.managed); store.save(); return page(plan(guild)); }
   if (id === 'sua_plan') return look();
+  if (id === 'sua_back') return page(plan(guild));
+  if (id === 'sua_fix') return FIX[i.values[0]] && page(fixPage(guild, i.values[0]));
+  const [what, slot] = id.split(':');
+  if ((what === 'sua_set' || what === 'sua_none') && FIX[slot]) {
+    const ch = what === 'sua_set' ? guild.channels.cache.get(i.values[0]) : null;
+    if (what === 'sua_set' && !kindOf(slot).includes(ch?.type)) return i.reply(secret('Ce salon ne va pas ici.'));
+    // Un salon ne sert qu'à une chose : corrigé ici, il quitte son ancienne place.
+    for (const k of Object.keys(c.fix)) if (ch && c.fix[k] === ch.id) delete c.fix[k];
+    c.fix[slot] = ch?.id || null;
+    store.save();
+    return page(plan(guild));
+  }
   if (id === 'sua_undo') {
     const u = undoable(c);
     if (!u) return i.reply(secret('On ne peut annuler que pendant une heure après le réglage.'));
