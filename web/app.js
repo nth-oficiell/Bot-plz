@@ -75,6 +75,7 @@
     status: ['Statut', 'muted'],
     rename: ['Renommage', 'muted'],
     extend: ['Prolongation', 'ok'],
+    duration: ['Durée modifiée', 'warn'],
     suspend: ['Suspension', 'danger'],
     unsuspend: ['Réactivation', 'ok'],
     delete: ['Suppression', 'danger'],

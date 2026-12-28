@@ -170,6 +170,7 @@ window.GLOW_EN = {
 "Bot renommé.":"Bot renamed.",
 "Nombre de jours invalide.":"Invalid number of days.",
 "Abonnement prolongé.":"Subscription extended.",
+"Durée modifiée":"Duration changed",
 "Code copié.":"Code copied.",
 "Copie impossible, affiche le code et recopie-le.":"Can't copy, show the code and copy it by hand.",
 "Déconnecter tous tes appareils ?":"Sign out all your devices?",

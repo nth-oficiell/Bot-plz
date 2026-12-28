@@ -1,1 +1,4 @@
 Fredoka : SIL Open Font License 1.1 (https://openfontlicense.org)
+Noto Sans, Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic) : SIL Open Font License 1.1
+Noto Emoji, Copyright 2013 Google LLC (https://github.com/googlefonts/noto-emoji) : SIL Open Font License 1.1
+noto-500, noto-700 et emoji sont des versions réduites (caractères utiles seulement) ; dans emoji.ttf, U+1F000 à U+1FAFF sont rangés à partir de U+E000.

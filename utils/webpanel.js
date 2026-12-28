@@ -722,7 +722,7 @@ function logAudit(actor, action, detail, opts = {}) {
   if (action !== 'login') {
     try {
       const sub = opts.subId != null ? (require('./db').data.subs || []).find(x => x.id === Number(opts.subId)) : null;
-      require('./botlog').log('web', { sub, actor: who.id || null, lines: [String(detail || action).slice(0, 300)] });
+      require('./botlog').log(opts.kind || 'web', { sub, actor: who.id || null, lines: [String(detail || action).slice(0, 300)] });
     } catch {}
   }
 }
@@ -2102,6 +2102,7 @@ module.exports = {
   configInfo,
   signSession,
   verifySession,
+  logAudit,
   // exports utiles aux tests
   _test: { loadConfig, botView, overviewPayload, errorsPayload, auditPayload, blacklistPayload, listSubs: visibleSubs, handle, states, knownUsers, setOwnerOverride: fn => { ownerOverride = fn || null; } },
 };

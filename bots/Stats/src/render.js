@@ -1,18 +1,17 @@
-// Les stats en images (sans emoji) : carte d'un membre, carte du serveur et tops. Le dessin est dans toile.js.
-const { Readable } = require('stream');
-const P = require('pureimage');
+// Les stats du serveur en images (sans emoji) : carte du serveur, tops et membres. Le dessin est dans toile.js, la carte d'un membre dans carte.js.
 const t = require('./tracker');
 const { toile, has } = require('./toile');
+const { once, picture, known } = require('./photos');
+const { carte } = require('./carte');
 
 const W = 1200, H = 680;
 // Thème Aurore (le même que le panel) : fond violet très sombre, aurore violette, cyan et rose,
 // la bannière du serveur derrière à 70 %, cartes violettes, touches de couleur ludiques.
 const C = { panel: '#1a1830', line: '#4a4580', text: '#f5f5f7', muted: '#aaa6cc', dim: '#7d7a9c', msg: '#b3a6ff', voc: '#67e8f9', teal: '#0891b2', pink: '#db2777', violet: '#6a56e0', chip: '#242140', white: '#ffffff', shadow: '#07060f' };
-const dimOf = hex => (hex === '#67e8f9' ? '#3f9fb3' : '#7d70c9'); // la même couleur, plus calme
 const MEDAL = ['#c9a227', '#8f97a8', '#a8693a'];
 
 // Les polices n'ont que l'alphabet latin : le reste (emojis, symboles) est retiré des pseudos.
-const latin = s => [...String(s || '').normalize('NFKC')].filter(has).join('').replace(/\s+/g, ' ').trim();
+const latin = s => [...String(s || '').normalize('NFKC')].filter(ch => has(ch)).join('').replace(/\s+/g, ' ').trim();
 const clean = (s, other) => latin(s) || latin(other) || 'Membre';
 const nf = n => Number(n || 0).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g, ' ');
 const hrs = s => (s / 3600).toLocaleString('fr-FR', { maximumFractionDigits: s >= 36000 ? 0 : s >= 3600 ? 1 : 2 }).replace(/\u202f|\u00a0/g, ' ');
@@ -40,11 +39,6 @@ function row(c, x, y, w, label, value, unit, color = C.text) {
   if (unit) text(c, unit, x + 126 + vw, y + 29, 15, C.muted, { w: 500 });
 }
 const banners = new Map(); // serveur -> { url, at, img } : la bannière décodée, gardée 10 minutes
-const asking = new Map(); // demandes en cours : une seule à la fois par serveur ou par photo
-function once(key, job) {
-  if (!asking.has(key)) asking.set(key, job().finally(() => asking.delete(key)));
-  return asking.get(key);
-}
 // Déjà vue : on la donne tout de suite, et elle est relue en arrière-plan pour la fois d'après.
 async function bannerOf(guild) {
   const hit = banners.get(guild.id);
@@ -88,35 +82,6 @@ function footer(c, gid, left = 'STATISTIQUES') {
   lifted(c, `Mis à jour le ${stamp()}, heure de Paris${since ? `. Suivi depuis le ${short(since)}` : ''}`, W - 40, H - 22, 14, '#e4e0ff', { w: 500, align: 'right' });
 }
 
-const pics = new Map(); // adresse -> { at, img }, 10 minutes
-async function picture(url, ms = 6000) {
-  if (!url) return null;
-  const hit = pics.get(url);
-  // L'adresse change quand la photo change : une photo reçue reste bonne, un échec est réessayé après une minute.
-  if (hit && (hit.img || Date.now() - hit.at < 60000)) return hit.img;
-  return once(url, async () => {
-    const img = await download(url, ms);
-    if (pics.size >= 300) pics.delete(pics.keys().next().value);
-    pics.set(url, { at: Date.now(), img });
-    return img;
-  });
-}
-// Membres pas encore connus du bot, demandés en une fois ; deux secondes au plus, sinon l'image part sans eux.
-async function known(g, ids) {
-  const user = ids.filter(id => !g.members.cache.has(id));
-  if (user.length) await g.members.fetch({ user, time: 2000 }).catch(() => null);
-}
-async function download(url, ms) {
-  try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(ms) });
-    if (!r.ok) return null;
-    const img = await P.decodePNGFromStream(Readable.from([Buffer.from(await r.arrayBuffer())]));
-    // Les parties transparentes prennent la couleur des cartes.
-    const d = img.data, [cr, cg, cb] = [36, 33, 64];
-    for (let k = 0; k < d.length; k += 4) if (d[k + 3] < 255) { const a = d[k + 3] / 255; d[k] = cr + (d[k] - cr) * a; d[k + 1] = cg + (d[k + 1] - cg) * a; d[k + 2] = cb + (d[k + 2] - cb) * a; d[k + 3] = 255; }
-    return img;
-  } catch { return null; }
-}
 function round(c, img, cx, cy, r, ring = C.white) {
   c.disc(cx, cy, r + 3, ring);
   c.disc(cx, cy, r, C.chip, img);
@@ -144,16 +109,6 @@ function legend(c, x, y) {
     x += 12 + text(c, label, x + 10, y, 14, C.muted, { w: 500 }) + 18;
   }
 }
-// Barres par jour (une seule série).
-function bars(c, x, y, w, h, vals, labels, color, fmt) {
-  const max = Math.max(1, ...vals), gap = 10, bw = (w - gap * (vals.length - 1)) / vals.length;
-  vals.forEach((v, k) => {
-    const bh = Math.max(4, (h * v) / max), bx = x + k * (bw + gap);
-    box(c, bx, y + h - bh, bw, bh, v ? (k === vals.length - 1 ? color : dimOf(color)) : C.chip, Math.min(8, bw / 2));
-    if (v) text(c, fmt(v), bx + bw / 2, y + h - bh - 8, 13, C.muted, { w: 500, align: 'center' });
-    text(c, labels[k], bx + bw / 2, y + h + 22, 13, C.dim, { w: 500, align: 'center' });
-  });
-}
 const top = (all, i, n) => Object.entries(all).filter(([, a]) => a[i] > 0).sort((a, b) => b[1][i] - a[1][i]).slice(0, n);
 const rank = (all, id, i) => (all[id]?.[i] ? 1 + Object.values(all).filter(a => a[i] > all[id][i]).length : null);
 // Liste classée avec une barre de progression.
@@ -174,79 +129,6 @@ function ranking(c, x, y, w, list, i, nameOf, color, unit, mark) {
 }
 const nameIn = guild => id => { const m = guild.members.cache.get(id), u = m?.user || guild.client.users.cache.get(id); return m || u ? clean(m?.displayName, u?.username) : 'Ancien membre'; };
 const chanName = guild => id => { const ch = guild.channels.cache.get(id); return ch ? clean(ch.name) : 'salon supprimé'; };
-
-// ---------- Membre ----------
-async function user(member, page = 'g') {
-  const g = member.guild, gid = g.id, uid = member.id;
-  const c = toile(W, H);
-  await background(c, g);
-  const all14 = t.users(gid, 14), d1 = t.users(gid, 1)[uid] || [0, 0], d7 = t.users(gid, 7)[uid] || [0, 0], d14 = all14[uid] || [0, 0];
-  const s = t.series(gid, 14, uid), uc = t.userChannels(gid, uid, 14);
-  if (page === 'r') await known(g, [...new Set([...top(all14, 0, 8), ...top(all14, 1, 8)].map(([id]) => id))]);
-
-  round(c, await picture(member.displayAvatarURL({ extension: 'png', size: 128, forceStatic: true })), 85, 75, 42);
-  lifted(c, clean(member.displayName, member.user.username), 145, 70, 36, C.white, { max: 420 });
-  lifted(c, `@${clean(member.user.username)} sur ${clean(g.name)}`, 147, 100, 17, '#ebe7ff', { w: 500, max: 420 });
-
-  if (page === 'g') {
-    const st = t.streak(gid, uid);
-    chip(c, 610, 40, 180, 'Compte créé', date(member.user.createdTimestamp), C.msg);
-    chip(c, 800, 40, 180, 'Membre depuis', member.joinedTimestamp ? date(member.joinedTimestamp) : '-', C.voc);
-    chip(c, 990, 40, 170, 'Série d’activité', `${st} jour${st > 1 ? 's' : ''}`, C.line);
-    const total = `sur ${nf(g.memberCount)} membres`;
-    panel(c, 40, 170, 360, 220, 'Classement', '14 derniers jours', C.line);
-    for (const [k, i, label] of [[0, 0, 'Messages'], [1, 1, 'Vocal']]) {
-      const ry = 228 + k * 78, r = rank(all14, uid, i);
-      box(c, 60, ry, 320, 66, C.chip, 12);
-      text(c, label, 80, ry + 41, 19);
-      text(c, r ? `#${nf(r)}` : '-', 360, ry + 34, 26, i ? C.voc : C.msg, { align: 'right' });
-      text(c, total, 360, ry + 56, 13, C.muted, { w: 500, align: 'right' });
-    }
-    panel(c, 420, 170, 360, 220, 'Messages', null, C.msg);
-    [['Aujourd’hui', d1], ['7 jours', d7], ['14 jours', d14]].forEach(([l, a], k) => row(c, 440, 228 + k * 52, 320, l, nf(a[0]), a[0] > 1 ? 'messages' : 'message', C.msg));
-    panel(c, 800, 170, 360, 220, 'Vocal', null, C.voc);
-    [['Aujourd’hui', d1], ['7 jours', d7], ['14 jours', d14]].forEach(([l, a], k) => row(c, 820, 228 + k * 52, 320, l, hrs(a[1]), 'heures', C.voc));
-    panel(c, 40, 410, 470, 220, 'Salons principaux', null, C.line);
-    const fm = top(uc, 0, 1)[0], fv = top(uc, 1, 1)[0], cn = chanName(g);
-    for (const [k, label, f, val] of [[0, 'Textuel', fm, fm && `${nf(fm[1][0])} messages`], [1, 'Vocal', fv, fv && `${hrs(fv[1][1])} h`]]) {
-      const ry = 466 + k * 74;
-      box(c, 60, ry, 430, 62, C.chip, 12);
-      text(c, label, 80, ry + 39, 16, C.muted, { w: 500 });
-      text(c, f ? `${k ? '' : '#'}${cn(f[0])}` : 'Aucune donnée', 160, ry + 39, 18, f ? C.text : C.dim, { max: 200 });
-      if (f) text(c, val, 470, ry + 39, 18, k ? C.voc : C.msg, { align: 'right' });
-    }
-    panel(c, 530, 410, 630, 220, 'Activité quotidienne', null, C.msg);
-    legend(c, 950, 444);
-    chart(c, 560, 470, 570, 110, s);
-  } else if (page === 'm' || page === 'v') {
-    const i = page === 'm' ? 0 : 1, color = i ? C.voc : C.msg;
-    chip(c, 610, 40, 180, 'Aujourd’hui', i ? `${hrs(d1[1])} h` : nf(d1[0]), C.msg);
-    chip(c, 800, 40, 180, '7 jours', i ? `${hrs(d7[1])} h` : nf(d7[0]), C.voc);
-    chip(c, 990, 40, 170, '14 jours', i ? `${hrs(d14[1])} h` : nf(d14[0]), C.line);
-    panel(c, 40, 170, 1120, 260, i ? 'Temps vocal par jour' : 'Messages par jour', i ? 'heures' : 'messages', i ? C.voc : C.msg);
-    bars(c, 70, 246, 1060, 136, s.map(d => d[i + 1]), s.map(d => short(d[0])), color, v => (i ? hrs(v) : nf(v)));
-    panel(c, 40, 450, 1120, 180, i ? 'Salons vocaux les plus utilisés' : 'Salons textuels les plus utilisés', null, i ? C.voc : C.msg);
-    const list = top(uc, i, 6), cn = chanName(g);
-    if (!list.length) text(c, 'Aucune donnée sur la période', 60, 540, 17, C.muted, { w: 500 });
-    list.forEach(([id, a], k) => {
-      const cx = 60 + (k % 3) * 365, cy = 505 + Math.floor(k / 3) * 60;
-      box(c, cx, cy, 350, 48, C.chip, 10);
-      text(c, `${i ? '' : '#'}${cn(id)}`, cx + 16, cy + 31, 17, C.text, { max: 200 });
-      text(c, i ? `${hrs(a[1])} h` : `${nf(a[0])} messages`, cx + 334, cy + 31, 17, color, { align: 'right' });
-    });
-  } else {
-    const rm = rank(all14, uid, 0), rv = rank(all14, uid, 1);
-    chip(c, 800, 40, 180, 'Rang messages', rm ? `#${nf(rm)}` : '-', C.voc);
-    chip(c, 990, 40, 170, 'Rang vocal', rv ? `#${nf(rv)}` : '-', C.line);
-    const nm = nameIn(g);
-    panel(c, 40, 170, 550, 460, 'Classement messages', '14 derniers jours', C.msg);
-    ranking(c, 60, 232, 510, top(all14, 0, 8), 0, nm, C.msg, '', uid);
-    panel(c, 610, 170, 550, 460, 'Classement vocal', '14 derniers jours', C.voc);
-    ranking(c, 630, 232, 510, top(all14, 1, 8), 1, nm, C.voc, '', uid);
-  }
-  footer(c, gid);
-  return c.png();
-}
 
 // ---------- Serveur ----------
 async function guild(g, page = 'g') {
@@ -450,7 +332,7 @@ function kept(key, draw) {
 
 module.exports = {
   warm, BACKS,
-  user: (m, page = 'g') => kept(`u:${m.guild.id}:${m.id}:${page}`, () => user(m, page)),
+  user: (m, page = 'g') => kept(`u:${m.guild.id}:${m.id}:${page}`, () => carte(m, page)),
   guild: (g, page = 'g') => kept(`g:${g.id}:${page}`, () => guild(g, page)),
   members: (g, days = 14) => kept(`m:${g.id}:${days}`, () => members(g, days)),
   top: (g, o = {}) => kept(`t:${g.id}:${o.kind}:${o.days}:${o.size}`, () => topImage(g, o)),

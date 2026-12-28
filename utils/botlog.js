@@ -10,6 +10,7 @@ let sending = false;
 const KINDS = {
   create: '🆕 Bot créé',
   renew: '🔁 Abonnement renouvelé',
+  duration: '⏳ Durée modifiée',
   token: '🔑 Token configuré',
   start: '▶️ Bot démarré',
   restart: '🔄 Bot redémarré',
