@@ -61,14 +61,15 @@ async function once({ system, user, maxTokens = 2500, timeout = TIMEOUT }) {
   const s = settings();
   if (!s.url || !s.key) throw fail('Aucune IA n’est réglée.');
   const model = await modelOf(s), body = { model, temperature: 0, max_tokens: maxTokens, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
-  const post = b => call(s, '/chat/completions', b, timeout), id = `${s.url} ${model}`;
+  const send = b => call(s, '/chat/completions', b, timeout), id = `${s.url} ${model}`;
+  // Limite gratuite atteinte pour quelques secondes : on attend une fois.
+  const post = b => send(b).catch(async e => { if (e.status !== 429 || !(e.wait > 0 && e.wait <= 10)) throw e; await new Promise(ok => setTimeout(ok, e.wait * 1000)); return send(b); });
   // gpt-oss réfléchit longtemps par défaut : trier des noms de salons n'en a pas besoin.
   const full = simple.get(id) > Date.now() ? body : { ...body, response_format: { type: 'json_object' }, ...(/gpt-oss/.test(model) ? { reasoning_effort: 'low' } : {}) };
   let r;
   try { r = await post(full); } catch (e) {
-    if (e.status === 429 && e.wait > 0 && e.wait <= 10) { await new Promise(ok => setTimeout(ok, e.wait * 1000)); r = await post(full); }
-    else if (full !== body && (e.status === 400 || e.status === 422)) { r = await post(body); simple.set(id, Date.now() + HOUR); }
-    else throw e;
+    if (full === body || (e.status !== 400 && e.status !== 422)) throw e;
+    r = await post(body); simple.set(id, Date.now() + HOUR);
   }
   return { data: json(r?.choices?.[0]?.message?.content), model };
 }

@@ -290,10 +290,11 @@ test('les emojis demandés par un bot sont copiés une fois, puis remplacés dan
 
 test('l’IA du manager parle à une API compatible OpenAI et ne montre jamais sa clé', async t => {
   const dir = copieManager({ ai: { url: '', key: '' } }), ia = require(path.join(dir, 'utils/ia.js')), cfg = require(path.join(dir, 'config.js'));
-  const vus = []; let etat = 200, texteIA = '<think>hum {</think>Voici : {"ok":true,"n":3} voilà';
+  const vus = []; let attente = 0, etat = 200, texteIA = '<think>hum {</think>Voici : {"ok":true,"n":3} voilà';
   const srv = require('http').createServer((q, r) => { let b = ''; q.on('data', d => { b += d; }).on('end', () => {
     vus.push([q.method, q.url, q.headers.authorization, b && JSON.parse(b)]);
-    const dit = (code, o) => { r.writeHead(code, { 'content-type': 'application/json' }); r.end(JSON.stringify(o)); };
+    const dit = (code, o) => { r.writeHead(code, { 'content-type': 'application/json', ...(code === 429 && attente ? { 'retry-after': '1' } : {}) }); r.end(JSON.stringify(o)); };
+    if (attente && b) { dit(429, {}); attente = 0; return; }
     if (etat !== 200) return dit(etat, { error: { message: 'secret-123' } });
     if (q.url === '/v1/models') return dit(200, { data: [{ id: 'whisper-large-v3' }, { id: 'petit-modele' }, { id: 'openai/gpt-oss-120b' }] });
     if (JSON.parse(b).response_format) return dit(400, { error: { message: 'response_format' } });
@@ -309,6 +310,9 @@ test('l’IA du manager parle à une API compatible OpenAI et ne montre jamais s
   assert.equal(vus[2][2], 'Bearer secret-123'); assert.equal(vus[2][3].model, 'openai/gpt-oss-120b');
   assert.equal(vus[1][3].reasoning_effort, 'low'); assert.equal(vus[2][3].reasoning_effort, undefined);
   await ia.ask({ system: 'a', user: 'b' }); assert.equal(vus.length, 4, 'ce que le modèle ne comprend pas n’est pas redemandé');
+  // Limite atteinte une seconde, puis un format refusé : l'analyse arrive quand même.
+  cfg.ai = { ...cfg.ai, model: 'autre' }; attente = 1; vus.length = 0;
+  assert.deepEqual(await ia.ask({ system: 'a', user: 'b' }), { ok: true, n: 3 }); assert.equal(vus.length, 3);
   texteIA = 'désolé'; await assert.rejects(ia.ask({ system: 'a', user: 'b' }), /n’importe quoi/);
   for (const [code, dit] of [[401, /refuse la clé/], [429, /limite gratuite/], [503, /en panne/]]) { etat = code; await assert.rejects(ia.ask({ system: 'a', user: 'b' }), e => dit.test(e.message) && !/secret/.test(e.message) && e.ia); }
   cfg.ai = { key: 'gsk_x' }; assert.equal(ia.settings().url, 'https://api.groq.com/openai/v1');
