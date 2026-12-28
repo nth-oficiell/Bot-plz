@@ -176,6 +176,7 @@ window.GLOW_EN = {
 "Déconnecter tous tes appareils ?":"Sign out all your devices?",
 "Tout déconnecter":"Sign out everywhere",
 "Redémarrer le manager ?":"Restart the manager?",
+"Vérifier l’IA":"Check the AI","IA":"AI","IA allumée":"AI enabled","Adresse de l’IA":"AI address","Clé de l’IA":"AI key","Modèle":"Model","Elle aide +setupall à reconnaître les salons d’un serveur.":"It helps +setupall recognize a server’s channels.","Pas encore réglée. Clique sur « Régler », mets ta clé, puis enregistre.":"Not set up yet. Click “Set up”, enter your key, then save.","Aucune IA n’est réglée, ou elle est éteinte.":"No AI is set up, or it is turned off.","L’IA refuse la clé.":"The AI rejected the key.",
 "Tous les bots s’arrêtent puis reviennent tout seuls, en une minute environ.":"All bots stop and come back on their own, in about a minute.",
 "Supprimer cette sauvegarde ?":"Delete this backup?",
 "Elle ne pourra pas être récupérée.":"It can't be recovered.",

@@ -43,6 +43,18 @@ impl App {
                 if btn("Console").ghost().name("Voir la console").show(ui).clicked() { self.go(Route::page("monitor")); }
             }));
         }
+        // `ia` manque sur un manager plus ancien : la carte ne s'affiche pas.
+        if let Some(on) = a["ia"].as_bool() {
+            card(ui, "", |ui| {
+                ui.horizontal(|ui| { heading(ui, "IA"); right(ui, |ui| {
+                    if btn("Régler").small().ghost().name("Régler l’IA").show(ui).clicked() { self.go(Route::read("#/manager/ia")); }
+                    if btn("Vérifier l’IA").small().enabled(on && !self.is_busy("ia")).show(ui).clicked() {
+                        if self.dirty() { self.toast("Enregistre ou annule d’abord tes changements.", Tone::Bad); } else { self.post("ia", "/api/manager/ia", json!({}), |_, _| {}); }
+                    }
+                }); });
+                hint(ui, if on { "Elle aide +setupall à reconnaître les salons d’un serveur." } else { "Pas encore réglée. Clique sur « Régler », mets ta clé, puis enregistre." });
+            });
+        }
         self.backups_card(ui);
         self.settings_page(ui);
         hint(ui, "Le code du manager et des bots se met à jour avec /sync. Son token se change seulement dans config.js, sur l’hébergeur.");

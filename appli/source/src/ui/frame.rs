@@ -4,7 +4,10 @@ use egui::{pos2, vec2, Align2, Color32, Key, Margin, Modifiers, Rect, Sense, Ui,
 
 const GAP: f32 = 12.0;
 /// La plus récente en premier. À compléter à chaque version.
-const NEWS: [(&str, &[(&str, &str, &str)]); 13] = [
+const NEWS: [(&str, &[(&str, &str, &str)]); 14] = [
+    ("3.7.0", &[
+        (ico::SLIDERS, "IA de +setupall", "Dans Manager, la partie « IA » règle l’IA qui aide +setupall à reconnaître les salons, et « Vérifier l’IA » dit si elle répond."),
+    ]),
     ("3.6.0", &[
         (ico::SLIDERS, "Logo du serveur", "L’icône de la fenêtre, de la barre des tâches et près de l’heure, et le logo en haut à gauche, sont maintenant le logo du serveur Discord."),
     ]),
