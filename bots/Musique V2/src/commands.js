@@ -505,9 +505,9 @@ async function run(name, i, client) {
   } catch (e) {
     console.error('[musique]', e);
     if (!i.replied && !i.deferred) {
-      await safe(i.reply({ ...error('Une erreur est survenue, réessaie dans un instant.'), flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral }));
+      await safe(i.reply({ ...error(globalThis.__glowWhy?.(e) || 'Une erreur est survenue, réessaie dans un instant.'), flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral }));
     } else if (i.deferred && !i.replied) {
-      await fail(i, null, 'Une erreur est survenue, réessaie dans un instant.');
+      await fail(i, null, globalThis.__glowWhy?.(e) || 'Une erreur est survenue, réessaie dans un instant.');
     }
   }
 }

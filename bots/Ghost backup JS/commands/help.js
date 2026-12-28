@@ -7,6 +7,7 @@ function helpPayload(opts = {}) {
     ['backup creer [nom]', 'Créer une sauvegarde du serveur'],
     ['backup lister', 'Lister les sauvegardes'],
     ['backup info <id>', "Afficher les détails d'une sauvegarde"],
+    ['backup comparer <id>', 'Voir ce qui changerait, sans rien modifier'],
     ['backup restaurer <id> confirmer:true', 'Restaurer une sauvegarde'],
     ['backup supprimer <id>', 'Supprimer une sauvegarde'],
     ['backup exporter <id>', 'Exporter une sauvegarde en JSON'],

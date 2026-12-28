@@ -244,6 +244,7 @@ function getPageCommands(page, userCommands) {
       { name: 'delsanction', desc: 'Supprimer une sanction précise d\'un utilisateur.' },
       { name: 'kick', desc: 'Expulser un utilisateur du serveur.' },
       { name: 'mute', desc: 'Mute un utilisateur sans durée.' },
+      { name: 'raison', desc: 'Corriger la raison d\'une sanction ou d\'un avertissement.' },
       { name: 'removeavert', desc: 'Retirer un avertissement précis d\'un utilisateur.' },
       { name: 'tempmute', desc: 'Appliquer un tempmute configuré à un utilisateur.' },
       { name: 'unban', desc: 'Retirer le ban d\'un utilisateur.' },

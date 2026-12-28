@@ -1,5 +1,5 @@
 const { Events } = require('discord.js');
-const { text, v2, v2e, v2eph } = require('../utils/ui');
+const { text, v2eph } = require('../utils/ui');
 const { track } = require('../utils/db');
 const handlers = {
   ...require('../handlers/shop'),
@@ -66,12 +66,7 @@ module.exports = {
       // Interaction expirée ou message supprimé : inutile de logger ou de répondre.
       if (isGone(e)) return;
       console.error(e);
-      const err = [text('Une erreur est survenue.')];
-      try {
-        if (i.deferred) await i.editReply(v2(err));
-        else if (i.replied) await i.followUp(v2e(err));
-        else await i.reply(v2e(err));
-      } catch {}
+      await require('../utils/explain').answer(i, e, { late: true });
     }
   }
 };

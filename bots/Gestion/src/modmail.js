@@ -72,7 +72,7 @@ function panel(guild, uid, view = 'main', member = null) {
   if (view === 'source') {
     const guilds = [...guild.client.guilds.cache.values()]
       .filter((g) => adminIn(g, uid, member)).slice(0, 25);
-    c.addSectionComponents(head('### ✨ Sélection du serveur source', back));
+    c.addSectionComponents(head('### Sélection du serveur source', back));
     c.addTextDisplayComponents(td('Choisissez le serveur où les salons modmail seront créés'));
     c.addActionRowComponents(row(new StringSelectMenuBuilder().setCustomId(id('source'))
       .addOptions(guilds.map((g) => ({ label: g.name.slice(0, 100), value: g.id, default: g.id === d.guildId })))));

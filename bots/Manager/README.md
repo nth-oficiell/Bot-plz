@@ -16,6 +16,8 @@ Le bot `Manager` lui-même n'est jamais autorisé (pas de vente en cascade). Tan
 
 - `/donner bot:<nom> membre:<@membre> [mois:<1-24>]` : propriétaire du manager uniquement. Donne à un membre un bot parmi la liste autorisée, avec une durée (1 mois par défaut). Le membre reçoit un message privé.
 - `/bots [membre:<@membre>]` : propriétaire du manager uniquement. Liste les bots donnés (numéro, produit, membre, état, expiration).
+- `/prolonger id:<n°> [mois]` : propriétaire du manager uniquement. Ajoute des mois à un bot déjà donné et le relance s'il était arrêté.
+- Le membre reçoit un message privé 3 jours avant la fin de son bot, puis le jour où il s'arrête.
 - `/retirer id:<n°>` : propriétaire du manager uniquement. Arrête le bot, supprime ses fichiers et retire l'accès au membre.
 - `/mesbots [membre:<@membre>]` : affiche ses propres bots (le propriétaire du manager peut voir ceux d'un autre membre). Donne le numéro, l'état et l'expiration.
 - `/changetoken` : choisit un de ses bots puis ouvre un formulaire pour coller le token du bot Discord. Le manager vérifie le token, l'enregistre et démarre le bot.

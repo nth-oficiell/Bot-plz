@@ -140,7 +140,7 @@ function getUserPerm(member) {
 
 function getCommandsForPerm(perm) {
   const commandsByPerm = {
-    1: ['absence', 'help', 'helpall', 'invite', 'onepage', 'perm', 'removeabsence', 'rolemembers', 'sanction', 'support', 'user', 'warn'],
+    1: ['absence', 'help', 'helpall', 'invite', 'onepage', 'perm', 'raison', 'removeabsence', 'rolemembers', 'sanction', 'support', 'user', 'warn'],
     2: ['avert', 'banner'],
     3: ['avertlist', 'mutelist', 'pic', 'tempmute'],
     4: [],

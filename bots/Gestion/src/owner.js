@@ -829,7 +829,7 @@ async function notifyNewGuild(guild) {
   const icon = guild.iconURL({ extension: 'png', size: 128 });
 
   const head = new SectionBuilder()
-    .addTextDisplayComponents(td('## ✨ Nouveau serveur'))
+    .addTextDisplayComponents(td('## Nouveau serveur'))
     .addTextDisplayComponents(td(`> \`${inviter?.username || 'Quelqu\'un'}\` vient de m'inviter sur un nouveau serveur`));
   if (icon) head.setThumbnailAccessory(new ThumbnailBuilder().setURL(icon));
   else head.setButtonAccessory(new ButtonBuilder().setCustomId('ow_noicon').setLabel("Pas d'icône").setStyle(ButtonStyle.Secondary).setDisabled(true));
@@ -926,7 +926,7 @@ async function onInteraction(interaction) {
     }
   } catch (e) {
     console.error('[owner]', e);
-    const p = ephemeral('Une erreur est survenue.');
+    const p = ephemeral(globalThis.__glowWhy?.(e) || 'Une erreur est survenue.');
     if (interaction.deferred || interaction.replied) interaction.followUp(p).catch(() => {}); else interaction.reply(p).catch(() => {});
   }
 }

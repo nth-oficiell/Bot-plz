@@ -69,3 +69,22 @@ test('aucun token ni clé privée dans le dépôt', () => {
     assert.ok(!secret.test(fs.readFileSync(path.join(ROOT, f), 'utf8')), `secret trouvé dans ${f}`);
   }
 });
+
+// Un ancien fichier renvoyé sur GitHub peut enlever la lecture d'un réglage : le site l'enregistre, le bot ne fait rien.
+test('chaque réglage du site est bien lu par son bot', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'utils/botpanel.js'), 'utf8');
+  const parties = src.split(/^  '?([A-Z][\w ]*?)'?: \{$/m);
+  const cles = Object.fromEntries(parties.map((p, i) => (i % 2 ? [p, [...new Set([...parties[i + 1].matchAll(/'cf\.(\w+)\.(\w+)'/g)].map(m => `${m[1]}.${m[2]}`))]] : null)).filter(Boolean));
+  assert.ok(cles.Giveaway?.length > 4 && cles['Voice Master']?.length > 9, 'le découpage du fichier ne marche plus');
+  const oublis = [];
+  for (const [bot, liste] of Object.entries(cles)) {
+    const dir = path.join(ROOT, 'bots', bot);
+    if (!liste.length || !fs.existsSync(dir)) continue;
+    const code = fichiers(dir).map(f => fs.readFileSync(f, 'utf8')).join('\n');
+    for (const c of liste) {
+      const [groupe, cle] = c.split('.');
+      if (!new RegExp(`panelConf[^\\n]*\\b${groupe}\\b`).test(code) || !new RegExp(`(\\.|[{,]\\s*)${cle}\\b`).test(code)) oublis.push(`${bot} : ${c}`);
+    }
+  }
+  assert.deepEqual(oublis, []);
+});

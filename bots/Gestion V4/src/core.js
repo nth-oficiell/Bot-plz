@@ -30,15 +30,7 @@ function payload({ title, body, color = COLORS.gray, footer, image, rows = [], e
 }
 
 function friendlyError(e) {
-  const code = e?.code;
-  if (code === 50013) return "Il me manque une permission pour faire cette action (ou mon rôle est trop bas).";
-  if (code === 50035) return 'Les paramètres envoyés sont invalides.';
-  if (code === 10007) return 'Membre introuvable sur ce serveur.';
-  if (code === 10003) return 'Salon introuvable.';
-  if (code === 10011) return 'Rôle introuvable.';
-  if (code === 10013) return 'Utilisateur introuvable.';
-  if (code === 50001) return "Je n'ai pas accès à cette ressource.";
-  return e?.message || 'Une erreur est survenue.';
+  return globalThis.__glowWhy?.(e) || e?.message || 'Une erreur est survenue.';
 }
 
 class UserError extends Error {}

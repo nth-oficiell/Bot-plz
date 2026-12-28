@@ -5,6 +5,7 @@ const {
 const store = require('../src/store');
 const botconfig = require('../src/botconfig');
 const backupLib = require('../src/backup');
+const { compare } = require('../src/compare');
 const ui = require('../src/ui');
 const panel = require('../src/panel');
 const { MODULES, labelOf } = require('../src/modules');
@@ -70,6 +71,9 @@ const backupCommand = {
     .addSubcommand(sc => sc.setName('info')
       .setDescription("Afficher les détails d'une sauvegarde")
       .addStringOption(o => backupOption(o, 'Sauvegarde à afficher')))
+    .addSubcommand(sc => sc.setName('comparer')
+      .setDescription('Voir ce qui changerait avant de restaurer, sans rien modifier')
+      .addStringOption(o => backupOption(o, 'Sauvegarde à comparer avec ce serveur')))
     .addSubcommand(sc => sc.setName('restaurer')
       .setDescription('Supprimer les rôles et salons actuels puis tout recréer depuis la sauvegarde')
       .addStringOption(o => backupOption(o, 'Sauvegarde à restaurer'))
@@ -217,13 +221,39 @@ const backupCommand = {
       return i.reply(ui.payload({ title: `${TITLE} Sauvegarde #${s.id}`, body: [body, contentLines(s).join('\n')], ephemeral: true }));
     }
 
+    if (sub === 'comparer') {
+      await i.deferReply({ flags: MessageFlags.Ephemeral });
+      const rec = store.get(i.user.id, i.options.getString('id', true));
+      if (!rec) return i.editReply(ui.payload({ title: `${WARN} Introuvable`, body: 'Sauvegarde introuvable dans tes sauvegardes.', edit: true }));
+      try {
+        const r = await compare(i.guild, rec.data);
+        const failed = Object.keys(r.errors).map(labelOf);
+        const part = (title, lines) => (lines.length ? `### ${title}\n${lines.join('\n')}`.slice(0, 1050) : null);
+        return i.editReply(ui.payload({
+          title: `${TITLE} Comparaison avec #${rec.id}`,
+          desc: `**${rec.name}**, faite le ${fmtDate(rec.createdAt)}`,
+          body: [
+            r.same && 'La structure du serveur est la même que dans la sauvegarde.',
+            part('Reviendrait', r.back),
+            part('Disparaîtrait', r.lost),
+            part('Redeviendrait comme avant', r.changed),
+            r.wipes && `**Attention :** restaurer supprime puis recrée tous les salons. ${r.keepsMessages ? 'Seuls les messages de la sauvegarde reviennent, les autres sont perdus.' : 'Leurs messages sont perdus.'}`,
+            [failed.length && `-# Pas pu comparer : ${failed.join(', ')}.`, `-# Rien n'a été modifié. Pour restaurer : \`/backup restaurer id:${rec.id} confirmer:true\``].filter(Boolean).join('\n'),
+          ],
+          edit: true
+        }));
+      } catch (e) {
+        return i.editReply(ui.payload({ title: `${ERROR} Comparaison impossible`, body: globalThis.__glowWhy?.(e) || e.message || 'Réessaie dans un instant.', edit: true }));
+      }
+    }
+
     if (sub === 'restaurer') {
       const id = i.options.getString('id', true);
       const confirmer = i.options.getBoolean('confirmer');
       if (!confirmer) {
         return i.reply(ui.payload({
           title: `${WARN} Restauration annulée`,
-          body: 'Mets `confirmer` à `true` pour lancer la restauration.',
+          body: 'Mets `confirmer` à `true` pour lancer la restauration.\nPour voir avant ce qui changerait : `/backup comparer`.',
           ephemeral: true
         }));
       }

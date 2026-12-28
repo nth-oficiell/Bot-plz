@@ -29,7 +29,7 @@ async function runCommand(cmd, ctx) {
   if (missing) return ctx.reply(errorPayload(`Argument manquant : **${missing.name}**\nUsage : \`${usage(cmd)}\``));
   try { await cmd.run(ctx); } catch (err) {
     console.error(err);
-    ctx.reply(errorPayload('Une erreur est survenue.')).catch(() => {});
+    ctx.reply(errorPayload(globalThis.__glowWhy?.(err) || 'Une erreur est survenue.')).catch(() => {});
   }
 }
 

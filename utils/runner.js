@@ -5,6 +5,7 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { Client, GatewayIntentBits, Partials, ActivityType, Events, ContainerBuilder, TextDisplayBuilder, MessageFlags } = require('discord.js');
 const { data, save } = require('./db');
 const errorlog = require('./errorlog');
+const explain = require('./explain');
 const vitesse = require('./vitesse');
 const config = require('../config');
 const op = require('./op');
@@ -254,6 +255,18 @@ function loadFrom(dir) {
   return { commands, events, botCfg };
 }
 
+// Une copie à moitié à jour (mise à jour coupée, fichier abîmé) empêche le bot de démarrer : on la remplace par la
+// version actuelle, puis on réessaie une fois. data/ et config.js sont gardés.
+function loadOrRepair(sub, dir) {
+  try { return loadFrom(dir); } catch (e) {
+    const d = sourceDiff(sub);
+    if (!d.added.length && !d.removed.length && !d.changed.length) throw e;
+    console.warn(`[bot ${sub.id}] copie abîmée (${e.message.split('\n')[0]}), remplacée par la version actuelle.`);
+    refreshSource(sub);
+    return loadFrom(dir);
+  }
+}
+
 function applyStatus(client, sub) {
   if (!client?.user) return;
   const st = sub.status || { type: 'Playing', text: '', presence: 'online' };
@@ -313,7 +326,7 @@ async function launch(sub, box) {
     await turn();
     if (!isCurrent()) return supersededError;
     const dir = install(sub);
-    const { commands, events, botCfg } = loadFrom(dir);
+    const { commands, events, botCfg } = loadOrRepair(sub, dir);
     const intents = await op.adaptIntents(sub.token, (botCfg.intents || ['Guilds']).map(n => (typeof n === 'string' ? GatewayIntentBits[n] : n)).filter(n => n !== undefined));
     if (!isCurrent()) return supersededError;
     const partials = (botCfg.partials || []).map(n => (typeof n === 'string' ? Partials[n] : n)).filter(n => n !== undefined);
@@ -341,6 +354,14 @@ async function launch(sub, box) {
       if (!commands.has('owner')) commands.set('owner', botowners.slash(sub, dir));
       botowners.attachPrefix(client, sub, dir);
     }
+    if (!require('./botsettings').BLOCKED.has(sub.product)) {
+      const diagnostic = require('./diagnostic');
+      if (!diagnostic.OWN.has(sub.product)) {
+        if (!commands.has('diagnostic')) commands.set('diagnostic', diagnostic.slash(sub, dir));
+        diagnostic.attach(client, sub, dir);
+        diagnostic.welcome(client, sub, dir);
+      }
+    }
     client.slashNames = [...commands.keys()];
     client.supportNotice = (user, channel) => { sendSupportOnce(sub, user, channel).catch(() => {}); };
     client.on(Events.Error, e => {
@@ -366,9 +387,7 @@ async function launch(sub, box) {
         if (e?.code === 10062) return console.error(`[bot ${sub.id}] interaction expirée (10062)`);
         console.error(`[bot ${sub.id}]`, e);
         errorlog.record(sub, e, i.isChatInputCommand?.() ? `commande /${i.commandName}` : 'interaction');
-        if (i.isRepliable() && !i.replied && !i.deferred) {
-          i.reply(container('Une erreur est survenue.')).catch(() => {});
-        }
+        await explain.answer(i, e);
       }
     });
     for (const e of events) {
@@ -378,6 +397,7 @@ async function launch(sub, box) {
           if (err?.code === 10062) return console.error(`[bot ${sub.id}] interaction expirée (10062)`);
           console.error(`[bot ${sub.id}] ${e.name} :`, err);
           errorlog.record(sub, err, `event ${e.name}`);
+          if (e.name === 'interactionCreate') return explain.answer(a[0], err);
         });
       });
     }
@@ -470,4 +490,4 @@ async function bootAll() {
   return { ok, total: list.length };
 }
 
-module.exports = { start, stop, startAll, inMaintenance, writeConfig, refreshSource, sourceDiff, metaOf, applyStatus, sendSupportOnce, get: id => running.get(id), isRunning: id => running.has(id), generation: id => generations.get(id), dirOf };
+module.exports = { start, stop, startAll, inMaintenance, writeConfig, refreshSource, sourceDiff, loadOrRepair, metaOf, applyStatus, sendSupportOnce, get: id => running.get(id), isRunning: id => running.has(id), generation: id => generations.get(id), dirOf };

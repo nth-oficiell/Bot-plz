@@ -83,13 +83,22 @@ function slash(sub, dir) {
   };
 }
 
+// Le préfixe du bot : celui du serveur s'il en a un (Gestion V4), sinon celui de sa config.
+function prefixOf(dir, gid) {
+  try {
+    const f = path.join(dir, 'src/settings.js');
+    if (gid && fs.existsSync(f)) { const p = require(f).getPrefix?.(gid); if (p) return String(p); }
+  } catch {}
+  try { return String(require(path.join(dir, 'config.js')).prefix || ''); } catch { return ''; }
+}
+
 // <préfixe>owner, pour les bots qui ont un préfixe dans leur config.
 function attachPrefix(client, sub, dir) {
   client.on('messageCreate', async message => {
     if (!message.guild || message.author?.bot) return;
-    let p = '';
-    try { p = String(require(path.join(dir, 'config.js')).prefix || ''); } catch {}
-    if (!p || !message.content?.toLowerCase().startsWith(`${p}owner`)) return;
+    if (!/owner/i.test(message.content || '')) return;
+    const p = prefixOf(dir, message.guild.id);
+    if (!p || !message.content.toLowerCase().startsWith(`${p}owner`.toLowerCase())) return;
     const args = message.content.slice(p.length).trim().split(/\s+/);
     if (args.shift().toLowerCase() !== 'owner') return;
     const m = /^<@!?(\d{17,20})>$|^(\d{17,20})$/.exec(args[1] || '');
@@ -116,8 +125,9 @@ function attachMentionPrefix(client, sub, dir) {
     const tmp = `${file}.tmp-${process.pid}`;
     fs.writeFileSync(tmp, `// Fichier genere automatiquement par le bot manager.\nmodule.exports = ${JSON.stringify({ ...cfg, prefix: next }, null, 2)};\n`);
     fs.renameSync(tmp, file);
+    delete require.cache[require.resolve(file)];
     return say(`Le nouveau préfixe est \`${next}\`. Exemple : \`${next}help\`.\n-# Un préfixe propre à un serveur, réglé sur le panel, reste prioritaire sur ce serveur.`, 'Préfixe changé', 0x57F287);
   });
 }
 
-module.exports = { list, isOwner, ensureManagerOwners, managerOwners, slash, attachPrefix, attachMentionPrefix, run };
+module.exports = { list, isOwner, prefixOf, ensureManagerOwners, managerOwners, slash, attachPrefix, attachMentionPrefix, run };
