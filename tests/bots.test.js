@@ -128,6 +128,28 @@ test('Stats : les membres inactifs, sans les bots ni les nouveaux', async () => 
   assert.doesNotMatch(t, /<@(a|neuf|robot)>/);
 });
 
+test('Stats : la carte d’un membre (S?u) se dessine sur ses quatre pages, même sans données', async () => {
+  const dir = copieBot('Stats');
+  const jour = new Date().toISOString().slice(0, 10);
+  require('fs').writeFileSync(path.join(dir, 'data/stats.json'), JSON.stringify({ guilds: { g: { days: { [jour]: { u: { a: [9, 200, 0] }, c: {}, uc: { a: { t: [9, 0], v: [0, 200], parti: [1, 0] } } } }, months: {}, tot: {} } } }));
+  const { hasNoto, measure } = charge(dir, 'src/toile.js');
+  for (const ch of ['é', '💬', '🏠', '✨', '#']) assert.ok(hasNoto(ch), ch);
+  for (const ch of ['日', '\ue4ac', '\ufe0f']) assert.ok(!hasNoto(ch), 'pas de carré vide');
+  assert.ok(measure('💬', 20, 'n7') > 10);
+  const { C } = charge(dir, 'src/cmds.js');
+  const cache = new Map(), g = { id: 'g', name: 'S', client: { users: { cache: new Map() } }, members: { cache, fetch: async () => null }, channels: { cache: new Map([['t', { name: '💬・chat' }], ['v', { name: '日本' }]]) } };
+  for (const id of ['a', 'vide']) cache.set(id, { id, guild: g, displayName: id === 'a' ? 'Léa 👑' : '日本', user: { id, username: 'lea' }, joinedTimestamp: Date.now(), displayAvatarURL: () => null });
+  for (const m of ['a', 'vide']) for (const page of ['g', 'm', 'v', 'r']) {
+    const { files } = await C.stats.build(g, { by: 'a', m, page });
+    const png = files[0].attachment;
+    assert.deepEqual([png.toString('latin1', 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)], ['PNG', 1800, 954]);
+  }
+  // Les cartes du serveur gardent leur police et se dessinent toujours.
+  Object.assign(g, { memberCount: 2, createdTimestamp: 0, iconURL: () => null, fetch: async () => g, voiceStates: { cache: new Collection() } });
+  const { guild, top } = charge(dir, 'src/render.js');
+  for (const png of [await guild(g), await guild(g, 's'), await top(g, { kind: 'm', days: 7, size: 5, label: '7 jours' })]) assert.equal(png.readUInt32BE(20), 1020);
+});
+
 test('Giveaway : les conditions et les annonces réglées sur le site sont appliquées', async () => {
   const dir = copieBot('Giveaway');
   const g = charge(dir, 'src/giveaway.js'), sent = [], mp = [];

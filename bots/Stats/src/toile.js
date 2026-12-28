@@ -11,10 +11,12 @@ const deflate = promisify(zlib.deflate);
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 const rgb = hex => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
 
+// Fredoka (500, 600) pour les cartes du serveur, Noto Sans (n5, n7) pour la carte d'un membre, qui dessine aussi les emojis.
+const FILES = { 500: 'fredoka-500', 600: 'fredoka-600', n5: 'noto-500', n7: 'noto-700', emoji: 'emoji' };
 const fonts = {};
 function font(w) {
   if (!fonts[w]) {
-    const f = P.registerFont(path.join(__dirname, '..', 'assets', 'fonts', `fredoka-${w}.ttf`), `Sf${w}`);
+    const f = P.registerFont(path.join(__dirname, '..', 'assets', 'fonts', `${FILES[w]}.ttf`), `Sf${w}`);
     f.loadSync();
     fonts[w] = f.font;
   }
@@ -22,9 +24,23 @@ function font(w) {
 }
 const known = new Map();
 // La police sait-elle dessiner ce caractère ? (sinon elle met un carré vide)
-function has(ch) {
-  if (!known.has(ch)) known.set(ch, ch === ' ' || font(600).charToGlyphIndex(ch) > 0);
-  return known.get(ch);
+function has(ch, w = 600) {
+  const key = `${w}${ch}`;
+  if (!known.has(key)) known.set(key, ch === ' ' || font(w).charToGlyphIndex(ch) > 0);
+  return known.get(key);
+}
+// pureimage ne lit que les codes sur 16 bits : dans emoji.ttf, les emojis à partir de U+1F000 sont rangés à partir de U+E000.
+const inEmoji = ch => { const n = ch.codePointAt(0); return n >= 0x1f000 && n <= 0x1faff ? String.fromCharCode(n - 0x1f000 + 0xe000) : n >= 0xe000 && n <= 0xf8ff ? '' : ch; };
+const hasNoto = ch => has(ch, 'n7') || (inEmoji(ch) !== '' && has(inEmoji(ch), 'emoji'));
+// Un texte coupé en morceaux d'une seule police : [police, morceau, taille].
+function runs(s, w, size) {
+  if (w !== 'n5' && w !== 'n7') return [[w, s, size]];
+  const out = [];
+  for (const ch of s) {
+    const f = has(ch, 'n7') ? w : 'emoji', c = f === 'emoji' ? inEmoji(ch) : ch, last = out[out.length - 1];
+    if (last?.[0] === f) last[1] += c; else out.push([f, c, f === 'emoji' ? size * 0.86 : size]);
+  }
+  return out;
 }
 
 // ---------- Lettres ----------
@@ -78,10 +94,13 @@ function mask(f, w, g, px, shift) {
   glyphs.set(key, out);
   return out;
 }
-function measure(s, size, w = 600) {
-  const f = font(w);
+function measure(s, size, w = 600, gap = 0) {
   let end = 0;
-  f.forEachGlyph(s, 0, 0, size, undefined, (g, x) => { end = x + (g.advanceWidth || 0) * size / f.unitsPerEm; });
+  for (const [name, part, px] of runs(s, w, size)) {
+    const f = font(name), from = end;
+    let n = 0;
+    f.forEachGlyph(part, 0, 0, px, undefined, (g, x) => { end = from + x + gap * n++ + (g.advanceWidth || 0) * px / f.unitsPerEm; });
+  }
   return end;
 }
 
@@ -163,6 +182,16 @@ function toile(w, h) {
       put(i, j, p[0], p[1], p[2], a);
     }
   }
+  // Forme pleine sans creux, points donnés dans le sens des aiguilles d'une montre.
+  function poly(points, color) {
+    const [cr, cg, cb] = rgb(color), p = points.map(([x, y]) => [x * S, y * S]), xs = p.map(q => q[0]), ys = p.map(q => q[1]);
+    const sides = p.map(([ax, ay], n) => { const [bx, by] = p[(n + 1) % p.length], len = Math.hypot(bx - ax, by - ay) || 1; return [ax, ay, (ay - by) / len, (bx - ax) / len]; });
+    for (let j = Math.floor(Math.min(...ys)) - 1; j <= Math.max(...ys) + 1; j++) for (let i = Math.floor(Math.min(...xs)) - 1; i <= Math.max(...xs) + 1; i++) {
+      let near = 1;
+      for (const [ax, ay, nx, ny] of sides) near = Math.min(near, (i + 0.5 - ax) * nx + (j + 0.5 - ay) * ny + 0.5);
+      put(i, j, cr, cg, cb, near);
+    }
+  }
   // Ligne brisée d'une épaisseur donnée.
   function line(points, color, thick) {
     const [cr, cg, cb] = rgb(color), t = (thick * S) / 2;
@@ -186,22 +215,28 @@ function toile(w, h) {
       }
     }
   }
-  function text(s, x, y, size, color, { w: weight = 600, align = 'left', max, alpha = 1 } = {}) {
+  function text(s, x, y, size, color, { w: weight = 600, align = 'left', max, alpha = 1, gap = 0 } = {}) {
     let str = String(s);
-    if (max && measure(str, size, weight) > max) {
+    if (max && measure(str, size, weight, gap) > max) {
       const cs = [...str];
-      while (cs.length > 1 && measure(`${cs.join('').trimEnd()}…`, size, weight) > max) cs.pop();
+      while (cs.length > 1 && measure(`${cs.join('').trimEnd()}…`, size, weight, gap) > max) cs.pop();
       str = `${cs.join('').trimEnd()}…`;
     }
-    const width = measure(str, size, weight), f = font(weight), px = size * S, [cr, cg, cb] = rgb(color);
-    const left = (align === 'right' ? x - width : align === 'center' ? x - width / 2 : x) * S, base = Math.round(y * S);
-    f.forEachGlyph(str, left, 0, px, undefined, (g, gx) => {
-      let ox = Math.floor(gx), shift = Math.round((gx - ox) * 4);
-      if (shift === 4) { ox++; shift = 0; }
-      const m = mask(f, weight, g, px, shift);
-      if (!m) return;
-      for (let j = 0, k = 0; j < m.h; j++) for (let i = 0; i < m.w; i++, k++) if (m.a[k]) put(ox + m.x + i, base + m.y + j, cr, cg, cb, (m.a[k] / 255) * alpha);
-    });
+    const width = measure(str, size, weight, gap), base = Math.round(y * S), [cr, cg, cb] = rgb(color);
+    let left = (align === 'right' ? x - width : align === 'center' ? x - width / 2 : x) * S;
+    for (const [name, part, partSize] of runs(str, weight, size)) {
+      const f = font(name), px = partSize * S, from = left;
+      let n = 0;
+      f.forEachGlyph(part, 0, 0, px, undefined, (g, at) => {
+        const gx = from + at + gap * S * n++;
+        left = gx + ((g.advanceWidth || 0) * px) / f.unitsPerEm;
+        let ox = Math.floor(gx), shift = Math.round((gx - ox) * 4);
+        if (shift === 4) { ox++; shift = 0; }
+        const m = mask(f, name, g, px, shift);
+        if (!m) return;
+        for (let j = 0, k = 0; j < m.h; j++) for (let i = 0; i < m.w; i++, k++) if (m.a[k]) put(ox + m.x + i, base + m.y + j, cr, cg, cb, (m.a[k] / 255) * alpha);
+      });
+    }
     return width;
   }
   // Fond : une couleur, des halos doux [x, y, rayon, [r, g, b], force], puis une photo recadrée par-dessus.
@@ -232,7 +267,7 @@ function toile(w, h) {
       if (Date.now() - since > 8) { await new Promise(setImmediate); since = Date.now(); }
     }
   }
-  return { d, box, disc, line, area, text, backdrop, png: () => png(d, W, H) };
+  return { d, box, disc, poly, line, area, text, backdrop, png: () => png(d, W, H) };
 }
 
 const CRC = Uint32Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -257,4 +292,4 @@ async function png(d, W, H) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', await deflate(raw, { level: 4 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
-module.exports = { toile, has, measure };
+module.exports = { toile, has, hasNoto, measure };

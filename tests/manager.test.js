@@ -158,3 +158,40 @@ test('une copie de bot à moitié à jour est réparée au lieu de rester étein
   ecrit(bot, 'src/liste.js', 'module.exports = {};'); ecrit(copie, 'src/liste.js', 'module.exports = {};');
   assert.throws(() => runner.loadOrRepair(sub, copie), /name/);
 });
+
+test('/duree change la fin d’un bot, pour les owners et le rôle du staff seulement', async () => {
+  const dir = copieManager({ staffRoleId: '500000000000000001' }), DAY = 86400000;
+  const { data } = require(path.join(dir, 'utils/db.js')), cmd = require(path.join(dir, 'commands/duree.js'));
+  const sub = { id: 7, product: 'Shield', name: 'Mon Shield', ownerId: '400000000000000001', token: 'x', expiresAt: Date.now() + 10 * DAY, reminded3: true, reminded1: true };
+  data.subs = [sub];
+  const lance = async (user, action, temps, roles = []) => {
+    const out = { dit: '', mp: '' };
+    await cmd.execute({
+      user: { id: user, username: 'u' }, member: { roles: { cache: new Map(roles.map(r => [r, 1])) }, permissions: { has: () => true } },
+      options: { getInteger: () => 7, getString: n => ({ action, temps, raison: 'geste' })[n] },
+      reply: async p => { out.dit = texte(p); }, client: { users: { fetch: async () => ({ send: async p => { out.mp = texte(p); } }) } },
+    });
+    await new Promise(setImmediate);
+    return out;
+  };
+  const jours = () => Math.round((sub.expiresAt - Date.now()) / DAY);
+  // « Gérer le serveur » ne donne pas le droit : un client l'a chez lui.
+  assert.match((await lance('9', 'add', '1 an')).dit, /réservée au staff/);
+  assert.equal(jours(), 10);
+  const r = await lance('9', 'add', '20j', ['500000000000000001']);
+  assert.equal(jours(), 30);
+  assert.equal(sub.reminded3 || sub.reminded1, false);
+  assert.match(r.dit, /20 jours\*\* ajouté[\s\S]*geste/);
+  assert.match(r.mp, /n°7[\s\S]*geste/);
+  await lance('1', 'remove', '25j');
+  assert.equal(jours(), 5);
+  // Retirer plus que ce qui reste ferait expirer le bot et effacerait son token : refusé.
+  assert.match((await lance('1', 'remove', '3 mois')).dit, /Impossible/);
+  assert.equal(jours(), 5);
+  await lance('1', 'set', '2 semaines');
+  assert.equal(jours(), 14);
+  Object.assign(sub, { expired: true, expiresAt: Date.now() - DAY, token: null });
+  assert.match((await lance('1', 'add', '7j')).dit, /changetoken/);
+  assert.equal(jours(), 7);
+  assert.equal(sub.expired, false);
+});
