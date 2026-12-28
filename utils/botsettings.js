@@ -764,6 +764,91 @@ const GUILD_ADAPTERS = {
     },
   },
 
+  // ---------------------------------------------------------------- Rank
+  Rank: {
+    load: dir => ({ store: req(dir, 'src/store.js'), set: req(dir, 'src/reglages.js'), ann: req(dir, 'src/annonces.js'), ranks: req(dir, 'src/ranks.js') }),
+    sections(m, guild) {
+      const g = m.store.get(guild.id), isRole = id => guild.roles.cache.has(id), users = ids => ids.filter(id => !isRole(id));
+      const who = (key, label, ids, hint) => [
+        { key: `${key}Roles`, label: `${label} : rôles`, type: 'roles', maxItems: 25, value: ids.filter(isRole), hint },
+        { key: `${key}Users`, label: `${label} : membres`, type: 'lines', format: 'id', maxItems: 25, maxLength: 22, value: users(ids), hint: 'Identifiants Discord, un par ligne.' },
+      ];
+      return [{
+        id: 'rankcats', group: 'Rangs', title: 'Catégories',
+        desc: 'Chaque catégorie a ses rôles et ses accès. L’ordre des rangs et la limite de chaque accès se règlent sur Discord, avec /config.',
+        fields: [{
+          key: 'rk.cats', label: 'Catégories', type: 'list', maxItems: m.set.MAX_CATS, itemLabel: 'Catégorie', addLabel: 'Ajouter une catégorie',
+          value: g.cats.map(c => ({ _id: c.id, name: c.name, desc: c.desc, roles: c.roles.filter(isRole), acc: c.acc.map(a => a.id).filter(isRole), users: users(c.acc.map(a => a.id)), base: c.base.filter(isRole), keep: Boolean(c.keep) })),
+          fields: [
+            { key: 'name', label: 'Nom', type: 'text', maxLength: m.set.NAME, required: true, placeholder: 'Modération' },
+            { key: 'desc', label: 'Description', type: 'text', maxLength: 200 },
+            { key: 'roles', label: 'Rangs', type: 'roles', maxItems: m.set.MAX_ROLES, value: [], hint: 'Rangés comme sur le serveur, du plus bas au plus haut.' },
+            { key: 'acc', label: 'Rôles qui peuvent utiliser /rank ici', type: 'roles', maxItems: 25, value: [] },
+            { key: 'users', label: 'Membres qui peuvent utiliser /rank ici', type: 'lines', format: 'id', maxItems: 25, maxLength: 22, value: [] },
+            { key: 'base', label: 'Rôles communs', type: 'roles', maxItems: 10, value: [], hint: 'Donnés avec tous les rangs de la catégorie, par exemple un rôle « Staff ».' },
+            { key: 'keep', label: 'Garder les rangs du dessous', type: 'bool', value: false },
+          ],
+        }],
+      }, {
+        id: 'rankaccess', group: 'Rangs', title: 'Accès généraux',
+        desc: 'Le propriétaire du serveur, les administrateurs et les owners du bot ont déjà tous les droits.',
+        fields: [...who('rk.all', 'Toutes les catégories', g.all, 'Peuvent utiliser /rank partout.'), ...who('rk.managers', 'Gérants', g.managers, 'Règlent aussi les catégories, les rôles et les accès.')],
+      }, {
+        id: 'rankopts', group: 'Rangs', title: 'Options et annonces',
+        fields: [
+          { key: 'rk.log', label: 'Salon des logs', type: 'channel', source: 'text', value: g.log },
+          { key: 'rk.ann', label: 'Salon des annonces', type: 'channel', source: 'text', value: g.ann },
+          { key: 'rk.annText', label: 'Texte des annonces', type: 'textarea', maxLength: 1000, value: g.annText, placeholder: m.ann.DEFAULT, hint: 'Variables : {membre}, {rang}, {categorie}, {serveur}' },
+          { key: 'rk.dm', label: 'Prévenir le membre en message privé', type: 'bool', value: g.dm },
+          { key: 'rk.reason', label: 'Raison obligatoire', type: 'bool', value: g.reason },
+          { key: 'rk.hier', label: 'Respecter la hiérarchie', type: 'bool', value: g.hier, hint: 'Personne ne peut changer le rang de quelqu’un d’aussi haut que soi.' },
+        ],
+      }];
+    },
+    save(m, guild, v) {
+      const g = m.store.get(guild.id);
+      if ('rk.cats' in v) {
+        // Tout est vérifié avant de changer quoi que ce soit.
+        const names = v['rk.cats'].map(x => m.ranks.flat(x.name)), top = guild.members.me.roles.highest.position, used = new Map();
+        if (new Set(names).size !== names.length) throw fail(400, 'Deux catégories ont le même nom.');
+        for (const x of v['rk.cats']) for (const id of x.roles) {
+          if (used.has(id)) throw fail(400, `Le rôle « ${guild.roles.cache.get(id).name} » est un rang deux fois : ${used.get(id)} et ${x.name}.`);
+          used.set(id, x.name);
+        }
+        const before = new Set(g.cats.flatMap(c => [...c.roles, ...c.base]));
+        for (const x of v['rk.cats']) {
+          for (const id of [...x.roles, ...x.base]) {
+            const r = guild.roles.cache.get(id);
+            if (!before.has(id) && (r.managed || r.position >= top)) throw fail(400, `Le bot ne peut pas donner le rôle « ${r.name} »${r.managed ? ' : il appartient à un bot ou aux boosts' : ' : place le rôle du bot au-dessus'}.`);
+          }
+          const both = x.base.find(id => used.has(id));
+          if (both) throw fail(400, `Le rôle « ${guild.roles.cache.get(both).name} » ne peut pas être à la fois un rang et un rôle commun.`);
+        }
+        const kept = new Set(v['rk.cats'].map(x => x._id));
+        for (const c of [...g.cats]) if (!kept.has(c.id)) m.set.remove(guild.id, c);
+        // Les noms d'abord mis de côté : deux catégories peuvent échanger le leur.
+        for (const c of g.cats) c.name = `\u0000${c.id}`;
+        const pairs = v['rk.cats'].map(x => { const c = g.cats.find(y => y.id === x._id); if (c) { m.set.rename(guild.id, c, x.name); m.set.describe(c, x.desc); return [c, x]; } return [m.set.create(guild.id, x.name, x.desc).c, x]; });
+        g.cats = pairs.map(([c]) => c);
+        // Tout ce qui part d'abord, pour qu'un rôle puisse changer de catégorie.
+        for (const [c, x] of pairs) { for (const id of [...c.roles]) if (!x.roles.includes(id)) m.set.dropRole(c, id); c.base = c.base.filter(id => x.base.includes(id)); }
+        for (const [c, x] of pairs) {
+          m.set.setRoles(guild, null, c, x.roles);
+          m.set.setBase(guild, null, c, x.base);
+          m.set.setAccess(guild, c, [...x.acc, ...x.users]);
+          c.keep = x.keep;
+        }
+      }
+      for (const key of ['all', 'managers']) {
+        const r = v[`rk.${key}Roles`], u = v[`rk.${key}Users`];
+        if (r || u) m.set.setPeople(guild, key, [...(r || g[key].filter(id => guild.roles.cache.has(id))), ...(u || g[key].filter(id => !guild.roles.cache.has(id)))]);
+      }
+      for (const key of ['log', 'ann', 'annText', 'dm', 'reason', 'hier']) if (`rk.${key}` in v) g[key] = v[`rk.${key}`];
+      m.store.save();
+      m.ann.refresh(guild);
+    },
+  },
+
   // ---------------------------------------------------------------- Voice Master
   'Voice Master': {
     load: dir => ({ db: req(dir, 'src/lib/db.js') }),

@@ -721,7 +721,7 @@ pub fn product_color(p: &str) -> Color32 {
     let h = match p {
         "Gestion" => 0x5865f2, "Shield" => 0x38bdf8, "Giveaway" => 0xf472b6, "Blacklist" => 0xef4444, "Voice Master" => 0x22c55e, "Sanction" => 0xf59e0b, "Musique" => 0xa855f7,
         "Everyone" => 0x14b8a6, "Dmall" => 0xec4899, "Boost" => 0xeab308, "Manager" => 0x818cf8, "Raid" => 0xf43f5e, "Gestion V4" => 0x7c6cff, "Coin" => 0xfbbf24, "Event" => 0xfb7185,
-        "Musique V2" => 0xc084fc, "Ghost backup JS" => 0x94a3b8, "OAuth2 Restore" => 0x2dd4bf, _ => 0x6d7cffu32,
+        "Musique V2" => 0xc084fc, "Ghost backup JS" => 0x94a3b8, "OAuth2 Restore" => 0x2dd4bf, "Rank" => 0xfb923c, _ => 0x6d7cffu32,
     };
     rgb((h >> 16) as u8, (h >> 8) as u8, h as u8)
 }

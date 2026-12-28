@@ -346,3 +346,28 @@ test('l’IA du manager parle à une API compatible OpenAI et ne montre jamais s
   etat = 401; assert.deepEqual(await site('1', 'POST', '/api/manager/ia'), [502, { error: 'L’IA refuse la clé.' }]);
   regle({}); assert.equal((await site('1', 'POST', '/api/manager/ia'))[0], 400);
 });
+
+test('Rank : les catégories se règlent aussi sur le site, sans perdre l’ordre ni les limites', async () => {
+  const dir = copieManager(), guild = serveur(), bot = copieBot('Rank', {}, dir), sub = { id: 1, product: 'Rank', name: 'Rank', ownerId: '1' };
+  const id = k => `3000000000000000${k}`, role = (k, name, position, managed = false) => { guild.roles.cache.set(id(k), { id: id(k), name, position, rawPosition: position, managed, hexColor: '#000000' }); return id(k); };
+  const a = role(31, 'Helper', 1), b = role(32, 'Modérateur', 2), c = role(33, 'Chef', 3), bots = role(34, 'Un bot', 1, true), haut = '300000000000000022';
+  const runner = require(path.join(dir, 'utils/runner.js')), reglages = require(path.join(dir, 'utils/botsettings.js')), store = require(path.join(bot, 'src/store.js')), set = require(path.join(bot, 'src/reglages.js'));
+  runner.dirOf = () => bot;
+  runner.get = () => ({ user: { username: 'Rank' }, guilds: { cache: new Collection([[guild.id, guild]]) } });
+  const save = values => reglages.applyGuildSettings(sub, runner, guild.id, { values });
+  const g = store.get(guild.id), vide = { desc: '', roles: [], acc: [], users: [], base: [], keep: false };
+  await save({ 'rk.cats': [{ ...vide, name: 'Modération', roles: [c, a], acc: [b] }, { ...vide, name: 'Animation' }], 'rk.reason': true, 'rk.managersUsers': ['400000000000000001'] });
+  assert.deepEqual([g.cats.map(x => x.name), g.cats[0].roles, g.reason, g.managers], [['Modération', 'Animation'], [a, c], true, ['400000000000000001']]);
+  // Un ordre et une limite choisis sur Discord restent après un enregistrement sur le site.
+  set.moveRole(g.cats[0], c, 0); set.grant(guild, g.cats[0], b, c);
+  const lu = () => reglages.getGuildSettings(sub, runner, guild.id).sections.find(s => s.id === 'rankcats').fields[0].value;
+  const [m, n] = lu();
+  await save({ 'rk.cats': [{ ...n, name: 'Modération' }, { ...m, name: 'Animation', roles: [...m.roles, b] }] });
+  assert.deepEqual([g.cats.map(x => x.name), g.cats[1].roles, g.cats[1].acc], [['Modération', 'Animation'], [b, c, a], [{ id: b, max: c }]]);
+  // Un refus ne change rien du tout.
+  const avant = JSON.stringify(g.cats), [x, y] = lu();
+  for (const faux of [[{ ...x, roles: [bots] }, y], [{ ...x, roles: [haut] }, y], [{ ...x, roles: [a] }, y], [{ ...x, name: 'animation' }, y], [{ ...x, base: [a] }, y]]) await assert.rejects(save({ 'rk.cats': faux }), e => e.status === 400);
+  assert.equal(JSON.stringify(g.cats), avant);
+  await save({ 'rk.cats': [y] });
+  assert.equal(g.cats.length, 1);
+});
