@@ -323,7 +323,8 @@ const GUILD = {
           desc: 'Comment sont les salons à leur création. Leur propriétaire peut ensuite les changer.',
           fields: [
             { key: 'cf.tv.name', label: 'Nom', type: 'text', maxLength: 90, value: c.name || '', placeholder: 'Salon de {pseudo}', hint: 'Variables : {pseudo}, {utilisateur}, {serveur}' },
-            num('cf.tv.limit', 'Places (0 = sans limite)', 0, 99, c.limit || 0),
+            // Rien de réglé : c'est la limite du salon générateur qui s'applique, donc c'est elle qu'on montre.
+            num('cf.tv.limit', 'Places (0 = sans limite)', 0, 99, c.limit ?? guild.channels.cache.get(m.db.get().generators[guild.id])?.userLimit ?? 0),
             { key: 'cf.tv.privacy', label: 'Accès au départ', type: 'select', options: Object.entries(P).map(([value, p]) => ({ value, label: `${p.label} : ${p.desc}` })), value: c.privacy || 'public' },
             { key: 'cf.tv.category', label: 'Catégorie', type: 'channel', source: 'category', value: c.category || null, hint: 'Aucune = celle du salon générateur.' },
             num('cf.tv.bitrate', 'Qualité du son (kbps)', 0, 384, c.bitrate || 0, { hint: '0 = celle du salon générateur. Limité par le niveau de boost.' }),

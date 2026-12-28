@@ -170,6 +170,11 @@ test('Voice Master : un salon créé suit les réglages du site, puis les choix 
   assert.deepEqual([faits[1].name, faits[1].userLimit], ['Mon coin', 0]);
   await entre('zoe', 'vip');
   assert.equal(faits.length, 2, 'deux salons ouverts au maximum');
+  Object.assign(conf, { max: 0, limit: 0 }); gen.userLimit = 5;
+  await entre('zoe', 'vip');
+  delete conf.limit;
+  await entre('max', 'vip');
+  assert.deepEqual(faits.slice(2).map(f => f.userLimit), [0, 5], '0 = sans limite, rien de réglé = la limite du générateur');
 });
 
 test('Ghost : /backup comparer dit ce qui revient, disparaît et change, sans rien modifier', async () => {
@@ -178,13 +183,13 @@ test('Ghost : /backup comparer dit ce qui revient, disparaît et change, sans ri
   const salon = (name, type = 0, parent = null, more = {}) => ({ id: name + type + parent, name, type, position: 1, parent: parent && { name: parent }, topic: '', nsfw: false, rateLimitPerUser: 0, permissionOverwrites: { cache: new Map() }, ...more });
   const role = (id, name, permissions = 0n) => ({ id, name, permissions: { bitfield: permissions }, color: 0, hoist: false, mentionable: false, position: 1 });
   const col = list => ({ fetch: async () => {}, cache: new Map(list.map(x => [x.id, x])) });
-  const guild = { id: 'g', channels: col([salon('general'), salon('info', 0, 'A'), salon('info', 0, 'B'), salon('nouveau'), salon('general', 2)]), roles: col([role('g', '@everyone'), role('1', 'Membre'), role('2', 'Neuf')]) };
+  const guild = { id: 'g', channels: col([salon('general'), salon('info', 0, 'A'), salon('info', 0, 'B'), salon('nouveau'), salon('general', 2), salon('annonces')]), roles: col([role('g', '@everyone'), role('1', 'Membre'), role('2', 'Neuf')]) };
   const sauve = { modules: ['channels', 'roles', 'messages'], categories: [], roles: [{ name: 'Membre', permissions: '8' }, { name: 'Ancien', permissions: '0' }],
-    channels: [{ name: 'general', type: 0 }, { name: 'info', type: 0, parentName: 'B', topic: 'Bonjour' }, { name: 'info', type: 0, parentName: 'A' }, { name: 'perdu', type: 0 }] };
+    channels: [{ name: 'general', type: 0 }, { name: 'info', type: 0, parentName: 'B', topic: 'Bonjour' }, { name: 'info', type: 0, parentName: 'A' }, { name: 'perdu', type: 0 }, { name: 'annonces', type: 5 }] };
   const r = await compare(guild, sauve);
   assert.deepEqual(r.back, ['**1 salon :** #perdu', '**1 rôle :** Ancien']);
   assert.deepEqual(r.lost, ['**2 salons :** #nouveau, general', '**1 rôle :** Neuf']);
-  assert.deepEqual(r.changed, ['**1 salon :** #info (réglages)', '**1 rôle :** Membre (permissions)']);
+  assert.deepEqual(r.changed, ['**2 salons :** #info (réglages), #annonces (type)', '**1 rôle :** Membre (permissions)']);
   assert.ok(r.wipes && r.keepsMessages && !r.same);
 });
 

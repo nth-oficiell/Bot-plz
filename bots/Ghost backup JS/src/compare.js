@@ -28,6 +28,7 @@ function changes(module, a, b) {
     if (a.color !== b.color) out.push('couleur');
     if (a.hoist !== b.hoist || a.mentionable !== b.mentionable) out.push('affichage');
   }
+  if (module === 'channels' && a.type !== b.type) out.push('type');
   if (module === 'channels' || module === 'categories') {
     if (rights(a.permissionOverwrites) !== rights(b.permissionOverwrites)) out.push('permissions');
     if (key(a.parentName) !== key(b.parentName)) out.push('catégorie');

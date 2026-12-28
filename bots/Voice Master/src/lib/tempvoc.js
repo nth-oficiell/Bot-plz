@@ -134,7 +134,7 @@ async function createFor(client, state) {
 
         const channel = await guild.channels.create({
             name: (prefs?.name || nameFor(conf, member)).slice(0, 100),
-            userLimit: prefs?.limit ?? (conf.limit || generator.userLimit),
+            userLimit: prefs?.limit ?? conf.limit ?? generator.userLimit, // 0 choisi sur le site = sans limite
             type: ChannelType.GuildVoice,
             parent: category?.id ?? null,
             bitrate: conf.bitrate ? Math.min(Math.max(conf.bitrate, 8) * 1000, guild.maximumBitrate || 96000) : generator.bitrate,
