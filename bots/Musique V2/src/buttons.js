@@ -155,7 +155,7 @@ async function run(action, i, client) {
     await handler(i, client);
   } catch (e) {
     console.error('[musique:boutons]', e);
-    await ack(i, null, 'Une erreur est survenue, réessaie dans un instant.', RED);
+    await ack(i, null, globalThis.__glowWhy?.(e) || 'Une erreur est survenue, réessaie dans un instant.', RED);
   }
 }
 

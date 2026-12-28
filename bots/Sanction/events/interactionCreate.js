@@ -48,7 +48,7 @@ module.exports = {
       await handleComponent(interaction, client);
     } catch (e) {
       console.error('[sanction] interaction :', e);
-      const payload = error('Une erreur est survenue.', { ephemeral: true });
+      const payload = error(globalThis.__glowWhy?.(e) || 'Une erreur est survenue.', { ephemeral: true });
       try {
         if (interaction.replied || interaction.deferred) await interaction.followUp(payload);
         else await interaction.reply(payload);

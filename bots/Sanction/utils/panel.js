@@ -95,4 +95,4 @@ async function refuse(i, target) {
   return true;
 }
 
-module.exports = { after, dm, refuse };
+module.exports = { after, dm, log, refuse };

@@ -14,8 +14,9 @@ const bots = () => fs.readdirSync(path.join(ROOT, 'bots')).filter(b => !HORS.has
 
 let n = 0;
 // Copie neuve d'un bot, avec une configuration vide. Renvoie son chemin.
-function copieBot(nom, config = {}) {
-  const dir = path.join(TMP, `bot${++n}`);
+// `manager` : le bot est rangé dans ce manager, comme en vrai (Event s'en sert).
+function copieBot(nom, config = {}, manager = null) {
+  const dir = manager ? path.join(manager, 'Buyer', String(++n)) : path.join(TMP, `bot${++n}`);
   fs.cpSync(path.join(ROOT, 'bots', nom), dir, { recursive: true, filter: f => path.basename(f) !== 'data' });
   fs.mkdirSync(path.join(dir, 'data'), { recursive: true });
   const product = JSON.parse(fs.readFileSync(path.join(dir, 'product.json'), 'utf8'));

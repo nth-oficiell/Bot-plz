@@ -163,6 +163,13 @@ function getState(guildId) {
   return states.get(guildId) || null;
 }
 
+// Musiques precedentes (historique Lavalink), les plus recentes en premier.
+function getPrevious(guildId) {
+  const s = states.get(guildId);
+  const tracks = s?.player?.queue?.previous || [];
+  return tracks.map((t) => lavalink.toDisplay(t)).filter(Boolean);
+}
+
 function onTrackStart(player, track) {
   const s = states.get(player.guildId);
   if (!s || s.destroyed) return;
@@ -494,7 +501,34 @@ function cleanupAll() {
   lavalink.cleanup();
 }
 
+// Reprend la musique precedente (historique Lavalink). Verrouille comme enqueue :
+// un /back et un /play simultanes ne doivent pas se marcher dessus.
+function back(guildId) {
+  return serialize(guildId, () => doBack(guildId));
+}
+
+async function doBack(guildId) {
+  const s = states.get(guildId);
+  if (!s || !s.player) return { ok: false, reason: 'empty' };
+  let previous;
+  try {
+    previous = await s.player.queue.shiftPrevious();
+  } catch {
+    return { ok: false, reason: 'error' };
+  }
+  if (!previous) return { ok: false, reason: 'none' };
+  s.skipStartAnnounce = false;
+  try {
+    await s.player.play({ clientTrack: previous });
+  } catch {
+    return { ok: false, reason: 'error' };
+  }
+  return { ok: true };
+}
+
 module.exports = {
+  getPrevious,
+  back,
   isRadio,
   setRadio,
   autoPlay,

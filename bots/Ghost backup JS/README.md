@@ -7,6 +7,7 @@ Bot Discord de **sauvegarde et restauration de serveur** compatible avec le **Bo
 - `/backup creer [nom]` : ouvre le panneau **Module de sauvegarde** (voir plus bas) pour choisir les modules à sauvegarder puis lancer la création. Une création toutes les 25 min par utilisateur.
 - `/backup lister` : liste tes sauvegardes (10 maximum).
 - `/backup info <id>` : affiche les détails d'une sauvegarde.
+- `/backup comparer <id>` : montre ce qui reviendrait, disparaîtrait ou changerait, sans rien modifier.
 - `/backup restaurer <id> confirmer:true` : supprime tous les salons puis tous les rôles (sauf @everyone, rôles gérés par une intégration et rôles au-dessus du bot), puis recrée tout depuis la sauvegarde : rôles, hiérarchie, catégories, salons, propriétés et permissions (@everyone, rôles et membres présents) salon par salon, puis les messages. Les opérations sont lancées en parallèle et les positions sont envoyées en un seul appel groupé pour aller vite.
 - `/backup supprimer <id>` : supprime une sauvegarde.
 - `/backup exporter <id>` : envoie la sauvegarde en fichier JSON.

@@ -233,6 +233,42 @@ async function search(query, requester) {
   return toDisplay(raw);
 }
 
+// Comme search(), mais renvoie plusieurs resultats (pour /search). Pas de repli
+// SoundCloud si la recherche YouTube renvoie au moins une piste.
+async function searchMany(query, requester, limit = 5) {
+  const q = String(query ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (!q) throw new Error('Indique un titre, un artiste ou un lien.');
+  if (!manager) throw new Error("Le bot musique n'est pas encore prêt. Réessaie dans un instant.");
+  const nodes = connectedNodes();
+  if (!nodes.length) throw new Error(NO_NODE);
+  let res = null;
+  let firstError = null;
+  for (const node of nodes) {
+    try {
+      res = await node.search(manager.utils.transformQuery({ query: q }), requester);
+      firstError = null;
+      break;
+    } catch (e) {
+      firstError = e;
+    }
+  }
+  let tracks = Array.isArray(res?.tracks) ? res.tracks.filter((t) => t && t.info) : [];
+  if (!tracks.length && !firstError && !looksLikeUrl(q)) {
+    for (const node of nodes) {
+      try {
+        const r = await node.search(manager.utils.transformQuery({ query: q, source: 'soundcloud' }), requester);
+        tracks = Array.isArray(r?.tracks) ? r.tracks.filter((t) => t && t.info) : [];
+        if (tracks.length) break;
+      } catch {}
+    }
+  }
+  if (!tracks.length) {
+    if (firstError) throw new Error(explainError(firstError));
+    throw new Error('Aucun résultat trouvé.');
+  }
+  return tracks.slice(0, Math.max(1, limit)).map(toDisplay);
+}
+
 // Musiques proches d'une piste, pour la suite automatique : le mix YouTube de la vidéo, sinon d'autres titres du même artiste.
 async function related(track, requester) {
   const info = track?.info || {};
@@ -287,5 +323,6 @@ module.exports = {
   search,
   related,
   setOnEmpty: (fn) => { onEmpty = fn; },
+  searchMany,
   cleanup,
 };

@@ -39,7 +39,7 @@ module.exports = {
       console.error('[interaction]', e);
       try {
         const { payload, COLORS } = require('../src/core');
-        const body = { ...payload({ title: 'Erreur', body: 'Une erreur est survenue.', color: COLORS.red, ephemeral: true }) };
+        const body = { ...payload({ title: 'Erreur', body: globalThis.__glowWhy?.(e) || 'Une erreur est survenue.', color: COLORS.red, ephemeral: true }) };
         if (interaction.deferred || interaction.replied) await interaction.followUp(body).catch(() => {});
         else await interaction.reply(body).catch(() => {});
       } catch {}

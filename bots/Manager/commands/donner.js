@@ -1,20 +1,10 @@
 const { SlashCommandBuilder } = require('discord.js');
 const botconfig = require('../src/botconfig');
+const { addMonths, fmtDate } = require('../src/dates');
 const products = require('../src/products');
 const runner = require('../src/runner');
 const store = require('../src/store');
 const ui = require('../src/ui');
-
-function addMonths(t, m) {
-  const d = new Date(t), day = d.getDate();
-  d.setDate(1);
-  d.setMonth(d.getMonth() + m);
-  // Le 31 janvier + 1 mois donne le 28 février, pas le 3 mars.
-  d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
-  return d.getTime();
-}
-
-const fmtDate = ms => `<t:${Math.floor(Number(ms) / 1000)}:F>`;
 
 module.exports = {
   data: new SlashCommandBuilder()

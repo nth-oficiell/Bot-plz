@@ -1,4 +1,4 @@
-const { PermissionFlagsBits, MessageFlags } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const lavalink = require('./lavalink');
 const music = require('./music');
 const { RED, card, error, linkRow, imageOf, fit } = require('./v2');
@@ -11,12 +11,17 @@ const LOOP_LABELS = { off: 'désactivée', track: 'musique en cours', queue: 'fi
 // `usage` : options affichées après la commande, `desc` : texte de repli si Discord ne renvoie pas la commande.
 const HELP = [
   { name: 'play', usage: '<titre ou lien>', desc: 'Joue une musique (YouTube / SoundCloud) ou l\'ajoute à la file' },
+  { name: 'search', usage: '<titre>', desc: 'Cherche plusieurs résultats et choisis celui à jouer' },
   { name: 'pause', desc: 'Met la lecture en pause' },
   { name: 'resume', desc: 'Reprend la lecture' },
   { name: 'skip', desc: 'Passe à la musique suivante' },
+  { name: 'back', desc: 'Revient à la musique précédente' },
+  { name: 'jump', usage: '<position>', desc: 'Passe directement à une musique de la file' },
+  { name: 'seek', usage: '<mm:ss>', desc: 'Déplace la lecture à un moment précis' },
   { name: 'stop', desc: 'Arrête la musique et déconnecte le bot' },
   { name: 'queue', desc: 'Affiche la file d\'attente' },
   { name: 'nowplaying', desc: 'Affiche la musique en cours' },
+  { name: 'history', desc: 'Affiche les dernières musiques jouées' },
   { name: 'loop', usage: '[mode]', desc: 'Boucle : désactivée, musique ou file' },
   { name: 'radio', usage: '[etat]', desc: 'Suite automatique : quand la file est vide, une musique proche démarre' },
   { name: 'shuffle', desc: 'Mélange la file' },
@@ -152,10 +157,76 @@ async function play(i) {
   return reply(i, 'Ajouté à la file', [music.trackLine(track), `**Position :** ${res.position}`], { thumb: music.trackArt(track) });
 }
 
+// ---- /search ------------------------------------------------------------------
+
+// Comme /play, mais propose jusqu'à 5 résultats et laisse choisir lequel jouer
+// (boutons éphémères, propres à cette interaction : pas besoin de les gérer ailleurs).
+async function search(i) {
+  const query = String(i.options.getString('recherche', true)).trim();
+  if (!query) return fail(i, null, 'Utilisation : `/search recherche:<titre ou artiste>`');
+  const vc = i.member?.voice?.channel;
+  if (!vc) return fail(i, 'Salon vocal requis', 'Tu dois être dans un salon vocal pour lancer de la musique.');
+
+  await i.deferReply({ flags: MessageFlags.Ephemeral });
+
+  let tracks;
+  try {
+    tracks = await lavalink.searchMany(query, i.user, 5);
+  } catch (e) {
+    return fail(i, 'Recherche impossible', e.message);
+  }
+
+  const row = new ActionRowBuilder().addComponents(
+    tracks.map((t, n) => new ButtonBuilder().setCustomId(`musiqueSearch:${n}`).setLabel(String(n + 1)).setStyle(ButtonStyle.Secondary)),
+  );
+  const lines = tracks.map((t, n) => `**${n + 1}.** ${music.trackLine(t)}`);
+  const p = card({ title: 'Résultats de recherche', body: fit(lines, 3300), rows: [row] });
+  await safe(i.editReply({ components: p.components, flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral, allowedMentions: p.allowedMentions }));
+
+  const msg = await i.fetchReply().catch(() => null);
+  if (!msg) return;
+  let picked;
+  try {
+    picked = await msg.awaitMessageComponent({ filter: (b) => b.user.id === i.user.id, time: 30000 });
+  } catch {
+    return safe(i.editReply({ components: card({ title: 'Résultats de recherche', body: 'Temps écoulé, relance `/search`.', footer: null }).components }));
+  }
+  const track = tracks[Number(picked.customId.split(':')[1])];
+  await safe(picked.deferUpdate());
+  if (!track) return;
+
+  const existing = music.getState(i.guildId);
+  if (existing && existing.voiceChannelId !== vc.id) {
+    return fail(i, 'Salon vocal', `Rejoins le salon <#${existing.voiceChannelId}> pour ajouter une musique.`);
+  }
+  const textChannel = i.channel || await i.guild.channels.fetch(i.channelId).catch(() => null);
+  if (!textChannel) return fail(i, 'Lecture impossible', 'Salon textuel introuvable.');
+
+  let res;
+  try {
+    res = await music.enqueue({ guild: i.guild, voiceChannel: vc, textChannel, track });
+  } catch (e) {
+    return fail(i, 'Lecture impossible', e.message);
+  }
+  if (!res.ok) return fail(i, 'File pleine', `La file est limitée à ${music.maxQueue(i.guildId)} musiques.`);
+  if (res.started) return reply(i, 'Lecture lancée', music.trackLine(track), { thumb: music.trackArt(track) });
+  return reply(i, 'Ajouté à la file', [music.trackLine(track), `**Position :** ${res.position}`], { thumb: music.trackArt(track) });
+}
+
+// Accepte des secondes ("90") ou un format "mm:ss" / "hh:mm:ss".
+function parseTime(value) {
+  const v = String(value ?? '').trim();
+  if (/^\d+$/.test(v)) return Number(v);
+  const m = /^(\d+):([0-5]?\d)$/.exec(v);
+  if (!m) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
 // ---- Autres commandes ---------------------------------------------------------
 
 const handlers = {
   play,
+  search,
   help,
 
   async pause(i) {
@@ -184,6 +255,54 @@ const handlers = {
     const res = await music.skip(i.guildId);
     if (!res.ok) return fail(i, null, "Aucune musique n'est en cours.");
     return reply(i, 'Musique passée', 'Place à la suite de la file.');
+  },
+
+  async back(i) {
+    const s = music.getState(i.guildId);
+    if (!s) return fail(i, null, "Aucune musique n'est en cours.");
+    const vc = i.member?.voice?.channel;
+    if (!vc || vc.id !== s.voiceChannelId) return fail(i, null, 'Tu dois être dans le même salon vocal que le bot.');
+    const res = await music.back(i.guildId);
+    if (res.reason === 'none') return fail(i, null, "Il n'y a pas de musique précédente.");
+    if (!res.ok) return fail(i, null, 'Impossible de revenir en arrière.');
+    return reply(i, 'Musique précédente', 'Lecture de la musique précédente.');
+  },
+
+  async jump(i) {
+    const position = i.options.getInteger('position', true);
+    const { error } = controlState(i);
+    if (error) return fail(i, null, error);
+    const s = music.getState(i.guildId);
+    if (position > s.queue.length) {
+      return fail(i, null, s.queue.length
+        ? `La file contient **${s.queue.length}** musique${s.queue.length > 1 ? 's' : ''}.`
+        : 'La file est vide.');
+    }
+    const target = s.queue[position - 1];
+    try {
+      await s.player.skip(position, false);
+    } catch {
+      return fail(i, null, 'Impossible de passer à cette musique.');
+    }
+    return reply(i, 'Musique suivante', `Lecture de ${music.trackLine(target)}`, { thumb: music.trackArt(target) });
+  },
+
+  async seek(i) {
+    const raw = i.options.getString('position', true);
+    const seconds = parseTime(raw);
+    if (seconds == null || seconds < 0) return fail(i, null, 'Utilisation : `/seek position:<mm:ss ou secondes>`');
+    const { error, s } = controlState(i);
+    if (error) return fail(i, null, error);
+    if (s.current.isLive) return fail(i, null, 'Impossible de se déplacer dans un direct.');
+    if (s.current.duration && seconds > s.current.duration) {
+      return fail(i, null, `Cette musique dure **${music.fmtDuration(s.current.duration)}**.`);
+    }
+    try {
+      await s.player.seek(seconds * 1000);
+    } catch {
+      return fail(i, null, 'Impossible de se déplacer dans la musique.');
+    }
+    return reply(i, 'Position changée', `Lecture à **${music.fmtDuration(seconds)}**.`);
   },
 
   async stop(i) {
@@ -228,6 +347,13 @@ const handlers = {
       blocks.push(`**Volume :** ${s.volume}% · **Boucle :** ${LOOP_LABELS[s.loop]} · **File :** ${s.queue.length}`);
     }
     return reply(i, 'Musique en cours', blocks, { thumb: music.trackArt(s.current) });
+  },
+
+  async history(i) {
+    const prev = music.getPrevious(i.guildId);
+    if (!prev.length) return fail(i, null, "Aucune musique n'a encore été jouée.");
+    const lines = prev.slice(0, 15).map((t, n) => `**${n + 1}.** ${t.title}`);
+    return reply(i, 'Historique', fit(lines, 3300));
   },
 
   async loop(i) {
@@ -328,9 +454,9 @@ async function run(name, i, client) {
   } catch (e) {
     console.error('[musique]', e);
     if (!i.replied && !i.deferred) {
-      await safe(i.reply({ ...error('Une erreur est survenue, réessaie dans un instant.'), flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral }));
+      await safe(i.reply({ ...error(globalThis.__glowWhy?.(e) || 'Une erreur est survenue, réessaie dans un instant.'), flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral }));
     } else if (i.deferred && !i.replied) {
-      await fail(i, null, 'Une erreur est survenue, réessaie dans un instant.');
+      await fail(i, null, globalThis.__glowWhy?.(e) || 'Une erreur est survenue, réessaie dans un instant.');
     }
   }
 }

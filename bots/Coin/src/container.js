@@ -354,7 +354,7 @@ async function handleInteraction(interaction) {
     }
   } catch (e) {
     console.error(e);
-    const payload = ephemeral('Une erreur est survenue.');
+    const payload = ephemeral(globalThis.__glowWhy?.(e) || 'Une erreur est survenue.');
     if (interaction.deferred || interaction.replied) interaction.followUp(payload).catch(() => {});
     else interaction.reply(payload).catch(() => {});
   }

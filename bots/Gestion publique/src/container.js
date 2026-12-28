@@ -526,7 +526,7 @@ function renderHelp(userId, key = 'home', ctx = {}) {
       new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(img)),
     );
   } else {
-    banner.addTextDisplayComponents(new TextDisplayBuilder().setContent('## __✨ Glow Bots__'));
+    banner.addTextDisplayComponents(new TextDisplayBuilder().setContent('## __Glow Bots__'));
   }
 
   const container = cat.home
@@ -832,7 +832,7 @@ async function onInteraction(interaction) {
     }
   } catch (e) {
     console.error(e);
-    const payload = ephemeral('Une erreur est survenue.');
+    const payload = ephemeral(globalThis.__glowWhy?.(e) || 'Une erreur est survenue.');
     if (interaction.deferred || interaction.replied) interaction.followUp(payload).catch(() => {});
     else interaction.reply(payload).catch(() => {});
   }

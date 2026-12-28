@@ -26,7 +26,7 @@ function slash(name) {
       const screen = await together(i.deferReply(), () => build(c, i.guild, st));
       try { return await i.editReply(await screen()); } catch (e) {
         console.error('[stats]', name, e);
-        return i.editReply(ui.note('Une erreur est survenue. Réessaie dans un instant.')).catch(() => {});
+        return i.editReply(ui.note(globalThis.__glowWhy?.(e) || 'Une erreur est survenue. Réessaie dans un instant.')).catch(() => {});
       }
     },
   };

@@ -75,15 +75,35 @@ function panelPayload() {
     return { components: [container], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
 }
 
+// Réglages du serveur faits depuis le site. Les choix retenus du propriétaire passent avant.
+const confOf = (client, guildId) => client.panelConf?.(guildId)?.tv || {};
+
+function nameFor(conf, member) {
+    const name = String(conf.name || "Salon de {pseudo}")
+        .replace(/\{pseudo\}/gi, () => member.displayName)
+        .replace(/\{utilisateur\}/gi, () => member.user.username)
+        .replace(/\{serveur\}/gi, () => member.guild.name);
+    return name.trim().slice(0, 100) || `Salon de ${member.displayName}`.slice(0, 100);
+}
+
 async function createFor(client, state) {
     const { guild, member } = state;
     if (!member || member.user.bot) return;
     const data = db.get();
+    const conf = confOf(client, guild.id);
 
     const existing = Object.entries(data.temp).find(([id, t]) => t.ownerId === member.id && t.guildId === guild.id && guild.channels.cache.has(id));
     if (existing) return member.voice.setChannel(existing[0]).catch(() => {});
 
     if (creating.has(member.id)) return;
+    const roles = (conf.roles || []).filter(id => guild.roles.cache.has(id));
+    if (roles.length && !roles.some(id => member.roles.cache.has(id))) {
+        return notify(state.channel, `${member}, tu n'as pas le rôle demandé pour créer un salon.`);
+    }
+    if (conf.max && Object.entries(data.temp).filter(([id, t]) => t.guildId === guild.id && guild.channels.cache.has(id)).length >= conf.max) {
+        return notify(state.channel, `${member}, il y a déjà ${conf.max} salon${conf.max > 1 ? "s" : ""} ouvert${conf.max > 1 ? "s" : ""}, réessaie plus tard.`);
+    }
+
     creating.add(member.id);
 
     try {
@@ -100,23 +120,24 @@ async function createFor(client, state) {
             return notify(generator, `Je ne peux pas créer votre salon : il me manque la permission **${missing.map(f => names[f]).join(", ")}** (sur le générateur ou sa catégorie).`);
         }
 
-        const overwrites = generator.parent?.permissionOverwrites.cache ?? new Map();
+        const category = guild.channels.cache.get(conf.category) || generator.parent;
+        const overwrites = category?.permissionOverwrites.cache ?? new Map();
         const prefs = data.prefs?.[member.id];
         const permissionOverwrites = [...overwrites.values()]
             .filter(o => o.id !== member.id)
             .map(o => ({ id: o.id, type: o.type, allow: o.allow, deny: o.deny }));
-        applyPrefs(permissionOverwrites, guild.id, member.id, client.user.id, prefs);
+        applyPrefs(permissionOverwrites, guild.id, member.id, client.user.id, { ...prefs, privacy: prefs?.privacy || conf.privacy });
         permissionOverwrites.push({ id: member.id, type: OverwriteType.Member, allow: [P.ViewChannel, P.Connect, P.Speak] });
         const own = permissionOverwrites.findIndex(o => o.id === client.user.id);
         if (own !== -1) permissionOverwrites.splice(own, 1);
         permissionOverwrites.push({ id: client.user.id, type: OverwriteType.Member, allow: [P.ViewChannel, P.Connect, P.MoveMembers, P.ManageChannels] });
 
         const channel = await guild.channels.create({
-            name: (prefs?.name || `Salon de ${member.displayName}`).slice(0, 100),
-            userLimit: prefs?.limit ?? generator.userLimit,
+            name: (prefs?.name || nameFor(conf, member)).slice(0, 100),
+            userLimit: prefs?.limit ?? (conf.limit || generator.userLimit),
             type: ChannelType.GuildVoice,
-            parent: generator.parentId,
-            bitrate: generator.bitrate,
+            parent: category?.id ?? null,
+            bitrate: conf.bitrate ? Math.min(Math.max(conf.bitrate, 8) * 1000, guild.maximumBitrate || 96000) : generator.bitrate,
             permissionOverwrites
         });
 
@@ -134,7 +155,11 @@ async function createFor(client, state) {
             return notify(generator, `Je n'ai pas pu vous déplacer dans votre salon (${moveError.code === 50013 ? "permission manquante : Déplacer des membres / Se connecter" : moveError.message}).`);
         }
 
-        await channel.send(panelPayload()).catch(e => console.log("[TEMPVOC] envoi du panneau impossible :", e.message));
+        if (conf.welcome) {
+            const hello = conf.welcome.replace(/\{pseudo\}/gi, `<@${member.id}>`).replace(/\{serveur\}/gi, () => guild.name);
+            await channel.send({ ...card({ title: "Bienvenue", body: hello, footer: null }), allowedMentions: { users: [member.id] } }).catch(() => {});
+        }
+        if (conf.panel !== false) await channel.send(panelPayload()).catch(e => console.log("[TEMPVOC] envoi du panneau impossible :", e.message));
     } catch (e) {
         console.log("[TEMPVOC] creation impossible :", e.message);
     } finally {
@@ -164,7 +189,9 @@ async function onVoiceState(client, oldState, newState) {
 
     if (oldState.channelId && oldState.channelId !== newState.channelId && data.temp[oldState.channelId]) {
         const channel = oldState.channel;
-        if (channel && channel.members.size === 0) await deleteTemp(channel);
+        const delay = (confOf(client, newState.guild.id).delay || 0) * 1000;
+        if (delay && channel?.members.size === 0) await new Promise(r => setTimeout(r, delay).unref?.());
+        if (channel && channel.members.size === 0 && db.get().temp[channel.id]) await deleteTemp(channel);
     }
 }
 
@@ -407,4 +434,4 @@ async function handle(client, interaction) {
     }
 }
 
-module.exports = { onVoiceState, sweep, handle, panelPayload, applyPrefs };
+module.exports = { PRIVACY, onVoiceState, sweep, handle, panelPayload, applyPrefs };

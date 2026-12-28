@@ -6,6 +6,7 @@ const botconfig = require('./botconfig');
 const products = require('./products');
 const store = require('./store');
 const op = require('./op');
+const ui = require('./ui');
 
 const dataDir = botconfig.dataDir();
 const buyersDir = path.join(dataDir, 'buyers');
@@ -248,7 +249,9 @@ async function start(sub) {
         // Interaction expiree (10062) : rien a repondre.
         if (e?.code === 10062) return console.error(`[manager][bot ${sub.id}] interaction expirée (10062)`);
         console.error(`[manager][bot ${sub.id}]`, e);
-        if (i.isRepliable() && !i.replied && !i.deferred) i.reply({ content: 'Une erreur est survenue.' }).catch(() => {});
+        // Réponse claire fournie par le manager principal, même quand « réfléchit… » est déjà affiché.
+        if (globalThis.__glowAnswer) await globalThis.__glowAnswer(i, e);
+        else if (i.isRepliable() && !i.replied && !i.deferred) await i.reply(ui.payload({ title: 'Action impossible', body: 'Une erreur est survenue, réessaie dans un instant.', ephemeral: true })).catch(() => {});
       }
     });
 

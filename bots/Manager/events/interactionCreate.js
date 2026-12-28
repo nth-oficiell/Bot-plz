@@ -66,7 +66,7 @@ module.exports = {
     } catch (e) {
       console.error('[manager] interaction :', e);
       if (!interaction.replied && !interaction.deferred) {
-        interaction.reply(ui.payload({ title: 'Erreur', color: ui.RED, body: 'Une erreur est survenue.', ephemeral: true })).catch(() => {});
+        interaction.reply(ui.payload({ title: 'Erreur', color: ui.RED, body: globalThis.__glowWhy?.(e) || 'Une erreur est survenue.', ephemeral: true })).catch(() => {});
       }
     }
   },

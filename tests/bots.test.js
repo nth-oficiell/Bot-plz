@@ -149,3 +149,114 @@ test('Stats : les membres inactifs, sans les bots ni les nouveaux', async () => 
   assert.match(t, /<@b>/);
   assert.doesNotMatch(t, /<@(a|neuf|robot)>/);
 });
+
+test('Giveaway : les conditions et les annonces réglées sur le site sont appliquées', async () => {
+  const dir = copieBot('Giveaway');
+  const g = charge(dir, 'src/giveaway.js'), sent = [], mp = [];
+  const ch = { id: 'c', isTextBased: () => true, send: async p => { sent.push(p); return { id: 'm' }; }, messages: { fetch: async () => null } };
+  const client = { ws: { destroyed: true }, panelConf: () => ({ gw: { block: ['interdit'], joinDays: 7, ping: 'annonce', winText: 'Bravo {gagnants} : {prix} sur {serveur}', dm: true, dmText: 'Ouvre un ticket' } }) };
+  const membre = (id, role, jours) => ({ id, client, joinedTimestamp: Date.now() - jours * 86400000, user: { createdTimestamp: 0 }, roles: { cache: new Map([[role, {}]]) }, send: async p => mp.push([id, texte(p)]) });
+  const gens = { vieux: membre('vieux', 'x', 30), neuf: membre('neuf', 'x', 1), bloque: membre('bloque', 'interdit', 30) };
+  const guild = { id: 'g', name: 'Serveur', client, channels: { cache: new Map([['c', ch]]) }, roles: { cache: new Map([['annonce', {}]]) }, members: { fetch: async id => gens[id] } };
+  client.guilds = { cache: new Map([['g', guild]]) };
+  const gw = await g.create(client, guild, { id: 'h' }, { channel: ch, mode: 'button', prize: 'Nitro $&', winnersCount: 3, durationMs: 1000 });
+  assert.match(texte(sent[0]), /depuis au moins 7 jours/);
+  assert.deepEqual(sent[1].allowedMentions, { roles: ['annonce'] });
+  gw.participants = Object.keys(gens);
+  await g.endGiveaway(client, gw);
+  assert.deepEqual(gw.winners, ['vieux']);
+  assert.match(texte(sent.at(-1)), /Bravo <@vieux> : Nitro \$& sur Serveur/);
+  assert.equal(mp.length, 1);
+  assert.match(mp[0][1], /Nitro \$&.*Serveur[^]*Ouvre un ticket/);
+});
+
+test('Voice Master : un salon créé suit les réglages du site, puis les choix de son propriétaire', async () => {
+  const dir = copieBot('Voice Master');
+  const { onVoiceState } = charge(dir, 'src/lib/tempvoc.js'), db = charge(dir, 'src/lib/db.js');
+  const F = PermissionsBitField.Flags, faits = [], ecrits = [];
+  const conf = { name: 'Chez {pseudo}', limit: 4, privacy: 'private', category: 'cat', bitrate: 384, welcome: 'Salut {pseudo}', panel: false, roles: ['vip'], max: 2, delay: 0 };
+  const client = { user: { id: 'bot' }, panelConf: () => ({ tv: conf }) };
+  const guild = { id: 'g', name: 'Serveur', maximumBitrate: 96000, roles: { cache: new Map([['vip', {}]]) }, members: { me: { id: 'bot' } } };
+  const gen = { id: 'gen', guild, parent: null, userLimit: 0, bitrate: 64000, permissionsFor: () => new PermissionsBitField(PermissionsBitField.All), send: async p => { ecrits.push(texte(p)); return { delete: async () => {} }; } };
+  guild.channels = { cache: new Map([['gen', gen], ['cat', { id: 'cat', permissionOverwrites: { cache: new Map() } }]]), create: async o => { faits.push(o); const c = { id: `s${faits.length}`, members: { size: 1 }, delete: async () => guild.channels.cache.delete(c.id), send: async p => ecrits.push(texte(p)) }; guild.channels.cache.set(c.id, c); return c; } };
+  const entre = (id, role) => onVoiceState(client, { channelId: null }, { guild, channel: gen, channelId: 'gen', member: { id, displayName: id, user: { username: id }, roles: { cache: new Map([[role, {}]]) }, voice: { setChannel: async () => {} }, toString: () => `<@${id}>` } });
+  db.get().generators.g = 'gen';
+  await entre('lea', 'aucun');
+  assert.equal(faits.length, 0, 'sans le rôle, pas de salon');
+  await entre('lea', 'vip');
+  assert.deepEqual([faits[0].name, faits[0].userLimit, faits[0].parent, faits[0].bitrate], ['Chez lea', 4, 'cat', 96000]);
+  assert.ok(new PermissionsBitField(faits[0].permissionOverwrites.find(o => o.id === 'g').deny).has(F.ViewChannel));
+  assert.match(ecrits.at(-1), /Salut <@lea>/, 'le mot d’accueil, sans le panneau');
+  db.get().prefs = { tom: { name: 'Mon coin', limit: 0, privacy: 'public' } };
+  await entre('tom', 'vip');
+  assert.deepEqual([faits[1].name, faits[1].userLimit], ['Mon coin', 0]);
+  await entre('zoe', 'vip');
+  assert.equal(faits.length, 2, 'deux salons ouverts au maximum');
+});
+
+test('Ghost : /backup comparer dit ce qui revient, disparaît et change, sans rien modifier', async () => {
+  const dir = copieBot('Ghost backup JS');
+  const { compare } = charge(dir, 'src/compare.js');
+  const salon = (name, type = 0, parent = null, more = {}) => ({ id: name + type + parent, name, type, position: 1, parent: parent && { name: parent }, topic: '', nsfw: false, rateLimitPerUser: 0, permissionOverwrites: { cache: new Map() }, ...more });
+  const role = (id, name, permissions = 0n) => ({ id, name, permissions: { bitfield: permissions }, color: 0, hoist: false, mentionable: false, position: 1 });
+  const col = list => ({ fetch: async () => {}, cache: new Map(list.map(x => [x.id, x])) });
+  const guild = { id: 'g', channels: col([salon('general'), salon('info', 0, 'A'), salon('info', 0, 'B'), salon('nouveau'), salon('general', 2)]), roles: col([role('g', '@everyone'), role('1', 'Membre'), role('2', 'Neuf')]) };
+  const sauve = { modules: ['channels', 'roles', 'messages'], categories: [], roles: [{ name: 'Membre', permissions: '8' }, { name: 'Ancien', permissions: '0' }],
+    channels: [{ name: 'general', type: 0 }, { name: 'info', type: 0, parentName: 'B', topic: 'Bonjour' }, { name: 'info', type: 0, parentName: 'A' }, { name: 'perdu', type: 0 }] };
+  const r = await compare(guild, sauve);
+  assert.deepEqual(r.back, ['**1 salon :** #perdu', '**1 rôle :** Ancien']);
+  assert.deepEqual(r.lost, ['**2 salons :** #nouveau, general', '**1 rôle :** Neuf']);
+  assert.deepEqual(r.changed, ['**1 salon :** #info (réglages)', '**1 rôle :** Membre (permissions)']);
+  assert.ok(r.wipes && r.keepsMessages && !r.same);
+});
+
+test('Manager : un membre est prévenu 3 jours avant la fin de son bot et le jour même, une fois chacun', async () => {
+  const dir = copieBot('Manager');
+  const store = charge(dir, 'src/store.js'), rappel = charge(dir, 'src/rappel.js'), prolonger = charge(dir, 'commands/prolonger.js');
+  const J = 86400000, now = Date.now(), sent = [];
+  const users = { fetch: async id => ({ send: async p => sent.push(`${id} ${texte(p).split('\n')[0]}`) }) };
+  const bot = (ownerId, jours, more = {}) => store.add({ ownerId, product: 'Shield', months: 1, expiresAt: now + jours * J, token: null, ...more });
+  const a = bot('loin', 10), b = bot('proche', 2);
+  bot('fini', -0.5); bot('vieux', -40); bot('coupe', 1, { disabled: true });
+  await rappel.tick({ users }, now); await rappel.tick({ users }, now);
+  assert.deepEqual(sent, ["proche ## Ton bot s'arrête bientôt", 'fini ## Ton bot est arrêté']);
+  sent.length = 0;
+  const avant = b.expiresAt;
+  let rep;
+  await prolonger.execute({ user: { id: '1' }, client: { users }, options: { getInteger: k => ({ id: b.id, mois: 2 })[k] }, reply: async p => { rep = p; }, deferReply: async () => {}, editReply: async p => { rep = p; } });
+  assert.match(texte(rep), /Bot prolongé[^]*2 mois/);
+  assert.ok(b.expiresAt - avant > 58 * J && b.expiresAt - avant < 63 * J);
+  await rappel.tick({ users }, b.expiresAt - J);
+  assert.ok(sent.includes("proche ## Ton bot s'arrête bientôt"), 'un bot prolongé est prévenu à nouveau');
+  await prolonger.execute({ user: { id: '2' }, client: { users }, options: { getInteger: () => a.id }, reply: async p => { rep = p; } });
+  assert.match(texte(rep), /Accès refusé/);
+});
+
+test('Sanction : -raison corrige la bonne sanction, et seulement les siennes sans la perm 7', async () => {
+  const dir = copieBot('Sanction');
+  const db = charge(dir, 'utils/db.js'), { onMessage } = charge(dir, 'utils/prefix.js'), raison = charge(dir, 'commands/raison.js');
+  const d = db.getDb(), cible = '100000000000000009';
+  d.perms[1] = ['staff'];
+  d.sanctions[cible] = [{ type: 'Warn', reason: 'un', moderator: 'autre', date: 'x' }, { type: 'Mute', reason: 'faute', moderator: 'moi', date: 'x' }];
+  d.mutes[cible] = { reason: 'faute' };
+  const client = { commands: new Map([['raison', raison]]), users: { fetch: async id => ({ id, username: 'cible' }) } };
+  const dit = async content => { let r; await onMessage({ inGuild: () => true, content: content.replace('@c', `<@${cible}>`), author: { id: 'moi' }, member: { id: 'moi', roles: { cache: new Map([['staff', {}]]) }, permissions: new PermissionsBitField(0n) }, client, guild: { id: 'g', ownerId: 'x', roles: { cache: new Map() }, channels: { cache: new Map() } }, channel: { send: async p => { r = texte(p); } } }, client); return r; };
+  const p = charge(dir, 'utils/prefix.js').prefix();
+  assert.match(await dit(`${p}raison @c insultes répétées`), /Avant :\*\* faute[^]*Maintenant :\*\* insultes répétées/);
+  assert.deepEqual([d.sanctions[cible][1].reason, d.mutes[cible].reason], ['insultes répétées', 'insultes répétées']);
+  assert.match(await dit(`${p}raison @c 1 autre chose`), /tes propres raisons/);
+  assert.match(await dit(`${p}raison @c 8 autre chose`), /de 1 à 2/);
+  assert.match(await dit(`${p}raison @c avertissement spam`), /aucun avertissement/);
+  assert.equal(d.sanctions[cible][0].reason, 'un');
+});
+
+test('Blacklist : la raison se corrige sans toucher au reste', async () => {
+  const dir = copieBot('Blacklist');
+  const cmd = charge(dir, 'src/commands/raison.js'), user = { id: '7', displayName: 'Léo', toString: () => '<@7>' };
+  let saved = 0, out;
+  const client = { db: { 7: { reason: 'fote', date: 1, authorId: '1', until: 99 } }, saveDB: () => saved++ };
+  await cmd.executeSlash(client, { options: { getUser: () => user, getString: () => 'faute' }, reply: async p => { out = texte(p); } });
+  assert.deepEqual(client.db[7], { reason: 'faute', date: 1, authorId: '1', until: 99 });
+  assert.equal(saved, 1);
+  assert.match(out, /Avant :\*\* fote/);
+});
