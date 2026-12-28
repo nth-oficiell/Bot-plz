@@ -105,12 +105,37 @@ def('categorie', {
 });
 const ROLE = { name: 'role', type: 'role', desc: 'Le rôle', need: true };
 def('role', {
-  cat: 'config', alias: ['rang', 'roles'], staff: true, desc: 'Ajouter, enlever ou déplacer les rôles d’une catégorie',
+  cat: 'config', alias: ['roles'], staff: true, desc: 'Ajouter, enlever ou déplacer les rôles d’une catégorie',
   subs: {
     ajouter: { alias: ['add'], desc: 'Ajouter un rôle comme rang', opts: [need(CAT), ROLE, { name: 'place', type: 'page', desc: '1 = le plus bas (par défaut : comme sur le serveur)' }], run(ctx, o) { return done(ctx, reglages.addRole(ctx.guild, ctx.member, o.categorie, o.role, o.place), `<@&${o.role}> est le rang ${o.categorie.roles.indexOf(o.role) + 1} de **${o.categorie.name}**.${powerful(ctx.guild, o.role)}`); } },
-    retirer: { alias: ['remove', 'del', 'enlever'], desc: 'Enlever un rôle d’une catégorie', opts: [need(CAT), ROLE], run: (ctx, o) => done(ctx, reglages.dropRole(o.categorie, o.role), `<@&${o.role}> n’est plus un rang de **${o.categorie.name}**. Les membres qui l’ont le gardent.`) },
+    retirer: { alias: ['remove', 'del', 'enlever'], desc: 'Enlever un rôle d’une catégorie', opts: [need(CAT), ROLE], run: (ctx, o) => done(ctx, reglages.dropRole(ctx.guild.id, o.categorie, o.role), `<@&${o.role}> n’est plus un rang de **${o.categorie.name}**. Les membres qui l’ont le gardent.`) },
     place: { alias: ['deplacer', 'move'], desc: 'Changer la place d’un rang', opts: [need(CAT), ROLE, { name: 'numero', type: 'page', desc: '1 = le plus bas', need: true }], run(ctx, o) { return done(ctx, reglages.moveRole(o.categorie, o.role, o.numero - 1), `### ${o.categorie.name}\n${ecrans.steps(o.categorie)}`); } },
     commun: { alias: ['base'], desc: 'Ajouter ou enlever un rôle donné avec tous les rangs', opts: [need(CAT), ROLE], run(ctx, o) { const c = o.categorie, on = !c.base.includes(o.role), [bad] = reglages.setBase(ctx.guild, ctx.member, c, on ? [...c.base, o.role] : c.base.filter(x => x !== o.role)); return done(ctx, bad, on ? `<@&${o.role}> est maintenant donné avec tous les rangs de **${c.name}**.${powerful(ctx.guild, o.role)}` : `<@&${o.role}> n’est plus donné avec les rangs de **${c.name}**.`); } },
+  },
+});
+const RANG = { name: 'rang', type: 'rang', desc: 'Le rang à régler', need: true };
+// Ajoute le rôle s'il n'y est pas, l'enlève sinon.
+const flip = (list, id) => (list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
+function extra(ctx, o, kind) {
+  const c = ranks.catOfRole(ctx.guild.id, o.rang), old = ranks.rule(c, o.rang)[kind], on = !old.includes(o.role);
+  const [bad] = reglages.setExtra(ctx.guild, ctx.member, c, o.rang, kind, flip(old, o.role));
+  const what = kind === 'add' ? 'donné' : 'enlevé';
+  return done(ctx, bad, on ? `<@&${o.role}> sera ${what} avec le rang <@&${o.rang}>.\n-# Pour les prochains changements de rang. Pour un membre déjà rangé, refais \`/rank\`.${kind === 'add' ? powerful(ctx.guild, o.role) : ''}` : `<@&${o.role}> n’est plus ${what} avec le rang <@&${o.rang}>.`);
+}
+def('rang', {
+  cat: 'config', alias: ['rangs'], staff: true, desc: 'Régler un rang : ceux qu’il peut donner, les rôles ajoutés et enlevés',
+  subs: {
+    regler: { alias: ['config', 'voir'], desc: 'Ouvrir tous les réglages d’un rang', opts: [RANG], run: (ctx, o) => ecrans.rang(ctx.guild, ctx.member.id, ranks.catOfRole(ctx.guild.id, o.rang), o.rang) },
+    peut: {
+      alias: ['can', 'perm'], desc: 'Choisir quel rang peut donner quel rang (refaire pour enlever)', opts: [RANG, { name: 'cible', type: 'rang', desc: 'Le rang qu’il peut donner', need: true }],
+      run(ctx, o) {
+        const c = ranks.catOfRole(ctx.guild.id, o.rang), to = ranks.catOfRole(ctx.guild.id, o.cible), old = ranks.rule(c, o.rang).can;
+        const [bad] = reglages.setCan(ctx.guild, ctx.member, c, o.rang, to, flip(old, o.cible));
+        return done(ctx, bad, `<@&${o.rang}> ${old.includes(o.cible) ? 'ne peut plus' : 'peut maintenant'} donner <@&${o.cible}>.\n**Il peut donner :** ${ecrans.some(ranks.rule(c, o.rang).can, 'aucun rang')}`);
+      },
+    },
+    ajoute: { alias: ['ajouter', 'add', 'donne'], desc: 'Un rôle donné avec ce rang (refaire pour enlever)', opts: [RANG, ROLE], run: (ctx, o) => extra(ctx, o, 'add') },
+    enleve: { alias: ['enlever', 'remove', 'retire'], desc: 'Un rôle enlevé avec ce rang (refaire pour annuler)', opts: [RANG, ROLE], run: (ctx, o) => extra(ctx, o, 'del') },
   },
 });
 const QUI = { name: 'qui', type: 'users', desc: 'Un rôle ou un membre', need: true };

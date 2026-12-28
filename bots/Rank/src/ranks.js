@@ -19,26 +19,37 @@ const is = (m, id) => m.id === id || m.roles.cache.has(id);
 const boss = m => m.id === m.guild.ownerId || Boolean(m.client?.botOwner?.(m.id));
 const admin = m => boss(m) || m.permissions.has(P.Administrator);
 const manager = m => admin(m) || store.get(m.guild.id).managers.some(id => is(m, id));
-// Jusqu'à quel rang cette personne peut aller dans la catégorie (-1 : aucun droit). granted : accès donné depuis le bot Gestion.
-function cap(m, c, granted = false) {
-  if (granted || manager(m) || store.get(m.guild.id).all.some(id => is(m, id))) return c.roles.length ? c.roles.length - 1 : -1;
-  return Math.max(-1, ...c.acc.filter(a => is(m, a.id)).map(a => (a.max ? c.roles.indexOf(a.max) : c.roles.length - 1)));
+// Les réglages d'un rang : { add, del, can }.
+const NONE = Object.freeze({ add: [], del: [], can: [] });
+const rule = (c, id) => ({ ...NONE, ...c.rk?.[id] });
+// Les rangs que cette personne peut donner grâce au rang qu'elle a.
+const byRank = m => new Set(store.get(m.guild.id).cats.flatMap(c => c.roles.filter(id => m.roles.cache.has(id)).flatMap(id => rule(c, id).can)));
+// Les rangs de la catégorie que cette personne peut donner, du plus bas au plus haut. granted : accès donné depuis le bot Gestion.
+function allowed(m, c, granted = false) {
+  if (granted || manager(m) || store.get(m.guild.id).all.some(id => is(m, id))) return [...c.roles];
+  const max = Math.max(-1, ...c.acc.filter(a => is(m, a.id)).map(a => (a.max ? c.roles.indexOf(a.max) : c.roles.length - 1))), own = byRank(m);
+  return c.roles.filter((id, k) => k <= max || own.has(id));
 }
-const catsFor = (m, granted) => store.get(m.guild.id).cats.filter(c => cap(m, c, granted) >= 0);
+const catsFor = (m, granted) => store.get(m.guild.id).cats.filter(c => allowed(m, c, granted).length);
 
 // Pourquoi ce changement est refusé (null : permis). to : place du nouveau rang, -1 pour l'enlever.
 function refusal(actor, target, c, to, granted) {
   if (boss(actor)) return null;
-  const g = store.get(actor.guild.id), max = cap(actor, c, granted), from = level(target, c);
-  if (max < 0) return `Tu n’as pas accès à la catégorie **${c.name}**.`;
+  const g = store.get(actor.guild.id), list = allowed(actor, c, granted), from = level(target, c);
+  if (!list.length) return `Tu n’as pas accès à la catégorie **${c.name}**.`;
   if (target.id === actor.id) return 'Tu ne peux pas changer ton propre rang.';
   if (target.id === actor.guild.ownerId) return 'Le rang du propriétaire du serveur ne peut être changé que par lui.';
-  if (from > max) return `<@${target.id}> a un rang plus haut que ceux que tu peux gérer.`;
-  if (to > max) return `Dans **${c.name}**, tu peux donner un rang jusqu’à <@&${c.roles[max]}>.`;
+  if (from >= 0 && !list.includes(c.roles[from])) return `<@${target.id}> est <@&${c.roles[from]}>, un rang que tu ne peux pas gérer.`;
+  if (to >= 0 && !list.includes(c.roles[to])) {
+    const fromBottom = list.every((id, k) => id === c.roles[k]);
+    return `Dans **${c.name}**, tu peux donner ${fromBottom ? `un rang jusqu’à <@&${list.at(-1)}>` : `seulement ${list.map(id => `<@&${id}>`).join(', ')}`}.`;
+  }
   if (!g.hier) return null;
   const top = actor.roles.highest.position;
   if (target.roles.highest.position >= top) return `<@${target.id}> a un rôle aussi haut ou plus haut que le tien.`;
-  const high = to < 0 ? null : [...(c.keep ? c.roles.slice(0, to + 1) : [c.roles[to]]), ...c.base].find(id => (actor.guild.roles.cache.get(id)?.position ?? 0) >= top);
+  // Un rang choisi exprès dans les réglages du sien peut être donné même s'il est aussi haut.
+  if (to < 0) return null;
+  const own = byRank(actor), high = (own.has(c.roles[to]) ? held(c, to).filter(id => !own.has(id)) : gives(c, to)).find(id => (actor.guild.roles.cache.get(id)?.position ?? 0) >= top);
   return high ? `<@&${high}> est aussi haut ou plus haut que ton propre rôle.` : null;
 }
 
@@ -59,15 +70,28 @@ function inLine(key, fn) {
   return p;
 }
 
+// Les rangs portés à cette place : un seul, ou aussi ceux du dessous si la catégorie les garde.
+const held = (c, to) => (to < 0 ? [] : c.keep ? c.roles.slice(0, to + 1) : [c.roles[to]]);
+// Tous les rôles donnés avec ce rang : le rang, les rôles communs de la catégorie et les siens.
+const gives = (c, to) => (to < 0 ? [] : [...new Set([...held(c, to), ...c.base, ...held(c, to).flatMap(id => rule(c, id).add)])]);
+// Les rôles qu'un membre doit en plus à ses rangs dans la catégorie, d'après les rôles qu'il porte.
+function extras(c, has) {
+  const mine = c.roles.filter(id => has.has(id));
+  return mine.length ? [...c.base, ...mine.flatMap(id => rule(c, id).add)] : [];
+}
 // Les rôles que le membre aura à la fin, et ce qui change.
 function plan(guild, target, c, to) {
-  const want = to < 0 ? [] : [...(c.keep ? c.roles.slice(0, to + 1) : [c.roles[to]]), ...c.base];
-  // Un rôle commun reste s'il vient aussi d'un rang d'une autre catégorie.
-  const held = new Set(store.get(guild.id).cats.filter(x => x !== c && level(target, x) >= 0).flatMap(x => x.base));
-  const cur = [...target.roles.cache.keys()].filter(id => id !== guild.id);
-  const out = cur.filter(id => (c.roles.includes(id) || c.base.includes(id)) && !want.includes(id) && !held.has(id));
-  const add = want.filter(id => !cur.includes(id));
-  return { add, out, next: [...cur.filter(id => !out.includes(id)), ...add] };
+  const cats = store.get(guild.id).cats, cur = new Set([...target.roles.cache.keys()].filter(id => id !== guild.id));
+  const want = gives(c, to), del = held(c, to).flatMap(id => rule(c, id).del).filter(id => !want.includes(id));
+  const next = new Set([...cur].filter(id => !c.roles.includes(id)));
+  for (const id of want) next.add(id);
+  for (const id of del) next.delete(id);
+  // Un rôle venu d'un ancien rang part, sauf si un rang d'une autre catégorie le donne aussi.
+  const stay = new Set([...want, ...cats.filter(x => x !== c).flatMap(x => extras(x, next))]);
+  for (const id of cats.flatMap(x => extras(x, cur))) if (!stay.has(id)) next.delete(id);
+  // Un rang d'une autre catégorie enlevé par celui-ci.
+  const lost = cats.filter(x => x !== c).map(x => [x, x.roles.findLast(id => cur.has(id)), x.roles.findLast(id => next.has(id))]).filter(([, a, b]) => a !== b);
+  return { add: [...next].filter(id => !cur.has(id)), out: [...cur].filter(id => !next.has(id)), next: [...next], lost };
 }
 function blocked(guild, ids) {
   if (!ids.length) return null;
@@ -114,7 +138,9 @@ function change({ guild, actor = null, granted = false, targetId, c, to, reason 
     const until = ms && role ? Date.now() + ms : 0;
     if (until) g.temp.push({ u: target.id, c: c.id, to: role, back: was ? was.back : same ? null : old, at: until });
     store.note(guild.id, { t: Date.now(), u: target.id, by, c: c.name, from: old && roleName(guild, old), to: role && roleName(guild, role), r: reason || undefined, x: until || undefined });
-    const done = { ok: true, from: old, to: role, up: next > from, until, text: sentence(target, c, old, role, until) };
+    for (const [x, a, b] of p.lost) store.note(guild.id, { t: Date.now(), u: target.id, by, c: x.name, from: roleName(guild, a), to: b ? roleName(guild, b) : null, r: `Enlevé avec le rang ${roleName(guild, role)}` });
+    const more = { add: p.add.filter(id => id !== role), out: p.out.filter(id => id !== old) };
+    const done = { ok: true, from: old, to: role, up: next > from, until, more, text: sentence(target, c, old, role, until) };
     require('./annonces').changed(guild, target, c, { ...done, by, reason });
     return done;
   });
@@ -145,4 +171,4 @@ async function tick(client) {
   }
 }
 
-module.exports = { flat, cat, findCat, catOfRole, roleName, level, boss, admin, manager, cap, catsFor, refusal, change, member, seen, tick };
+module.exports = { flat, cat, findCat, catOfRole, roleName, level, boss, admin, manager, rule, gives, allowed, catsFor, refusal, change, member, seen, tick };

@@ -10,7 +10,12 @@ const who = (guild, x) => (guild.roles.cache.has(x) ? `<@&${x}>` : `<@${x}>`);
 const nameOf = (guild, x) => guild.roles.cache.get(x)?.name || guild.members.cache.get(x)?.displayName || x;
 const photo = m => m.displayAvatarURL?.({ extension: 'png', size: 128 }) || null;
 const steps = c => (c.roles.length ? [...c.roles].reverse().map(r => `**${c.roles.indexOf(r) + 1}.** <@&${r}>`).join('\n') : 'Aucun rang pour l’instant.');
-const access = (guild, c) => (c.acc.length ? c.acc.map(a => `${who(guild, a.id)}${a.max ? ` (jusqu’à <@&${a.max}>)` : ''}`).join(', ') : 'personne en plus des gérants');
+// Les rangs, de toutes les catégories, qui permettent de donner un rang de celle-ci.
+const givers = (guild, c) => store.get(guild.id).cats.flatMap(x => x.roles.filter(r => ranks.rule(x, r).can.some(y => c.roles.includes(y))));
+function access(guild, c) {
+  const by = givers(guild, c).filter(r => !c.acc.some(a => a.id === r));
+  return [...c.acc.map(a => `${who(guild, a.id)}${a.max ? ` (jusqu’à <@&${a.max}>)` : ''}`), ...by.map(r => `<@&${r}> (certains rangs)`)].join(', ') || 'personne en plus des gérants';
+}
 
 // ---------- /rank ----------
 function rank({ guild, actor, granted, target, c = null, said = null }) {
@@ -25,11 +30,11 @@ function rank({ guild, actor, granted, target, c = null, said = null }) {
   }).join('\n')];
   if (mine.length > 1) blocks.push(select(id('cat', by, target.id), 'Choisir une catégorie', mine.map(x => [x.id, x.name, x.desc || plural(x.roles.length, 'rang'), x === c])));
   if (c) {
-    const n = ranks.level(target, c), max = ranks.cap(actor, c, granted), locked = n > max;
+    const n = ranks.level(target, c), list = ranks.allowed(actor, c, granted), locked = n >= 0 && !list.includes(c.roles[n]);
     blocks.push([
       `### ${c.name}${c.desc ? `\n${c.desc}` : ''}`,
-      select(id('set', by, target.id, c.id), 'Choisir un rang', c.roles.slice(0, max + 1).map((r, k) => [r, ranks.roleName(guild, r), k === n ? 'Son rang actuel' : `Rang ${k + 1} sur ${c.roles.length}`, k === n]).reverse()),
-      buttons(btn(id('up', by, target.id, c.id), 'Monter', locked || n >= max), btn(id('down', by, target.id, c.id), 'Descendre', locked || n < 1), btn(id('off', by, target.id, c.id), 'Enlever le rang', locked || n < 0)),
+      select(id('set', by, target.id, c.id), 'Choisir un rang', list.map(r => [r, ranks.roleName(guild, r), r === c.roles[n] ? 'Son rang actuel' : `Rang ${c.roles.indexOf(r) + 1} sur ${c.roles.length}`, r === c.roles[n]]).reverse()),
+      buttons(btn(id('up', by, target.id, c.id), 'Monter', locked || !list.includes(c.roles[n + 1])), btn(id('down', by, target.id, c.id), 'Descendre', locked || !list.includes(c.roles[n - 1])), btn(id('off', by, target.id, c.id), 'Enlever le rang', locked || n < 0)),
     ]);
   }
   return screen({ title: `Rank de ${target.displayName}`, thumb: photo(target), blocks, foot: c ? null : 'Choisis une catégorie pour voir ses rangs' });
@@ -97,7 +102,7 @@ function category(guild, by, c, said = null) {
     blocks: [
       said,
       [`### Rangs, du plus haut au plus bas\n${steps(c)}`, ui.roles(id('roles', by, c.id), 'Choisir les rôles de cette catégorie', c.roles),
-        c.roles.length > 1 ? select(id('pick', by, c.id), 'Changer la place d’un rang', [...c.roles].reverse().map(r => [r, ranks.roleName(guild, r), `Rang ${c.roles.indexOf(r) + 1} sur ${c.roles.length}`])) : null],
+        c.roles.length ? select(id('pick', by, c.id), 'Régler un rang : qui il peut ranker, ses rôles, sa place', [...c.roles].reverse().map(r => [r, ranks.roleName(guild, r), `Rang ${c.roles.indexOf(r) + 1} sur ${c.roles.length}`])) : null],
       [`### Qui peut utiliser /rank ici\n${ui.short(access(guild, c), 700)}`, ui.people(id('acc', by, c.id), 'Choisir des rôles ou des membres', c.acc.map(a => a.id), guild),
         c.acc.length && c.roles.length ? select(id('lim', by, c.id), 'Limiter quelqu’un à un rang', c.acc.map(a => [a.id, nameOf(guild, a.id), a.max ? `Jusqu’à ${ranks.roleName(guild, a.max)}` : 'Tous les rangs'])) : null],
       [`### Rôles communs\nDonnés avec n’importe quel rang d’ici, par exemple un rôle « Staff ».`, ui.roles(id('base', by, c.id), 'Choisir les rôles communs', c.base),
@@ -106,13 +111,33 @@ function category(guild, by, c, said = null) {
     ],
   });
 }
-function place(guild, by, c, role) {
-  const n = c.roles.indexOf(role);
+// Les réglages d'un rang : sa place, les rangs qu'il peut donner, les rôles ajoutés et enlevés avec lui.
+const some = (ids, empty, n = 20) => (ids.length ? `${ids.slice(0, n).map(x => `<@&${x}>`).join(', ')}${ids.length > n ? ` et ${ids.length - n} de plus` : ''}` : empty);
+const canMenu = (by, c, role, other, guild) => select(id('can', by, c.id, role, other.id), `Rangs de ${other.name} qu’il peut donner`,
+  [...other.roles].reverse().map(r => [r, ranks.roleName(guild, r), `Rang ${other.roles.indexOf(r) + 1} sur ${other.roles.length}`, ranks.rule(c, role).can.includes(r)]), { min: 0, max: 25 });
+function rang(guild, by, c, role, said = null) {
+  const n = c.roles.indexOf(role), k = ranks.rule(c, role), others = store.get(guild.id).cats.filter(x => x !== c && x.roles.length);
+  // Un accès réglé sur le même rôle compte aussi : mieux vaut le dire ici.
+  const also = store.get(guild.id).cats.filter(x => x.acc.some(a => a.id === role)).map(x => x.name);
   return screen({
-    title: `Ordre des rangs : ${c.name}`,
+    title: `Rang ${ranks.roleName(guild, role)}`, sub: `Rang ${n + 1} sur ${c.roles.length} de **${c.name}**`,
     blocks: [
-      [...c.roles].reverse().map(r => `**${c.roles.indexOf(r) + 1}.** <@&${r}>${r === role ? ', à déplacer' : ''}`).join('\n'),
-      buttons(btn(id('rup', by, c.id, role), 'Monter ce rang', n >= c.roles.length - 1), btn(id('rdn', by, c.id, role), 'Descendre ce rang', n < 1), btn(id('open', by, c.id), 'Terminé')),
+      said,
+      [`### Les rangs qu’il peut donner\n${some(k.can, 'Aucun : ce rang ne permet pas d’utiliser `/rank`.')}${also.length ? `\n-# Ce rôle a aussi un accès réglé dans ${also.join(', ')}, qui s’ajoute à ce choix.` : ''}`, canMenu(by, c, role, c, guild),
+        others.length ? select(id('cans', by, c.id, role), 'Rangs d’une autre catégorie', others.map(x => [x.id, x.name, `${x.roles.filter(r => k.can.includes(r)).length} sur ${plural(x.roles.length, 'rang')}`])) : null],
+      ['### Rôles ajoutés avec ce rang\nIls partent quand le membre quitte ce rang.', ui.roles(id('add', by, c.id, role), 'Choisir les rôles à donner', k.add)],
+      ['### Rôles enlevés avec ce rang\nPar exemple un rôle « En test ». Ils ne reviennent pas tout seuls.', ui.roles(id('rem', by, c.id, role), 'Choisir les rôles à enlever', k.del)],
+      buttons(btn(id('open', by, c.id), 'Retour'), btn(id('rup', by, c.id, role), 'Monter ce rang', n >= c.roles.length - 1), btn(id('rdn', by, c.id, role), 'Descendre ce rang', n < 1)),
+    ],
+  });
+}
+function can(guild, by, c, role, other, said = null) {
+  return screen({
+    title: `${ranks.roleName(guild, role)} : rangs de ${other.name}`,
+    blocks: [
+      said,
+      [`Il peut donner : ${some(other.roles.filter(r => ranks.rule(c, role).can.includes(r)), 'aucun rang de cette catégorie')}.`, canMenu(by, c, role, other, guild)],
+      buttons(btn(id('pick', by, c.id, role), 'Retour au rang')),
     ],
   });
 }
@@ -170,4 +195,4 @@ function people(guild, by, said = null) {
   });
 }
 
-module.exports = { OPTIONS, id, who, steps, access, rank, list, info, history, config, category, place, limit, confirm, general, people };
+module.exports = { OPTIONS, id, who, steps, access, rank, list, info, history, config, category, rang, can, some, limit, confirm, general, people };

@@ -17,7 +17,7 @@ const NEVER = {
   Sanction: ['setperm', 'setgest', 'setmute', 'setchefgestion'],
   Shield: ['permission', 'owners', 'systeme'],
   Coin: ['prefix', 'botconfig', 'container', 'owner', 'unowner', 'owners', 'clearowners', 'resetcoins', 'setperm', 'delperm', 'setmanager', 'serverlist'],
-  Rank: ['config', 'categorie', 'role', 'acces', 'gerant', 'affiche'],
+  Rank: ['config', 'categorie', 'role', 'rang', 'acces', 'gerant', 'affiche'],
 };
 // Celles-ci font monter quelqu'un en grade ou touchent à tout : elles se règlent une par une, jamais avec « toutes ».
 const ALONE = { Sanction: ['rank', 'gestion'], Blacklist: ['unblacklistall', 'unbanall'], Coin: ['reset'], Rank: ['rank', 'rankup', 'derank', 'unrank'] };

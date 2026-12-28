@@ -774,7 +774,7 @@ test('Rank : les accès sont respectés, et personne ne monte plus haut que perm
   assert.match(await w.dit(rec, `R?rank <@${cible.id}> Super Modo`), /jusqu’à/);
   assert.match(await w.dit(rec, `R?rank <@${cible.id}> Animateur`), /pas accès/);
   assert.match(await w.dit(rec, `R?rank <@${rec.id}> Helper`), /propre rang/);
-  assert.match(await w.dit(rec, `R?derank <@${pote.id}>`), /plus haut que ceux/);
+  assert.match(await w.dit(rec, `R?derank <@${pote.id}>`), /ne peux pas gérer/);
   assert.match(await w.dit(rec, `R?rankup <@${cible.id}>`), /est maintenant/); w.recu();
   assert.deepEqual(w.a(200), [r.helper]);
   // Le menu ne propose que les rangs permis, et un vieux menu ne contourne rien.
@@ -786,9 +786,9 @@ test('Rank : les accès sont respectés, et personne ne monte plus haut que perm
   const dir = w.membre(203, 0n, r.haut, r.helper);
   assert.match(await w.dit(rec, `R?rankup <@${dir.id}>`), /aussi haut/);
   // Retirer le rang qui sert de limite descend la limite, sans jamais l'ouvrir.
-  R.dropRole(mod, r.modo);
+  R.dropRole(w.g.id, mod, r.modo);
   assert.equal(mod.acc[0].max, r.helper);
-  R.dropRole(mod, r.helper);
+  R.dropRole(w.g.id, mod, r.helper);
   assert.equal(mod.acc.length, 0);
   // Un administrateur ne peut pas ajouter un rôle plus haut que le sien, ni choisir la hiérarchie.
   const adm = w.membre(301, P.Administrator, r.bas);
@@ -876,6 +876,7 @@ test('Rank : tous les menus de /config répondent, sans dépasser les limites de
   assert.ok(await w.dit(boss, `R?rank <@${cible.id}>`));
   for (const x of ['conf', 'gen', 'ppl']) assert.ok((await w.clic(boss, `rk:${x}:${by}`)).t, x);
   assert.ok((await w.clic(boss, `rk:open:${by}`, { values: [c.id] })).t);
+  R.setCan(w.g, null, c, many[4], c, many);
   assert.ok((await w.clic(boss, `rk:pick:${by}:${c.id}`, { values: [many[4]] })).t);
   const avant = c.roles.indexOf(many[4]);
   await w.clic(boss, `rk:rup:${by}:${c.id}:${many[4]}`);
@@ -919,4 +920,78 @@ test('Rank : les commandes slash et leurs propositions suivent les mêmes droits
   assert.match((await slash(rec, 'categorie', { nom: 'X' }, 'creer')).t, /réservée/);
   const ok = await slash(w.membre(100), 'categorie', { nom: 'Gestion' }, 'creer');
   assert.ok(ok.discret && /est créée/.test(ok.t));
+});
+
+test('Rank : chaque rang a ses droits, et ses rôles ajoutés ou enlevés', async () => {
+  const w = staff(), { r, P } = w, boss = w.membre(100), R = w.M('reglages'), S = w.M('store');
+  const { c: mod } = R.create(w.g.id, 'Modération'), { c: ani } = R.create(w.g.id, 'Animation');
+  R.setRoles(w.g, null, mod, [r.helper, r.modo, r.chef]); R.setRoles(w.g, null, ani, [r.anim]);
+  const test = w.role(32, 'En test', 4), ticket = w.role(33, 'Tickets', 3), prime = w.role(34, 'Prime', 2);
+  const chef = w.membre(300, 0n, r.chef), cible = w.membre(200, 0n, test), autre = w.membre(201, 0n, r.modo);
+  assert.match(await w.dit(chef, `R?rank <@${cible.id}> Helper`), /pas accès/);
+  // Super Modo peut donner Helper et Animateur, mais pas Modérateur.
+  assert.match(await w.dit(boss, 'R?rang peut Super Modo Helper'), /peut maintenant/);
+  assert.match(await w.dit(boss, 'R?rang peut Super Modo Animateur'), /Il peut donner/);
+  assert.match(await w.dit(chef, `R?rank <@${cible.id}> Modérateur`), /jusqu’à <@&/);
+  assert.match(await w.dit(chef, `R?unrank <@${autre.id}> Modération`), /ne peux pas gérer/);
+  assert.match(await w.dit(boss, `R?rang ajoute Helper <@&${ticket}>`), /sera donné/);
+  assert.match(await w.dit(boss, `R?rang enleve Helper <@&${test}>`), /sera enlevé/);
+  assert.match(await w.dit(boss, `R?rang enleve Helper <@&${ticket}>`), /déjà dans les rôles ajoutés/);
+  assert.match(await w.dit(boss, `R?rang ajoute Helper <@&${r.modo}>`), /sert déjà/);
+  assert.match(await w.dit(boss, `R?rang enleve Helper <@&${r.modo}>`), /remplacé tout seul/);
+  const log = S.get(w.g.id).log = w.salon(901).id;
+  assert.match(await w.dit(chef, `R?rank <@${cible.id}> Helper`), /est maintenant/); w.recu();
+  assert.deepEqual(w.a(200), [r.helper, ticket].sort());
+  assert.match(w.g.channels.cache.get(log).sent.at(-1), /ajoutés en plus[\s\S]*enlevés en plus/);
+  // Le bouton « Monter » est coupé quand le rang suivant n'est pas permis.
+  const menu = await w.clic(chef, `rk:up:${chef.id}:${cible.id}:${mod.id}`);
+  assert.match(menu.t, /jusqu’à/);
+  assert.deepEqual(w.a(200), [r.helper, ticket].sort());
+  // Un rôle ajouté part avec le rang, sauf si un autre rang le donne aussi.
+  R.setExtra(w.g, null, ani, r.anim, 'add', [ticket]);
+  await w.dit(chef, `R?rank <@${cible.id}> Animateur`); w.recu();
+  await w.dit(chef, `R?unrank <@${cible.id}> Modération`); w.recu();
+  assert.deepEqual(w.a(200), [r.anim, ticket].sort());
+  await w.dit(boss, `R?rank <@${cible.id}> Modérateur`); w.recu();
+  assert.deepEqual(w.a(200), [r.anim, r.modo, ticket].sort());
+  // Un rang peut en remplacer un d'une autre catégorie : ses rôles partent avec, et l'historique le dit.
+  R.setExtra(w.g, null, mod, r.chef, 'del', [r.anim]);
+  await w.dit(boss, `R?rank <@${cible.id}> Super Modo`); w.recu();
+  assert.deepEqual(w.a(200), [r.chef]);
+  assert.ok(S.get(w.g.id).hist.some(h => h.c === 'Animation' && h.from === 'Animateur' && h.to === null));
+  // Un rang aussi haut que le sien : permis seulement s'il a été choisi exprès.
+  const neuf = w.membre(203);
+  R.setCan(w.g, null, mod, r.chef, mod, [r.helper, r.chef]);
+  assert.match(await w.dit(chef, `R?rank <@${neuf.id}> Modérateur`), /seulement/);
+  assert.match(await w.dit(chef, `R?rank <@${neuf.id}> Super Modo`), /est maintenant/); w.recu();
+  assert.match(await w.dit(chef, `R?unrank <@${neuf.id}>`), /aussi haut/);
+  // Un administrateur moins haut ne peut pas ouvrir un rang au-dessus du sien, même en passant par un rôle ajouté.
+  const adm = w.membre(301, P.Administrator, r.modo);
+  assert.match((await w.clic(adm, `rk:can:${adm.id}:${mod.id}:${r.helper}:${mod.id}`, { values: [r.helper, r.chef] })).t, /aussi haut ou plus haut que le tien/);
+  assert.deepEqual(mod.rk[r.helper].can, [r.helper]);
+  R.setExtra(w.g, null, ani, r.anim, 'add', [r.haut]);
+  assert.match((await w.clic(adm, `rk:can:${adm.id}:${mod.id}:${r.helper}:${ani.id}`, { values: [r.anim] })).t, /aussi haut ou plus haut que le tien/);
+  assert.match((await w.clic(adm, `rk:add:${adm.id}:${mod.id}:${r.helper}`, { values: [r.haut] })).t, /plus haut que ton propre rôle/);
+  // Les écrans.
+  assert.match((await w.clic(boss, `rk:pick:${boss.id}:${mod.id}`, { values: [r.chef] })).t, /Les rangs qu’il peut donner/);
+  assert.match((await w.clic(boss, `rk:cans:${boss.id}:${mod.id}:${r.chef}`, { values: [ani.id] })).t, /rangs de Animation/);
+  await w.clic(boss, `rk:can:${boss.id}:${mod.id}:${r.chef}:${ani.id}`, { values: [] });
+  assert.deepEqual(mod.rk[r.chef].can, [r.helper, r.chef]);
+  await w.clic(boss, `rk:rem:${boss.id}:${mod.id}:${r.modo}`, { values: [prime] });
+  assert.deepEqual(mod.rk[r.modo].del, [prime]);
+  assert.match(await w.dit(boss, 'R?acces liste'), /certains rangs/);
+  // Un rôle supprimé, ou un rang retiré puis remis, ne garde rien de ses anciens droits.
+  charge(w.dir, 'events/roleDelete.js').execute({ id: prime, guild: w.g });
+  assert.equal(mod.rk[r.modo], undefined);
+  R.dropRole(w.g.id, mod, r.helper); R.addRole(w.g, null, mod, r.helper);
+  assert.deepEqual([mod.rk[r.helper], mod.rk[r.chef].can], [undefined, [r.chef]]);
+});
+
+test('Rank : les données d’avant les réglages de rang restent utilisables', async () => {
+  const w = staff(), { r } = w, f = path.join(w.dir, 'data/rank.json');
+  require('fs').writeFileSync(f, JSON.stringify({ [w.g.id]: { n: 1, cats: [{ id: 'c1', name: 'Modération', desc: '', roles: [r.helper, r.modo], base: [r.commun], keep: false, acc: [{ id: r.bas, max: r.helper }] }] } }));
+  const rec = w.membre(300, 0n, r.bas), cible = w.membre(200);
+  assert.match(await w.dit(rec, `R?rankup <@${cible.id}>`), /est maintenant/); w.recu();
+  assert.deepEqual(w.a(200), [r.helper, r.commun].sort());
+  assert.match(await w.dit(rec, `R?rankup <@${cible.id}>`), /jusqu’à/);
 });

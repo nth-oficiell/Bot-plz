@@ -6,13 +6,14 @@ const DEFAULT = 'Félicitations {membre}, tu passes **{rang}** ({categorie}).';
 const quiet = p => Promise.resolve(p).catch(() => {});
 const channel = (guild, id) => { const ch = id && guild.channels.cache.get(id); return ch?.send ? ch : null; };
 
-function changed(guild, target, c, { from, to, up, until, by, reason }) {
+function changed(guild, target, c, { from, to, up, until, by, reason, more = { add: [], out: [] } }) {
   const g = store.get(guild.id), name = id => guild.roles.cache.get(id)?.name || 'Rôle supprimé';
-  const log = channel(guild, g.log);
+  const log = channel(guild, g.log), roles = ids => ui.short(ids.map(id => `<@&${id}>`).join(', '), 900);
   if (log) {
     quiet(log.send(ui.screen({
       title: !to ? 'Rang enlevé' : !from ? 'Rang donné' : up ? 'Montée de rang' : from === to ? 'Durée du rang changée' : 'Descente de rang',
       blocks: [[`**Membre :** <@${target.id}> (\`${target.id}\`)`, `**Catégorie :** ${c.name}`, `**Avant :** ${from ? `<@&${from}>` : 'aucun rang'}`, `**Maintenant :** ${to ? `<@&${to}>` : 'aucun rang'}`,
+        more.add.length ? `**Rôles ajoutés en plus :** ${roles(more.add)}` : null, more.out.length ? `**Rôles enlevés en plus :** ${roles(more.out)}` : null,
         `**Par :** ${by ? `<@${by}>` : 'le bot'}`, until ? `**Jusqu’au :** ${ui.when(until, 'f')}` : null, reason ? `**Raison :** ${reason}` : null].filter(Boolean).join('\n')],
     })));
   }
