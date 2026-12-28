@@ -73,34 +73,11 @@ function serveur() {
   };
 }
 
-test('/diagnostic lit les réglages de chaque bot et trouve ce qui est cassé', () => {
-  const dir = copieManager(), guild = serveur();
-  const runner = require(path.join(dir, 'utils/runner.js')), diagnostic = require(path.join(dir, 'utils/diagnostic.js'));
-  const ecran = (produit, regle) => {
-    const bot = copieBot(produit);
-    regle?.(require(path.join(bot, 'src/store.js')));
-    runner.dirOf = () => bot;
-    runner.get = () => ({ user: { username: produit }, guilds: { cache: new Collection([[guild.id, guild]]) } });
-    return texte(diagnostic.panel(guild, { id: 1, product: produit, name: produit, ownerId: '1' }, bot));
-  };
-  const v4 = ecran('Gestion V4', store => {
-    store.set(guild.id, 'logs', { channelId: '200000000000000012' });
-    store.set(guild.id, 'muterole', { roleId: '300000000000000022' });
-    store.set(guild.id, 'autorole', { roles: ['300000000000000077', '300000000000000021'] });
-  });
-  assert.match(v4, /4 points à corriger/);
-  assert.match(v4, /Bannir des membres/);
-  assert.match(v4, /je ne peux pas écrire dans <#200000000000000012>/);
-  assert.match(v4, /<@&300000000000000022> est au-dessus de mon rôle/);
-  assert.match(v4, /un rôle réglé n’existe plus/);
-  assert.match(ecran('Voice Master'), /Tout est en ordre/);
-});
-
 test('un bot qui arrive sur un serveur prévient son propriétaire, une seule personne', async () => {
   const { EventEmitter } = require('events');
   const dir = copieManager(), sent = [];
   const client = Object.assign(new EventEmitter(), { commands: new Map([['help', {}]]), users: { fetch: async id => ({ send: async p => sent.push([id, texte(p)]) }) } });
-  require(path.join(dir, 'utils/diagnostic.js')).welcome(client, { product: 'Shield', name: 'Mon Shield', ownerId: '400000000000000001' }, copieBot('Shield'));
+  require(path.join(dir, 'utils/arrivee.js')).welcome(client, { product: 'Shield', name: 'Mon Shield', ownerId: '400000000000000001' }, copieBot('Shield'));
   client.emit('guildCreate', serveur());
   await new Promise(setImmediate);
   assert.equal(sent.length, 1);
@@ -143,26 +120,24 @@ test('la page de réglages s’ouvre pour chaque bot', () => {
   assert.deepEqual(rates, []);
 });
 
-test('un préfixe avec une majuscule marche pour owner et diagnostic, et celui du serveur passe avant', async () => {
+test('un préfixe avec une majuscule marche pour owner, et celui du serveur passe avant', async () => {
   const { EventEmitter } = require('events');
   const dir = copieManager(), guild = serveur(), sent = [];
-  const runner = require(path.join(dir, 'utils/runner.js')), owners = require(path.join(dir, 'utils/botowners.js')), diagnostic = require(path.join(dir, 'utils/diagnostic.js'));
+  const owners = require(path.join(dir, 'utils/botowners.js'));
   const lance = (produit, config) => {
-    const bot = copieBot(produit, config), sub = { id: 1, product: produit, name: produit, ownerId: '1' };
-    const client = Object.assign(new EventEmitter(), { user: { id: '9', username: produit }, guilds: { cache: new Collection([[guild.id, guild]]) } });
-    runner.dirOf = () => bot; runner.get = () => client;
-    owners.attachPrefix(client, sub, bot); diagnostic.attach(client, sub, bot);
-    const dit = async content => { sent.length = 0; client.emit('messageCreate', { guild, content, author: { id: '1' }, member: { permissions: new PermissionsBitField(PermissionsBitField.All) }, channel: { send: async p => sent.push(texte(p)) } }); await new Promise(setImmediate); return sent.join(); };
+    const bot = copieBot(produit, config), client = new EventEmitter();
+    owners.attachPrefix(client, { id: 1, product: produit, name: produit, ownerId: '1' }, bot);
+    const dit = async content => { sent.length = 0; client.emit('messageCreate', { guild, content, author: { id: '1' }, channel: { send: async p => sent.push(texte(p)) } }); await new Promise(setImmediate); return sent.join(); };
     return { bot, dit };
   };
   const stats = lance('Stats', { prefix: 'S?' });
   assert.match(await stats.dit('S?owner list'), /owner/i);
-  assert.match(await stats.dit('s?diagnostic'), /Diagnostic de Stats/);
-  assert.equal(await stats.dit('+diagnostic'), '');
+  assert.match(await stats.dit('s?owner list'), /owner/i);
+  assert.equal(await stats.dit('+owner list'), '');
   const v4 = lance('Gestion V4', { prefix: '+' });
   require(path.join(v4.bot, 'src/settings.js')).setPrefix(guild.id, '&');
-  assert.match(await v4.dit('&diag'), /Diagnostic de Gestion V4/);
-  assert.equal(await v4.dit('+diag'), '');
+  assert.match(await v4.dit('&owner list'), /owner/i);
+  assert.equal(await v4.dit('+owner list'), '');
 });
 
 test('une copie de bot à moitié à jour est réparée au lieu de rester éteinte', () => {

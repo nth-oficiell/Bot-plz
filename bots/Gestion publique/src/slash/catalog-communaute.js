@@ -32,9 +32,6 @@ defs.joker = { name: 'joker', description: 'Donner ou retirer des jokers de quot
 defs.heures = { name: 'heures', description: 'Envoyer l’annonce de début ou de fin des heures journalières', category: 'moderation', perms: P.ManageGuild,
   options: b => b.addStringOption(o => o.setName('moment').setDescription('Début ou fin').addChoices({ name: 'début', value: 'debut' }, { name: 'fin', value: 'fin' })), execute: i => qt().heures(i) };
 
-// Ce qui empêche le bot de travailler ici, et comment le corriger.
-defs.diagnostic = { name: 'diagnostic', description: 'Ce qui est mal réglé sur le serveur, et comment le corriger', category: 'utilitaires', perms: P.ManageGuild, execute: i => require('../diagnostic').command(i) };
-
 defs.autoclear = { name: 'autoclear', description: 'Vider un salon tout seul : chaque message part après un délai', category: 'utilitaires', perms: P.ManageGuild,
   options: b => b.addChannelOption(o => o.setName('salon').setDescription('Le salon').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
     .addStringOption(o => o.setName('delai').setDescription('30m, 2h, 1j, ou off pour arrêter').setMaxLength(10)), execute: i => require('../autoclear').command(i) };

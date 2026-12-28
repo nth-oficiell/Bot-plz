@@ -22,7 +22,6 @@ const ALIASES = {
   boosters: ['boosts', 'boosteurs'],
   inviteinfo: ['invinfo', 'ii'],
   support: ['sup'],
-  diagnostic: ['diag', 'verifier', 'check-up'],
   botinvite: ['invite', 'invitebot'],
 
   // Modération

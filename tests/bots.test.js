@@ -8,28 +8,6 @@ const { copieBot, texte } = require('./outils');
 const charge = (dir, f) => require(path.join(dir, f));
 const roles = list => new Collection(list.map(r => [r.id, r]));
 
-test('Gestion : +diagnostic trouve les salons et rôles supprimés et les rôles trop hauts', () => {
-  const dir = copieBot('Gestion');
-  const store = charge(dir, 'src/store.js'), { scan, panel } = charge(dir, 'src/diagnostic.js');
-  const id = n => String(100000000000000000n + BigInt(n));
-  const channel = (n, can) => [id(n), { id: id(n), permissionsFor: () => ({ has: () => can }) }];
-  const guild = {
-    id: 'g',
-    channels: { cache: new Map([channel(1, true), channel(2, false)]) },
-    roles: { cache: roles([{ id: id(10), position: 1 }, { id: id(11), position: 9 }]) },
-    members: { me: { permissions: new PermissionsBitField(PermissionsBitField.All & ~8n & ~PermissionsBitField.Flags.BanMembers), roles: { highest: { id: 'moi', position: 5 }, botRole: null } } },
-  };
-  assert.deepEqual(scan(guild).missing, ['BanMembers']);
-  store.set('g', 'captcha', { role: id(99), channel: id(1) });
-  store.set('g', 'autorole', { roles: [id(11)] });
-  store.set('g', 'logchannels', { modlog: id(2) });
-  store.set('g', 'counting', { channel: id(1) });
-  const r = scan(guild);
-  assert.deepEqual(r.off.map(o => o.name).sort(), ['Captcha', 'Logs', 'Rôles à l’arrivée']);
-  assert.deepEqual(r.ok, ['Salon de comptage']);
-  assert.match(texte(panel(guild)), /4 points à corriger/);
-});
-
 test('Gestion : +autoclear garde les messages d’avant et les messages épinglés', async () => {
   const dir = copieBot('Gestion');
   const store = charge(dir, 'src/store.js'), auto = charge(dir, 'src/autoclear.js');

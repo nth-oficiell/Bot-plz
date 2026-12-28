@@ -351,7 +351,7 @@ function levelExtraFields(lv) {
       key: 'lv.rewards', label: 'Rôles gagnés par niveau', type: 'list', maxItems: 25, itemLabel: 'Récompense', addLabel: 'Ajouter une récompense', compact: true,
       fields: [
         { key: 'level', label: 'Niveau', type: 'number', min: 1, max: 500, value: 5 },
-        { key: 'roleId', label: 'Rôle', type: 'role', given: true, required: true, value: null },
+        { key: 'roleId', label: 'Rôle', type: 'role', required: true, value: null },
       ],
       value: lv.rewards.map(r => ({ level: r.level, roleId: r.roleId })),
     },
@@ -450,7 +450,7 @@ const GUILD_ADAPTERS = {
         {
           id: 'join', title: 'Arrivées et départs',
           fields: [
-            { key: 'autorole', label: 'Rôles donnés à l’arrivée', type: 'roles', give: true, maxItems: 10, value: autorole },
+            { key: 'autorole', label: 'Rôles donnés à l’arrivée', type: 'roles', maxItems: 10, value: autorole },
             { key: 'leave.enabled', label: 'Message de départ', type: 'bool', value: Boolean(leave.enabled) },
             { key: 'leave.channelId', label: 'Salon du message de départ', type: 'channel', source: 'text', value: leave.channelId || null },
             { key: 'leave.message', label: 'Texte du message de départ', type: 'textarea', maxLength: 1500, value: leave.message || '', hint: 'Variables : (user.displayname), (user.mention), (guild.name)…' },
@@ -580,7 +580,7 @@ const GUILD_ADAPTERS = {
         {
           id: 'join', title: 'Rôles d’arrivée et départs',
           fields: [
-            { key: 'autorole', label: 'Rôles donnés à l’arrivée', type: 'roles', give: true, maxItems: 10, value: m.store.peek(gid, 'autorole')?.roles || [] },
+            { key: 'autorole', label: 'Rôles donnés à l’arrivée', type: 'roles', maxItems: 10, value: m.store.peek(gid, 'autorole')?.roles || [] },
             { key: 'leave.enabled', label: 'Message de départ', type: 'bool', value: Boolean(leave.enabled) },
             { key: 'leave.channelId', label: 'Salon du message de départ', type: 'channel', source: 'text', value: leave.channelId || null },
             { key: 'leave.message', label: 'Texte du message de départ', type: 'textarea', maxLength: 1500, value: leave.message || '', hint: 'Variables : (user.displayname), (user.mention), (guild.name)…' },
