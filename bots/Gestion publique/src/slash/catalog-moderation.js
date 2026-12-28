@@ -57,6 +57,9 @@ defs.roleperso = { name: 'roleperso', description: 'Régler les rôles perso des
   execute: i => require('../roleperso').command(i) };
 defs.panneaux = { name: 'panneaux', description: 'Demande de déban, absences, recrutement, rôles perso', category: 'utilitaires', perms: P.ManageGuild,
   execute: i => require('../panneaux').open(i) };
+defs.setupall = { name: 'setupall', description: 'Tout régler d’un coup : tickets, logs, bienvenue, compteurs, panneaux…', category: 'utilitaires', perms: P.Administrator,
+  options: b => b.addStringOption(o => o.setName('nom').setDescription('Le nom de ton serveur')),
+  execute: i => require('../setupall').command(i, i.options.getString('nom')) };
 
 defs.unban = {
   name: 'unban',

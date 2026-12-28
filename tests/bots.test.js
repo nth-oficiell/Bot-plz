@@ -480,3 +480,139 @@ test('Gestion : « Créer la configuration » crée les salons une seule fois, e
   assert.match((await clic(chef, 'pnx_all:recrutement')).t, /Tout était déjà en place/);
   assert.equal(crees.length, 8);
 });
+
+// Un serveur avec les vraies classes de discord.js : seules les requêtes sont fausses. `salons` : [nom, type, parent, permissions].
+function vraiServeur(M, nom, { salons = [], roles = [], bots = [] } = {}) {
+  const { Client, GatewayIntentBits: I, Routes } = require('discord.js');
+  const client = new Client({ intents: [I.Guilds, I.GuildMembers] }), gid = '100000000000000000', moi = '100000000000000001', B = PermissionsBitField.Flags;
+  let n = 0n; const id = () => String(200000000000000000n + ++n), envois = [], supprimes = [], requetes = [];
+  const user = (uid, username, bot = false) => ({ id: uid, username, discriminator: '0', global_name: null, avatar: null, bot });
+  const brut = (o, cid = id()) => ({ id: cid, guild_id: gid, type: 0, position: Number(n), parent_id: null, permission_overwrites: [], topic: null, nsfw: false, ...o });
+  client.user = new (require('discord.js').ClientUser)(client, user(moi, 'Gestion', true));
+  const base = B.ViewChannel | B.SendMessages | B.Connect | B.Speak | B.ReadMessageHistory;
+  const role = (rid, name, position, perms) => ({ id: rid, name, color: 0, colors: { primary_color: 0 }, hoist: false, position, permissions: String(perms), managed: false, mentionable: false, flags: 0 });
+  const listeRoles = [role(gid, '@everyone', 0, base), role('100000000000000002', 'Gestion', 40, B.Administrator), ...roles.map(([rid, name, position, perms = 0n]) => role(rid, name, position, perms))];
+  const ids = {};
+  const liste = salons.map(([name, type = 0, parent, over = []]) => { const c = brut({ name, type, parent_id: ids[parent] || null, permission_overwrites: over.map(([oid, allow, deny]) => ({ id: oid, type: 0, allow: String(allow), deny: String(deny) })) }); ids[name] = c.id; return c; });
+  const membre = (u, r = []) => ({ user: u, roles: r, joined_at: new Date(0).toISOString(), deaf: false, mute: false, flags: 0 });
+  const g = client.guilds._add({ id: gid, name: nom, owner_id: '100000000000000009', member_count: 12, features: [], roles: listeRoles, channels: liste, emojis: [], stickers: [], premium_subscription_count: 2,
+    members: [membre(client.user.toJSON ? user(moi, 'Gestion', true) : null, ['100000000000000002']), ...bots.map((b, k) => membre(user(`30000000000000000${k}`, b, true)))] });
+  let refus = null;
+  client.rest.request = async ({ method, fullRoute, body }) => {
+    requetes.push(`${method} ${fullRoute}`);
+    const [, , a, quoi, b] = fullRoute.split('/');
+    if (method === 'POST' && fullRoute === Routes.guildChannels(gid)) {
+      if (refus && body.name === refus) throw Object.assign(new Error('refus'), { code: 50013 });
+      return brut({ ...body, permission_overwrites: (body.permission_overwrites || []).map(o => ({ ...o, allow: String(o.allow || 0), deny: String(o.deny || 0) })) });
+    }
+    if (method === 'POST' && fullRoute === Routes.guildRoles(gid)) return role(id(), body.name, 1, 0);
+    if (method === 'POST' && quoi === 'messages') { const m = { id: id(), channel_id: a, author: user(moi, 'Gestion', true), content: '', timestamp: new Date().toISOString(), embeds: [], attachments: [], mentions: [], mention_roles: [], components: body.components || [], type: 0, flags: body.flags || 0 }; envois.push([a, texte(body), m.id]); return m; }
+    if (method === 'DELETE' && quoi === 'messages') { supprimes.push(b); return; }
+    if (method === 'DELETE') { supprimes.push(a); const c = g.channels.cache.get(a); return { ...brut({ name: c?.name || '', type: c?.type || 0 }, a) }; }
+    if (method === 'PATCH' && quoi === undefined) return brut({ ...g.channels.cache.get(a).toJSON(), parent_id: g.channels.cache.get(a).parentId, permission_overwrites: [], ...body }, a);
+    if (method === 'GET' && quoi === 'messages') throw Object.assign(new Error('x'), { code: 10008 });
+    return [];
+  };
+  const pages = [], dit = p => { pages.push(texte(p)); pages.brut = p; };
+  // Un clic, un menu ou le formulaire, par le vrai aiguillage des boutons.
+  const clic = async (customId, { values = [], champs = {}, droits = B.Administrator } = {}) => {
+    const i = { customId, values, user: { id: '55', tag: 'chef' }, member: { id: '55' }, guild: g, guildId: gid, client, memberPermissions: new PermissionsBitField(droits), isButton: () => false, isStringSelectMenu: () => false, isRepliable: () => true,
+      fields: { getTextInputValue: k => champs[k], getRadioGroup: k => champs[k] }, reply: async p => dit(p), update: async p => dit(p), editReply: async p => dit(p), showModal: async m => { pages.modal = m.toJSON(); } };
+    await M('container').onInteraction(i);
+    return pages.at(-1);
+  };
+  const salon = name => g.channels.cache.find(c => c.name === name);
+  return { g, gid, B, clic, salon, envois, supprimes, requetes, pages, ids, refuse: nomRefuse => { refus = nomRefuse; } };
+}
+
+test('Gestion : +setupall retrouve les salons déjà faits, garde ce qui est réglé et ne crée que ce qui manque', async t => {
+  const dir = copieBot('Gestion'), M = f => charge(dir, `src/${f}.js`), P = PermissionsBitField.Flags, cache = [['100000000000000000', 0n, P.ViewChannel]], ferme = [['100000000000000000', 0n, P.Connect]];
+  const w = vraiServeur(M, 'Nova', {
+    roles: [['110000000000000001', 'Fondateur', 30, P.Administrator], ['110000000000000002', '⚔️ Modérateur', 20, P.BanMembers | P.ManageMessages], ['110000000000000003', 'Support', 15], ['110000000000000004', 'Membre', 5], ['110000000000000005', 'Absent', 4]],
+    salons: [['INFOS', 4], ['📜・règlement', 0, 'INFOS'], ['👋・ʙɪᴇɴᴠᴇɴᴜᴇ', 0, 'INFOS'], ['🎫・𝐓𝐢𝐜𝐤𝐞𝐭𝐬', 0, 'INFOS'], ['Tickets support', 4], ['🎫・ticket-lea', 0, 'Tickets support', cache], ['💬・général', 0], ['🔨・demande-deban', 0],
+      ['LOGS', 4, null, cache], ['🗂️・logs-tickets', 0, 'LOGS', cache], ['🗂️・logs-vocal', 0, 'LOGS', cache], ['📈・logs-messages', 0], ['Membres : 1 204', 2, null, ferme], ['➕ Créer ton vocal', 2]],
+    bots: ['MEE6'],
+  });
+  t.after(() => { M('store').set(w.gid, 'live', undefined); });
+  const { clic, gid, salon, ids, envois } = w;
+  assert.match(await clic('sua_go', { droits: P.ManageGuild }), /Administrateur/);
+  await clic('sua_go');
+  assert.equal(w.pages.modal.components[0].component.value, 'Nova', 'le vrai nom est proposé');
+  const plan = await clic('sua_form', { champs: { name: '  Nova   City ', ready: 'yes' } });
+  assert.match(plan, /Tout régler : Nova City/);
+  assert.match(plan, new RegExp(`Tickets :\\*\\* panneau dans <#${ids['🎫・𝐓𝐢𝐜𝐤𝐞𝐭𝐬']}>, catégorie « Tickets support »`));
+  assert.match(plan, /Staff :\*\* <@&110000000000000002>, <@&110000000000000003>/);
+  assert.match(plan, new RegExp(`Bienvenue et départs :\\*\\* bienvenue dans <#${ids['👋・ʙɪᴇɴᴠᴇɴᴜᴇ']}>, départs dans le même salon \\(laissé de côté\\)\\. Attention, <@300000000000000000>`));
+  assert.match(plan, new RegExp(`Compteurs :\\*\\* je reprends <#${ids['Membres : 1 204']}>`));
+  assert.ok(!/Salons de base/.test(plan));
+  assert.equal(w.requetes.length, 0, 'le plan ne touche à rien');
+  assert.equal(M('store').peek(gid, 'tickets'), undefined);
+
+  // Bienvenue recochée malgré l'autre bot, sans les classements (images). Une création refusée n'arrête pas le reste.
+  await clic('sua_pick', { values: ['logs', 'tickets', 'arrivee', 'compteurs', 'vocaux', 'niveaux', 'panneaux', 'autorole'] });
+  w.refuse('🗂️・logs-roles');
+  let fin = await clic('sua_run');
+  assert.match(fin, /Presque fini/); assert.match(fin, /Logs :\*\* pas terminé/); assert.match(fin, /Tickets :\*\* panneau envoyé/);
+  w.refuse(null);
+  const avant = w.g.channels.cache.size;
+  assert.match(await clic('sua_plan'), /Logs :\*\* \d+ salon\(s\) à créer/);
+  fin = await clic('sua_run');
+  assert.match(fin, /Tout est réglé/); assert.ok(!/Tickets/.test(fin), 'ce qui est fait n’est pas refait');
+  assert.ok(w.g.channels.cache.size > avant);
+  const noms = w.g.channels.cache.map(c => c.name);
+  assert.equal(new Set(noms).size, noms.length, `rien en double : ${noms}`);
+
+  const { getChannelId } = M('logs'), d = M('ticketdata').get(gid);
+  assert.equal(getChannelId(gid, 'ticketlog'), ids['🗂️・logs-tickets']); assert.equal(getChannelId(gid, 'voicelog'), ids['🗂️・logs-vocal']);
+  const messages = salon('🗂️・logs-message');
+  assert.equal(getChannelId(gid, 'messagelog'), messages.id, 'un salon que tout le monde voit ne reçoit pas de logs');
+  assert.equal(messages.parentId, ids.LOGS);
+  assert.ok(!messages.permissionsFor(gid).has(P.ViewChannel) && messages.permissionsFor('110000000000000002').has(P.ViewChannel) && !messages.permissionsFor('110000000000000003').has(P.ViewChannel));
+  assert.equal(d.settings.defaultCategory, ids['Tickets support']);
+  assert.deepEqual(d.options.map(o => [o.text, o.accessRoles, o.mentionRoles]), ['Support', 'Partenariat', 'Signalement'].map(x => [x, ['110000000000000002', '110000000000000003'], ['110000000000000003']]));
+  assert.ok(envois.some(([c]) => c === ids['🎫・𝐓𝐢𝐜𝐤𝐞𝐭𝐬']));
+  assert.equal(M('store').peek(gid, 'compteurs').list[0].text, 'Membres : (guild.members)');
+  assert.equal(M('tempvoice').state(gid).sourceId, ids['➕ Créer ton vocal']);
+  assert.equal(M('levels').config(gid).enabled, true);
+  assert.deepEqual(M('store').peek(gid, 'autorole').roles, ['110000000000000004']);
+  assert.equal(M('absences').conf(gid).role, '110000000000000005', 'le rôle Absent existant est repris');
+  assert.ok(envois.some(([c, x]) => c === ids['🔨・demande-deban'] && /Demande de Déban — Nova City/.test(x)));
+  const join = M('store').peek(gid, 'join');
+  assert.equal(join.channelId, ids['👋・ʙɪᴇɴᴠᴇɴᴜᴇ']); assert.match(join.msg.embed.description, new RegExp(`Nova City.*<#${ids['📜・règlement']}>`, 's'));
+
+  // Tout annuler : ses salons et un ticket ouvert entre-temps restent, le reste revient comme avant.
+  d.tickets.x = { ownerId: '9' };
+  assert.match(await clic('sua_undo'), /supprime les \d+ salons/);
+  assert.match(await clic('sua_undo2'), /C’est annulé/);
+  assert.deepEqual(w.g.channels.cache.map(c => c.id).sort(), Object.values(ids).sort());
+  assert.equal(getChannelId(gid, 'ticketlog'), null); assert.equal(M('store').peek(gid, 'join'), undefined);
+  assert.deepEqual(M('ticketdata').get(gid).options, []); assert.ok(M('ticketdata').get(gid).tickets.x);
+  assert.ok(envois.filter(([c]) => Object.values(ids).includes(c)).every(([, , m]) => w.supprimes.includes(m)), 'les panneaux envoyés dans ses salons sont retirés');
+  assert.match(await clic('sua_undo'), /pendant une heure/);
+});
+
+test('Gestion publique : +setupall monte un serveur vide de zéro, et cache les nouveaux salons si le serveur est fermé', async t => {
+  const dir = copieBot('Gestion publique'), M = f => charge(dir, `src/${f}.js`), P = PermissionsBitField.Flags;
+  const w = vraiServeur(M, 'Petit', { roles: [['110000000000000001', 'Modo', 20, P.KickMembers | P.ManageGuild]], salons: [['général', 0]] });
+  t.after(() => { M('store').set(w.gid, 'live', undefined); });
+  const plan = await w.clic('sua_form', { champs: { name: 'Petit', ready: 'no' } });
+  assert.match(plan, /Salons de base :\*\* à créer : règlement, annonces, médias/); assert.ok(!/Compteurs|général,/.test(plan), 'pas de compteur dans la version publique');
+  await w.clic('sua_pick', { values: ['salons', 'logs', 'tickets', 'arrivee', 'vocaux', 'niveaux', 'panneaux'] });
+  assert.match(await w.clic('sua_run'), /Tout est réglé/);
+  const info = w.salon('Informations');
+  for (const n of ['règlement', 'annonces', 'tickets', 'bienvenue', 'départs']) assert.equal(w.salon(n).parentId, info.id, n);
+  assert.match(w.envois.find(([c]) => c === w.salon('règlement').id)[1], /Règlement de Petit/);
+  assert.ok(!w.salon('annonces').permissionsFor(w.gid).has(P.SendMessages) && w.salon('annonces').permissionsFor('110000000000000001').has(P.SendMessages));
+  assert.ok(!w.salon('discussion-staff').permissionsFor(w.gid).has(P.ViewChannel));
+  assert.equal(M('ticketdata').get(w.gid).options.length, 3);
+  assert.match(await w.clic('sua_plan'), /Tickets :\*\* déjà réglés.*Classements en direct :\*\* trois salons/s);
+
+  // Serveur fermé : le général ne se voit qu'avec le rôle Membre.
+  const M2 = (d => f => charge(d, `src/${f}.js`))(copieBot('Gestion publique')), clos = [['100000000000000000', 0n, P.ViewChannel], ['110000000000000004', P.ViewChannel, 0n]];
+  const f = vraiServeur(M2, 'Clos', { roles: [['110000000000000004', 'Membre', 5]], salons: [['vérification', 0], ['général', 0, null, clos], ['médias', 0, null, clos]] });
+  t.after(() => { M2('store').set(f.gid, 'live', undefined); });
+  assert.match(await f.clic('sua_form', { champs: { name: 'Clos', ready: 'yes' } }), /Serveur fermé :.*<@&110000000000000004>/);
+  await f.clic('sua_pick', { values: ['tickets', 'panneaux', 'vocaux'] });
+  await f.clic('sua_run');
+  for (const n of ['tickets', 'recrutement-staff', 'Créer ton salon']) assert.ok(!f.salon(n).permissionsFor(f.gid).has(P.ViewChannel) && f.salon(n).permissionsFor('110000000000000004').has(P.ViewChannel), n);
+});

@@ -198,4 +198,4 @@ function roleError(i, role) {
 }
 const who = id => `<@${id}> (\`${id}\`)`;
 
-module.exports = { EMOJIS, GAVEL, TIMER, CROWN, STAR, KINDS, emo, nameOf, open, onInteraction, view, publish, refresh, page, back, secret, row, btn, wait, roleError, who, isAdmin, NEED, NONE };
+module.exports = { EMOJIS, GAVEL, TIMER, CROWN, STAR, KINDS, conf, emo, nameOf, open, onInteraction, view, publish, refresh, page, back, secret, row, btn, wait, roleError, who, isAdmin, NEED, NONE };

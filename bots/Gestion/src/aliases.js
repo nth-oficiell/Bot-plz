@@ -32,6 +32,7 @@ const ALIASES = {
   recrutement: ['recrute', 'candidatures'],
   roleperso: ['rolesperso', 'roleboost'],
   panneaux: ['panneau'],
+  setupall: ['toutregler', 'setall'],
   kick: ['k', 'expulser'],
   mute: ['tempmute', 'tm', 'timeout'],
   unmute: ['um', 'untimeout'],
