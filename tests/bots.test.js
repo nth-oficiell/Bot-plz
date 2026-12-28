@@ -628,6 +628,7 @@ test('Gestion : l’IA de +setupall aide à reconnaître les salons, sans rien r
     roles: [['110000000000000001', 'Fondateur', 30, P.Administrator], ['110000000000000002', '🐉 Dragon', 20, P.ModerateMembers], ['110000000000000003', 'Cookie', 10], ['110000000000000004', 'Bg du coin', 5], ['110000000000000006', 'Support Twitch', 3]],
     salons: [['Le QG', 4], ['la-loi', 0, 'Le QG'], ['porte-dentrée', 0, 'Le QG'], ['sos', 0, 'Le QG'], ['blabl', 0], ['anonces', 0], ['oeil-de-sauron', 0, null, cache], ['HELP', 4, null, cache], ['ticket-lea', 0, 'HELP', cache], ['journal-intime', 0, null, [...cache, ['990000000000000001', P.ViewChannel, 0n]]], ['+ ton voc', 2]],
   });
+  w.g.roles.cache.get('110000000000000003').hoist = true; // un rôle VIP, affiché à part mais sans pouvoir
   w.g.channels.cache.get(w.ids['journal-intime']).permissionOverwrites.cache.get('990000000000000001').type = 1; // un membre, pas un rôle
   const { ids, gid, clic } = w, recu = [], num = n => new RegExp(`^(\\d+) (CATÉGORIE )?${n.replace('+', '\\+')} `, 'm').exec(recu.at(-1).user + ' ')?.[1] || recu.at(-1).user.split('\n').find(l => l.includes(n)).split(' ')[0];
   t.after(() => { delete globalThis.__glowAI; });
