@@ -355,12 +355,8 @@ async function launch(sub, box) {
       botowners.attachPrefix(client, sub, dir);
     }
     if (!require('./botsettings').BLOCKED.has(sub.product)) {
-      const diagnostic = require('./diagnostic');
-      if (!diagnostic.OWN.has(sub.product)) {
-        if (!commands.has('diagnostic')) commands.set('diagnostic', diagnostic.slash(sub, dir));
-        diagnostic.attach(client, sub, dir);
-        diagnostic.welcome(client, sub, dir);
-      }
+      const arrivee = require('./arrivee');
+      if (!arrivee.OWN.has(sub.product)) arrivee.welcome(client, sub, dir);
     }
     client.slashNames = [...commands.keys()];
     client.supportNotice = (user, channel) => { sendSupportOnce(sub, user, channel).catch(() => {}); };
