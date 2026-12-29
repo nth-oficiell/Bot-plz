@@ -676,6 +676,7 @@ final class Manager: ObservableObject {
 final class AppLogin {
     private let panel: String
     private let state: String
+    private let nonce: String
     private let verifier: String
     private let relayMode: Bool
     private let finish: @MainActor (Result<String, APIError>) -> Void
@@ -687,9 +688,10 @@ final class AppLogin {
     private weak var safari: SFSafariViewController?
     private var timeoutItem: DispatchWorkItem?
 
-    private init(panel: String, state: String, verifier: String, relayMode: Bool, finish: @escaping @MainActor (Result<String, APIError>) -> Void) {
+    private init(panel: String, state: String, nonce: String, verifier: String, relayMode: Bool, finish: @escaping @MainActor (Result<String, APIError>) -> Void) {
         self.panel = panel
         self.state = state
+        self.nonce = nonce
         self.verifier = verifier
         self.relayMode = relayMode
         self.finish = finish
@@ -736,7 +738,7 @@ final class AppLogin {
             }
             url = built
         }
-        let flow = AppLogin(panel: panel, state: expectedState, verifier: verifier, relayMode: relayMode, finish: finish)
+        let flow = AppLogin(panel: panel, state: expectedState, nonce: nonce, verifier: verifier, relayMode: relayMode, finish: finish)
         flow.fd = fd
         let item = DispatchWorkItem { flow.cancel(message: "La connexion a pris trop de temps (5 minutes). Recommence.", detail: "Aucun retour reçu sur 127.0.0.1.\nAdresse du manager : \(panel)") }
         flow.timeoutItem = item
@@ -811,39 +813,69 @@ final class AppLogin {
                 if r <= 0 { continue }
                 let client = accept(self.fd, nil, nil)
                 if client < 0 { continue }
-                let line = Self.readLine(client)
-                let code = Self.code(from: line, state: self.state)
-                let failed = line.contains("error=")
+                let line = Self.readRequest(client)
+                let params = Self.query(from: line)
+                let failed = params["error"] != nil
+                let code = failed ? nil : Self.code(from: line, state: self.state, nonce: self.nonce)
+                let loginReturn = params["code"] != nil || failed
+                let bareRoot = params.isEmpty && Self.path(from: line) == "/"
                 let html: String
                 if code != nil {
                     html = Self.okPage
                 } else if failed {
                     html = Self.failPage
+                } else if loginReturn || bareRoot {
+                    html = Self.badPage
                 } else {
                     html = Self.idlePage
                 }
                 Self.reply(client, html: html)
                 close(client)
                 if let code = code {
-                    self.take(code: code, line: line)
+                    self.take(code: code)
                     return
                 }
                 if failed {
-                    self.take(code: nil, line: line)
+                    self.takeError("La connexion Discord a échoué ou a été refusée dans le navigateur.", line: line)
+                    return
+                }
+                if loginReturn {
+                    self.takeError("Le retour de Discord n’a pas pu être vérifié. Recommence.", line: line)
+                    return
+                }
+                if bareRoot {
+                    self.takeError("Le retour de Discord est arrivé sans code. Recommence.", line: line)
                     return
                 }
             }
         }
     }
 
-    private static func readLine(_ client: Int32) -> String {
+    // Lit la requête HTTP jusqu’à la fin de sa première ligne, même si elle arrive en plusieurs morceaux.
+    private static func readRequest(_ client: Int32) -> String {
         var tv = timeval(tv_sec: 3, tv_usec: 0)
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
-        var buffer = [UInt8](repeating: 0, count: 4096)
-        let n = buffer.withUnsafeMutableBytes { recv(client, $0.baseAddress, $0.count, 0) }
-        guard n > 0 else { return "" }
-        let text = String(bytes: buffer[0..<Int(n)], encoding: .utf8) ?? ""
-        return text.components(separatedBy: "\r\n").first ?? ""
+        var all: [UInt8] = []
+        var buf = [UInt8](repeating: 0, count: 2048)
+        let limit = Date().addingTimeInterval(2.5)
+        while all.count < 16384 && Date() < limit {
+            let n = buf.withUnsafeMutableBytes { recv(client, $0.baseAddress, $0.count, 0) }
+            if n <= 0 { break }
+            all.append(contentsOf: buf[0..<n])
+            if let end = firstLineEnd(all) {
+                return String(decoding: all[0..<end], as: UTF8.self)
+            }
+        }
+        return String(decoding: all, as: UTF8.self)
+    }
+
+    private static func firstLineEnd(_ bytes: [UInt8]) -> Int? {
+        var i = 0
+        while i + 1 < bytes.count {
+            if bytes[i] == 13 && bytes[i + 1] == 10 { return i }
+            i += 1
+        }
+        return nil
     }
 
     private static func reply(_ client: Int32, html: String) {
@@ -853,34 +885,73 @@ final class AppLogin {
         data.withUnsafeBytes { _ = send(client, $0.baseAddress, $0.count, 0) }
     }
 
-    static func code(from line: String, state: String) -> String? {
-        guard line.hasPrefix("GET /?") else { return nil }
-        let rest = line.dropFirst("GET /?".count)
-        let query = String(rest.prefix { $0 != " " })
+    // Paramètres de la requête (« GET /?code=…&state=… HTTP/1.1 »), y compris si le téléphone
+    // passe par un proxy et envoie la forme absolue (« GET http://127.0.0.1:port/?… »).
+    static func query(from line: String) -> [String: String] {
+        let parts = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
+        guard parts.count >= 2, parts[0].uppercased() == "GET" else { return [:] }
+        let target = String(parts[1])
+        guard let q = target.firstIndex(of: "?") else { return [:] }
+        let query = target[target.index(after: q)...]
         var params: [String: String] = [:]
         for part in query.split(separator: "&") {
             guard let eq = part.firstIndex(of: "=") else { continue }
-            params[String(part[..<eq])] = String(part[part.index(after: eq)...])
+            let key = String(part[..<eq])
+            let raw = String(part[part.index(after: eq)...])
+            params[key] = raw.removingPercentEncoding ?? raw
         }
-        guard let code = params["code"], params["state"] == state, !code.isEmpty, code.count <= 200 else { return nil }
+        return params
+    }
+
+    static func path(from line: String) -> String {
+        let parts = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
+        guard parts.count >= 2 else { return "" }
+        var target = String(parts[1])
+        if let q = target.firstIndex(of: "?") { target = String(target[..<q]) }
+        if let r = target.range(of: "://") { target = String(target[r.upperBound...]) }
+        if let slash = target.firstIndex(of: "/") { return String(target[slash...]) }
+        return "/"
+    }
+
+    // Le state attendu est soit la chaîne complète, soit le JSON {n, u} : on accepte aussi si le nonce n est le nôtre.
+    static func stateMatches(_ received: String, expected: String, nonce: String) -> Bool {
+        if received == expected || received == nonce { return true }
+        var b = received.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while b.count % 4 != 0 { b += "=" }
+        guard let data = Data(base64Encoded: b),
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let n = obj["n"] as? String else { return false }
+        return n == nonce
+    }
+
+    static func code(from line: String, state: String, nonce: String) -> String? {
+        let params = query(from: line)
+        guard let code = params["code"], let got = params["state"], stateMatches(got, expected: state, nonce: nonce), !code.isEmpty, code.count <= 200 else { return nil }
         let ok = code.unicodeScalars.allSatisfy { s in
             s.isASCII && (CharacterSet.alphanumerics.contains(s) || s == "-" || s == "_" || s == ".")
         }
         return ok ? code : nil
     }
 
-    private func take(code: String?, line: String = "") {
+    private func take(code: String) {
         DispatchQueue.main.async {
             guard !self.done else { return }
             self.done = true
             self.timeoutItem?.cancel()
             self.safari?.dismiss(animated: true)
-            if let code = code {
-                self.exchange(code: code)
-            } else {
-                let detail = "Retour de Discord : \(line.isEmpty ? "(aucune ligne lisible)" : String(line.prefix(200)))\nAdresse du manager : \(self.panel)"
-                self.deliver(.failure(APIError("La connexion Discord a échoué ou a été refusée dans le navigateur.", detail: detail)))
-            }
+            self.exchange(code: code)
+        }
+    }
+
+    private func takeError(_ message: String, line: String) {
+        DispatchQueue.main.async {
+            guard !self.done else { return }
+            self.done = true
+            self.timeoutItem?.cancel()
+            self.safari?.dismiss(animated: true)
+            let shown = line.isEmpty ? "(vide)" : String(line.prefix(300))
+            let detail = "Réponse reçue sur 127.0.0.1 : \(shown)\nState attendu : \(self.state)\nAdresse du manager : \(self.panel)"
+            self.deliver(.failure(APIError(message, detail: detail)))
         }
     }
 
@@ -958,4 +1029,6 @@ final class AppLogin {
     static let failPage = "<!doctype html><html lang=\"fr\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Glow Bots</title><body style=\"\(pageStyle)\"><div><div style=\"font-size:44px\">⚠️</div><h1 style=\"font-size:22px\">La connexion n’a pas marché</h1><p style=\"color:#a3a3b0\">Reviens dans l’appli Glow Bots et réessaie.</p></div></body></html>"
 
     static let idlePage = "<!doctype html><html lang=\"fr\"><meta charset=\"utf-8\"><title>Glow Bots</title><body style=\"\(pageStyle)\"><p style=\"color:#a3a3b0\">Rien ici.</p></body></html>"
+
+    static let badPage = "<!doctype html><html lang=\"fr\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Glow Bots</title><body style=\"\(pageStyle)\"><div><div style=\"font-size:44px\">⚠️</div><h1 style=\"font-size:22px\">Retour incomplet</h1><p style=\"color:#a3a3b0\">Retourne dans l’appli Glow Bots et relance la connexion.</p></div></body></html>"
 }

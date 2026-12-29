@@ -56,7 +56,7 @@ intégrée (`http://195.123.189.238:25646`, la même que sur PC), et se change s
 - `GlowBots/PageMessages.swift`, `PageFiles.swift`, `PageManager.swift`, `PageTeam.swift` : Messages,
   Fichiers, Manager, Équipe.
 - `GlowBots/PanelAddress.swift` : adresse par défaut et nettoyage de l'adresse.
-- `GlowBots/Info.plist` : identifiant `fr.glowbots.app`, version 2.1.1 (build 4), iOS 16 minimum, HTTP
+- `GlowBots/Info.plist` : identifiant `fr.glowbots.app`, version 2.1.2 (build 5), iOS 16 minimum, HTTP
   autorisé (`NSAllowsArbitraryLoads` seul ; les managers sont souvent en `http://IP:port`).
 
 ## Construire l'IPA
