@@ -458,7 +458,10 @@ struct MenuSheet: View {
                         ForEach(items) { item in
                             Button {
                                 dismiss()
-                                manager.go(.page(item.id))
+                                Task {
+                                    try? await Task.sleep(nanoseconds: 220_000_000)
+                                    manager.go(.page(item.id))
+                                }
                             } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: item.icon)

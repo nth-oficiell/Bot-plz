@@ -191,6 +191,7 @@ struct BotPage: View {
                        onDeleted: { manager.go(.page("bots")) })
                 .id("owner-\(jbool(d["suspended"]))")
         }
+        tokenCard()
         codeCard(d)
         if jbool(d["canShare"]), !jobjs(d["shared"]).isEmpty { sharedCard(d) }
     }
@@ -307,6 +308,34 @@ struct BotPage: View {
             .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
         }
         .tint(Theme.text)
+    }
+
+    // MARK: Token
+
+    private func tokenCard() -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(text: "Token du bot")
+            Card {
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("Si le bot ne démarre plus parce que son token Discord a changé, colle le nouveau ici : l’appli l’enregistre et relance le bot.")
+                        .font(Theme.font(13, .medium))
+                        .foregroundColor(Theme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Changer le token") {
+                        manager.askText(title: "Changer le token",
+                                        message: "Colle le nouveau token du bot Discord. Il ne doit pas servir à un autre bot.",
+                                        placeholder: "Token du bot",
+                                        secure: true,
+                                        confirm: "Changer le token") { value in
+                            Task {
+                                if await manager.act(id, "token", ["token": value]) { await load() }
+                            }
+                        }
+                    }
+                    .buttonStyle(SoftButtonStyle())
+                }
+            }
+        }
     }
 
     // MARK: Code de récupération et partage
