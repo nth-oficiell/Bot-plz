@@ -12,6 +12,7 @@ appli Windows en Rust. Règles du projet : `.specify/memory/constitution.md` (à
 - `bots/<Nom>/` : un dossier par bot. Gestion : `src/ui.js` (`card`), `src/container.js`
   (routage des boutons par customId), catalogues slash = commandes préfixe.
 - `appli/source/` : appli Windows (Rust, egui). `appli/version.json` : version servie à l'auto-update.
+- `appli/ios/` : appli iOS (Swift, le panneau dans une fenêtre d'app). IPA non signé construit par GitHub Actions, branche `ios-build`.
 - `.specify/`, `.claude/skills/speckit-*` : Spec Kit.
 
 ## Règles courtes
