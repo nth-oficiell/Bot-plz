@@ -1,0 +1,35 @@
+name: Appli iOS
+on:
+  push:
+    branches: [freebuff/ios, main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ipa:
+    name: Construire l'IPA
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Outils
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+      - name: Publier le résultat
+        if: always()
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RESULTAT: ${{ job.status }}
+        run: |
+          mkdir -p pub
+          echo "$RESULTAT" > pub/statut.txt
+          (xcodebuild -version; xcrun --sdk iphoneos --show-sdk-path) > pub/journal.txt 2>&1 || true
+          cd pub
+          git init -q -b ios-build
+          git add -A
+          git -c user.name="Glow Bots" -c user.email="glowbots@users.noreply.github.com" commit -qm "Appli iOS : essai"
+          git push -q --force "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/ios-build
