@@ -22,17 +22,22 @@ cp GlowBots/Info.plist "$app/Info.plist"
 sdk=$(xcrun --sdk iphoneos --show-sdk-path)
 xcrun --sdk iphoneos swiftc \
   -swift-version 5 \
-  -target arm64-apple-ios15.0 \
+  -target arm64-apple-ios16.0 \
   -sdk "$sdk" \
   -O -whole-module-optimization \
   -module-name GlowBots \
   GlowBots/main.swift \
   GlowBots/AppDelegate.swift \
-  GlowBots/Theme.swift \
+  GlowBots/Core.swift \
   GlowBots/PanelAddress.swift \
-  GlowBots/RootViewController.swift \
-  GlowBots/SetupViewController.swift \
-  GlowBots/PanelViewController.swift \
+  GlowBots/Manager.swift \
+  GlowBots/RootView.swift \
+  GlowBots/HomePage.swift \
+  GlowBots/BotsPage.swift \
+  GlowBots/BotPage.swift \
+  GlowBots/SettingsView.swift \
+  GlowBots/Pages.swift \
+  GlowBots/PagesMore.swift \
   -o "$app/GlowBots"
 
 plutil -lint "$app/Info.plist" >/dev/null

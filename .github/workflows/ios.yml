@@ -45,7 +45,14 @@ jobs:
           echo "${BUILD:-skipped}" > pub/statut.txt
           echo "${GITHUB_SHA}" > pub/commit.txt
           cp journal.txt pub/journal.txt 2>/dev/null || true
-          if [ -f sortie-ios/GlowBots.ipa ]; then cp sortie-ios/GlowBots.ipa pub/GlowBots.ipa; fi
+          mkdir -p pub/dist
+          if [ -f sortie-ios/GlowBots.ipa ]; then
+            cp sortie-ios/GlowBots.ipa pub/GlowBots.ipa
+            cp sortie-ios/GlowBots.ipa pub/dist/GlowBots.ipa
+            version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" appli/ios/GlowBots/Info.plist)
+            sha=$(shasum -a 256 sortie-ios/GlowBots.ipa | awk '{print $1}')
+            printf '{\n  "version": "%s",\n  "sha256": "%s"\n}\n' "$version" "$sha" > pub/dist/version.json
+          fi
           cd pub
           git init -q -b ios-build
           git add -A

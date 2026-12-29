@@ -379,3 +379,36 @@ test('Rank : les catégories se règlent aussi sur le site, sans perdre l’ordr
   await save({ 'rk.cats': [y] });
   assert.equal(g.cats.length, 1);
 });
+
+test('la version de l’appli iOS n’est servie que si l’IPA correspond à son empreinte', () => {
+  const ios = require('../utils/iosupdate.js');
+  const bytes = Buffer.from('ipa-de-test'), sha = require('crypto').createHash('sha256').update(bytes).digest('hex');
+  assert.deepEqual(ios.check(JSON.stringify({ version: '2.0.0', sha256: sha }), bytes), { version: '2.0.0', sha256: sha, size: bytes.length });
+  assert.throws(() => ios.check(JSON.stringify({ version: '2.0.0', sha256: '0'.repeat(64) }), bytes), /ne correspond pas/);
+  assert.throws(() => ios.check(JSON.stringify({ version: 'deux', sha256: sha }), bytes), /ne correspond pas/);
+});
+
+test('l’appli iOS lit la version et l’IPA sur le manager, sans connexion', async t => {
+  const dir = copieManager();
+  fs.mkdirSync(path.join(dir, 'data'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'data/web.json'), JSON.stringify({ secret: 'a'.repeat(64) }));
+  const fake = Buffer.from('PK-faux-ipa'), sha = require('crypto').createHash('sha256').update(fake).digest('hex');
+  fs.writeFileSync(path.join(dir, 'utils/iosupdate.js'), `const bytes = Buffer.from(${JSON.stringify(fake.toString('base64'))}, 'base64');\nmodule.exports = { latest: async () => (globalThis.__iosNone ? null : { at: Date.now(), sha: 'x', info: { version: '9.9.9', sha256: '${sha}', size: bytes.length }, bytes }) };\n`);
+  const port = await new Promise(ok => { const s = require('net').createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+  const wp = require(path.join(dir, 'utils/webpanel.js'));
+  const client = { user: { id: '9', tag: 'M#1', displayAvatarURL: () => '' }, users: { fetch: async id => ({ id, username: `u${id}`, displayAvatarURL: () => '' }), cache: new Collection() }, guilds: { cache: new Collection() }, channels: { cache: new Collection() }, on() {}, ws: { ping: 1 } };
+  await wp.start(client, { port });
+  t.after(() => { globalThis.__iosNone = false; delete globalThis.__iosNone; return wp.stop(); });
+  const v = await fetch(`http://127.0.0.1:${port}/api/app/ios/version`);
+  assert.equal(v.status, 200);
+  assert.deepEqual(await v.json(), { version: '9.9.9', sha256: sha, size: fake.length });
+  const r = await fetch(`http://127.0.0.1:${port}/api/app/ios/ipa`);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('content-type'), 'application/octet-stream');
+  assert.equal(r.headers.get('content-disposition'), 'attachment; filename="GlowBots.ipa"');
+  assert.deepEqual(Buffer.from(await r.arrayBuffer()), fake);
+  globalThis.__iosNone = true;
+  const none = await fetch(`http://127.0.0.1:${port}/api/app/ios/version`);
+  assert.equal(none.status, 404);
+  assert.match((await none.json()).error, /Aucune version de l’appli iOS/);
+});
