@@ -839,7 +839,7 @@ struct FilesPage: View {
         var failed: [String] = []
         for url in urls {
             let access = url.startAccessingSecurityScopedResource()
-            defer { if access { _ = url.stopAccessingSecurityScopedResource() } }
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
             let name = url.lastPathComponent
             guard !name.isEmpty else { continue }
             do {

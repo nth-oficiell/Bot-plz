@@ -8,7 +8,12 @@ import PhotosUI
 /// - GIF de 2 Mo ou moins (hors bannière) : envoyé tel quel.
 /// - Bannière : redimensionnée pour tenir dans 1360 px, JPEG qualité 90.
 /// - Photo : recadrée en carré au centre, 512 px maximum, PNG.
-func prepareImageData(_ data: Data, banner: Bool) -> Result<String, String> {
+enum ImagePrepResult {
+    case success(String)
+    case failure(String)
+}
+
+func prepareImageData(_ data: Data, banner: Bool) -> ImagePrepResult {
     let mb = 1024 * 1024
     let isGif = data.count >= 6 && data.prefix(4) == Data([0x47, 0x49, 0x46, 0x38])
     if isGif && !banner {
