@@ -29,6 +29,7 @@ xcrun --sdk iphoneos swiftc \
   GlowBots/main.swift \
   GlowBots/AppDelegate.swift \
   GlowBots/Core.swift \
+  GlowBots/PanelAddress.swift \
   GlowBots/Manager.swift \
   GlowBots/RootView.swift \
   GlowBots/HomePage.swift \

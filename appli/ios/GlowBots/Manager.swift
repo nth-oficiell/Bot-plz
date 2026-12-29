@@ -278,7 +278,7 @@ final class Manager: ObservableObject {
         }
         var req = URLRequest(url: url)
         req.timeoutInterval = 12
-        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.cachePolicy = URLRequest.CachePolicy.reloadIgnoringLocalCacheData
         do {
             let (data, resp) = try await URLSession.shared.data(for: req)
             let json = (try? JSONSerialization.jsonObject(with: data)) as? JSON ?? [:]
@@ -321,7 +321,7 @@ final class Manager: ObservableObject {
         var req = URLRequest(url: url)
         req.httpMethod = method
         req.timeoutInterval = timeout ?? 20
-        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.cachePolicy = URLRequest.CachePolicy.reloadIgnoringLocalCacheData
         if auth, !token.isEmpty { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let body = body {
             guard JSONSerialization.isValidJSONObject(body), let data = try? JSONSerialization.data(withJSONObject: body) else {
@@ -489,7 +489,7 @@ final class Manager: ObservableObject {
             guard let url = URL(string: panel + "/api/app/ios/ipa") else { throw APIError("Adresse invalide.") }
             var req = URLRequest(url: url)
             req.timeoutInterval = 150
-            req.cachePolicy = .reloadIgnoringLocalCacheData
+            req.cachePolicy = URLRequest.CachePolicy.reloadIgnoringLocalCacheData
             let (data, resp) = try await session.data(for: req)
             guard (resp as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty else {
                 throw APIError("Le téléchargement de la mise à jour a échoué.")
@@ -574,7 +574,7 @@ final class AppLogin {
         let bound = withUnsafePointer(to: &addr) { ptr in
             ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
         }
-        guard bound == 0, listen(fd, 8) == 0 else {
+        guard bound == 0, Darwin.listen(fd, 8) == 0 else {
             close(fd)
             return nil
         }
