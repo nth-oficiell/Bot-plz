@@ -1,0 +1,53 @@
+name: Appli iOS
+on:
+  push:
+    paths:
+      - 'appli/ios/**'
+      - 'web/icon-512.png'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: appli-ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ipa:
+    name: Construire l'IPA
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construire l'IPA
+        id: build
+        run: |
+          set -o pipefail
+          if sh appli/ios/construire.sh "$GITHUB_WORKSPACE/sortie-ios" > journal.txt 2>&1; then
+            echo "ok" > statut.txt
+          else
+            echo "echec" > statut.txt
+            exit 1
+          fi
+      - name: Garder l'IPA (artifact)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GlowBots-ios
+          path: sortie-ios/GlowBots.ipa
+          if-no-files-found: error
+      - name: Publier le résultat (branche ios-build)
+        if: always()
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD: ${{ steps.build.outcome }}
+        run: |
+          mkdir -p pub
+          echo "${BUILD:-skipped}" > pub/statut.txt
+          echo "${GITHUB_SHA}" > pub/commit.txt
+          cp journal.txt pub/journal.txt 2>/dev/null || true
+          if [ -f sortie-ios/GlowBots.ipa ]; then cp sortie-ios/GlowBots.ipa pub/GlowBots.ipa; fi
+          cd pub
+          git init -q -b ios-build
+          git add -A
+          git -c user.name="Glow Bots" -c user.email="glowbots@users.noreply.github.com" commit -qm "Appli iOS : ${GITHUB_SHA}"
+          git push -q --force "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/ios-build
