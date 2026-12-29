@@ -6,8 +6,9 @@ import UIKit
 
 struct APIError: LocalizedError {
     let message: String
+    var detail: String = ""
     var errorDescription: String? { message }
-    init(_ message: String) { self.message = message }
+    init(_ message: String, detail: String = "") { self.message = message; self.detail = detail }
 }
 
 struct ConfirmRequest: Identifiable {
@@ -24,6 +25,7 @@ struct PromptRequest: Identifiable {
     let title: String
     let message: String
     let placeholder: String
+    var initial: String = ""
     let secure: Bool
     let confirmLabel: String
     let run: (String) -> Void
@@ -48,8 +50,15 @@ struct ToastInfo: Identifiable, Equatable {
 enum Gate: Equatable {
     case loading
     case login
-    case lost(String)
+    case lost(message: String, detail: String)
     case ready
+}
+
+/// Résultat du test de connexion au manager (bouton « Tester la connexion »).
+struct DiagResult: Identifiable {
+    let id = UUID()
+    let ok: Bool
+    let text: String
 }
 
 /// Toute la vie de l'appli : l'adresse du manager, la connexion Discord, l'API et les mises à jour.
@@ -71,6 +80,9 @@ final class Manager: ObservableObject {
     @Published var pingMs: Int?
     @Published var loginBusy = false
     @Published var loginError = ""
+    @Published var loginDetail = ""
+    @Published var diag: DiagResult?
+    @Published var diagBusy = false
 
     private(set) var panel: String
     private(set) var token: String
@@ -157,13 +169,16 @@ final class Manager: ObservableObject {
             guard v["brand"] is String else {
                 state = nil
                 me = nil
-                gate = .lost("Cette adresse répond, mais ce n’est pas le manager Glow Bots.")
+                let keys = v.keys.sorted().joined(separator: ", ")
+                gate = .lost(message: "Cette adresse répond, mais ce n’est pas le manager Glow Bots.",
+                             detail: "GET \(panel)/api/state\nRéponse sans « brand » (clés : \(keys.isEmpty ? "aucune" : keys)).")
                 return
             }
             state = v
             if let u = v["user"] as? JSON, !(u["id"] is NSNull) {
                 me = u
                 loginError = ""
+                loginDetail = ""
                 gate = .ready
                 startTicker()
                 Task { await self.checkUpdate(silent: true) }
@@ -175,7 +190,8 @@ final class Manager: ObservableObject {
         } catch {
             state = nil
             me = nil
-            gate = .lost(errorText(error))
+            let e = error as? APIError
+            gate = .lost(message: errorText(error), detail: e?.detail ?? "")
         }
     }
 
@@ -192,6 +208,7 @@ final class Manager: ObservableObject {
         loginSeq += 1
         let n = loginSeq
         loginError = ""
+        loginDetail = ""
         loginBusy = true
         let flow = AppLogin.start(panel: panel) { [weak self] result in
             guard let self = self, self.loginSeq == n else { return }
@@ -204,13 +221,20 @@ final class Manager: ObservableObject {
                 self.autoTried = true
                 Task { await self.boot() }
             case .failure(let err):
-                self.loginError = err.message == "Connexion annulée." ? "" : err.message
+                if err.message == "Connexion annulée." {
+                    self.loginError = ""
+                    self.loginDetail = ""
+                } else {
+                    self.loginError = err.message
+                    self.loginDetail = err.detail
+                }
             }
         }
         loginFlow = flow
         if flow == nil {
             loginBusy = false
-            loginError = "Connexion impossible : réessaie."
+            loginError = "Connexion impossible : l’appli n’a pas pu ouvrir son écouteur local."
+            loginDetail = "Aucun port libre sur 127.0.0.1 entre 1024 et 65535, ou socket refusé par iOS.\nAdresse du manager : \(panel)"
         }
     }
 
@@ -220,6 +244,7 @@ final class Manager: ObservableObject {
         loginFlow = nil
         loginBusy = false
         loginError = ""
+        loginDetail = ""
     }
 
     func restartLogin() {
@@ -259,6 +284,7 @@ final class Manager: ObservableObject {
         me = nil
         gate = .login
         loginError = "Ta session a expiré. Reconnecte-toi."
+        loginDetail = ""
         path = []
         loginFlow?.cancel()
         loginFlow = nil
@@ -267,26 +293,37 @@ final class Manager: ObservableObject {
 
     // MARK: Adresse du manager
 
-    /// Change l'adresse du manager. Renvoie le message d'erreur, ou nil si c'est bon.
+    /// Change l'adresse du manager. Renvoie le message d'erreur détaillé, ou nil si c'est bon.
     func changePanel(_ text: String) async -> String? {
         guard let clean = PanelAddress.clean(text) else {
             return "Cette adresse n’est pas bonne. Exemple : 1.2.3.4:3000"
         }
-        if clean == panel { return nil }
+        if clean == panel {
+            await boot()
+            return nil
+        }
         guard let url = URL(string: clean + "/api/state") else {
             return "Cette adresse n’est pas bonne. Exemple : 1.2.3.4:3000"
         }
         var req = URLRequest(url: url)
         req.timeoutInterval = 12
         req.cachePolicy = URLRequest.CachePolicy.reloadIgnoringLocalCacheData
+        let start = Date()
         do {
             let (data, resp) = try await URLSession.shared.data(for: req)
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
             let json = (try? JSONSerialization.jsonObject(with: data)) as? JSON ?? [:]
-            guard (resp as? HTTPURLResponse)?.statusCode == 200, json["brand"] is String else {
-                return "Le manager Glow Bots ne répond pas à cette adresse."
+            guard status == 200, json["brand"] is String else {
+                return "Cette adresse répond, mais ce n’est pas le manager Glow Bots.\n\nGET \(url.absoluteString)\nCode HTTP : \(status) en \(ms) ms\nRéponse : \(snippet(data))"
             }
         } catch {
-            return "Le manager Glow Bots ne répond pas à cette adresse."
+            let ns = error as NSError
+            var lines = ["GET \(url.absoluteString)", "Échec après \(Int(Date().timeIntervalSince(start) * 1000)) ms", "\(ns.domain) \(ns.code) : \(ns.localizedDescription)"]
+            if let u = ns.userInfo[NSUnderlyingErrorKey] as? NSError {
+                lines.append("Cause : \(u.domain) \(u.code) : \(u.localizedDescription)")
+            }
+            return "Impossible de joindre le manager à cette adresse.\n\n" + lines.joined(separator: "\n")
         }
         cancelLogin()
         stopTicker()
@@ -297,12 +334,85 @@ final class Manager: ObservableObject {
         me = nil
         state = nil
         updateOffer = nil
+        diag = nil
         loginError = ""
+        loginDetail = ""
         gate = .loading
         autoTried = false
         path = []
         await boot()
         return nil
+    }
+
+    /// Teste la connexion au manager et garde un rapport lisible à copier.
+    func diagnose() async {
+        diagBusy = true
+        diag = nil
+        defer { diagBusy = false }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "fr_FR")
+        f.dateFormat = "dd/MM/yyyy HH:mm:ss"
+        var lines: [String] = []
+        lines.append("Glow Bots \(AppInfo.version) · iOS \(UIDevice.current.systemVersion) · \(UIDevice.current.model)")
+        lines.append("Heure : \(f.string(from: Date()))")
+        lines.append("Adresse du manager : \(panel)")
+        guard let url = URL(string: panel + "/api/state") else {
+            diag = DiagResult(ok: false, text: lines.joined(separator: "\n") + "\nAdresse invalide.")
+            return
+        }
+        lines.append("Test : GET \(url.absoluteString)")
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 12
+        cfg.timeoutIntervalForResource = 20
+        cfg.requestCachePolicy = URLRequest.CachePolicy.reloadIgnoringLocalCacheData
+        cfg.waitsForConnectivity = false
+        let s = URLSession(configuration: cfg)
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 12
+        req.cachePolicy = URLRequest.CachePolicy.reloadIgnoringLocalCacheData
+        let start = Date()
+        var ok = false
+        do {
+            let (data, resp) = try await s.data(for: req)
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            let http = resp as? HTTPURLResponse
+            let status = http?.statusCode ?? 0
+            let ctype = http?.value(forHTTPHeaderField: "Content-Type") ?? "?"
+            let json = (try? JSONSerialization.jsonObject(with: data)) as? JSON ?? [:]
+            lines.append("Résultat : le serveur a répondu en \(ms) ms")
+            lines.append("Code HTTP : \(status)")
+            lines.append("Type de contenu : \(ctype)")
+            lines.append("Début de la réponse : \(snippet(data))")
+            if let brand = json["brand"] as? String {
+                ok = (200..<300).contains(status)
+                let conf = jbool(json["configured"]) ? "oui" : "non"
+                let app = jint(json["app"])
+                lines.append("Manager : \(brand) · configuré : \(conf) · connexion Discord : \(app > 0 ? "disponible" : "indisponible")")
+                let session = me == nil ? "pas connecté" : "connecté (" + userName + ")"
+                lines.append("Session : " + session)
+            } else {
+                lines.append("Ce n’est pas la réponse d’un manager Glow Bots.")
+            }
+        } catch {
+            let ns = error as NSError
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            lines.append("Résultat : échec après \(ms) ms")
+            lines.append("Erreur : \(ns.localizedDescription)")
+            lines.append("Code : \(ns.domain) \(ns.code)")
+            if let u = ns.userInfo[NSUnderlyingErrorKey] as? NSError {
+                lines.append("Cause : \(u.domain) \(u.code) : \(u.localizedDescription)")
+            }
+            switch ns.code {
+            case -1022: lines.append("Cause probable : iOS bloque le http non sécurisé (ATS).")
+            case NSURLErrorTimedOut: lines.append("Cause probable : le serveur ne répond pas (manager arrêté, pare-feu ou hébergeur).")
+            case NSURLErrorCannotConnectToHost: lines.append("Cause probable : port fermé ou manager arrêté.")
+            case NSURLErrorCannotFindHost: lines.append("Cause probable : adresse introuvable.")
+            case NSURLErrorNotConnectedToInternet: lines.append("Cause probable : pas de connexion Internet sur l’iPhone.")
+            default: break
+            }
+        }
+        s.invalidateAndCancel()
+        diag = DiagResult(ok: ok, text: lines.joined(separator: "\n"))
     }
 
     // MARK: API
@@ -317,7 +427,7 @@ final class Manager: ObservableObject {
 
     func send(_ method: String, _ path: String, _ body: JSON? = nil, auth: Bool = true, timeout: TimeInterval? = nil) async throws -> JSON {
         let full = path.hasPrefix("http") ? path : panel + path
-        guard let url = URL(string: full) else { throw APIError("Adresse invalide.") }
+        guard let url = URL(string: full) else { throw APIError("Adresse invalide.", detail: "URL refusée : \(full)") }
         var req = URLRequest(url: url)
         req.httpMethod = method
         req.timeoutInterval = timeout ?? 20
@@ -325,28 +435,66 @@ final class Manager: ObservableObject {
         if auth, !token.isEmpty { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let body = body {
             guard JSONSerialization.isValidJSONObject(body), let data = try? JSONSerialization.data(withJSONObject: body) else {
-                throw APIError("Données invalides.")
+                throw APIError("Données invalides.", detail: "\(method) \(full)\nLe formulaire envoyé n’est pas du JSON valide.")
             }
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = data
         }
+        let start = Date()
         let data: Data
         let resp: URLResponse
         do {
             (data, resp) = try await session.data(for: req)
         } catch {
-            throw APIError("Le manager ne répond pas. Vérifie ta connexion, ou l’adresse du manager si elle a changé.")
+            let ns = error as NSError
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            let detail = networkDetail(method, full, error, ms: ms)
+            var msg = "Le manager ne répond pas. Vérifie ta connexion, ou l’adresse du manager si elle a changé."
+            switch ns.code {
+            case -1022: msg = "iOS a bloqué la connexion http vers le manager (règle de sécurité ATS)."
+            case NSURLErrorTimedOut: msg = "Le manager met trop de temps à répondre. Vérifie qu’il est allumé sur l’hébergeur."
+            case NSURLErrorCannotConnectToHost: msg = "Impossible de joindre le manager à cette adresse. Vérifie qu’il est allumé et que le port est ouvert."
+            case NSURLErrorNotConnectedToInternet: msg = "Ton iPhone n’a pas de connexion Internet."
+            case NSURLErrorCancelled: msg = "La connexion a été interrompue."
+            default: break
+            }
+            throw APIError(msg, detail: detail)
         }
+        let ms = Int(Date().timeIntervalSince(start) * 1000)
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        let json = (try? JSONSerialization.jsonObject(with: data)) as? JSON ?? [:]
+        let parsed = (try? JSONSerialization.jsonObject(with: data)) as? JSON
+        let json = parsed ?? [:]
+        let trace = "\(method) \(full)\nCode HTTP : \(status) en \(ms) ms\nRéponse : \(snippet(data))"
         if status == 401 && auth && !token.isEmpty {
             expireSession()
             let msg = jstr(json["error"])
-            throw APIError(msg.isEmpty ? "Connexion requise." : msg)
+            throw APIError(msg.isEmpty ? "Connexion requise." : msg, detail: trace)
         }
-        if (200..<300).contains(status) { return json }
+        if (200..<300).contains(status) {
+            if parsed == nil && !data.isEmpty {
+                throw APIError("Le manager a répondu, mais pas comme prévu (réponse illisible).", detail: trace)
+            }
+            return json
+        }
         let msg = jstr(json["error"])
-        throw APIError(msg.isEmpty ? "Erreur \(status)" : msg)
+        throw APIError(msg.isEmpty ? "Le manager a refusé la demande (code \(status))." : msg, detail: trace)
+    }
+
+    /// Début de la réponse du serveur, sur une seule ligne, pour les messages d'erreur et le rapport.
+    private func snippet(_ data: Data, _ max: Int = 500) -> String {
+        if data.isEmpty { return "(vide)" }
+        let raw = String(decoding: data.prefix(1500), as: UTF8.self)
+        let one = raw.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+        return one.count > max ? String(one.prefix(max)) + "…" : one
+    }
+
+    private func networkDetail(_ method: String, _ full: String, _ error: Error, ms: Int) -> String {
+        let ns = error as NSError
+        var lines = ["\(method) \(full)", "Échec après \(ms) ms", "\(ns.domain) \(ns.code) : \(ns.localizedDescription)"]
+        if let u = ns.userInfo[NSUnderlyingErrorKey] as? NSError {
+            lines.append("Cause : \(u.domain) \(u.code) : \(u.localizedDescription)")
+        }
+        return lines.joined(separator: "\n")
     }
 
     /// Une action sur un bot : prévient en cas d'erreur, renvoie true si c'est fait.
@@ -397,8 +545,8 @@ final class Manager: ObservableObject {
         confirm = ConfirmRequest(title: title, message: message, label: label, danger: danger, run: run)
     }
 
-    func askText(title: String, message: String, placeholder: String, secure: Bool = false, confirm: String = "Valider", run: @escaping (String) -> Void) {
-        prompt = PromptRequest(title: title, message: message, placeholder: placeholder, secure: secure, confirmLabel: confirm, run: run)
+    func askText(title: String, message: String, placeholder: String, initial: String = "", secure: Bool = false, confirm: String = "Valider", run: @escaping (String) -> Void) {
+        prompt = PromptRequest(title: title, message: message, placeholder: placeholder, initial: initial, secure: secure, confirmLabel: confirm, run: run)
     }
 
     func copy(_ text: String) {
@@ -545,7 +693,7 @@ final class AppLogin {
             flow.fd = -1
             return nil
         }
-        let item = DispatchWorkItem { flow.cancel(message: "La connexion a pris trop de temps. Recommence.") }
+        let item = DispatchWorkItem { flow.cancel(message: "La connexion a pris trop de temps (5 minutes). Recommence.", detail: "Aucun retour reçu sur 127.0.0.1.\nAdresse du manager : \(panel)") }
         flow.timeoutItem = item
         DispatchQueue.main.asyncAfter(deadline: .now() + 300, execute: item)
         let safari = SFSafariViewController(url: url)
@@ -632,11 +780,11 @@ final class AppLogin {
                 Self.reply(client, html: html)
                 close(client)
                 if let code = code {
-                    self.take(code: code)
+                    self.take(code: code, line: line)
                     return
                 }
                 if failed {
-                    self.take(code: nil)
+                    self.take(code: nil, line: line)
                     return
                 }
             }
@@ -676,7 +824,7 @@ final class AppLogin {
         return ok ? code : nil
     }
 
-    private func take(code: String?) {
+    private func take(code: String?, line: String = "") {
         DispatchQueue.main.async {
             guard !self.done else { return }
             self.done = true
@@ -685,7 +833,8 @@ final class AppLogin {
             if let code = code {
                 self.exchange(code: code)
             } else {
-                self.deliver(.failure(APIError("La connexion n’a pas marché. Réessaie.")))
+                let detail = "Retour de Discord : \(line.isEmpty ? "(aucune ligne lisible)" : String(line.prefix(200)))\nAdresse du manager : \(self.panel)"
+                self.deliver(.failure(APIError("La connexion Discord a échoué ou a été refusée dans le navigateur.", detail: detail)))
             }
         }
     }
@@ -700,16 +849,24 @@ final class AppLogin {
         req.timeoutInterval = 20
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["code": code, "verifier": verifier])
-        URLSession.shared.dataTask(with: req) { [weak self] data, resp, _ in
+        URLSession.shared.dataTask(with: req) { [weak self] data, resp, err in
             guard let self = self else { return }
             let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let raw = data ?? Data()
             let json = data.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? JSON } ?? [:]
             let newToken = jstr(json["token"])
+            let body = String(decoding: raw.prefix(600), as: UTF8.self)
+                .components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
             DispatchQueue.main.async {
                 if status == 200, !newToken.isEmpty {
                     self.deliver(.success(newToken))
+                } else if let e = err {
+                    let ns = e as NSError
+                    let detail = "POST \(url.absoluteString)\n\(ns.domain) \(ns.code) : \(ns.localizedDescription)"
+                    self.deliver(.failure(APIError("Impossible de joindre le manager pour finir la connexion Discord.", detail: detail)))
                 } else {
-                    self.deliver(.failure(APIError("La connexion a expiré. Recommence.")))
+                    let detail = "POST \(url.absoluteString)\nCode HTTP : \(status)\nRéponse : \(body.isEmpty ? "(vide)" : String(body.prefix(400)))"
+                    self.deliver(.failure(APIError("La connexion Discord a expiré. Recommence.", detail: detail)))
                 }
             }
         }.resume()
@@ -720,7 +877,7 @@ final class AppLogin {
         Task { @MainActor in done(result) }
     }
 
-    func cancel(message: String = "Connexion annulée.") {
+    func cancel(message: String = "Connexion annulée.", detail: String = "") {
         lock.lock()
         let already = cancelled
         cancelled = true
@@ -731,7 +888,7 @@ final class AppLogin {
             self.done = true
             self.timeoutItem?.cancel()
             self.safari?.dismiss(animated: true)
-            self.deliver(.failure(APIError(message)))
+            self.deliver(.failure(APIError(message, detail: detail)))
         }
     }
 

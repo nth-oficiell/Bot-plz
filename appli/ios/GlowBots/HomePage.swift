@@ -87,7 +87,7 @@ struct HomePage: View {
             }
             error = nil
         } catch {
-            if overview == nil { self.error = errorText(error) }
+            if overview == nil { self.error = errorFull(error) }
         }
     }
 

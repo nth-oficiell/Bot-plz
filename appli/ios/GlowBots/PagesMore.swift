@@ -165,7 +165,7 @@ struct SalesPage: View {
             data = try await manager.get("/api/sales")
             error = nil
         } catch {
-            if data == nil { self.error = errorText(error) }
+            if data == nil { self.error = errorFull(error) }
         }
     }
 }
@@ -316,7 +316,7 @@ struct BlacklistPage: View {
             data = try await manager.get("/api/blacklist")
             error = nil
         } catch {
-            if data == nil { self.error = errorText(error) }
+            if data == nil { self.error = errorFull(error) }
         }
     }
 
@@ -514,7 +514,7 @@ struct TicketsPage: View {
             loaded = true
             error = nil
         } catch {
-            if !loaded { self.error = errorText(error) }
+            if !loaded { self.error = errorFull(error) }
         }
     }
 
@@ -691,6 +691,18 @@ struct AppSettingsPage: View {
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
+                SectionTitle(text: "Diagnostic")
+                Card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Un doute sur la connexion au manager ? Teste-la : le rapport donne l’adresse appelée, le code et la réponse. Copie-le pour me l’envoyer.")
+                            .font(Theme.font(13, .medium))
+                            .foregroundColor(Theme.text2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        DiagPanel()
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
                 SectionTitle(text: "Mise à jour")
                 Card {
                     VStack(alignment: .leading, spacing: 11) {
@@ -728,7 +740,7 @@ struct AppSettingsPage: View {
                 SectionTitle(text: "À propos")
                 Card {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Glow Bots pour iPhone est une appli à part : elle parle directement à l’API du manager, sans site ni fenêtre web. Elle reprend l’accueil, les bots (démarrage, arrêt, réglages, configuration, performances, erreurs), les serveurs, les erreurs, l’historique, les performances, les ventes, la blacklist, les tickets, l’en direct (owners), ton compte et les mises à jour.")
+                        Text("Glow Bots pour iPhone est une appli à part : elle parle directement à l’API du manager, sans site ni fenêtre web. Elle reprend l’accueil, les bots (démarrage, arrêt, réglages, configuration avec photo de profil et bannière, performances, erreurs), les serveurs, les messages (modèles et envois programmés), les erreurs, l’historique, les performances, les ventes, le manager et ses sauvegardes, la blacklist, les tickets, les fichiers GitHub, l’équipe, l’en direct (owners), ton compte et les mises à jour.")
                             .font(Theme.font(13, .regular))
                             .foregroundColor(Theme.text2)
                             .fixedSize(horizontal: false, vertical: true)

@@ -111,7 +111,7 @@ struct BotsPage: View {
             loaded = true
             error = nil
         } catch {
-            if !loaded { self.error = errorText(error) }
+            if !loaded { self.error = errorFull(error) }
         }
     }
 

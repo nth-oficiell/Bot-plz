@@ -72,6 +72,11 @@ private func frNumber(_ n: Double, _ frac: Int) -> String {
 func thousands(_ n: Int) -> String { frNumber(Double(n), 0) }
 func euros(_ v: Double) -> String { frNumber(v, 2) + " €" }
 func mo(_ v: Double) -> String { v >= 1024 ? frNumber(v / 1024, 1) + " Go" : frNumber(v, 0) + " Mo" }
+func sizeText(_ bytes: Double) -> String {
+    if bytes < 1024 { return "\(Int(bytes)) o" }
+    if bytes < 1024 * 1024 { return "\(Int((bytes / 1024).rounded())) Ko" }
+    return frNumber(bytes / 1_048_576, 1) + " Mo"
+}
 func numberText(_ v: Double, _ frac: Int = 1) -> String { frNumber(v, frac) }
 
 func duree(_ ms: Double) -> String {
@@ -128,6 +133,23 @@ func monthLabel(_ ym: String) -> String {
 func errorText(_ error: Error) -> String {
     if let e = error as? APIError { return e.message }
     return "Une erreur est arrivée. Réessaie."
+}
+
+/// Le message d'erreur suivi de ses détails techniques (adresse appelée, code, réponse du serveur).
+func errorFull(_ error: Error) -> String {
+    if let e = error as? APIError {
+        return e.detail.isEmpty ? e.message : "\(e.message)\n\n\(e.detail)"
+    }
+    let ns = error as NSError
+    return "Une erreur est arrivée. Réessaie.\n\n\(ns.domain) \(ns.code) : \(ns.localizedDescription)"
+}
+
+/// Sépare un message d'erreur complet : le texte lisible, puis les détails techniques.
+func splitError(_ text: String) -> (String, String) {
+    if let r = text.range(of: "\n\n") {
+        return (String(text[..<r.lowerBound]), String(text[r.upperBound...]))
+    }
+    return (text, "")
 }
 
 func stateInfo(_ state: String) -> (String, Tone) {
@@ -223,6 +245,10 @@ let productColors: [String: Color] = [
     "Soutien": Color(red: 0.62, green: 0.45, blue: 0.90),
     "Secure": Color(red: 0.45, green: 0.56, blue: 0.92),
     "IA": Color(red: 0.62, green: 0.40, blue: 0.90),
+    "messages": Color(red: 0.345, green: 0.396, blue: 0.949),
+    "manager": Color(red: 0.604, green: 0.294, blue: 0.863),
+    "files": Color(red: 0.043, green: 0.518, blue: 0.776),
+    "team": Color(red: 0.443, green: 0.443, blue: 0.478),
 ]
 
 func productColor(_ p: String) -> Color {
@@ -457,17 +483,64 @@ struct HintCard: View {
 struct ErrorBox: View {
     let message: String
     let retry: () -> Void
+    @EnvironmentObject var manager: Manager
+    @State private var open = false
     var body: some View {
+        let parts = splitError(message)
         Card {
             VStack(alignment: .leading, spacing: 10) {
-                Text(message)
+                Text(parts.0)
                     .font(Theme.font(14, .medium))
                     .foregroundColor(Theme.danger)
                     .fixedSize(horizontal: false, vertical: true)
+                if !parts.1.isEmpty {
+                    HStack(spacing: 8) {
+                        Button(open ? "Masquer les détails" : "Voir les détails") { open.toggle() }.buttonStyle(SoftButtonStyle())
+                        Button("Copier") { manager.copy(message) }.buttonStyle(SoftButtonStyle())
+                    }
+                    if open { detailText(parts.1) }
+                }
                 Button("Réessayer") { retry() }.buttonStyle(SoftButtonStyle())
             }
         }
     }
+}
+
+/// Un message d'erreur qui ne bloque rien : texte lisible, détails techniques et bouton Copier.
+struct ErrorNotice: View {
+    let text: String
+    @EnvironmentObject var manager: Manager
+    @State private var open = false
+    var body: some View {
+        let parts = splitError(text)
+        Card {
+            VStack(alignment: .leading, spacing: 9) {
+                Text(parts.0)
+                    .font(Theme.font(14, .medium))
+                    .foregroundColor(Theme.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !parts.1.isEmpty {
+                    HStack(spacing: 8) {
+                        Button(open ? "Masquer les détails" : "Voir les détails") { open.toggle() }.buttonStyle(SoftButtonStyle())
+                        Button("Copier") { manager.copy(text) }.buttonStyle(SoftButtonStyle())
+                    }
+                    if open { detailText(parts.1) }
+                }
+            }
+        }
+    }
+}
+
+/// Le bloc monospace des détails techniques d'une erreur.
+func detailText(_ detail: String) -> some View {
+    Text(detail)
+        .font(.system(size: 11.5, weight: .regular, design: .monospaced))
+        .foregroundColor(Theme.text2)
+        .fixedSize(horizontal: false, vertical: true)
+        .textSelection(.enabled)
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.black.opacity(0.25), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 }
 
 struct KeyValue: View {
@@ -635,13 +708,17 @@ let allPages: [PageInfo] = [
     PageInfo(id: "overview", title: "Accueil", icon: "house.fill"),
     PageInfo(id: "bots", title: "Bots", icon: "cpu"),
     PageInfo(id: "servers", title: "Serveurs", icon: "server.rack"),
+    PageInfo(id: "messages", title: "Messages", icon: "square.and.pencil"),
     PageInfo(id: "live", title: "En direct", icon: "dot.radiowaves.left.and.right"),
     PageInfo(id: "monitor", title: "Performances", icon: "waveform.path.ecg"),
     PageInfo(id: "errors", title: "Erreurs", icon: "exclamationmark.triangle.fill"),
     PageInfo(id: "audit", title: "Historique", icon: "clock.fill"),
     PageInfo(id: "sales", title: "Ventes", icon: "eurosign.circle.fill"),
+    PageInfo(id: "manager", title: "Manager", icon: "shippingbox.fill"),
     PageInfo(id: "blacklist", title: "Blacklist", icon: "nosign"),
     PageInfo(id: "tickets", title: "Tickets", icon: "ticket.fill"),
+    PageInfo(id: "files", title: "Fichiers", icon: "folder.fill"),
+    PageInfo(id: "team", title: "Équipe", icon: "person.2.fill"),
     PageInfo(id: "account", title: "Mon compte", icon: "person.crop.circle.fill"),
     PageInfo(id: "app", title: "Réglages de l'appli", icon: "gearshape.fill"),
 ]

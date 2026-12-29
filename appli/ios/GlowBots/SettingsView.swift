@@ -94,15 +94,36 @@ func roleOptions(_ cfg: JSON, usableOnly: Bool, keep: String) -> [(String, Strin
 
 // MARK: - La page de réglages (générée à partir de ce que le manager envoie)
 
+/// D'où viennent les réglages : un bot (configuration ou serveur) ou le manager lui-même.
+enum SettingsSource: Equatable {
+    case bot(Int, String?)
+    case manager
+}
+
 struct SettingsView: View {
-    let botId: Int
-    let guildId: String?
+    let source: SettingsSource
     @EnvironmentObject var manager: Manager
     @State private var cfg: JSON?
     @State private var error: String?
     @State private var sectionId = ""
     @State private var values: [String: Any] = [:]
     @State private var busy = false
+
+    private var botId: Int {
+        if case .bot(let id, _) = source { return id }
+        return 0
+    }
+    private var guildId: String? {
+        if case .bot(_, let gid) = source { return gid }
+        return nil
+    }
+    private var isManager: Bool { source == .manager }
+    private var taskKey: String {
+        switch source {
+        case .bot(let id, let gid): return "bot-\(id)-\(gid ?? "")"
+        case .manager: return "manager"
+        }
+    }
 
     var body: some View {
         Group {
@@ -114,7 +135,7 @@ struct SettingsView: View {
                 LoadingCard()
             }
         }
-        .task(id: guildId ?? "bot") { await load() }
+        .task(id: taskKey) { await load() }
     }
 
     private func path(_ suffix: String) -> String {
@@ -124,11 +145,11 @@ struct SettingsView: View {
 
     private func load() async {
         do {
-            let v = try await manager.get(path("settings"))
+            let v = try await manager.get(isManager ? "/api/manager" : path("settings"))
             apply(v)
             error = nil
         } catch {
-            self.error = errorText(error)
+            self.error = errorFull(error)
         }
     }
 
@@ -164,7 +185,15 @@ struct SettingsView: View {
                                 .foregroundColor(Theme.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        ForEach(Array(jobjs(sec["fields"]).enumerated()), id: \.offset) { _, f in
+                        let fields = jobjs(sec["fields"])
+                        ForEach(Array(fields.enumerated()), id: \.offset) { idx, f in
+                            let row = jstr(f["row"])
+                            if !row.isEmpty && (idx == 0 || jstr(fields[idx - 1]["row"]) != row) {
+                                Text(row)
+                                    .font(Theme.font(14, .bold))
+                                    .foregroundColor(Theme.text)
+                                    .padding(.top, 5)
+                            }
                             FieldEditor(field: f, cfg: cfg, value: fieldBinding(f))
                         }
                         ForEach(Array(jobjs(sec["actions"]).enumerated()), id: \.offset) { _, a in
@@ -177,7 +206,7 @@ struct SettingsView: View {
                 }
                 saveBar(sec)
             } else if sections.isEmpty {
-                HintCard(icon: "slider.horizontal.3", text: "Ce bot n’a rien à régler ici.")
+                HintCard(icon: "slider.horizontal.3", text: isManager ? "Rien à régler ici." : "Ce bot n’a rien à régler ici.")
             }
         }
     }
@@ -293,10 +322,10 @@ struct SettingsView: View {
     }
 
     private func performAction(_ id: String, label: String) async {
-        guard let gid = guildId else { return }
+        guard case .bot(let bid, let gid?) = source else { return }
         busy = true
         do {
-            let r = try await manager.post("/api/bots/\(botId)/guilds/\(gid)/action", ["action": id])
+            let r = try await manager.post("/api/bots/\(bid)/guilds/\(gid)/action", ["action": id])
             let m = jstr(r["message"])
             manager.toast(m.isEmpty ? "C’est fait." : (m == "Aucun changement." ? "Rien à changer, c’est déjà comme ça." : m), bad: jint(r["failed"]) > 0)
             await load()
@@ -337,7 +366,7 @@ struct SettingsView: View {
         guard !changed.isEmpty else { return }
         busy = true
         do {
-            let r = try await manager.post(path("settings"), ["values": changed])
+            let r = try await manager.post(isManager ? "/api/manager" : path("settings"), ["values": changed])
             if let s = r["settings"] as? JSON {
                 apply(s)
             } else {
@@ -385,7 +414,7 @@ struct FieldEditor: View {
             .tint(Theme.accent)
             .disabled(readOnly)
         case "image":
-            EmptyView()
+            ImageField(field: field, value: $value)
         case "select", "channel", "role":
             VStack(alignment: .leading, spacing: 6) {
                 fieldLabel(label)

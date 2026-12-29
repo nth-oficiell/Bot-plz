@@ -9,8 +9,8 @@ struct RootView: View {
             switch manager.gate {
             case .loading:
                 GateLoadingView()
-            case .lost(let message):
-                LostView(message: message)
+            case .lost(let message, let detail):
+                LostView(message: message, detail: detail)
             case .login:
                 LoginView()
             case .ready:
@@ -142,7 +142,12 @@ struct LoginView: View {
                                     .font(Theme.font(13.5, .medium))
                                     .foregroundColor(Theme.danger)
                                     .fixedSize(horizontal: false, vertical: true)
+                                if !manager.loginDetail.isEmpty {
+                                    DetailsPanel(title: "Voir les détails", detail: manager.loginError + "\n\n" + manager.loginDetail)
+                                }
                             }
+                            RowSep()
+                            DiagPanel()
                         }
                     }
                     .padding(.horizontal, 22)
@@ -163,10 +168,27 @@ struct LoginView: View {
 struct LostView: View {
     @EnvironmentObject var manager: Manager
     let message: String
+    let detail: String
     @State private var showAddress = false
     @State private var address = ""
     @State private var error = ""
     @State private var busy = false
+
+    private var report: String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "fr_FR")
+        f.dateFormat = "dd/MM/yyyy HH:mm:ss"
+        var lines = ["Glow Bots \(AppInfo.version) · iOS \(UIDevice.current.systemVersion) · \(UIDevice.current.model)",
+                     "Heure : \(f.string(from: Date()))",
+                     "Adresse du manager : \(manager.panelDisplay)",
+                     "Erreur : \(message)"]
+        if !detail.isEmpty { lines.append(detail) }
+        if let d = manager.diag {
+            lines.append("— Test de connexion —")
+            lines.append(d.text)
+        }
+        return lines.joined(separator: "\n")
+    }
 
     var body: some View {
         ZStack {
@@ -176,7 +198,7 @@ struct LostView: View {
                     Image(systemName: "wifi.exclamationmark")
                         .font(.system(size: 40, weight: .regular))
                         .foregroundColor(Theme.muted)
-                        .padding(.top, 70)
+                        .padding(.top, 46)
                     Text("Le manager ne répond pas")
                         .font(Theme.font(22, .bold))
                         .foregroundColor(Theme.text)
@@ -198,6 +220,23 @@ struct LostView: View {
                     Text(manager.panelDisplay)
                         .font(Theme.font(12.5, .medium))
                         .foregroundColor(Color.white.opacity(0.38))
+                    Card {
+                        VStack(alignment: .leading, spacing: 11) {
+                            Text("Qu’est-ce qui bloque ?")
+                                .font(Theme.font(15, .bold))
+                                .foregroundColor(Theme.text)
+                            Text("Teste la connexion, puis copie le rapport complet et envoie-le moi.")
+                                .font(Theme.font(13, .regular))
+                                .foregroundColor(Theme.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                            DiagPanel()
+                            if !detail.isEmpty {
+                                DetailsPanel(title: "Voir les détails de l’erreur", detail: detail)
+                            }
+                            Button("Copier le rapport complet") { manager.copy(report) }
+                                .buttonStyle(SoftButtonStyle())
+                        }
+                    }
                     Button(showAddress ? "Fermer" : "Changer d’adresse") {
                         address = PanelAddress.display(manager.panel)
                         error = ""
@@ -245,7 +284,12 @@ struct PromptSheet: View {
     let request: PromptRequest
     @EnvironmentObject var manager: Manager
     @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
+    @State private var text: String
+
+    init(request: PromptRequest) {
+        self.request = request
+        _text = State(initialValue: request.initial)
+    }
 
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -293,6 +337,49 @@ struct PromptSheet: View {
     }
 }
 
+/// Détails techniques d'une erreur, à ouvrir ou à copier.
+struct DetailsPanel: View {
+    let title: String
+    let detail: String
+    @EnvironmentObject var manager: Manager
+    @State private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Button(open ? "Masquer les détails" : title) { open.toggle() }
+                    .buttonStyle(SoftButtonStyle())
+                Button("Copier") { manager.copy(detail) }
+                    .buttonStyle(SoftButtonStyle())
+            }
+            if open { detailText(detail) }
+        }
+    }
+}
+
+/// Teste la connexion au manager et montre un rapport lisible (bouton « Tester la connexion »).
+struct DiagPanel: View {
+    @EnvironmentObject var manager: Manager
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Button(manager.diagBusy ? "Test en cours…" : "Tester la connexion") {
+                Task { await manager.diagnose() }
+            }
+            .buttonStyle(SoftButtonStyle())
+            .disabled(manager.diagBusy)
+            if let d = manager.diag {
+                Text(d.ok ? "Le manager répond correctement." : "Le test a échoué.")
+                    .font(Theme.font(13.5, .semibold))
+                    .foregroundColor(d.ok ? Theme.ok : Theme.danger)
+                detailText(d.text)
+                Button("Copier le rapport") { manager.copy(d.text) }
+                    .buttonStyle(SoftButtonStyle())
+            }
+        }
+    }
+}
+
 struct ActivityView: UIViewControllerRepresentable {
     let items: [Any]
     func makeUIViewController(context: Context) -> UIActivityViewController {
@@ -329,13 +416,17 @@ struct PageHost: View {
         switch id {
         case "bots": BotsPage()
         case "servers": ServersPage()
+        case "messages": MessagesPage()
         case "live": LivePage()
         case "monitor": MonitorPage()
         case "errors": ErrorsPage()
         case "audit": AuditPage()
         case "sales": SalesPage()
+        case "manager": ManagerPage()
         case "blacklist": BlacklistPage()
         case "tickets": TicketsPage()
+        case "files": FilesPage()
+        case "team": TeamPage()
         case "account": AccountPage()
         case "app": AppSettingsPage()
         default: HomePage()
@@ -381,19 +472,22 @@ struct MenuSheet: View {
 
     private var manage: [PageInfo] {
         [allPages[0], PageInfo(id: "bots", title: manager.isOwner ? (manager.isClientMode ? "Mes bots" : "Tous les bots") : "Mes bots", icon: "cpu"),
-         PageInfo(id: "servers", title: "Serveurs", icon: "server.rack")]
+         PageInfo(id: "servers", title: "Serveurs", icon: "server.rack"),
+         PageInfo(id: "messages", title: "Messages", icon: "square.and.pencil")]
     }
     private var watch: [PageInfo] {
         allPages.filter { $0.id == "live" || $0.id == "monitor" || $0.id == "errors" || $0.id == "audit" }
             .filter { $0.id != "live" || manager.isOwner }
     }
     private var owner: [PageInfo] {
-        allPages.filter { $0.id == "sales" || $0.id == "blacklist" || $0.id == "tickets" }
+        allPages.filter { $0.id == "sales" || $0.id == "manager" || $0.id == "blacklist" || $0.id == "tickets" || $0.id == "files" || $0.id == "team" }
             .filter { item in
                 switch item.id {
                 case "sales": return manager.can("sales")
                 case "blacklist": return manager.can("blacklist")
                 case "tickets": return manager.can("tickets")
+                case "files": return manager.can("files")
+                case "manager", "team": return manager.isOwner
                 default: return false
                 }
             }

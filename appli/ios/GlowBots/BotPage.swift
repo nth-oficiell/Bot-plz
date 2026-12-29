@@ -47,7 +47,7 @@ struct BotPage: View {
             case "reglages":
                 guildSettings(d)
             case "config":
-                SettingsView(botId: id, guildId: nil)
+                SettingsView(source: .bot(id, nil))
             case "perf":
                 BotPerfView(id: id)
             case "erreurs":
@@ -74,7 +74,7 @@ struct BotPage: View {
                 guildPick = jstr(servers.first?["id"])
             }
         } catch {
-            if detail == nil { self.error = errorText(error) }
+            if detail == nil { self.error = errorFull(error) }
         }
     }
 
@@ -272,7 +272,7 @@ struct BotPage: View {
             HintCard(icon: "server.rack", text: "Aucun serveur pour l’instant : le bot doit être en ligne et invité sur un serveur.")
         } else {
             serverPicker(servers)
-            SettingsView(botId: id, guildId: pickedGuild(servers))
+            SettingsView(source: .bot(id, pickedGuild(servers)))
         }
     }
 
@@ -661,7 +661,7 @@ struct BotPerfView: View {
             perf = try await manager.get("/api/bots/\(id)/perf")
             error = nil
         } catch {
-            if perf == nil { self.error = errorText(error) }
+            if perf == nil { self.error = errorFull(error) }
         }
     }
 

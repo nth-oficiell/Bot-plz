@@ -36,8 +36,13 @@ xcrun --sdk iphoneos swiftc \
   GlowBots/BotsPage.swift \
   GlowBots/BotPage.swift \
   GlowBots/SettingsView.swift \
+  GlowBots/Images.swift \
   GlowBots/Pages.swift \
   GlowBots/PagesMore.swift \
+  GlowBots/PageMessages.swift \
+  GlowBots/PageFiles.swift \
+  GlowBots/PageManager.swift \
+  GlowBots/PageTeam.swift \
   -o "$app/GlowBots"
 
 plutil -lint "$app/Info.plist" >/dev/null

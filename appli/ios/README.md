@@ -11,8 +11,22 @@ intégrée (`http://195.123.189.238:25646`, la même que sur PC), et se change s
 - Pages natives : Accueil (tuiles, à surveiller, maintenance, dernières actions), Bots (actions groupées,
   recherche, filtres, actions rapides ; fiche bot : aperçu, réglages par serveur et configuration générés
   à partir des formulaires du manager, performances, erreurs, identité, statut, token, code de
-  récupération, outils owner), Serveurs, Erreurs, Historique, Performances, En direct (owners), Ventes,
-  Blacklist, Tickets, Mon compte, Réglages de l'appli.
+  récupération, outils owner), Serveurs, Messages (modèles, envoi immédiat ou programmé, aperçu),
+  Erreurs, Historique, Performances, En direct (owners), Ventes, Manager (redémarrage, IA, sauvegardes,
+  réglages de config.js), Blacklist, Tickets, Fichiers (dépôt GitHub : parcourir, modifier, créer, envoyer,
+  renommer, copier, supprimer, derniers changements et annulation), Équipe (droits et dossiers de bots),
+  Mon compte, Réglages de l'appli (adresse, diagnostic, mise à jour).
+- Photos et bannières : dans la Configuration d'un bot, les champs image ouvrent Photos. L'image est
+  préparée comme sur PC (photo recadrée en carré 512 px, bannière redimensionnée 1360 px, GIF 2 Mo
+  maximum) puis envoyée au manager.
+- Erreurs détaillées : chaque échec (manager injoignable, connexion Discord, réponse du manager) garde le
+  message lisible, l'adresse appelée, le code d'erreur réseau ou HTTP et le début de la réponse, avec
+  « Voir les détails » et « Copier ». Les écrans de connexion et « Le manager ne répond pas » ont aussi
+  un bouton « Tester la connexion » et « Copier le rapport complet ».
+- HTTP : `NSAllowsArbitraryLoads` est autorisé **seul** dans `Info.plist`. Ne pas remettre
+  `NSAllowsLocalNetworking` à côté : depuis iOS 10, sa présence fait ignorer `NSAllowsArbitraryLoads`
+  et iOS bloque alors `http://195.123.189.238:25646` (c'était la cause du « Le manager ne répond pas »
+  alors que le manager répondait).
 - Mise à jour : le manager sert `/api/app/ios/version` et `/api/app/ios/ipa` (lus dans la branche
   `ios-build`, dossier `dist/`, par `utils/iosupdate.js`). L'appli compare la version, télécharge l'IPA,
   vérifie son empreinte SHA-256 puis propose de l'enregistrer ou de l'ouvrir. iOS n'autorise pas une
@@ -29,12 +43,16 @@ intégrée (`http://195.123.189.238:25646`, la même que sur PC), et se change s
 - `GlowBots/RootView.swift` : écrans de connexion / manager injoignable, pile d'écrans, menu, fenêtres de
   confirmation et de saisie.
 - `GlowBots/HomePage.swift`, `BotsPage.swift`, `BotPage.swift` : accueil et bots.
-- `GlowBots/SettingsView.swift` : formulaires de réglages et de configuration (générés par le manager).
+- `GlowBots/SettingsView.swift` : formulaires de réglages et de configuration (générés par le manager,
+  pour un bot ou pour le manager lui-même).
+- `GlowBots/Images.swift` : préparation des photos et bannières, champ image (PhotosPicker).
 - `GlowBots/Pages.swift`, `PagesMore.swift` : serveurs, erreurs, historique, performances, en direct,
   ventes, blacklist, tickets, compte, réglages de l'appli.
+- `GlowBots/PageMessages.swift`, `PageFiles.swift`, `PageManager.swift`, `PageTeam.swift` : Messages,
+  Fichiers, Manager, Équipe.
 - `GlowBots/PanelAddress.swift` : adresse par défaut et nettoyage de l'adresse.
-- `GlowBots/Info.plist` : identifiant `fr.glowbots.app`, version 2.0.0 (build 2), iOS 16 minimum, HTTP
-  autorisé (les managers sont souvent en `http://IP:port`).
+- `GlowBots/Info.plist` : identifiant `fr.glowbots.app`, version 2.1.0 (build 3), iOS 16 minimum, HTTP
+  autorisé (`NSAllowsArbitraryLoads` seul ; les managers sont souvent en `http://IP:port`).
 
 ## Construire l'IPA
 

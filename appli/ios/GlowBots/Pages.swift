@@ -114,7 +114,7 @@ struct ServersPage: View {
             data = try await manager.get("/api/servers")
             error = nil
         } catch {
-            if data == nil { self.error = errorText(error) }
+            if data == nil { self.error = errorFull(error) }
         }
     }
 }
@@ -232,7 +232,7 @@ struct ErrorsPage: View {
             data = try await manager.get(path)
             error = nil
         } catch {
-            if data == nil { self.error = errorText(error) }
+            if data == nil { self.error = errorFull(error) }
         }
     }
 
@@ -353,7 +353,7 @@ struct AuditPage: View {
             loaded = true
             error = nil
         } catch {
-            if !loaded { self.error = errorText(error) }
+            if !loaded { self.error = errorFull(error) }
         }
     }
 }
@@ -436,7 +436,7 @@ struct MonitorPage: View {
             data = try await manager.get("/api/monitor")
             error = nil
         } catch {
-            if data == nil { self.error = errorText(error) }
+            if data == nil { self.error = errorFull(error) }
         }
     }
 }
@@ -545,7 +545,7 @@ struct LivePage: View {
             data = try await manager.get("/api/live")
             error = nil
         } catch {
-            if data == nil { self.error = errorText(error) }
+            if data == nil { self.error = errorFull(error) }
         }
     }
 }
