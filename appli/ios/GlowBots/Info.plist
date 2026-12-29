@@ -17,9 +17,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0.0</string>
+	<string>2.0.0</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>2</string>
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>fr</string>
@@ -28,29 +28,12 @@
 	<array>
 		<string>iPhoneOS</string>
 	</array>
-	<key>MinimumOSVersion</key>
-	<string>15.0</string>
-	<key>UIDeviceFamily</key>
-	<array>
-		<integer>1</integer>
-		<integer>2</integer>
-	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<key>UIApplicationSupportsIndirectInputEvents</key>
-	<true/>
+	<key>MinimumOSVersion</key>
+	<string>16.0</string>
 	<key>UILaunchScreen</key>
 	<dict/>
-	<key>UIRequiredDeviceCapabilities</key>
-	<array>
-		<string>arm64</string>
-	</array>
-	<key>UIStatusBarStyle</key>
-	<string>UIStatusBarStyleLightContent</string>
-	<key>UIViewControllerBasedStatusBarAppearance</key>
-	<true/>
-	<key>UIUserInterfaceStyle</key>
-	<string>Dark</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
@@ -73,12 +56,6 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Glow Bots se connecte au manager sur ton réseau local quand tu lui donnes son adresse locale.</string>
-	<key>NSCameraUsageDescription</key>
-	<string>Glow Bots utilise l’appareil photo pour envoyer une photo depuis le panneau.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Glow Bots lit tes photos pour envoyer une image depuis le panneau.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Glow Bots utilise le micro pour enregistrer un message vocal depuis le panneau.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>CFBundleIcons</key>

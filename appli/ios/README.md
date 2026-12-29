@@ -1,27 +1,50 @@
 # Glow Bots, l'appli iOS
 
-Comme l'appli Windows, l'appli iOS demande l'adresse du manager (vérifiée sur `/api/state`, avec la même
-règle de nettoyage : `1.2.3.4:3000`, `http://…` ou `https://…`), puis garde cette adresse et la session.
-Elle n'a pas de compte à elle : elle affiche le panneau Glow Bots du manager dans une fenêtre d'app
-(`WKWebView`), avec la connexion Discord du site.
+Application iPhone/iPad native (SwiftUI, iOS 16 et plus), indépendante : elle parle uniquement à l'API du
+manager Glow Bots, sans site ni fenêtre web. Elle reprend l'appli PC : l'adresse du manager est déjà
+intégrée (`http://195.123.189.238:25646`, la même que sur PC), et se change seulement dans
+« Réglages de l'appli » ou sur l'écran « Le manager ne répond pas ».
 
-- `GlowBots/SetupViewController.swift` : l'écran d'adresse (même message d'erreur que sur PC).
-- `GlowBots/PanelViewController.swift` : le panneau, la barre du haut (menu : actualiser, accueil,
-  adresse du manager, se déconnecter) et l'écran « Le manager ne répond pas ».
-- `GlowBots/RootViewController.swift` : adresse gardée dans les réglages de l'appli ; changer de manager
-  efface la session de l'ancien.
-- `GlowBots/PanelAddress.swift`, `Theme.swift` : adresse nettoyée, couleurs et fond aurore.
-- `GlowBots/Info.plist` : identifiant `fr.glowbots.app`, version 1.0.0, HTTP autorisé (les managers sont
-  souvent en `http://IP:port`), micro, appareil photo et pellicule pour les champs du panneau.
+- Connexion : comme sur PC. L'appli ouvre la page de connexion Discord du manager dans le navigateur
+  (`SFSafariViewController`), écoute le retour sur `127.0.0.1:<port>` (même flux PKCE que PC), échange le
+  code sur `POST /api/app/session` et garde le jeton 30 jours dans le trousseau (Keychain).
+- Pages natives : Accueil (tuiles, à surveiller, maintenance, dernières actions), Bots (actions groupées,
+  recherche, filtres, actions rapides ; fiche bot : aperçu, réglages par serveur et configuration générés
+  à partir des formulaires du manager, performances, erreurs, identité, statut, token, code de
+  récupération, outils owner), Serveurs, Erreurs, Historique, Performances, En direct (owners), Ventes,
+  Blacklist, Tickets, Mon compte, Réglages de l'appli.
+- Mise à jour : le manager sert `/api/app/ios/version` et `/api/app/ios/ipa` (lus dans la branche
+  `ios-build`, dossier `dist/`, par `utils/iosupdate.js`). L'appli compare la version, télécharge l'IPA,
+  vérifie son empreinte SHA-256 puis propose de l'enregistrer ou de l'ouvrir. iOS n'autorise pas une
+  installation silencieuse : il faut signer l'IPA avec son certificat puis l'installer (Sideloadly, ESign,
+  Feather, AltStore, Xcode…).
+
+## Fichiers
+
+- `GlowBots/main.swift`, `AppDelegate.swift` : lancement, hébergement de l'interface SwiftUI.
+- `GlowBots/Core.swift` : couleurs et composants, lecture du JSON, durées, trousseau, page « Accueil » des
+  éléments communs.
+- `GlowBots/Manager.swift` : adresse, connexion Discord (`AppLogin`), appels API (jeton Bearer), présence
+  « En direct », mises à jour.
+- `GlowBots/RootView.swift` : écrans de connexion / manager injoignable, pile d'écrans, menu, fenêtres de
+  confirmation et de saisie.
+- `GlowBots/HomePage.swift`, `BotsPage.swift`, `BotPage.swift` : accueil et bots.
+- `GlowBots/SettingsView.swift` : formulaires de réglages et de configuration (générés par le manager).
+- `GlowBots/Pages.swift`, `PagesMore.swift` : serveurs, erreurs, historique, performances, en direct,
+  ventes, blacklist, tickets, compte, réglages de l'appli.
+- `GlowBots/PanelAddress.swift` : adresse par défaut et nettoyage de l'adresse.
+- `GlowBots/Info.plist` : identifiant `fr.glowbots.app`, version 2.0.0 (build 2), iOS 16 minimum, HTTP
+  autorisé (les managers sont souvent en `http://IP:port`).
 
 ## Construire l'IPA
 
 Sur un Mac avec Xcode : `sh appli/ios/construire.sh` (ou un dossier de sortie en argument). Le script
-compile avec `swiftc` pour `arm64` (iOS 15 et plus), fabrique `GlowBots.app` et `GlowBots.ipa`, **non signé**.
+compile avec `swiftc` pour `arm64` (iOS 16 et plus), fabrique `GlowBots.app` et `GlowBots.ipa`, **non
+signé**.
 
 Sur GitHub : le workflow `.github/workflows/ios.yml` fait la même chose à chaque changement dans
-`appli/ios/` et dépose l'IPA en artifact (`GlowBots-ios`). Il publie aussi le journal de construction,
-le statut et l'IPA dans la branche `ios-build`.
+`appli/ios/` et dépose l'IPA en artifact (`GlowBots-ios`) et dans la branche `ios-build` (journal, statut,
+`GlowBots.ipa`, et `dist/version.json` + `dist/GlowBots.ipa` pour la mise à jour depuis le manager).
 
 ## Signer
 

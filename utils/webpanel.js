@@ -1519,6 +1519,14 @@ async function handle(req, res) {
     res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="Installer Glow Bots.exe"', 'Content-Length': last.bytes.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     return res.end(last.bytes);
   }
+  // L'appli iOS : version et IPA non signé, publiés par GitHub Actions dans la branche ios-build.
+  if (method === 'GET' && (pathname === '/api/app/ios/version' || pathname === '/api/app/ios/ipa')) {
+    const last = await require('./iosupdate').latest();
+    if (!last) return json(res, 404, { error: 'Aucune version de l’appli iOS disponible.' });
+    if (pathname === '/api/app/ios/version') return json(res, 200, last.info);
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="GlowBots.ipa"', 'Content-Length': last.bytes.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    return res.end(last.bytes);
+  }
 
   const uid = currentUid(req);
   if (method === 'POST' && pathname === '/api/ping') {
