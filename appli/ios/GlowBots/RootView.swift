@@ -126,7 +126,7 @@ struct LoginView: View {
                                     .disabled(!manager.canLogin)
                                     .opacity(manager.canLogin ? 1 : 0.5)
                                 if manager.canLogin {
-                                    Text("Comme sur PC : Discord s’ouvre dans le navigateur et l’appli se connecte toute seule au retour.")
+                                    Text("Discord s’ouvre directement dans le navigateur, sans passer par l’adresse IP du manager. Après « Autoriser », la page GitHub du manager renvoie vers l’appli, qui se connecte toute seule.")
                                         .font(Theme.font(13, .regular))
                                         .foregroundColor(Theme.muted)
                                         .fixedSize(horizontal: false, vertical: true)

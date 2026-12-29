@@ -412,3 +412,62 @@ test('l’appli iOS lit la version et l’IPA sur le manager, sans connexion', a
   assert.equal(none.status, 404);
   assert.match((await none.json()).error, /Aucune version de l’appli iOS/);
 });
+
+test('l’appli iOS se connecte à Discord directement, avec le relais GitHub et l’échange PKCE du manager', async t => {
+  const dir = copieManager();
+  fs.mkdirSync(path.join(dir, 'data'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'data/web.json'), JSON.stringify({ secret: 'a'.repeat(64) }));
+  const port = await new Promise(ok => { const s = require('net').createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+  const wp = require(path.join(dir, 'utils/webpanel.js'));
+  const client = { application: { id: '123456789012345678' }, user: { id: '9', tag: 'M#1', displayAvatarURL: () => '' }, users: { fetch: async id => ({ id, username: `u${id}`, displayAvatarURL: () => '' }), cache: new Collection() }, guilds: { cache: new Collection() }, channels: { cache: new Collection() }, on() {}, ws: { ping: 1 } };
+  await wp.start(client, { port });
+  t.after(() => wp.stop());
+  // L'appli lit l'identifiant Discord et la page GitHub de relais dans /api/state.
+  const etat = await (await fetch(`http://127.0.0.1:${port}/api/state`)).json();
+  assert.equal(etat.info.mode, 'relay');
+  assert.equal(etat.info.appId, '123456789012345678');
+  assert.equal(etat.info.redirectUri, 'https://nth-oficiell.github.io/glow-oauth/oauth.html');
+  // Discord est simulé ; les appels au manager passent par le vrai réseau.
+  const vrai = globalThis.fetch, vus = [];
+  let reponse = 'ok';
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (!u.startsWith('https://discord.com/')) return vrai(url, init);
+    vus.push([u, String(init.body || '')]);
+    if (u.endsWith('/oauth2/token')) {
+      if (reponse === 'refus') return { ok: false, status: 400, json: async () => ({ error: 'invalid_grant' }) };
+      return { ok: true, json: async () => ({ access_token: 'jeton-discord' }) };
+    }
+    if (u.endsWith('/users/@me')) return { ok: true, json: async () => ({ id: '42', username: 'nth', global_name: 'NTH', avatar: null }) };
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  t.after(() => { globalThis.fetch = vrai; });
+  const appel = body => fetch(`http://127.0.0.1:${port}/api/app/discord`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const verifier = 'a'.repeat(43), code = 'code-discord-1234567890';
+  const r = await appel({ code, verifier });
+  assert.equal(r.status, 200);
+  const { token } = await r.json();
+  assert.equal(wp.verifySession(token), '42');
+  const envoi = vus.find(v => v[0].endsWith('/oauth2/token'));
+  assert.ok(envoi, 'le manager échange le code avec Discord');
+  const form = new URLSearchParams(envoi[1]);
+  assert.deepEqual([form.get('client_id'), form.get('code'), form.get('redirect_uri'), form.get('code_verifier'), form.get('grant_type')], ['123456789012345678', code, 'https://nth-oficiell.github.io/glow-oauth/oauth.html', verifier, 'authorization_code']);
+  // Code ou preuve PKCE invalides : refusé sans contacter Discord.
+  vus.length = 0;
+  assert.equal((await appel({ code: 'x', verifier })).status, 400);
+  assert.equal((await appel({ code, verifier: 'trop-court' })).status, 400);
+  assert.equal(vus.length, 0);
+  // Discord refuse le code : message clair, pas de session.
+  reponse = 'refus';
+  const ko = await appel({ code, verifier });
+  assert.equal(ko.status, 400);
+  assert.match((await ko.json()).error, /Code expiré/);
+  // Un manager avec sa propre adresse de redirection garde sa page de connexion.
+  const c = path.join(dir, 'config.js');
+  fs.writeFileSync(c, `module.exports = ${JSON.stringify({ ...require(c), webPanel: { clientId: '123456789012345678', redirectUri: 'https://exemple.fr/auth/callback' } })};`);
+  delete require.cache[require.resolve(c)];
+  const futur = new Date(Date.now() + 2000); fs.utimesSync(c, futur, futur);
+  const direct = await appel({ code, verifier });
+  assert.equal(direct.status, 400);
+  assert.match((await direct.json()).error, /page de connexion/);
+});

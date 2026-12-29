@@ -210,7 +210,17 @@ final class Manager: ObservableObject {
         loginError = ""
         loginDetail = ""
         loginBusy = true
-        let flow = AppLogin.start(panel: panel) { [weak self] result in
+        let info = jdict(state?["info"])
+        let relayMode = jstr(info["mode"]) == "relay"
+        let clientId = jstr(info["appId"])
+        let redirectUri = jstr(info["redirectUri"])
+        if relayMode && (clientId.isEmpty || !redirectUri.lowercased().hasPrefix("https://")) {
+            loginBusy = false
+            loginError = "La connexion Discord n’est pas réglée sur ce manager."
+            loginDetail = "GET \(panel)/api/state\ninfo.mode : \(jstr(info["mode"]))\ninfo.appId : \(clientId.isEmpty ? "(vide)" : clientId)\ninfo.redirectUri : \(redirectUri.isEmpty ? "(vide)" : redirectUri)\nLa redirection Discord doit être une adresse https (page GitHub glow-oauth/oauth.html)."
+            return
+        }
+        let flow = AppLogin.start(panel: panel, clientId: clientId, redirectUri: redirectUri, relayMode: relayMode) { [weak self] result in
             guard let self = self, self.loginSeq == n else { return }
             self.loginFlow = nil
             self.loginBusy = false
@@ -659,11 +669,15 @@ final class Manager: ObservableObject {
 
 // MARK: - Connexion Discord
 
-/// Ouvre la page de connexion Discord du manager et écoute le retour sur 127.0.0.1, comme l'appli PC.
+/// Ouvre Discord dans le navigateur et écoute le retour sur 127.0.0.1.
+/// En mode relais (par défaut), le navigateur va directement sur Discord puis revient par la page GitHub
+/// de relais (glow-oauth/oauth.html) : la page du manager en http n'est jamais ouverte.
+/// Sinon (manager avec sa propre adresse de redirection), il passe par la page de connexion du manager.
 final class AppLogin {
     private let panel: String
     private let state: String
     private let verifier: String
+    private let relayMode: Bool
     private let finish: @MainActor (Result<String, APIError>) -> Void
     private var fd: Int32 = -1
     private let queue = DispatchQueue(label: "fr.glowbots.login")
@@ -673,26 +687,57 @@ final class AppLogin {
     private weak var safari: SFSafariViewController?
     private var timeoutItem: DispatchWorkItem?
 
-    private init(panel: String, state: String, verifier: String, finish: @escaping @MainActor (Result<String, APIError>) -> Void) {
+    private init(panel: String, state: String, verifier: String, relayMode: Bool, finish: @escaping @MainActor (Result<String, APIError>) -> Void) {
         self.panel = panel
         self.state = state
         self.verifier = verifier
+        self.relayMode = relayMode
         self.finish = finish
     }
 
-    static func start(panel: String, finish: @escaping @MainActor (Result<String, APIError>) -> Void) -> AppLogin? {
+    static func start(panel: String, clientId: String = "", redirectUri: String = "", relayMode: Bool = false, finish: @escaping @MainActor (Result<String, APIError>) -> Void) -> AppLogin? {
         guard let (fd, port) = openListener() else { return nil }
-        let state = randomBase64URL(32)
+        let nonce = randomBase64URL(24)
         let verifier = randomBase64URL(32)
         let challenge = base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))
-        let flow = AppLogin(panel: panel, state: state, verifier: verifier, finish: finish)
-        flow.fd = fd
-        let urlString = "\(panel)/auth/login?app=\(port)&state=\(state)&challenge=\(challenge)"
-        guard let url = URL(string: urlString) else {
-            close(fd)
-            flow.fd = -1
-            return nil
+        let expectedState: String
+        let url: URL
+        if relayMode {
+            // La page GitHub de relais lit { u, n } dans state et renvoie code + state à u (127.0.0.1).
+            let payload: JSON = ["u": "http://127.0.0.1:\(port)/", "n": nonce]
+            guard !clientId.isEmpty,
+                  let redirect = URL(string: redirectUri),
+                  redirect.scheme?.lowercased() == "https",
+                  let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+                  var comps = URLComponents(string: "https://discord.com/oauth2/authorize") else {
+                close(fd)
+                return nil
+            }
+            expectedState = base64URL(data)
+            comps.queryItems = [
+                URLQueryItem(name: "client_id", value: clientId),
+                URLQueryItem(name: "response_type", value: "code"),
+                URLQueryItem(name: "redirect_uri", value: redirectUri),
+                URLQueryItem(name: "scope", value: "identify"),
+                URLQueryItem(name: "state", value: expectedState),
+                URLQueryItem(name: "code_challenge", value: challenge),
+                URLQueryItem(name: "code_challenge_method", value: "S256"),
+            ]
+            guard let built = comps.url else {
+                close(fd)
+                return nil
+            }
+            url = built
+        } else {
+            expectedState = nonce
+            guard let built = URL(string: "\(panel)/auth/login?app=\(port)&state=\(nonce)&challenge=\(challenge)") else {
+                close(fd)
+                return nil
+            }
+            url = built
         }
+        let flow = AppLogin(panel: panel, state: expectedState, verifier: verifier, relayMode: relayMode, finish: finish)
+        flow.fd = fd
         let item = DispatchWorkItem { flow.cancel(message: "La connexion a pris trop de temps (5 minutes). Recommence.", detail: "Aucun retour reçu sur 127.0.0.1.\nAdresse du manager : \(panel)") }
         flow.timeoutItem = item
         DispatchQueue.main.asyncAfter(deadline: .now() + 300, execute: item)
@@ -819,7 +864,7 @@ final class AppLogin {
         }
         guard let code = params["code"], params["state"] == state, !code.isEmpty, code.count <= 200 else { return nil }
         let ok = code.unicodeScalars.allSatisfy { s in
-            s.isASCII && (CharacterSet.alphanumerics.contains(s) || s == "-" || s == "_")
+            s.isASCII && (CharacterSet.alphanumerics.contains(s) || s == "-" || s == "_" || s == ".")
         }
         return ok ? code : nil
     }
@@ -840,7 +885,8 @@ final class AppLogin {
     }
 
     private func exchange(code: String) {
-        guard let url = URL(string: panel + "/api/app/session") else {
+        let route = relayMode ? "/api/app/discord" : "/api/app/session"
+        guard let url = URL(string: panel + route) else {
             deliver(.failure(APIError("Adresse invalide.")))
             return
         }
@@ -865,8 +911,10 @@ final class AppLogin {
                     let detail = "POST \(url.absoluteString)\n\(ns.domain) \(ns.code) : \(ns.localizedDescription)"
                     self.deliver(.failure(APIError("Impossible de joindre le manager pour finir la connexion Discord.", detail: detail)))
                 } else {
+                    let serverMsg = jstr(json["error"])
+                    let fallback = self.relayMode ? "La connexion Discord a échoué. Recommence." : "La connexion Discord a expiré. Recommence."
                     let detail = "POST \(url.absoluteString)\nCode HTTP : \(status)\nRéponse : \(body.isEmpty ? "(vide)" : String(body.prefix(400)))"
-                    self.deliver(.failure(APIError("La connexion Discord a expiré. Recommence.", detail: detail)))
+                    self.deliver(.failure(APIError(serverMsg.isEmpty ? fallback : serverMsg, detail: detail)))
                 }
             }
         }.resume()

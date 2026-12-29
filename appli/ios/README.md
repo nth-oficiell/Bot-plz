@@ -5,9 +5,14 @@ manager Glow Bots, sans site ni fenêtre web. Elle reprend l'appli PC : l'adress
 intégrée (`http://195.123.189.238:25646`, la même que sur PC), et se change seulement dans
 « Réglages de l'appli » ou sur l'écran « Le manager ne répond pas ».
 
-- Connexion : comme sur PC. L'appli ouvre la page de connexion Discord du manager dans le navigateur
-  (`SFSafariViewController`), écoute le retour sur `127.0.0.1:<port>` (même flux PKCE que PC), échange le
-  code sur `POST /api/app/session` et garde le jeton 30 jours dans le trousseau (Keychain).
+- Connexion : « Se connecter avec Discord » ouvre directement Discord dans le navigateur
+  (`SFSafariViewController`), sans passer par la page http du manager. Discord revient sur la page GitHub
+  de relais (`https://nth-oficiell.github.io/glow-oauth/oauth.html`, `info.redirectUri` de `/api/state`),
+  qui renvoie le code à l'appli sur `127.0.0.1:<port>` (flux PKCE). L'appli envoie le code et sa preuve
+  PKCE sur `POST /api/app/discord` : le manager échange le code avec Discord et rend une session de
+  30 jours gardée dans le trousseau (Keychain). Si le manager a sa propre adresse de redirection
+  (`info.mode` différent de `relay`), l'appli passe par sa page de connexion (`/auth/login`) et
+  `POST /api/app/session`, comme l'appli PC.
 - Pages natives : Accueil (tuiles, à surveiller, maintenance, dernières actions), Bots (actions groupées,
   recherche, filtres, actions rapides ; fiche bot : aperçu, réglages par serveur et configuration générés
   à partir des formulaires du manager, performances, erreurs, identité, statut, token, code de
@@ -51,7 +56,7 @@ intégrée (`http://195.123.189.238:25646`, la même que sur PC), et se change s
 - `GlowBots/PageMessages.swift`, `PageFiles.swift`, `PageManager.swift`, `PageTeam.swift` : Messages,
   Fichiers, Manager, Équipe.
 - `GlowBots/PanelAddress.swift` : adresse par défaut et nettoyage de l'adresse.
-- `GlowBots/Info.plist` : identifiant `fr.glowbots.app`, version 2.1.0 (build 3), iOS 16 minimum, HTTP
+- `GlowBots/Info.plist` : identifiant `fr.glowbots.app`, version 2.1.1 (build 4), iOS 16 minimum, HTTP
   autorisé (`NSAllowsArbitraryLoads` seul ; les managers sont souvent en `http://IP:port`).
 
 ## Construire l'IPA

@@ -12,7 +12,7 @@ appli Windows en Rust. Règles du projet : `.specify/memory/constitution.md` (à
 - `bots/<Nom>/` : un dossier par bot. Gestion : `src/ui.js` (`card`), `src/container.js`
   (routage des boutons par customId), catalogues slash = commandes préfixe.
 - `appli/source/` : appli Windows (Rust, egui). `appli/version.json` : version servie à l'auto-update.
-- `appli/ios/` : appli iOS native (SwiftUI, iOS 16+), indépendante : adresse du manager intégrée, connexion Discord comme sur PC, uniquement l'API (pas de webview). IPA non signé construit par GitHub Actions, branche `ios-build` (dossier `dist/` : `version.json` + `GlowBots.ipa`), servi par le manager (`/api/app/ios/version`, `/api/app/ios/ipa`, `utils/iosupdate.js`).
+- `appli/ios/` : appli iOS native (SwiftUI, iOS 16+), indépendante : adresse du manager intégrée, connexion Discord directe avec relais GitHub puis échange PKCE sur `POST /api/app/discord` (flux `/auth/login` gardé pour les managers à redirection propre), uniquement l'API (pas de webview). IPA non signé construit par GitHub Actions, branche `ios-build` (dossier `dist/` : `version.json` + `GlowBots.ipa`), servi par le manager (`/api/app/ios/version`, `/api/app/ios/ipa`, `utils/iosupdate.js`).
 - `.specify/`, `.claude/skills/speckit-*` : Spec Kit.
 
 ## Règles courtes

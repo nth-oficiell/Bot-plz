@@ -440,6 +440,58 @@ function appSession(body) {
   return { token: signSession(entry.uid, APP_SESSION_DAYS) };
 }
 
+// Connexion de l'appli sans passer par la page du manager : le navigateur va directement sur Discord, qui
+// revient sur la page https de relais (GitHub Pages) ; elle renvoie le code à l'appli sur 127.0.0.1.
+// L'appli envoie ensuite le code et sa preuve PKCE ici : le manager échange le code avec Discord et rend
+// une session de 30 jours. Sans preuve PKCE valide, Discord refuse et aucune session n'est créée.
+async function appDiscordSession(req, res) {
+  const s = settings();
+  const info = configInfo(s);
+  if (!info.ok) return json(res, 400, { error: 'La connexion Discord n’est pas disponible sur ce manager (identifiant d’application introuvable).' });
+  if (info.mode !== 'relay') return json(res, 400, { error: 'Ce manager utilise sa propre adresse de redirection : la connexion passe par sa page de connexion.' });
+  let body;
+  try { body = await readJson(req, 4096); } catch (e) { return json(res, e.status || 400, { error: e.message || 'Demande invalide.' }); }
+  const code = String(body.code || '');
+  const verifier = String(body.verifier || '');
+  if (!/^[A-Za-z0-9._~-]{10,200}$/.test(code) || !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) {
+    return json(res, 400, { error: 'Connexion expirée, recommence.' });
+  }
+  let tokRes;
+  let tokJson = {};
+  try {
+    const form = new URLSearchParams({
+      client_id: info.appId,
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: info.redirectUri,
+      code_verifier: verifier,
+    });
+    if (s.clientSecret) form.set('client_secret', s.clientSecret);
+    tokRes = await fetch(`${API}/oauth2/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: form,
+    });
+    tokJson = await tokRes.json().catch(() => ({}));
+  } catch (e) {
+    return json(res, 502, { error: `Impossible de contacter Discord : ${e.message}` });
+  }
+  if (!tokRes.ok || !tokJson.access_token) {
+    console.warn('[web] échange OAuth2 appli refusé :', tokJson.error || tokRes.status);
+    return json(res, 400, { error: explainOAuth(tokJson) });
+  }
+  let me = {};
+  try {
+    const meRes = await fetch(`${API}/users/@me`, { headers: { Authorization: `Bearer ${tokJson.access_token}` } });
+    me = await meRes.json().catch(() => ({}));
+  } catch {}
+  if (!me.id) return json(res, 400, { error: 'Profil illisible : impossible de lire le profil Discord.' });
+  const pubMe = toPublicUser(me);
+  knownUsers.set(String(me.id), { at: Date.now(), user: pubMe });
+  logAudit({ id: pubMe.id, name: pubMe.globalName || pubMe.username || pubMe.id }, 'login', "Connexion à l'appli via Discord");
+  return json(res, 200, { token: signSession(me.id, APP_SESSION_DAYS) });
+}
+
 function handleLogin(req, res, url) {
   const s = settings();
   const app = url.searchParams.has('app') ? appLogin(url.searchParams) : undefined;
@@ -1511,6 +1563,8 @@ async function handle(req, res) {
     const session = appSession(await readJson(req, 4096));
     return session ? json(res, 200, session) : json(res, 400, { error: 'Connexion expirée, recommence.' });
   }
+  // Connexion de l'appli iOS : Discord directement, relais GitHub, puis échange du code ici.
+  if (method === 'POST' && pathname === '/api/app/discord') return await appDiscordSession(req, res);
   // Sans connexion : l'appli se met à jour même quand la session est finie. L'installateur ne contient aucun secret.
   if (method === 'GET' && (pathname === '/api/app/version' || pathname === '/api/app/installer')) {
     const last = await require('./appupdate').latest();
