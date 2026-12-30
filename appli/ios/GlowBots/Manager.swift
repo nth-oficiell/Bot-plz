@@ -39,6 +39,8 @@ struct SharedFile: Identifiable {
 struct UpdateOffer: Equatable {
     let version: String
     let sha256: String
+    /// Lien d'installation directe (itms-services) présent quand l'IPA est déjà signé.
+    let install: String?
 }
 
 struct ToastInfo: Identifiable, Equatable {
@@ -590,15 +592,17 @@ final class Manager: ObservableObject {
             let v = try await send("GET", "/api/app/ios/version", nil, auth: false, timeout: 20)
             let ver = jstr(v["version"])
             let sha = jstr(v["sha256"])
+            let link = jstr(v["install"])
             if !ver.isEmpty, sha.count == 64, isNewer(ver, than: AppInfo.version) {
-                let offer = UpdateOffer(version: ver, sha256: sha)
+                let offer = UpdateOffer(version: ver, sha256: sha, install: link.isEmpty ? nil : link)
                 if updateOffer != offer {
                     updateOffer = offer
                     updateFile = nil
                     updateNote = ""
                 }
                 if !silent { toast("La version \(ver) est disponible.") }
-                await prepareUpdate(offer)
+                // Avec un lien d'installation signé, iOS installe directement : inutile de télécharger l'IPA.
+                if offer.install == nil { await prepareUpdate(offer) }
             } else {
                 updateOffer = nil
                 updateFile = nil
@@ -662,8 +666,17 @@ final class Manager: ObservableObject {
         }
     }
 
-    /// Toucher le bandeau de mise à jour : installe si le fichier est prêt, sinon (re)télécharge.
+    /// Toucher le bandeau de mise à jour : ouvre l'installation iOS si le lien signé est prêt,
+    /// sinon partage le fichier téléchargé, sinon (re)télécharge.
     func openUpdate() {
+        if let offer = updateOffer, let link = offer.install, let url = URL(string: link) {
+            UIApplication.shared.open(url) { ok in
+                if !ok {
+                    Task { @MainActor in self.toast("Impossible d’ouvrir l’installation sur cet iPhone.", bad: true) }
+                }
+            }
+            return
+        }
         if let f = updateFile {
             shareFile = SharedFile(url: f)
             return

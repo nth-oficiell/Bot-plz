@@ -685,11 +685,14 @@ struct AppSettingsPage: View {
                     VStack(alignment: .leading, spacing: 11) {
                         KeyValue(key: "Version installée", value: "Glow Bots \(AppInfo.version) · iOS")
                         if let u = manager.updateOffer {
-                            Text(manager.updateFile != nil ? "La version \(u.version) est prête sur ton iPhone." : "La version \(u.version) est disponible sur ton manager.")
+                            let direct = u.install != nil
+                            Text(direct || manager.updateFile != nil ? "La version \(u.version) est prête." : "La version \(u.version) est disponible sur ton manager.")
                                 .font(Theme.font(14.5, .semibold))
                                 .foregroundColor(Theme.text)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Text("L’appli télécharge toute seule le nouveau fichier GlowBots.ipa depuis le manager et vérifie qu’il est intact (empreinte SHA-256). iOS ne laisse pas une appli se remplacer elle-même : touche le bouton, choisis « Ouvrir avec… » puis l’outil qui signe l’appli avec ton certificat, et installe la nouvelle version.")
+                            Text(direct
+                                 ? "La nouvelle version est déjà signée avec ton certificat. Touche le bouton : iOS demande de confirmer, puis il l’installe et remplace l’ancienne. Si l’appli ne s’ouvre pas, fais confiance au certificat dans Réglages > Général > VPN et gestion de l’appareil."
+                                 : "L’appli télécharge toute seule le nouveau fichier GlowBots.ipa depuis le manager et vérifie qu’il est intact (empreinte SHA-256). iOS ne laisse pas une appli se remplacer elle-même : touche le bouton, choisis « Ouvrir avec… » puis l’outil qui signe l’appli avec ton certificat, et installe la nouvelle version.")
                                 .font(Theme.font(13, .regular))
                                 .foregroundColor(Theme.muted)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -699,15 +702,19 @@ struct AppSettingsPage: View {
                                     .foregroundColor(Theme.danger)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
-                            Button(manager.downloading ? (manager.downloadingText.isEmpty ? "Téléchargement…" : manager.downloadingText) : manager.updateFile != nil ? "Installer la version \(u.version)" : "Télécharger la version \(u.version)") {
-                                Task { await manager.downloadUpdate() }
+                            Button(direct ? "Installer la version \(u.version)" : manager.downloading ? (manager.downloadingText.isEmpty ? "Téléchargement…" : manager.downloadingText) : manager.updateFile != nil ? "Installer la version \(u.version)" : "Télécharger la version \(u.version)") {
+                                if direct {
+                                    manager.openUpdate()
+                                } else {
+                                    Task { await manager.downloadUpdate() }
+                                }
                             }
                             .buttonStyle(PrimaryButtonStyle())
                             .frame(maxWidth: .infinity)
-                            .disabled(manager.downloading)
-                            .opacity(manager.downloading ? 0.6 : 1)
+                            .disabled(!direct && manager.downloading)
+                            .opacity(!direct && manager.downloading ? 0.6 : 1)
                         } else {
-                            Text("L’appli cherche toute seule une version plus récente sur ton manager au lancement, en revenant dans l’appli et toutes les 30 minutes. Elle la télécharge dès qu’il y en a une.")
+                            Text("L’appli cherche toute seule une version plus récente sur ton manager au lancement, en revenant dans l’appli et toutes les 30 minutes. Elle la télécharge dès qu’il y en a une, ou l’installe directement si elle est déjà signée.")
                                 .font(Theme.font(13, .regular))
                                 .foregroundColor(Theme.muted)
                                 .fixedSize(horizontal: false, vertical: true)

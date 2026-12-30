@@ -134,14 +134,15 @@ struct HomePage: View {
     }
 
     private func updateBanner(_ u: UpdateOffer) -> some View {
-        Button { manager.openUpdate() } label: {
+        let ready = u.install != nil || manager.updateFile != nil
+        return Button { manager.openUpdate() } label: {
             Card {
                 HStack(spacing: 11) {
-                    Image(systemName: manager.updateFile != nil ? "arrow.down.circle.fill" : "arrow.down.circle")
+                    Image(systemName: ready ? "arrow.down.circle.fill" : "arrow.down.circle")
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundColor(Theme.accent)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(manager.updateFile != nil ? "Mise à jour \(u.version) prête" : "Mise à jour \(u.version) disponible")
+                        Text(ready ? "Mise à jour \(u.version) prête" : "Mise à jour \(u.version) disponible")
                             .font(Theme.font(14.5, .semibold))
                             .foregroundColor(Theme.text)
                         Text(updateBannerText)
@@ -150,7 +151,7 @@ struct HomePage: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: manager.updateFile != nil ? "square.and.arrow.up" : "chevron.right").foregroundColor(Theme.muted)
+                    Image(systemName: ready ? "square.and.arrow.down" : "chevron.right").foregroundColor(Theme.muted)
                 }
             }
         }
@@ -158,6 +159,7 @@ struct HomePage: View {
     }
 
     private var updateBannerText: String {
+        if let u = manager.updateOffer, u.install != nil { return "Touche pour installer : iOS demande de confirmer." }
         if manager.downloading { return manager.downloadingText.isEmpty ? "Téléchargement de la mise à jour…" : manager.downloadingText }
         if manager.updateFile != nil { return "Touche pour installer : iOS demande de signer le fichier avec ton outil." }
         if !manager.updateNote.isEmpty { return "Téléchargement impossible. Touche pour réessayer." }

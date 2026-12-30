@@ -26,7 +26,10 @@ function check(text, bytes) {
   const ok = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v.version) && /^[0-9a-f]{64}$/.test(v.sha256)
     && crypto.createHash('sha256').update(bytes).digest('hex') === v.sha256;
   if (!ok) throw new Error('version.json ne correspond pas à GlowBots.ipa');
-  return { version: v.version, sha256: v.sha256, size: bytes.length };
+  const info = { version: v.version, sha256: v.sha256, size: bytes.length };
+  // Lien d'installation directe sur l'iPhone, ajouté par le workflow quand l'IPA est signé.
+  if (typeof v.install === 'string' && /^itms-services:\/\/\S*url=https:\/\//.test(v.install)) info.install = v.install;
+  return info;
 }
 
 // Copie gardée dans data/ (dernière version lue sur GitHub).
@@ -41,7 +44,7 @@ function saveDisk(info, bytes) {
     fs.mkdirSync(CACHE_DIR, { recursive: true });
     fs.writeFileSync(`${CACHE_IPA}.tmp`, bytes);
     fs.renameSync(`${CACHE_IPA}.tmp`, CACHE_IPA);
-    fs.writeFileSync(`${CACHE_JSON}.tmp`, JSON.stringify({ version: info.version, sha256: info.sha256 }));
+    fs.writeFileSync(`${CACHE_JSON}.tmp`, JSON.stringify({ version: info.version, sha256: info.sha256, install: info.install }));
     fs.renameSync(`${CACHE_JSON}.tmp`, CACHE_JSON);
   } catch (e) {
     console.warn('[ios] copie de la mise à jour non enregistrée :', e.message);

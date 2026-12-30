@@ -37,9 +37,12 @@ intégrée (`http://195.123.189.238:25646`, la même que sur PC) et ne se change
 - Mise à jour : le manager sert `/api/app/ios/version` et `/api/app/ios/ipa` (lus dans la branche
   `ios-build`, dossier `dist/`, par `utils/iosupdate.js`, avec une copie dans `data/` si GitHub ne répond
   pas). L'appli cherche toute seule une version plus récente au lancement, en revenant dans l'appli et
-  toutes les 30 minutes, puis télécharge l'IPA et vérifie son empreinte SHA-256. Le bandeau de l'accueil
-  (ou le bouton des réglages) ouvre le partage iOS pour signer l'IPA avec son certificat et l'installer
-  (Sideloadly, ESign, Feather, AltStore, Xcode…). iOS n'autorise pas une installation silencieuse.
+  toutes les 30 minutes, puis vérifie l'empreinte SHA-256. Si le workflow a signé l'IPA (secrets
+  `IOS_P12`, `IOS_P12_PASSWORD`, `IOS_PROFILE`), `version.json` contient aussi un lien d'installation
+  directe (`itms-services`) : le bandeau de l'accueil et le bouton des réglages ouvrent l'installation
+  iOS, qui demande de confirmer et remplace l'ancienne version. Sinon l'appli télécharge l'IPA et le
+  bandeau ouvre le partage iOS pour signer avec son certificat et l'installer (Sideloadly, ESign,
+  Feather, AltStore, Xcode…). iOS n'autorise pas une installation silencieuse.
 
 ## Fichiers
 
@@ -58,8 +61,8 @@ intégrée (`http://195.123.189.238:25646`, la même que sur PC) et ne se change
   ventes, blacklist, tickets, compte, réglages de l'appli.
 - `GlowBots/PageMessages.swift`, `PageFiles.swift`, `PageManager.swift`, `PageTeam.swift` : Messages,
   Fichiers, Manager, Équipe.
-- `GlowBots/PanelAddress.swift` : adresse par défaut et nettoyage de l'adresse.
-- `GlowBots/Info.plist` : identifiant `fr.glowbots.app`, version 2.1.4 (build 7), iOS 16 minimum, HTTP
+- `GlowBots/PanelAddress.swift` : adresse par défaut du manager (fixe).
+- `GlowBots/Info.plist` : identifiant `fr.glowbots.app`, version 2.1.5 (build 8), iOS 16 minimum, HTTP
   autorisé (`NSAllowsArbitraryLoads` seul ; les managers sont souvent en `http://IP:port`).
 
 ## Construire l'IPA
@@ -70,10 +73,34 @@ signé**.
 
 Sur GitHub : le workflow `.github/workflows/ios.yml` fait la même chose à chaque changement dans
 `appli/ios/` et dépose l'IPA en artifact (`GlowBots-ios`) et dans la branche `ios-build` (journal, statut,
-`GlowBots.ipa`, et `dist/version.json` + `dist/GlowBots.ipa` pour la mise à jour depuis le manager).
+`GlowBots.ipa`, `dist/version.json` + `dist/GlowBots.ipa` pour la mise à jour depuis le manager). Si le
+certificat est dans les secrets GitHub (voir « Signer »), il signe l'IPA, ajoute un lien `install`
+(`itms-services`) dans `dist/version.json`, et publie `manifest.plist`, `install.html` et les icônes
+pour l'installation par lien.
 
 ## Signer
 
-L'IPA n'est pas signé : signe-le avec ton certificat (Sideloadly, ESign, Feather, AltStore, Xcode…).
-L'identifiant est `fr.glowbots.app` ; avec un profil de provisionnement lié à un autre identifiant,
-change-le au moment de signer.
+Sans certificat, l'IPA reste non signé : signe-le avec ton certificat (Sideloadly, ESign, Feather,
+AltStore, Xcode…). L'identifiant est `fr.glowbots.app` ; avec un profil de provisionnement lié à un
+autre identifiant, change-le au moment de signer.
+
+Pour que GitHub signe tout seul (`appli/ios/signer.sh`), ajoute ces secrets dans GitHub :
+Settings → Secrets and variables → Actions (jamais dans le dépôt) :
+
+- `IOS_P12` : le certificat `.p12` (avec sa clé privée) encodé en base64 ;
+- `IOS_P12_PASSWORD` : son mot de passe ;
+- `IOS_PROFILE` : le profil `.mobileprovision` encodé en base64 ;
+- `IOS_TEAM_ID` (facultatif) : l'équipe attendue, pour refuser un autre certificat.
+
+Le profil doit être **entreprise** (In-House, `ProvisionsAllDevices`) ou **Ad Hoc** (avec les iPhone
+enregistrés). Un profil de développement ou App Store est refusé : Apple n'autorise pas l'installation
+par lien avec. Si le profil impose un autre identifiant d'appli que `fr.glowbots.app`, `signer.sh` le
+reprend dans `Info.plist` (et l'écrit dans `bundle-id.txt` pour `manifest.plist`). Si le profil est
+expiré, le build échoue avec le message dans `journal.txt`.
+
+L'installation par lien demande aussi un hébergement HTTPS : activer GitHub Pages sur le dépôt
+(Settings → Pages → Source : branche `ios-build`, dossier `/`). Le site sert alors
+`https://nth-oficiell.github.io/Bot-plz/install.html` (bouton « Installer Glow Bots »),
+`manifest.plist` et `GlowBots.ipa`. Avec un certificat entreprise, faire confiance au certificat dans
+Réglages → Général → VPN et gestion de l'appareil au premier lancement. Un profil Ad Hoc ou entreprise
+expire (souvent 1 an) et se renouvelle.

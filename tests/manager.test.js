@@ -386,6 +386,12 @@ test('la version de l’appli iOS n’est servie que si l’IPA correspond à so
   assert.deepEqual(ios.check(JSON.stringify({ version: '2.0.0', sha256: sha }), bytes), { version: '2.0.0', sha256: sha, size: bytes.length });
   assert.throws(() => ios.check(JSON.stringify({ version: '2.0.0', sha256: '0'.repeat(64) }), bytes), /ne correspond pas/);
   assert.throws(() => ios.check(JSON.stringify({ version: 'deux', sha256: sha }), bytes), /ne correspond pas/);
+  // Lien d'installation directe (IPA signé) : gardé seulement s'il vise un fichier https, jamais autre chose.
+  const lien = 'itms-services://?action=download-manifest&url=https://nth-oficiell.github.io/Bot-plz/manifest.plist';
+  assert.deepEqual(ios.check(JSON.stringify({ version: '2.0.0', sha256: sha, install: lien }), bytes),
+    { version: '2.0.0', sha256: sha, size: bytes.length, install: lien });
+  assert.equal(ios.check(JSON.stringify({ version: '2.0.0', sha256: sha, install: 'itms-services://?url=http://pirate' }), bytes).install, undefined);
+  assert.equal(ios.check(JSON.stringify({ version: '2.0.0', sha256: sha, install: 'javascript:alert(1)' }), bytes).install, undefined);
 });
 
 test('l’appli iOS lit la version et l’IPA sur le manager, sans connexion', async t => {
