@@ -687,6 +687,7 @@ final class AppLogin {
     private var done = false
     private weak var safari: SFSafariViewController?
     private var timeoutItem: DispatchWorkItem?
+    private var navigationLine = ""
 
     private init(panel: String, state: String, nonce: String, verifier: String, relayMode: Bool, finish: @escaping @MainActor (Result<String, APIError>) -> Void) {
         self.panel = panel
@@ -814,41 +815,64 @@ final class AppLogin {
                 let client = accept(self.fd, nil, nil)
                 if client < 0 { continue }
                 let line = Self.readRequest(client)
-                let params = Self.query(from: line)
-                let failed = params["error"] != nil
-                let code = failed ? nil : Self.code(from: line, state: self.state, nonce: self.nonce)
-                let loginReturn = params["code"] != nil || failed
-                let bareRoot = params.isEmpty && Self.path(from: line) == "/"
-                let html: String
-                if code != nil {
-                    html = Self.okPage
-                } else if failed {
-                    html = Self.failPage
-                } else if loginReturn || bareRoot {
-                    html = Self.badPage
-                } else {
-                    html = Self.idlePage
-                }
-                Self.reply(client, html: html)
+                let finished = self.handleRequest(line, client: client)
                 close(client)
-                if let code = code {
-                    self.take(code: code)
-                    return
-                }
-                if failed {
-                    self.takeError("La connexion Discord a échoué ou a été refusée dans le navigateur.", line: line)
-                    return
-                }
-                if loginReturn {
-                    self.takeError("Le retour de Discord n’a pas pu être vérifié. Recommence.", line: line)
-                    return
-                }
-                if bareRoot {
-                    self.takeError("Le retour de Discord est arrivé sans code. Recommence.", line: line)
-                    return
-                }
+                if finished { return }
             }
         }
+    }
+
+    // Traite une requête reçue sur 127.0.0.1. Rend true quand la connexion est finie (code reçu ou erreur).
+    private func handleRequest(_ line: String, client: Int32) -> Bool {
+        let params = Self.query(from: line)
+        let path = Self.path(from: line)
+        let failed = params["error"] != nil
+        let hasCode = params["code"] != nil
+        if path == "/__glow" {
+            // Retour envoyé par la page du navigateur : elle relit location.search, donc le code arrive
+            // même si la requête d’arrivée ne contenait pas les paramètres (proxy, découpage…).
+            let shown = line.isEmpty ? "(vide)" : String(line.prefix(300))
+            let initial = navigationLine.isEmpty ? "(aucune)" : String(navigationLine.prefix(300))
+            let detail = "Requête de la page : \(shown)\nRequête d’arrivée : \(initial)\nState attendu : \(state)\nAdresse du manager : \(panel)"
+            if let code = failed ? nil : Self.code(from: line, state: state, nonce: nonce) {
+                Self.reply(client, html: Self.okPage)
+                take(code: code)
+                return true
+            }
+            if failed {
+                Self.reply(client, html: Self.failPage)
+                takeError("La connexion Discord a échoué ou a été refusée dans le navigateur.", detail: detail)
+                return true
+            }
+            Self.reply(client, html: Self.badPage)
+            takeError("Le retour de Discord est arrivé sans code valide. Recommence.", detail: detail)
+            return true
+        }
+        if failed || hasCode || path == "/" {
+            if let code = failed ? nil : Self.code(from: line, state: state, nonce: nonce) {
+                Self.reply(client, html: Self.okPage)
+                take(code: code)
+                return true
+            }
+            if failed {
+                Self.reply(client, html: Self.failPage)
+                takeError("La connexion Discord a échoué ou a été refusée dans le navigateur.", line: line)
+                return true
+            }
+            if hasCode {
+                Self.reply(client, html: Self.badPage)
+                takeError("Le retour de Discord n’a pas pu être vérifié. Recommence.", line: line)
+                return true
+            }
+            // Requête vers « / » sans code lisible : on rend une page qui renvoie l’adresse complète
+            // affichée par le navigateur (location.search) sur /__glow, puis on traite ce retour.
+            navigationLine = line
+            Self.reply(client, html: Self.forwardPage)
+            return false
+        }
+        // Autre chemin (favicon, icônes…) : ce n’est pas le retour de connexion.
+        Self.reply(client, html: Self.idlePage)
+        return false
     }
 
     // Lit la requête HTTP jusqu’à la fin de sa première ligne, même si elle arrive en plusieurs morceaux.
@@ -871,8 +895,8 @@ final class AppLogin {
 
     private static func firstLineEnd(_ bytes: [UInt8]) -> Int? {
         var i = 0
-        while i + 1 < bytes.count {
-            if bytes[i] == 13 && bytes[i + 1] == 10 { return i }
+        while i < bytes.count {
+            if bytes[i] == 10 { return i > 0 && bytes[i - 1] == 13 ? i - 1 : i }
             i += 1
         }
         return nil
@@ -888,7 +912,8 @@ final class AppLogin {
     // Paramètres de la requête (« GET /?code=…&state=… HTTP/1.1 »), y compris si le téléphone
     // passe par un proxy et envoie la forme absolue (« GET http://127.0.0.1:port/?… »).
     static func query(from line: String) -> [String: String] {
-        let parts = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
+        let first = line.components(separatedBy: CharacterSet.newlines).first ?? line
+        let parts = first.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
         guard parts.count >= 2, parts[0].uppercased() == "GET" else { return [:] }
         let target = String(parts[1])
         guard let q = target.firstIndex(of: "?") else { return [:] }
@@ -904,7 +929,8 @@ final class AppLogin {
     }
 
     static func path(from line: String) -> String {
-        let parts = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
+        let first = line.components(separatedBy: CharacterSet.newlines).first ?? line
+        let parts = first.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
         guard parts.count >= 2 else { return "" }
         var target = String(parts[1])
         if let q = target.firstIndex(of: "?") { target = String(target[..<q]) }
@@ -944,13 +970,16 @@ final class AppLogin {
     }
 
     private func takeError(_ message: String, line: String) {
+        let shown = line.isEmpty ? "(vide)" : String(line.prefix(300))
+        takeError(message, detail: "Réponse reçue sur 127.0.0.1 : \(shown)\nState attendu : \(self.state)\nAdresse du manager : \(self.panel)")
+    }
+
+    private func takeError(_ message: String, detail: String) {
         DispatchQueue.main.async {
             guard !self.done else { return }
             self.done = true
             self.timeoutItem?.cancel()
             self.safari?.dismiss(animated: true)
-            let shown = line.isEmpty ? "(vide)" : String(line.prefix(300))
-            let detail = "Réponse reçue sur 127.0.0.1 : \(shown)\nState attendu : \(self.state)\nAdresse du manager : \(self.panel)"
             self.deliver(.failure(APIError(message, detail: detail)))
         }
     }
@@ -1029,6 +1058,9 @@ final class AppLogin {
     static let failPage = "<!doctype html><html lang=\"fr\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Glow Bots</title><body style=\"\(pageStyle)\"><div><div style=\"font-size:44px\">⚠️</div><h1 style=\"font-size:22px\">La connexion n’a pas marché</h1><p style=\"color:#a3a3b0\">Reviens dans l’appli Glow Bots et réessaie.</p></div></body></html>"
 
     static let idlePage = "<!doctype html><html lang=\"fr\"><meta charset=\"utf-8\"><title>Glow Bots</title><body style=\"\(pageStyle)\"><p style=\"color:#a3a3b0\">Rien ici.</p></body></html>"
+
+    // Page de retour : elle relit l’adresse complète du navigateur et l’envoie à l’appli sur /__glow.
+    static let forwardPage = "<!doctype html><html lang=\"fr\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Glow Bots</title><body style=\"\(pageStyle)\"><div><h1 style=\"font-size:22px\">Retour de Discord</h1><p id=\"m\" style=\"color:#a3a3b0\">Vérification de la connexion…</p></div><script>(function(){var q=location.search||'';var m=document.getElementById('m');function say(t){m.textContent=t;}function ko(){say('Retour incomplet. Reviens dans l’appli Glow Bots et relance la connexion.');}try{fetch('/__glow'+q,{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){if(t.indexOf('Connexion réussie')>=0)say('Connexion réussie. Tu peux revenir dans l’appli Glow Bots.');else if(t.indexOf('n’a pas marché')>=0)say('La connexion n’a pas marché. Reviens dans l’appli Glow Bots et réessaie.');else ko();}).catch(ko);}catch(e){ko();}})();</script></body></html>"
 
     static let badPage = "<!doctype html><html lang=\"fr\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Glow Bots</title><body style=\"\(pageStyle)\"><div><div style=\"font-size:44px\">⚠️</div><h1 style=\"font-size:22px\">Retour incomplet</h1><p style=\"color:#a3a3b0\">Retourne dans l’appli Glow Bots et relance la connexion.</p></div></body></html>"
 }

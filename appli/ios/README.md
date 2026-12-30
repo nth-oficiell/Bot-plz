@@ -10,7 +10,10 @@ intégrée (`http://195.123.189.238:25646`, la même que sur PC), et se change s
   de relais (`https://nth-oficiell.github.io/glow-oauth/oauth.html`, `info.redirectUri` de `/api/state`),
   qui renvoie le code à l'appli sur `127.0.0.1:<port>` (flux PKCE). L'appli envoie le code et sa preuve
   PKCE sur `POST /api/app/discord` : le manager échange le code avec Discord et rend une session de
-  30 jours gardée dans le trousseau (Keychain). Si le manager a sa propre adresse de redirection
+  30 jours gardée dans le trousseau (Keychain). Si la requête d'arrivée sur `127.0.0.1` ne contient
+  pas le code (proxy, découpage…), l'appli rend une page qui relit l'adresse complète affichée par le
+  navigateur (`location.search`) et l'envoie sur `/__glow` ; le code est ensuite traité de la même façon.
+  Si le manager a sa propre adresse de redirection
   (`info.mode` différent de `relay`), l'appli passe par sa page de connexion (`/auth/login`) et
   `POST /api/app/session`, comme l'appli PC.
 - Pages natives : Accueil (tuiles, à surveiller, maintenance, dernières actions), Bots (actions groupées,
@@ -56,7 +59,7 @@ intégrée (`http://195.123.189.238:25646`, la même que sur PC), et se change s
 - `GlowBots/PageMessages.swift`, `PageFiles.swift`, `PageManager.swift`, `PageTeam.swift` : Messages,
   Fichiers, Manager, Équipe.
 - `GlowBots/PanelAddress.swift` : adresse par défaut et nettoyage de l'adresse.
-- `GlowBots/Info.plist` : identifiant `fr.glowbots.app`, version 2.1.2 (build 5), iOS 16 minimum, HTTP
+- `GlowBots/Info.plist` : identifiant `fr.glowbots.app`, version 2.1.3 (build 6), iOS 16 minimum, HTTP
   autorisé (`NSAllowsArbitraryLoads` seul ; les managers sont souvent en `http://IP:port`).
 
 ## Construire l'IPA
