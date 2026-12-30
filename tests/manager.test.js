@@ -471,3 +471,35 @@ test('l’appli iOS se connecte à Discord directement, avec le relais GitHub et
   assert.equal(direct.status, 400);
   assert.match((await direct.json()).error, /page de connexion/);
 });
+
+test('un seul port public : le panneau web le garde et le callback OAuth2 Restore passe par lui', async t => {
+  const dir = copieManager();
+  fs.mkdirSync(path.join(dir, 'data'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'data/web.json'), JSON.stringify({ secret: 'a'.repeat(64) }));
+  const port = await new Promise(ok => { const s = require('net').createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+  const wp = require(path.join(dir, 'utils/webpanel.js'));
+  const client = { application: { id: '123456789012345678' }, user: { id: '9', tag: 'M#1', displayAvatarURL: () => '' }, users: { fetch: async id => ({ id, username: 'u' + id, displayAvatarURL: () => '' }), cache: new Collection() }, guilds: { cache: new Collection() }, channels: { cache: new Collection() }, on() {}, ws: { ping: 1 }, isReady: () => true };
+  await wp.start(client, { port });
+  const bot = copieBot('OAuth2 Restore', { clientSecret: 'secret-de-test', subId: '7' }, dir);
+  const ancien = process.env.SERVER_PORT;
+  process.env.SERVER_PORT = String(port);
+  const oweb = require(path.join(bot, 'src/web.js'));
+  const sub = { id: 7, product: 'OAuth2 Restore' };
+  const base = 'http://127.0.0.1:' + port;
+  t.after(async () => {
+    try { await oweb.stop(sub); } catch {}
+    if (ancien === undefined) delete process.env.SERVER_PORT; else process.env.SERVER_PORT = ancien;
+    await wp.stop();
+  });
+  const serveur = await oweb.ensure(sub, { user: { id: '123456789012345678' }, guilds: { cache: new Collection() } });
+  assert.deepEqual(serveur, { ok: true, port }, 'le callback rejoint le port du panneau au lieu de le prendre');
+  const etat = await fetch(base + '/api/state');
+  assert.equal(etat.status, 200);
+  assert.equal((await etat.json()).info.appId, '123456789012345678');
+  const cb = await fetch(base + '/callback/7?code=x&state=y');
+  assert.equal(cb.status, 400);
+  assert.match(await cb.text(), /Lien invalide/);
+  await oweb.stop(sub);
+  assert.equal((await fetch(base + '/api/state')).status, 200);
+  assert.equal((await fetch(base + '/callback/7')).status, 404);
+});

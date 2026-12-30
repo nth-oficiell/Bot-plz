@@ -73,6 +73,24 @@ let auditCache = null;
 let ownerOverride = null; // utilisé uniquement par les tests
 const states = new Map();
 const knownUsers = new Map();
+// Routes d'autres modules du manager servies sur le port du panneau (ex. callback OAuth2 Restore).
+// Sur un hébergeur qui ne donne qu'un port public (SERVER_PORT), le panneau le garde et ces routes passent par lui.
+const extraRoutes = new Map();
+function publishRoutes() {
+  globalThis.__glowPanelRoutes = {
+    port: serverInfo?.port || 0,
+    add(pathname, handler) {
+      if (typeof handler !== 'function') return false;
+      const p = String(pathname || '');
+      if (!/^\/[A-Za-z0-9._~/-]+$/.test(p) || p.includes('..') || p.includes('//')) return false;
+      if (p === '/' || p.startsWith('/api/') || p.startsWith('/auth/') || p === '/statut' || p === '/status') return false;
+      if (extraRoutes.has(p)) return false;
+      extraRoutes.set(p, handler);
+      return true;
+    },
+    remove(pathname) { return extraRoutes.delete(String(pathname || '')); },
+  };
+}
 
 // ------------------------------- utilitaires -------------------------------
 
@@ -1554,6 +1572,7 @@ async function handle(req, res) {
     return redirect(res, '/');
   }
   if (method === 'GET' && (pathname === '/statut' || pathname === '/status')) return html(res, 200, statusPage());
+  if (method === 'GET' && extraRoutes.has(pathname)) return await extraRoutes.get(pathname)(req, res, url);
   if (!pathname.startsWith('/api/')) {
     if (method === 'GET') return serveStatic(res, pathname);
     return json(res, 405, { error: 'Méthode non autorisée.' });
@@ -2096,7 +2115,11 @@ async function start(client, options = {}) {
     console.log('[web] Panneau web désactivé (webPanel.enabled = false).');
     return null;
   }
-  if (server) return serverInfo;
+  if (server) {
+    // Le panneau démarre avant la connexion Discord : on revérifie la configuration une fois le client prêt.
+    if (clientRef?.isReady?.() && !configInfo(settings()).ok) console.warn('[web] Connexion Discord non configurée : ajoute WEB_CLIENT_SECRET (ou webPanel.clientSecret) pour activer le bouton de connexion.');
+    return serverInfo;
+  }
   watchAvatars();
 
   const forced = Number.isInteger(options.port) ? options.port : null;
@@ -2126,6 +2149,7 @@ async function start(client, options = {}) {
       const port = await listen(instance, candidate);
       server = instance;
       serverInfo = { port };
+      publishRoutes();
       const local = localAddresses().map(ip => `http://${ip}:${port}`);
       console.log(`[web] Panneau web démarré sur le port ${port} : ${local.join(', ') || `http://<ip-serveur>:${port}`}`);
       if (fixed && candidate !== base) {
@@ -2136,7 +2160,7 @@ async function start(client, options = {}) {
         if (ip) console.log(`[web] Depuis Internet : http://${ip}:${port}`);
       }).catch(() => {});
       const info = configInfo(settings());
-      if (!info.ok) console.warn('[web] Connexion Discord non configurée : ajoute WEB_CLIENT_SECRET (ou webPanel.clientSecret) pour activer le bouton de connexion.');
+      if (!info.ok && clientRef?.isReady?.()) console.warn('[web] Connexion Discord non configurée : ajoute WEB_CLIENT_SECRET (ou webPanel.clientSecret) pour activer le bouton de connexion.');
       return serverInfo;
     } catch (e) {
       lastError = e;
@@ -2154,6 +2178,7 @@ function stop() {
     if (!server) return resolve();
     const srv = server;
     server = null;
+    if (globalThis.__glowPanelRoutes && serverInfo && globalThis.__glowPanelRoutes.port === serverInfo.port) globalThis.__glowPanelRoutes = null;
     serverInfo = null;
     try { srv.closeAllConnections?.(); } catch {}
     srv.close(() => resolve());

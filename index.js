@@ -501,10 +501,8 @@ async function main() {
 
   process.on('unhandledRejection', e => { console.error(e); errorlog.record(null, e, 'manager'); });
   process.on('uncaughtException', e => { console.error(e); errorlog.record(null, e, 'manager'); process.exit(1); });
-  // Les bots clients démarrent tout de suite, pendant que le manager se connecte de son côté.
   // La surveillance d'abord : elle garde les lignes de la console pour le site.
   require('./utils/monitor');
-  require('./utils/runner').startAll().catch(e => console.error('[bots]', e));
 
   const intents = await asked;
   const client = new Client({
@@ -524,6 +522,12 @@ async function main() {
     const e = require(`./events/${f}`);
     client[e.once ? 'once' : 'on'](e.name, (...a) => e.execute(...a, client));
   }
+
+  // Le panneau web démarre avant les bots : sur un hébergeur qui ne donne qu'un port public
+  // (SERVER_PORT), il le prend le premier et les callbacks OAuth2 Restore passent par lui.
+  try { await require('./utils/webpanel').start(client); } catch (e) { console.error('[web]', e.message); }
+  // Les bots clients démarrent maintenant, pendant que le manager se connecte de son côté.
+  require('./utils/runner').startAll().catch(e => console.error('[bots]', e));
 
   client.on('error', e => { console.error('[manager]', e); errorlog.record(null, e, 'client'); });
   client.login(config.token);
