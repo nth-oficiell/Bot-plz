@@ -668,7 +668,7 @@ final class Manager: ObservableObject {
             shareFile = SharedFile(url: f)
             return
         }
-        if let o = updateOffer, !downloading {
+        if updateOffer != nil, !downloading {
             Task { await downloadUpdate() }
         }
     }
