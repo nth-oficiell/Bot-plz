@@ -503,3 +503,53 @@ test('un seul port public : le panneau web le garde et le callback OAuth2 Restor
   assert.equal((await fetch(base + '/api/state')).status, 200);
   assert.equal((await fetch(base + '/callback/7')).status, 404);
 });
+
+test('la mise à jour iOS se lit sur la branche ios-build, réessaie vite et reste servie sans GitHub', async t => {
+  const dir = copieManager();
+  const fake = Buffer.from('PK-faux-ipa-ios');
+  const sha = require('crypto').createHash('sha256').update(fake).digest('hex');
+  fs.writeFileSync(path.join(dir, 'utils/repofiles.js'), [
+    "module.exports = { BRANCH: 'main', ghGet: async endpoint => {",
+    "  const g = globalThis.__iosGh; g.appels++;",
+    "  if (g.panne) throw Object.assign(new Error('HTTP 502'), { status: 502 });",
+    "  if (endpoint === '/contents/dist?ref=ios-build') return [{ name: 'version.json', sha: 'b1' }, { name: 'GlowBots.ipa', sha: 'b2' }];",
+    "  if (endpoint === '/git/blobs/b1') return { content: g.json, encoding: 'base64' };",
+    "  if (endpoint === '/git/blobs/b2') return { content: g.ipa, encoding: 'base64' };",
+    "  throw new Error('adresse inconnue : ' + endpoint);",
+    "} };",
+  ].join('\n'));
+  const vraiNow = Date.now, vraiWarn = console.warn;
+  let maintenant = vraiNow();
+  Date.now = () => maintenant;
+  console.warn = () => {};
+  globalThis.__iosGh = { appels: 0, panne: true, json: Buffer.from(JSON.stringify({ version: '9.9.9', sha256: sha })).toString('base64'), ipa: fake.toString('base64') };
+  t.after(() => { Date.now = vraiNow; console.warn = vraiWarn; delete globalThis.__iosGh; });
+  const ios = require(path.join(dir, 'utils/iosupdate.js'));
+  assert.equal(await ios.latest(), null, 'GitHub en panne : aucune version');
+  globalThis.__iosGh.panne = false;
+  assert.equal(globalThis.__iosGh.appels, 1);
+  maintenant += 5000;
+  assert.equal(await ios.latest(), null, 'pas de nouvel essai à chaque demande');
+  assert.equal(globalThis.__iosGh.appels, 1);
+  maintenant += 30000;
+  const v = await ios.latest();
+  assert.deepEqual(v.info, { version: '9.9.9', sha256: sha, size: fake.length });
+  assert.deepEqual(v.bytes, fake);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'data/ios-update.json'), 'utf8')), { version: '9.9.9', sha256: sha });
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'data/ios-update.ipa')), fake);
+  const appels = globalThis.__iosGh.appels;
+  maintenant += 60000;
+  await ios.latest();
+  assert.equal(globalThis.__iosGh.appels, appels, 'la version est gardée 5 minutes');
+  maintenant += 5 * 60 * 1000;
+  globalThis.__iosGh.panne = true;
+  const garde = await ios.latest();
+  assert.equal(garde.info.version, '9.9.9', 'en cas de panne, la dernière version connue reste servie');
+  assert.deepEqual(garde.bytes, fake);
+  // Manager redémarré (mémoire vide) et GitHub en panne : la copie gardée dans data/ prend le relais.
+  delete require.cache[require.resolve(path.join(dir, 'utils/iosupdate.js'))];
+  const ios2 = require(path.join(dir, 'utils/iosupdate.js'));
+  const disque = await ios2.latest();
+  assert.equal(disque.info.version, '9.9.9');
+  assert.deepEqual(disque.bytes, fake);
+});

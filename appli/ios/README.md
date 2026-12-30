@@ -1,9 +1,8 @@
 # Glow Bots, l'appli iOS
 
 Application iPhone/iPad native (SwiftUI, iOS 16 et plus), indépendante : elle parle uniquement à l'API du
-manager Glow Bots, sans site ni fenêtre web. Elle reprend l'appli PC : l'adresse du manager est déjà
-intégrée (`http://195.123.189.238:25646`, la même que sur PC), et se change seulement dans
-« Réglages de l'appli » ou sur l'écran « Le manager ne répond pas ».
+manager Glow Bots, sans site ni fenêtre web. Elle reprend l'appli PC : l'adresse du manager est
+intégrée (`http://195.123.189.238:25646`, la même que sur PC) et ne se change pas dans l'appli.
 
 - Connexion : « Se connecter avec Discord » ouvre directement Discord dans le navigateur
   (`SFSafariViewController`), sans passer par la page http du manager. Discord revient sur la page GitHub
@@ -36,10 +35,11 @@ intégrée (`http://195.123.189.238:25646`, la même que sur PC), et se change s
   et iOS bloque alors `http://195.123.189.238:25646` (c'était la cause du « Le manager ne répond pas »
   alors que le manager répondait).
 - Mise à jour : le manager sert `/api/app/ios/version` et `/api/app/ios/ipa` (lus dans la branche
-  `ios-build`, dossier `dist/`, par `utils/iosupdate.js`). L'appli compare la version, télécharge l'IPA,
-  vérifie son empreinte SHA-256 puis propose de l'enregistrer ou de l'ouvrir. iOS n'autorise pas une
-  installation silencieuse : il faut signer l'IPA avec son certificat puis l'installer (Sideloadly, ESign,
-  Feather, AltStore, Xcode…).
+  `ios-build`, dossier `dist/`, par `utils/iosupdate.js`, avec une copie dans `data/` si GitHub ne répond
+  pas). L'appli cherche toute seule une version plus récente au lancement, en revenant dans l'appli et
+  toutes les 30 minutes, puis télécharge l'IPA et vérifie son empreinte SHA-256. Le bandeau de l'accueil
+  (ou le bouton des réglages) ouvre le partage iOS pour signer l'IPA avec son certificat et l'installer
+  (Sideloadly, ESign, Feather, AltStore, Xcode…). iOS n'autorise pas une installation silencieuse.
 
 ## Fichiers
 
@@ -59,7 +59,7 @@ intégrée (`http://195.123.189.238:25646`, la même que sur PC), et se change s
 - `GlowBots/PageMessages.swift`, `PageFiles.swift`, `PageManager.swift`, `PageTeam.swift` : Messages,
   Fichiers, Manager, Équipe.
 - `GlowBots/PanelAddress.swift` : adresse par défaut et nettoyage de l'adresse.
-- `GlowBots/Info.plist` : identifiant `fr.glowbots.app`, version 2.1.3 (build 6), iOS 16 minimum, HTTP
+- `GlowBots/Info.plist` : identifiant `fr.glowbots.app`, version 2.1.4 (build 7), iOS 16 minimum, HTTP
   autorisé (`NSAllowsArbitraryLoads` seul ; les managers sont souvent en `http://IP:port`).
 
 ## Construire l'IPA

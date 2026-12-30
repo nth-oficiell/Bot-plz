@@ -75,6 +75,8 @@ final class Manager: ObservableObject {
     @Published var shareFile: SharedFile?
     @Published var toastMessage: ToastInfo?
     @Published var updateOffer: UpdateOffer?
+    @Published var updateFile: URL?
+    @Published var updateNote = ""
     @Published var downloading = false
     @Published var downloadingText = ""
     @Published var pingMs: Int?
@@ -93,17 +95,15 @@ final class Manager: ObservableObject {
     private var loginFlow: AppLogin?
     private var loginSeq = 0
     private var ticker: Task<Void, Never>?
+    private var updateTicker: Task<Void, Never>?
     private var currentView = "overview"
     private var currentBot: Int?
     private var currentTab: String?
     private var checkingUpdate = false
 
     private init() {
-        if let saved = UserDefaults.standard.string(forKey: "panel"), let clean = PanelAddress.clean(saved) {
-            panel = clean
-        } else {
-            panel = PanelAddress.parDefaut
-        }
+        // L'adresse du manager est fixe : elle ne se change pas dans l'appli.
+        panel = PanelAddress.parDefaut
         token = Keychain.read("token") ?? ""
         let cfg = URLSessionConfiguration.default
         cfg.timeoutIntervalForRequest = 20
@@ -181,6 +181,7 @@ final class Manager: ObservableObject {
                 loginDetail = ""
                 gate = .ready
                 startTicker()
+                startUpdateTicker()
                 Task { await self.checkUpdate(silent: true) }
             } else {
                 me = nil
@@ -270,6 +271,8 @@ final class Manager: ObservableObject {
         me = nil
         state = nil
         updateOffer = nil
+        updateFile = nil
+        updateNote = ""
         gate = .loading
         autoTried = true
         path = []
@@ -301,58 +304,7 @@ final class Manager: ObservableObject {
         loginBusy = false
     }
 
-    // MARK: Adresse du manager
-
-    /// Change l'adresse du manager. Renvoie le message d'erreur détaillé, ou nil si c'est bon.
-    func changePanel(_ text: String) async -> String? {
-        guard let clean = PanelAddress.clean(text) else {
-            return "Cette adresse n’est pas bonne. Exemple : 1.2.3.4:3000"
-        }
-        if clean == panel {
-            await boot()
-            return nil
-        }
-        guard let url = URL(string: clean + "/api/state") else {
-            return "Cette adresse n’est pas bonne. Exemple : 1.2.3.4:3000"
-        }
-        var req = URLRequest(url: url)
-        req.timeoutInterval = 12
-        req.cachePolicy = URLRequest.CachePolicy.reloadIgnoringLocalCacheData
-        let start = Date()
-        do {
-            let (data, resp) = try await URLSession.shared.data(for: req)
-            let ms = Int(Date().timeIntervalSince(start) * 1000)
-            let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            let json = (try? JSONSerialization.jsonObject(with: data)) as? JSON ?? [:]
-            guard status == 200, json["brand"] is String else {
-                return "Cette adresse répond, mais ce n’est pas le manager Glow Bots.\n\nGET \(url.absoluteString)\nCode HTTP : \(status) en \(ms) ms\nRéponse : \(snippet(data))"
-            }
-        } catch {
-            let ns = error as NSError
-            var lines = ["GET \(url.absoluteString)", "Échec après \(Int(Date().timeIntervalSince(start) * 1000)) ms", "\(ns.domain) \(ns.code) : \(ns.localizedDescription)"]
-            if let u = ns.userInfo[NSUnderlyingErrorKey] as? NSError {
-                lines.append("Cause : \(u.domain) \(u.code) : \(u.localizedDescription)")
-            }
-            return "Impossible de joindre le manager à cette adresse.\n\n" + lines.joined(separator: "\n")
-        }
-        cancelLogin()
-        stopTicker()
-        panel = clean
-        UserDefaults.standard.set(clean, forKey: "panel")
-        token = ""
-        Keychain.write("token", "")
-        me = nil
-        state = nil
-        updateOffer = nil
-        diag = nil
-        loginError = ""
-        loginDetail = ""
-        gate = .loading
-        autoTried = false
-        path = []
-        await boot()
-        return nil
-    }
+    // MARK: Diagnostic
 
     /// Teste la connexion au manager et garde un rapport lisible à copier.
     func diagnose() async {
@@ -583,9 +535,23 @@ final class Manager: ObservableObject {
         }
     }
 
+    // Vérifie toutes les 30 minutes s'il y a une version plus récente (comme l'appli PC).
+    private func startUpdateTicker() {
+        guard updateTicker == nil else { return }
+        updateTicker = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 30 * 60 * 1_000_000_000)
+                guard !Task.isCancelled, let self = self else { return }
+                await self.checkUpdate(silent: true)
+            }
+        }
+    }
+
     private func stopTicker() {
         ticker?.cancel()
         ticker = nil
+        updateTicker?.cancel()
+        updateTicker = nil
     }
 
     private func pingNow() async {
@@ -615,6 +581,7 @@ final class Manager: ObservableObject {
         return false
     }
 
+    /// Cherche une version plus récente sur le manager et la télécharge toute seule.
     func checkUpdate(silent: Bool) async {
         if checkingUpdate { return }
         checkingUpdate = true
@@ -624,10 +591,18 @@ final class Manager: ObservableObject {
             let ver = jstr(v["version"])
             let sha = jstr(v["sha256"])
             if !ver.isEmpty, sha.count == 64, isNewer(ver, than: AppInfo.version) {
-                updateOffer = UpdateOffer(version: ver, sha256: sha)
+                let offer = UpdateOffer(version: ver, sha256: sha)
+                if updateOffer != offer {
+                    updateOffer = offer
+                    updateFile = nil
+                    updateNote = ""
+                }
                 if !silent { toast("La version \(ver) est disponible.") }
+                await prepareUpdate(offer)
             } else {
                 updateOffer = nil
+                updateFile = nil
+                updateNote = ""
                 if !silent { toast("Tu as déjà la dernière version.") }
             }
         } catch {
@@ -635,10 +610,19 @@ final class Manager: ObservableObject {
         }
     }
 
-    func downloadUpdate() async {
-        guard let offer = updateOffer, !downloading else { return }
+    /// Télécharge l'IPA de la version proposée et vérifie son empreinte, sans rien demander.
+    /// Le fichier est gardé dans Documents ; s'il est déjà là et intact, il n'est pas retéléchargé.
+    func prepareUpdate(_ offer: UpdateOffer) async {
+        if downloading { return }
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let file = dir.appendingPathComponent("GlowBots-\(offer.version).ipa")
+        if let data = try? Data(contentsOf: file), sha256Hex(data) == offer.sha256 {
+            updateFile = file
+            return
+        }
         downloading = true
         downloadingText = "Téléchargement…"
+        updateNote = ""
         defer {
             downloading = false
             downloadingText = ""
@@ -653,16 +637,39 @@ final class Manager: ObservableObject {
                 throw APIError("Le téléchargement de la mise à jour a échoué.")
             }
             downloadingText = "Vérification…"
-            let sha = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-            guard sha == offer.sha256 else {
+            guard sha256Hex(data) == offer.sha256 else {
                 throw APIError("Le fichier téléchargé est abîmé. Réessaie.")
             }
-            let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            let file = dir.appendingPathComponent("GlowBots-\(offer.version).ipa")
             try data.write(to: file, options: .atomic)
-            shareFile = SharedFile(url: file)
+            updateFile = file
         } catch {
-            toast(errorText(error), bad: true)
+            updateNote = errorText(error)
+        }
+    }
+
+    private func sha256Hex(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Télécharge la mise à jour puis ouvre le partage iOS pour la signer et l'installer.
+    func downloadUpdate() async {
+        guard let offer = updateOffer else { return }
+        await prepareUpdate(offer)
+        if let f = updateFile {
+            shareFile = SharedFile(url: f)
+        } else if !updateNote.isEmpty {
+            toast(updateNote, bad: true)
+        }
+    }
+
+    /// Toucher le bandeau de mise à jour : installe si le fichier est prêt, sinon (re)télécharge.
+    func openUpdate() {
+        if let f = updateFile {
+            shareFile = SharedFile(url: f)
+            return
+        }
+        if let o = updateOffer, !downloading {
+            Task { await downloadUpdate() }
         }
     }
 }

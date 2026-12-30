@@ -134,26 +134,34 @@ struct HomePage: View {
     }
 
     private func updateBanner(_ u: UpdateOffer) -> some View {
-        Button { manager.go(.page("app")) } label: {
+        Button { manager.openUpdate() } label: {
             Card {
                 HStack(spacing: 11) {
-                    Image(systemName: "arrow.down.circle.fill")
+                    Image(systemName: manager.updateFile != nil ? "arrow.down.circle.fill" : "arrow.down.circle")
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundColor(Theme.accent)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Mise à jour \(u.version) disponible")
+                        Text(manager.updateFile != nil ? "Mise à jour \(u.version) prête" : "Mise à jour \(u.version) disponible")
                             .font(Theme.font(14.5, .semibold))
                             .foregroundColor(Theme.text)
-                        Text("Ouvre les réglages de l’appli pour la télécharger.")
+                        Text(updateBannerText)
                             .font(Theme.font(12.5, .regular))
-                            .foregroundColor(Theme.muted)
+                            .foregroundColor(manager.updateNote.isEmpty ? Theme.muted : Theme.danger)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").foregroundColor(Theme.muted)
+                    Image(systemName: manager.updateFile != nil ? "square.and.arrow.up" : "chevron.right").foregroundColor(Theme.muted)
                 }
             }
         }
         .buttonStyle(.plain)
+    }
+
+    private var updateBannerText: String {
+        if manager.downloading { return manager.downloadingText.isEmpty ? "Téléchargement de la mise à jour…" : manager.downloadingText }
+        if manager.updateFile != nil { return "Touche pour installer : iOS demande de signer le fichier avec ton outil." }
+        if !manager.updateNote.isEmpty { return "Téléchargement impossible. Touche pour réessayer." }
+        return "La mise à jour se télécharge toute seule."
     }
 
     private func bulk(_ action: String, _ title: String, _ message: String) {

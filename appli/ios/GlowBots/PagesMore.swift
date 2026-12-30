@@ -652,41 +652,18 @@ struct AccountPage: View {
 
 struct AppSettingsPage: View {
     @EnvironmentObject var manager: Manager
-    @State private var address = ""
-    @State private var addressError = ""
-    @State private var savingAddress = false
-    @State private var started = false
 
     var body: some View {
         PageScroll {
             VStack(alignment: .leading, spacing: 8) {
-                SectionTitle(text: "Adresse du manager")
+                SectionTitle(text: "Manager")
                 Card {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Glow Bots est déjà réglé sur ton manager. Change cette adresse seulement s’il a déménagé : ça te déconnecte.")
+                        KeyValue(key: "Adresse", value: manager.panelDisplay)
+                        Text("L’adresse du manager est intégrée à l’appli : elle ne se change pas.")
                             .font(Theme.font(13, .medium))
                             .foregroundColor(Theme.text2)
                             .fixedSize(horizontal: false, vertical: true)
-                        TextField("", text: $address, prompt: Text("1.2.3.4:3000").foregroundColor(Theme.muted))
-                            .darkField()
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .keyboardType(.URL)
-                        if !addressError.isEmpty {
-                            Text(addressError)
-                                .font(Theme.font(13, .medium))
-                                .foregroundColor(Theme.danger)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Button(savingAddress ? "Vérification…" : "Enregistrer l’adresse") {
-                            Task {
-                                savingAddress = true
-                                addressError = await manager.changePanel(address) ?? ""
-                                savingAddress = false
-                            }
-                        }
-                        .buttonStyle(SoftButtonStyle())
-                        .disabled(savingAddress)
                     }
                 }
             }
@@ -708,15 +685,21 @@ struct AppSettingsPage: View {
                     VStack(alignment: .leading, spacing: 11) {
                         KeyValue(key: "Version installée", value: "Glow Bots \(AppInfo.version) · iOS")
                         if let u = manager.updateOffer {
-                            Text("La version \(u.version) est disponible sur ton manager.")
+                            Text(manager.updateFile != nil ? "La version \(u.version) est prête sur ton iPhone." : "La version \(u.version) est disponible sur ton manager.")
                                 .font(Theme.font(14.5, .semibold))
                                 .foregroundColor(Theme.text)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Text("L’appli télécharge le nouveau fichier GlowBots.ipa depuis le manager et vérifie qu’il est intact (empreinte SHA-256). iOS ne laisse pas une appli s’installer toute seule : enregistre le fichier ou ouvre-le avec l’outil qui signe l’appli avec ton certificat, puis installe la nouvelle version.")
+                            Text("L’appli télécharge toute seule le nouveau fichier GlowBots.ipa depuis le manager et vérifie qu’il est intact (empreinte SHA-256). iOS ne laisse pas une appli se remplacer elle-même : touche le bouton, choisis « Ouvrir avec… » puis l’outil qui signe l’appli avec ton certificat, et installe la nouvelle version.")
                                 .font(Theme.font(13, .regular))
                                 .foregroundColor(Theme.muted)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Button(manager.downloading ? (manager.downloadingText.isEmpty ? "Téléchargement…" : manager.downloadingText) : "Télécharger la version \(u.version)") {
+                            if !manager.updateNote.isEmpty {
+                                Text(manager.updateNote)
+                                    .font(Theme.font(13, .medium))
+                                    .foregroundColor(Theme.danger)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Button(manager.downloading ? (manager.downloadingText.isEmpty ? "Téléchargement…" : manager.downloadingText) : manager.updateFile != nil ? "Installer la version \(u.version)" : "Télécharger la version \(u.version)") {
                                 Task { await manager.downloadUpdate() }
                             }
                             .buttonStyle(PrimaryButtonStyle())
@@ -724,7 +707,7 @@ struct AppSettingsPage: View {
                             .disabled(manager.downloading)
                             .opacity(manager.downloading ? 0.6 : 1)
                         } else {
-                            Text("L’appli vérifie toute seule au lancement s’il y a une version plus récente sur ton manager.")
+                            Text("L’appli cherche toute seule une version plus récente sur ton manager au lancement, en revenant dans l’appli et toutes les 30 minutes. Elle la télécharge dès qu’il y en a une.")
                                 .font(Theme.font(13, .regular))
                                 .foregroundColor(Theme.muted)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -751,10 +734,6 @@ struct AppSettingsPage: View {
         .appToolbar("Réglages de l'appli")
         .onAppear {
             manager.touch(view: "app")
-            if !started {
-                started = true
-                address = PanelAddress.display(manager.panel)
-            }
         }
         .sheet(item: $manager.shareFile) { f in
             ActivityView(items: [f.url])

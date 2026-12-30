@@ -3,6 +3,7 @@ import UIKit
 
 struct RootView: View {
     @EnvironmentObject var manager: Manager
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
@@ -28,6 +29,10 @@ struct RootView: View {
         }
         .preferredColorScheme(.dark)
         .task { await manager.start() }
+        .task(id: scenePhase) {
+            // En revenant dans l'appli, on regarde tout de suite s'il y a une mise à jour.
+            if scenePhase == .active, manager.gate == .ready { await manager.checkUpdate(silent: true) }
+        }
         .alert(item: $manager.confirm) { c in
             Alert(
                 title: Text(c.title),
@@ -169,9 +174,6 @@ struct LostView: View {
     @EnvironmentObject var manager: Manager
     let message: String
     let detail: String
-    @State private var showAddress = false
-    @State private var address = ""
-    @State private var error = ""
     @State private var busy = false
 
     private var report: String {
@@ -235,39 +237,6 @@ struct LostView: View {
                             }
                             Button("Copier le rapport complet") { manager.copy(report) }
                                 .buttonStyle(SoftButtonStyle())
-                        }
-                    }
-                    Button(showAddress ? "Fermer" : "Changer d’adresse") {
-                        address = PanelAddress.display(manager.panel)
-                        error = ""
-                        showAddress.toggle()
-                    }
-                    .buttonStyle(SoftButtonStyle())
-                    if showAddress {
-                        Card {
-                            VStack(alignment: .leading, spacing: 10) {
-                                fieldLabel("Adresse du manager")
-                                TextField("", text: $address, prompt: Text("1.2.3.4:3000").foregroundColor(Theme.muted))
-                                    .darkField()
-                                    .textInputAutocapitalization(.never)
-                                    .autocorrectionDisabled()
-                                    .keyboardType(.URL)
-                                if !error.isEmpty {
-                                    Text(error)
-                                        .font(Theme.font(13, .medium))
-                                        .foregroundColor(Theme.danger)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                Button(busy ? "Vérification…" : "Ouvrir ce manager") {
-                                    Task {
-                                        busy = true
-                                        error = await manager.changePanel(address) ?? ""
-                                        busy = false
-                                    }
-                                }
-                                .buttonStyle(PrimaryButtonStyle())
-                                .disabled(busy)
-                            }
                         }
                     }
                 }
