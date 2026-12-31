@@ -559,6 +559,100 @@ test('Gestion : +dog renomme en « pseudo ( 🐕‍🦺 de … ) », +undog reme
   assert.match(texte(envoi.at(-1)), /a retrouvé le pseudo \*\*Paul\*\*/);
 });
 
+test('Gestion : +protectrole retire le rôle aux membres hors whitelist, +wl les autorise', async () => {
+  const dir = copieBot('Gestion'), M = f => charge(dir, `src/${f}.js`), P = PermissionsBitField.Flags;
+  const sr = M('salonsroles'), store = M('store');
+  assert.ok(sr.COMMANDS.includes('protectrole') && sr.COMMANDS.includes('wl'), 'les commandes sont connues');
+  const gid = '1000';
+  const mkRole = (id, name, position) => ({ id, name, position, managed: false, editable: true, permissions: new PermissionsBitField(0n), toString: () => `<@&${id}>` });
+  const rProt = mkRole('70', 'VIP', 20), rFree = mkRole('71', 'Libre', 15), rMod = mkRole('30', 'Modérateur', 30), rBot = mkRole('50', 'Gestion', 50);
+  const guild = { id: gid, ownerId: 'owner', roles: { cache: roles([rProt, rFree, rMod, rBot]) }, client: { user: { id: 'bot' } } };
+  const membres = {};
+  const membre = (id, list = [], perms = 0n) => {
+    const u = { id, username: `u${id}`, tag: `u${id}`, bot: false };
+    const cache = new Collection(list.map(r => [r.id, r]));
+    const m = { id, user: u, guild, displayName: `u${id}`, permissions: new PermissionsBitField(perms), roles: { cache, highest: { position: Math.max(0, ...list.map(r => r.position)) } } };
+    m.toString = () => `<@${id}>`;
+    m.roles.remove = async (rid, reason) => { cache.delete(rid); (m.retraits ||= []).push({ rid, reason }); return m; };
+    m.roles.add = async (r, reason) => { cache.set(r.id, r); (m.ajouts ||= []).push({ rid: r.id, reason }); return m; };
+    membres[id] = m;
+    return m;
+  };
+  const bot = membre('bot', [rBot], P.ManageRoles);
+  const chef = membre('10', [rMod], P.ManageRoles), simple = membre('11'), cible = membre('20'), wlMembre = membre('21');
+  guild.members = { me: bot, fetch: async id => { const m = membres[id]; if (!m) throw new Error('absent'); return m; } };
+  const envoi = [];
+  const message = (m, content) => ({ id: 'm1', content, guild, member: m, author: m.user, createdTimestamp: Date.now(), channel: { id: 'c', send: async p => { envoi.push(p); return { edit: async () => {} }; }, sendTyping: async () => {} }, client: { users: { fetch: async id => membres[id]?.user } }, attachments: { first: () => null } });
+  const run = async (m, cmd, ...args) => { envoi.length = 0; await sr.run(message(m, `+${cmd} ${args.join(' ')}`), cmd, args); return texte(envoi.at(-1)); };
+  const conf = () => store.peek(gid, 'salonsroles');
+  const maj = (m) => sr.onUpdate({ partial: false, roles: { cache: new Collection() }, premiumSince: null }, m);
+  const ajoute = (m, role) => m.roles.cache.set(role.id, role);
+  // Réglage réservé à « Gérer les rôles ».
+  assert.match(await run(simple, 'protectrole', '<@&70>'), /pas la permission/);
+  assert.deepEqual(conf()?.protectrole || [], []);
+  // +protectrole @rôle protège le rôle ; +protectrole seul montre la liste.
+  assert.match(await run(chef, 'protectrole', '<@&70>'), /est maintenant protégé/);
+  assert.deepEqual(conf().protectrole, ['70']);
+  assert.match(await run(chef, 'protectrole', '<@&70>'), /déjà protégé/);
+  assert.match(await run(chef, 'protectrole'), /<@&70>/);
+  // Hors whitelist : le rôle protégé est retiré dès qu'il est reçu, un rôle normal reste.
+  ajoute(cible, rProt); ajoute(cible, rFree);
+  await maj(cible);
+  assert.equal(cible.roles.cache.has('70'), false);
+  assert.equal(cible.roles.cache.has('71'), true, 'un rôle non protégé reste');
+  assert.equal(cible.retraits.length, 1);
+  assert.match(cible.retraits[0].reason, /protégé.*hors whitelist/);
+  // Un rôle protégé au-dessus du bot n'est pas retiré et ne fait pas planter le bot.
+  const rHaut = mkRole('72', 'Haut', 90); rHaut.editable = false;
+  guild.roles.cache.set('72', rHaut);
+  conf().protectrole.push('72'); store.save(); ajoute(cible, rHaut);
+  await maj(cible);
+  assert.equal(cible.roles.cache.has('72'), true, 'rôle au-dessus du bot : impossible à retirer');
+  conf().protectrole = conf().protectrole.filter(id => id !== '72'); store.save();
+  cible.roles.cache.delete('72');
+  // +wl add @membre autorise le membre ; +wl list et +wl @membre (sans add) marchent aussi.
+  assert.match(await run(chef, 'wl', 'add', '<@21>'), /<@21> est dans la whitelist/);
+  assert.deepEqual(conf().wl, ['21']);
+  assert.match(await run(chef, 'wl', 'add', '<@21>'), /déjà dans la whitelist/);
+  assert.match(await run(chef, 'wl', 'list'), /<@21>/);
+  ajoute(wlMembre, rProt);
+  await maj(wlMembre);
+  assert.equal(wlMembre.roles.cache.has('70'), true, 'membre whitelisté garde le rôle');
+  assert.equal(wlMembre.retraits, undefined);
+  assert.match(await run(chef, 'wl', '<@22>'), /<@22> est dans la whitelist/);
+  assert.deepEqual(conf().wl, ['21', '22']);
+  assert.match(await run(chef, 'wl', 'remove', '<@21>'), /n'est plus dans la whitelist/);
+  await maj(wlMembre);
+  assert.equal(wlMembre.roles.cache.has('70'), false, 'retiré de la whitelist : le rôle part');
+  assert.match(await run(chef, 'wl', 'remove', '<@21>'), /n'est pas dans la whitelist/);
+  assert.match(await run(chef, 'wl', 'clear'), /vidée/);
+  assert.deepEqual(conf().wl, []);
+  // Le propriétaire du serveur garde toujours le rôle.
+  const proprio = { id: guild.ownerId, user: { id: guild.ownerId, username: 'owner', tag: 'owner', bot: false }, guild, displayName: 'owner', roles: { cache: roles([rProt]), highest: { position: 100 } } };
+  proprio.roles.remove = async () => { proprio.retire = true; };
+  await maj(proprio);
+  assert.equal(proprio.retire, undefined);
+  // +addrole refuse un rôle protégé à un membre hors whitelist, mais l'accepte à un membre whitelisté.
+  assert.match(await run(chef, 'addrole', '<@20>', '<@&70>'), /rôle protégé.*pas dans la whitelist/);
+  assert.match(await run(chef, 'wl', 'add', '<@21>'), /est dans la whitelist/);
+  assert.match(await run(chef, 'addrole', '<@21>', '<@&70>'), /<@&70> ajouté à <@21>/);
+  assert.equal(wlMembre.roles.cache.has('70'), true);
+  // À l'arrivée, un membre hors whitelist qui porte un rôle protégé le perd aussi.
+  const arrivant = membre('23', [rProt]);
+  await sr.onJoin(arrivant);
+  assert.equal(arrivant.roles.cache.has('70'), false);
+  // remove puis clear.
+  assert.match(await run(chef, 'protectrole', 'remove', '<@&70>'), /n'est plus protégé/);
+  assert.deepEqual(conf().protectrole, []);
+  assert.match(await run(chef, 'protectrole', 'remove', '<@&70>'), /pas dans la liste/);
+  ajoute(cible, rProt);
+  await maj(cible);
+  assert.equal(cible.roles.cache.has('70'), true, 'rôle retiré de la protection : il reste');
+  await run(chef, 'protectrole', '<@&70>');
+  assert.match(await run(chef, 'protectrole', 'clear'), /Tous les rôles protégés/);
+  assert.deepEqual(conf().protectrole, []);
+});
+
 test('Gestion : « Créer la configuration » crée les salons une seule fois, et cache ceux du staff', async () => {
   const { M, P, serveur, fait } = monde(), g = serveur('1000', 'Yensai', 'x');
   g.role('30', 'Modo', 30, P.BanMembers); g.role('31', 'Membre', 2); g.role('45', 'Fondateur', 45, P.Administrator);

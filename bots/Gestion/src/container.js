@@ -345,6 +345,8 @@ const HELP_CATEGORIES = {
       { name: '+soutien', desc: 'Configure les rôles donnés selon le statut Discord et le tag du serveur' },
       { name: '+addrole <@user/ID> <rôle>', desc: 'Donne un rôle à un membre' },
       { name: '+antiaddrole <add/remove/clear/list> <@role>', desc: 'Empêche l\'ajout d\'un rôle via addrole' },
+      { name: '+protectrole <@rôle> [remove/list/clear]', desc: 'Rôle retiré tout de suite à tout membre hors whitelist qui le reçoit' },
+      { name: '+wl <add/remove/list/clear> [@membre]', desc: 'Whitelist des rôles protégés (les membres gardent le rôle)' },
       { name: '+antibanrole <add/remove/clear/list> <@role>', desc: 'Définit un rôle protégé contre les bans' },
       { name: '+antidelrole <add/remove/clear/list> <@role>', desc: 'Empêche le retrait d\'un rôle via delrole' },
       { name: '+autoroles <add/remove/clear/list> [@role]', desc: 'Rôles ajoutés aux nouveaux membres' },

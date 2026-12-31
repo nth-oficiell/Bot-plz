@@ -13,7 +13,7 @@ Au démarrage, le manager n'enregistre que `/mybot` en slash : les anciennes com
 - Le rôle du bot doit être placé au-dessus des rôles à attribuer.
 - discord.js du manager : au moins 14.28.1.
 
-## Commandes (142 en préfixe + `/mybot` en slash)
+## Commandes (144 en préfixe + `/mybot` en slash)
 
 ### Informations (19)
 `+help`, `+onepage`, `+search`, `+ping`, `+botinfo`, `+uptime`, `+serverinfo`, `+membercount`, `+userinfo`, `+avatar`, `+banner`, `+roleinfo`, `+channelinfo`, `+roles`, `+emojis`, `+boosters`, `+inviteinfo`, `+support`, `+botinvite`.
@@ -75,6 +75,9 @@ La blacklist est globale : l'utilisateur est banni de tous les serveurs du bot, 
 ### Protection du serveur (14)
 `+secur` (panneau des sécurités), `+antibot`, `+antiadmin`, `+antiban`, `+antichannel`, `+antirole`, `+antiupdate`, `+antidown`, `+antieveryone`, `+antiwebhook`, `+antilink`, `+punition`, `+server`, `+bypass`.
 Le bot doit avoir « Voir les logs du serveur » pour que l'antiraid retrouve l'auteur des actions.
+
+### Rôles protégés (2)
+`+protectrole @rôle` (ou `add @rôle`, `remove @rôle`, `list`, `clear`) protège un rôle : dès qu'un membre qui n'est pas dans la whitelist reçoit ce rôle, le bot le lui retire tout de suite. `+wl add @membre`, `+wl remove @membre`, `+wl list`, `+wl clear` gèrent la whitelist (comme `+bypass`). Le propriétaire du serveur et les owners du bot peuvent toujours garder les rôles protégés. Il faut la permission « Gérer les rôles » pour ces commandes, et le rôle du bot doit être au-dessus du rôle protégé.
 
 ### Logs (9)
 `+modlog`, `+messagelog`, `+raidlog`, `+boostlog`, `+ticketlog`, `+embedlog`, `+setalerte`, `+setsuggest`, `+presetlogs`.
