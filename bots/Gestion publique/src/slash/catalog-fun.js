@@ -350,4 +350,30 @@ defs.live = {
   },
 };
 
+// Renommer un membre en « chien de <pseudo> », et les rôles autorisés.
+const dog = () => require('../dog');
+defs.dog = {
+  name: 'dog',
+  description: 'Renommer un membre en « chien de <ton pseudo> »',
+  category: 'fun',
+  options: b => b.addUserOption(o => o.setName('membre').setDescription('Le membre à renommer').setRequired(true)),
+  execute: i => dog().rename(i)
+};
+defs.dogrole = {
+  name: 'dogrole',
+  description: 'Choisir les rôles qui peuvent utiliser +dog',
+  category: 'fun',
+  prefixOnly: true,
+  perms: P.ManageRoles,
+  options: b => b
+    .addStringOption(o => o.setName('action').setDescription('Que faire (lister par défaut)').addChoices(
+      { name: 'Ajouter un rôle', value: 'add' },
+      { name: 'Retirer un rôle', value: 'remove' },
+      { name: 'Tout vider', value: 'clear' },
+      { name: 'Lister les rôles', value: 'list' }
+    ))
+    .addRoleOption(o => o.setName('role').setDescription('Le rôle concerné')),
+  execute: i => dog().roles(i)
+};
+
 module.exports = defs;

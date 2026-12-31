@@ -15,7 +15,7 @@ Au démarrage, le manager n'enregistre que `/mybot` en slash : les anciennes com
 - Le rôle du bot doit être placé au-dessus des rôles à attribuer.
 - discord.js du manager : au moins 14.28.1.
 
-## Commandes (110 en préfixe + `/mybot` en slash)
+## Commandes (112 en préfixe + `/mybot` en slash)
 
 ### Informations (19)
 `+help`, `+onepage`, `+search`, `+ping`, `+botinfo`, `+uptime`, `+serverinfo`, `+membercount`, `+userinfo`, `+avatar`, `+banner`, `+roleinfo`, `+channelinfo`, `+roles`, `+emojis`, `+boosters`, `+inviteinfo`, `+support`, `+botinvite`.
@@ -90,8 +90,9 @@ Niveaux Public, Perm1 à Perm9. Une commande sans niveau garde ses permissions D
 ### Gestion des Giveaway (6)
 `+giveaway` ouvre le panneau Settings Giveaway (salon, prix, titre, description, réaction, durée, gagnants, rôle requis, lanceur, gagnant imposé, lancement) ; `+giveaway <durée> <gagnants> <lot>` lance directement un giveaway (bouton Participer). `+end`, `+pause`, `+unpause`, `+reroll` prennent l'ID du giveaway ou de son message ; `+list` liste les giveaways en cours.
 
-### Fun (8)
-`+coinflip`, `+dice`, `+8ball`, `+love`, `+rate`, `+joke`, `+rps`, `+quote`.
+### Fun (10)
+`+coinflip`, `+dice`, `+8ball`, `+love`, `+rate`, `+joke`, `+rps`, `+quote`, `+dog <@membre>` (renomme la personne en « chien de <ton pseudo> »), `+dogrole <add/remove/clear/list> [@rôle]` (choisit les rôles qui peuvent utiliser `+dog`).
+- `+dog @membre` renomme le membre en `chien de <ton pseudo>` ; seuls les rôles ajoutés avec `+dogrole` (et les administrateurs) peuvent l'utiliser. Le bot doit avoir la permission « Gérer les pseudos ». Réponses en containers sans couleur avec les emojis du bot.
 
 ## Données
 

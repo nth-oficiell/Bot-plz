@@ -448,6 +448,90 @@ test('Gestion : un rôle perso demande 2 boosts, n’a aucune permission et part
   assert.match((await fait(fan, 'rp_open')).t, /pas encore de rôle perso/);
 });
 
+test('Gestion : +dog renomme en « chien de … », réservé aux rôles choisis avec +dogrole', async () => {
+  const dir = copieBot('Gestion'), M = f => charge(dir, `src/${f}.js`), P = PermissionsBitField.Flags;
+  const dog = M('dog'), prefix = M('prefix'), slash = M('slash/index');
+  assert.ok(slash.defs.dog && slash.defs.dogrole, 'les deux commandes sont dans le catalogue');
+  assert.match(prefix.describe('dog'), /^dog <membre>$/);
+  assert.match(prefix.describe('dogrole'), /^dogrole \[action\] \[role\]$/);
+  const gid = '1000';
+  const rMod = { id: '30', name: 'Modérateur', position: 30 }, rMembre = { id: '31', name: 'Membre', position: 2 }, rChef = { id: '45', name: 'Chef', position: 45 }, rBot = { id: '50', name: 'Gestion', position: 50 };
+  const guild = { id: gid, ownerId: 'owner', roles: { cache: new Collection([rMod, rMembre, rChef, rBot].map(r => [r.id, r])) } };
+  const membres = {};
+  const membre = (id, nom, list = [], perms = 0n, displayName = nom) => {
+    const u = { id, username: nom, tag: nom, bot: false, displayName };
+    const m = { id, user: u, guild, displayName, permissions: new PermissionsBitField(perms), roles: { cache: new Collection(list.map(r => [r.id, r])), highest: { position: Math.max(0, ...list.map(r => r.position)) } } };
+    m.setNickname = async (nick, reason) => { m.nick = nick; m.raison = reason; };
+    membres[id] = m;
+    return m;
+  };
+  const bot = membre('bot', 'Gestion', [rBot], P.ManageNicknames);
+  guild.members = { me: bot, fetch: async (id) => { const m = membres[id]; if (!m) throw new Error('absent'); return m; } };
+  const chef = membre('10', 'Léa', [rMod]), simple = membre('11', 'Tom', [rMembre]), cible = membre('20', 'Paul', [rMembre]), haut = membre('21', 'Boss', [rChef]), resp = membre('30', 'Resp', [], P.ManageRoles);
+  const lancer = async (m, { config = false, membre: cibleId, action, role } = {}) => {
+    let out = null;
+    await (config ? dog.roles : dog.rename)({
+      guild, guildId: gid, member: m, user: m.user,
+      options: { getUser: () => (cibleId ? (membres[cibleId]?.user || { id: cibleId, bot: false }) : null), getString: () => action ?? null, getRole: () => role ?? null },
+      reply: async (p) => { out = p; return p; },
+    });
+    return out;
+  };
+  const t = p => texte(p);
+  // Réglage : uniquement avec « Gérer les rôles ».
+  assert.match(t(await lancer(chef, { config: true, action: 'add', role: rMod })), /Gérer les rôles/);
+  assert.deepEqual(dog.rolesOf(gid), []);
+  assert.match(t(await lancer(resp, { config: true, action: 'add', role: rMod })), /Modérateur\*\* peut maintenant utiliser/);
+  assert.deepEqual(dog.rolesOf(gid), ['30']);
+  assert.match(t(await lancer(resp, { config: true, action: 'list' })), /<@&30>/);
+  assert.match(t(await lancer(resp, { config: true, action: 'add', role: rMod })), /déjà utiliser/);
+  // Sans le rôle : refus, rien n'est renommé.
+  assert.match(t(await lancer(simple, { membre: '20' })), /pas un rôle autorisé/);
+  assert.equal(cible.nick, undefined);
+  // Avec le rôle : renommé en « chien de Léa », en container sans couleur.
+  const r = await lancer(chef, { membre: '20' });
+  assert.equal(cible.nick, 'chien de Léa');
+  assert.equal(cible.raison, 'Léa : +dog');
+  assert.equal(r.components[0].toJSON().accent_color, undefined);
+  assert.ok(r.flags & (1 << 15), 'container Components V2');
+  assert.match(t(r), /^## 👤 Chien/);
+  assert.match(t(r), /<@20> s'appelle maintenant \*\*chien de Léa\*\*\./);
+  // Un membre de rang supérieur ou égal ne se renomme pas ; le bot a besoin de « Gérer les pseudos ».
+  assert.match(t(await lancer(chef, { membre: '21' })), /rôle supérieur ou égal/);
+  assert.equal(haut.nick, undefined);
+  bot.permissions = new PermissionsBitField(0n);
+  assert.match(t(await lancer(chef, { membre: '20' })), /Gérer les pseudos/);
+  bot.permissions = new PermissionsBitField(P.ManageNicknames);
+  const robot = membre('40', 'Robot', [rMembre]); robot.user.bot = true;
+  assert.match(t(await lancer(chef, { membre: '40' })), /renommer un bot/);
+  assert.match(t(await lancer(chef, { membre: '99' })), /pas sur le serveur/);
+  assert.match(t(await lancer(chef, {})), /Utilisation : `\+dog @membre`/);
+  // Un pseudo trop long est coupé pour rester sous 32 caractères ; retirer le rôle, puis tout vider.
+  const long = membre('12', 'X'.repeat(40), [rMod]);
+  await lancer(long, { membre: '20' });
+  assert.equal(cible.nick, `chien de ${'X'.repeat(23)}`);
+  await lancer(resp, { config: true, action: 'remove', role: rMod });
+  assert.match(t(await lancer(chef, { membre: '20' })), /Aucun rôle n'est autorisé/);
+  assert.deepEqual(dog.rolesOf(gid), []);
+  await lancer(resp, { config: true, role: rMod });
+  assert.deepEqual(dog.rolesOf(gid), ['30']);
+  assert.match(t(await lancer(resp, { config: true, action: 'clear' })), /Tous les rôles sont retirés/);
+  assert.deepEqual(dog.rolesOf(gid), []);
+  assert.match(t(await lancer(resp, { config: true, action: 'list' })), /Aucun rôle n'est autorisé/);
+  assert.match(t(await lancer(resp, { config: true, action: 'nimporte' })), /Utilisation : `\+dogrole/);
+  // Un administrateur peut toujours utiliser +dog.
+  const admin = membre('50', 'Admin', [], P.Administrator);
+  assert.match(t(await lancer(admin, { membre: '20' })), /chien de Admin/);
+  // La commande passe aussi par le vrai chemin préfixe (catalogue, arguments, réponse).
+  const envoi = [], message = (m, content) => ({ id: 'm1', content, guild, member: m, author: m.user, createdTimestamp: Date.now(), channel: { id: 'c', send: async p => { envoi.push(p); return { edit: async () => {} }; }, sendTyping: async () => {} }, client: { users: { fetch: async id => membres[id]?.user } }, attachments: { first: () => null } });
+  await prefix.run(message(resp, '+dogrole add <@&30>'), 'dogrole', ['add', '<@&30>'], '+');
+  assert.deepEqual(dog.rolesOf(gid), ['30']);
+  cible.nick = undefined;
+  await prefix.run(message(chef, '+dog <@20>'), 'dog', ['<@20>'], '+');
+  assert.equal(cible.nick, 'chien de Léa');
+  assert.match(texte(envoi.at(-1)), /<@20> s'appelle maintenant \*\*chien de Léa\*\*/);
+});
+
 test('Gestion : « Créer la configuration » crée les salons une seule fois, et cache ceux du staff', async () => {
   const { M, P, serveur, fait } = monde(), g = serveur('1000', 'Yensai', 'x');
   g.role('30', 'Modo', 30, P.BanMembers); g.role('31', 'Membre', 2); g.role('45', 'Fondateur', 45, P.Administrator);
