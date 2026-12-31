@@ -354,14 +354,21 @@ defs.live = {
 const dog = () => require('../dog');
 defs.dog = {
   name: 'dog',
-  description: 'Renommer un membre en « chien de <ton pseudo> »',
+  description: 'Renommer un membre en « pseudo ( 🐕‍🦺 de <ton pseudo> ) »',
   category: 'fun',
   options: b => b.addUserOption(o => o.setName('membre').setDescription('Le membre à renommer').setRequired(true)),
   execute: i => dog().rename(i)
 };
+defs.undog = {
+  name: 'undog',
+  description: 'Remettre le pseudo d’avant un +dog',
+  category: 'fun',
+  options: b => b.addUserOption(o => o.setName('membre').setDescription('Le membre concerné').setRequired(true)),
+  execute: i => dog().undo(i)
+};
 defs.dogrole = {
   name: 'dogrole',
-  description: 'Choisir les rôles qui peuvent utiliser +dog',
+  description: 'Choisir les rôles qui peuvent utiliser +dog et +undog',
   category: 'fun',
   prefixOnly: true,
   perms: P.ManageRoles,
