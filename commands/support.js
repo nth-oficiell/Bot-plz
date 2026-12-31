@@ -9,6 +9,6 @@ module.exports = {
   execute: i => i.reply(v2([
     text('## Support'),
     sep(),
-    text('Serveur support : https://discord.gg/qc66WNmGfx')
+    text('Serveur support : https://discord.gg/glowbots')
   ]))
 };

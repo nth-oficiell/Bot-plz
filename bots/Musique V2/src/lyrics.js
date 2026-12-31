@@ -18,7 +18,7 @@ async function fetchLyrics(track) {
   let res;
   try {
     res = await fetch(`${ENDPOINT}?${params.toString()}`, {
-      headers: { 'User-Agent': 'Musique Discord Bot (https://discord.gg/qc66WNmGfx)' },
+      headers: { 'User-Agent': 'Musique Discord Bot (https://discord.gg/glowbots)' },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch {

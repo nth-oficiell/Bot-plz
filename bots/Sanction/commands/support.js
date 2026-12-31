@@ -10,7 +10,7 @@ module.exports = {
     await interaction.reply(card({
       title: 'Support',
       body: 'Une question, un souci ou une suggestion ? Rejoins le serveur support.',
-      rows: [linkRow('Rejoindre le support', 'https://discord.gg/qc66WNmGfx')],
+      rows: [linkRow('Rejoindre le support', 'https://discord.gg/glowbots')],
     }));
   }
 };

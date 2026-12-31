@@ -48,7 +48,7 @@ function clearTimers(id) {
   box.stopped = true;
   for (const t of box.list) clearInterval(t);
 }
-const SUPPORT_MESSAGE = 'Serveur support : https://discord.gg/aHF89FbYR3';
+const SUPPORT_MESSAGE = 'Serveur support : https://discord.gg/glowbots';
 const container = content => ({
   components: [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(content))],
   flags: MessageFlags.IsComponentsV2,
