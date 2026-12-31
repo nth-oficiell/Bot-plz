@@ -138,6 +138,10 @@ const table = new Map(); // emoji classique (sans U+FE0F) -> emoji du bot
 let pattern = null;
 const bare = s => s.replace(/\uFE0F/g, '');
 
+function rebuild() {
+  pattern = table.size ? new RegExp([...table.keys()].map(c => `${c}\\uFE0F?`).join('|'), 'gu') : null;
+}
+
 function replaceText(s) {
   return pattern ? s.replace(pattern, (m) => table.get(bare(m)).toString()) : s;
 }
@@ -243,28 +247,69 @@ function patchRest(client) {
   client.rest.emojisPatched = true;
   const request = client.rest.request.bind(client.rest);
   client.rest.request = (options) => {
-    const route = options.fullRoute || '';
-    const isMessage = /^\/(channels\/\d+\/(messages|threads)|interactions|webhooks)/.test(route);
-    if (isMessage && options.body) options = { ...options, body: categoryEmojis(splitCategories(formatCommands(walk(options.body)))) };
+    try {
+      const route = options.fullRoute || '';
+      const isMessage = /^\/(channels\/\d+\/(messages|threads)|interactions|webhooks)/.test(route);
+      if (isMessage && options.body) options = { ...options, body: categoryEmojis(splitCategories(formatCommands(walk(options.body)))) };
+    } catch (e) {
+      console.error('[emojis] message :', e.message);
+    }
     return request(options);
   };
 }
 
+function use(key, emoji) {
+  if (!emoji || !MAP[key]) return;
+  byKey.set(key, emoji);
+  for (const c of MAP[key]) table.set(bare(c), emoji);
+}
+
+// Crée les emojis absents de l'application du bot. Chaque emoji créé marche tout de suite,
+// sans attendre que les autres soient finis (les emojis déjà présents marchent avant même le premier appel).
+async function createMissing(client) {
+  const missing = [];
+  let retry = true;
+  for (const key of Object.keys(MAP)) {
+    if (byKey.has(key)) continue;
+    const name = `gl_${key.replace('-', '_')}`;
+    try {
+      // Data URI PNG explicite : discord.js mettrait « image/jpg » pour un Buffer.
+      const emoji = await client.application.emojis.create({ attachment: `data:image/png;base64,${IMAGES[key]}`, name });
+      use(key, emoji);
+      rebuild();
+    } catch (e) {
+      console.error(`[emojis] ${name} :`, e.message);
+      // Limite d'emojis atteinte : inutile de continuer et de réessayer.
+      if (e.code === 30008 || /max(imum)? number of emojis/i.test(e.message || '')) { retry = false; break; }
+      if (e.code === 50013 || e.status === 400 || e.status === 403) retry = false;
+      missing.push(key);
+    }
+  }
+  return { missing, retry };
+}
+
+let retries = 0;
 async function install(client) {
   patchRest(client); // avant les emojis : les cadres marchent dans tous les cas
   console.log('[commandes] cadres activés');
-  const existing = await client.application.emojis.fetch();
-  for (const [key, chars] of Object.entries(MAP)) {
-    const name = `gl_${key.replace('-', '_')}`;
-    let emoji = existing.find(e => e.name === name);
-    if (!emoji) {
-      try { emoji = await client.application.emojis.create({ attachment: Buffer.from(IMAGES[key], 'base64'), name }); }
-      catch (e) { console.error(`[emojis] ${name} :`, e.message); continue; }
-    }
-    byKey.set(key, emoji);
-    for (const c of chars) table.set(bare(c), emoji);
+  let existing;
+  try { existing = await client.application.emojis.fetch(); }
+  catch (e) { console.error('[emojis] lecture :', e.message); return; }
+  for (const key of Object.keys(MAP)) {
+    const emoji = existing.find(e => e.name === `gl_${key.replace('-', '_')}`);
+    if (emoji) use(key, emoji);
   }
-  if (table.size) pattern = new RegExp([...table.keys()].map(c => `${c}\\uFE0F?`).join('|'), 'gu');
+  rebuild(); // les emojis déjà créés marchent tout de suite
+  let { missing, retry } = await createMissing(client);
+  if (!missing.length || !retry) return;
+  // Réessaie plus tard les emojis manquants (réseau, limite temporaire...) sans bloquer le bot.
+  const again = async () => {
+    if (!client.token || client.ws?.destroyed || retries >= 5) return;
+    retries++;
+    ({ missing, retry } = await createMissing(client));
+    if (missing.length && retry) setTimeout(again, 20000 * retries).unref?.();
+  };
+  setTimeout(again, 20000).unref?.();
 }
 
 module.exports = { install };

@@ -653,6 +653,41 @@ test('Gestion : +protectrole retire le rôle aux membres hors whitelist, +wl les
   assert.deepEqual(conf().protectrole, []);
 });
 
+test('Gestion : les emojis perso marchent tout de suite, même pendant la création des nouveaux', async () => {
+  const dir = copieBot('Gestion'), M = f => charge(dir, `src/${f}.js`);
+  const app = M('appemojis');
+  const fake = (id, name) => { const e = { id, name, animated: false }; e.toString = () => `<:${name}:${id}>`; return e; };
+  let release;
+  const gate = new Promise(r => { release = r; });
+  const created = [], atts = [];
+  const client = {
+    application: { emojis: {
+      fetch: async () => [fake('900', 'gl_home'), fake('901', 'gl_person')],
+      create: async ({ name, attachment }) => {
+        created.push(name); atts.push(attachment);
+        if (name === 'gl_dog') await gate;
+        if (name === 'gl_bone') throw Object.assign(new Error('Maximum number of emojis reached'), { code: 30008 });
+        return fake(String(1000 + created.length), name);
+      },
+    } },
+    rest: { request: async o => o },
+  };
+  const send = content => client.rest.request({ fullRoute: '/channels/1/messages', body: { content } });
+  const fin = app.install(client);
+  await new Promise(r => setImmediate(r));
+  // Les anciens emojis marchent déjà pendant que gl_dog se crée.
+  const avant = (await send('🏠 👤')).body.content;
+  assert.match(avant, /<:gl_home:900>/);
+  assert.match(avant, /<:gl_person:901>/);
+  assert.equal(created[0], 'gl_dog');
+  assert.ok(atts[0].startsWith('data:image/png;base64,'));
+  release();
+  await fin;
+  const apres = (await send('🐶 🐾 🐕‍🦺 🦴')).body.content;
+  assert.match(apres, /<:gl_dog:\d+> <:gl_paw:\d+> <:gl_dog:\d+> 🦴/);
+  assert.equal(created.at(-1), 'gl_bone', 'arrêt à la limite d’emojis');
+});
+
 test('Gestion : « Créer la configuration » crée les salons une seule fois, et cache ceux du staff', async () => {
   const { M, P, serveur, fait } = monde(), g = serveur('1000', 'Yensai', 'x');
   g.role('30', 'Modo', 30, P.BanMembers); g.role('31', 'Membre', 2); g.role('45', 'Fondateur', 45, P.Administrator);
