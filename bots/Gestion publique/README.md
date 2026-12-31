@@ -15,7 +15,7 @@ Au démarrage, le manager n'enregistre que `/mybot` en slash : les anciennes com
 - Le rôle du bot doit être placé au-dessus des rôles à attribuer.
 - discord.js du manager : au moins 14.28.1.
 
-## Commandes (115 en préfixe + `/mybot` en slash)
+## Commandes (117 en préfixe + `/mybot` en slash)
 
 ### Informations (19)
 `+help`, `+onepage`, `+search`, `+ping`, `+botinfo`, `+uptime`, `+serverinfo`, `+membercount`, `+userinfo`, `+avatar`, `+banner`, `+roleinfo`, `+channelinfo`, `+roles`, `+emojis`, `+boosters`, `+inviteinfo`, `+support`, `+botinvite`.
@@ -53,6 +53,7 @@ Commande slash : `/mybot` (nom du bot, numéro, abonnement et temps restant, bou
 - Les buyers sont enregistrés dans `data/buyers.json`.
 
 Les owners et les buyers ont accès à toutes les commandes, panneaux, protections, tickets, vocaux, modération et réglages de permissions comme un owner du bot. Seule la gestion des owners et des buyers (`+owner...`, `+buyeradd`, `+buyerremove`, `+buyerclear`) reste réservée aux owners ; un buyer ne peut pas gérer les owners ni les buyers. Un membre avec la permission Discord **Administrateur** garde aussi accès aux commandes et panneaux d'administration.
+- `+botname <nom>` change le nom du bot affiché dans le help et les pieds de page ; `+botname default` remet « Glow Bots » (réservé aux administrateurs et au propriétaire du serveur). Dans un bot perso (donné par un manager revendeur), le bouton Support et la commande `+support` n'existent pas.
 
 ### Owner (9, réservé aux owners et buyers)
 `+cmd <log/top>`, `+cooldown`, `+default <ban/clear/mute>`, `+leave <ID>`, `+maincolor`, `+prefix`, `+dm`, `+permdesac`, `+settings`.
@@ -81,9 +82,11 @@ Le bot doit avoir « Voir les logs du serveur » pour que l'antiraid retrouve l'
 ### Logs (9)
 `+modlog`, `+messagelog`, `+raidlog`, `+boostlog`, `+ticketlog`, `+embedlog`, `+setalerte`, `+setsuggest`, `+presetlogs`.
 
-### Permission (11)
-`+perm`, `+helpall`, `+block`, `+public`, `+setperm`, `+delperm`, `+change`, `+unchange`, `+permbots` (perms des autres bots), `+resetperm`, `+noperm`, `+configperm`.
+### Permission (12)
+`+perm`, `+helpall`, `+block`, `+public`, `+setperm`, `+delperm`, `+change`, `+unchange`, `+permbots` (perms des autres bots), `+permmode`, `+resetperm`, `+noperm`, `+configperm`.
 Niveaux Public, Perm1 à Perm9. Une commande sans niveau garde ses permissions Discord ; dès qu'on lui donne un niveau (`+change <commande> <niveau>`) ou un accès spécifique, le niveau remplace ces permissions.
+- `+permmode discord` (par défaut) : les permissions Discord décident (les niveaux setup définis restent appliqués aux commandes concernées).
+- `+permmode setup` : seules les permissions setup comptent ; les permissions Discord (Administrateur, Gérer les rôles…) ne donnent plus accès aux commandes. Une commande sans niveau demande au moins Perm 1, sauf les commandes publiques.
 
 ### Gestion des vocals (18)
 `+voicemute`, `+unvoicemute`, `+voicedeaf`, `+unvoicedeaf`, `+voicekick`, `+voicemove`, `+bring`, `+bringcc`, `+rolemove`, `+cleanup`, `+find`, `+joinvoc`, `+wakeup`, `+antijoinvoc`, `+blvoc`, `+voiceroles`, `+tempvoice`, `+pv`.

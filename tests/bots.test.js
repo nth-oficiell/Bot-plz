@@ -1235,3 +1235,17 @@ test('Rank : les données d’avant les réglages de rang restent utilisables', 
   assert.deepEqual(w.a(200), [r.helper, r.commun].sort());
   assert.match(await w.dit(rec, `R?rankup <@${cible.id}>`), /jusqu’à/);
 });
+
+test('Gestion : un bot perso n’a ni bouton Support, ni commande support, ni bouton Support dans le MP', () => {
+  const perso = copieBot('Gestion', { prefix: '+', noSupport: true });
+  const owner = charge(perso, 'src/owner.js'), slash = charge(perso, 'src/slash/index.js'), container = charge(perso, 'src/container.js');
+  assert.equal(owner.SUPPORT, '');
+  assert.equal(slash.defs.support, undefined, 'commande +support retirée du catalogue');
+  assert.equal(charge(perso, 'src/aliases.js').resolve('sup'), 'sup', 'alias retiré avec la commande');
+  const guild = { id: '100000000000000001', ownerId: 'x', roles: { cache: new Collection() }, channels: { cache: new Collection() } };
+  const home = texte(container.renderHelp('1', 'home', { guild, client: {} }));
+  assert.doesNotMatch(home, /\[Support\]/);
+  // Un bot normal (vendu par Glow Bots) garde le support.
+  const normal = copieBot('Gestion', { prefix: '+' });
+  assert.ok(charge(normal, 'src/owner.js').SUPPORT && charge(normal, 'src/slash/index.js').defs.support);
+});

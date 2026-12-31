@@ -13,9 +13,15 @@ const { td, sep, V2, ContainerBuilder } = require('./ui');
 const NOMENT = { parse: [] };
 const ID = /^\d{17,20}$/;
 const PAGE = 10;
-const SUPPORT = 'https://discord.gg/glowbots';
+// Les bots perso (donnés par un manager revendeur) n'ont ni bouton ni commande support.
+const SUPPORT = botconfig.get().noSupport ? '' : 'https://discord.gg/glowbots';
+const DEFAULT_NAME = 'Glow Bots';
 
 // ---------- Aides ----------
+const botName = () => {
+  const n = globalcfg.get().botName;
+  return (typeof n === 'string' && n.trim() ? n.trim() : DEFAULT_NAME).slice(0, 40);
+};
 const isServerAdmin = (member, userId) => userId === member?.guild?.ownerId || !!member?.permissions?.has(PermissionFlagsBits.Administrator);
 const ephemeral = (content) => ({ components: [new ContainerBuilder().addTextDisplayComponents(td(content))], flags: V2 | MessageFlags.Ephemeral, allowedMentions: NOMENT });
 const globalPrefix = () => globalcfg.get().prefix || botconfig.get().prefix || '+';
@@ -411,6 +417,20 @@ function accentFor(guildId) {
   const local = guildId ? store.peek(guildId, 'color')?.value : undefined;
   if (local !== undefined && local !== null) return local;
   return globalcfg.get().color;
+}
+
+// Nom affiché dans le help (et les pieds de page du bot).
+async function cmdBotName(message, args) {
+  const prefix = guildPrefix(message.guild.id);
+  const arg = args.join(' ').trim();
+  if (!arg) return reply(message, `Nom affiché dans le help : **${botName()}**\n-# Utilisation : \`${prefix}botname <nom>\` (ou \`default\` pour remettre le nom d'origine)`);
+  if (/^(default|defaut|défaut|reset)$/i.test(arg)) {
+    globalcfg.set({ botName: null });
+    return reply(message, `Nom du help remis par défaut : **${botName()}**`);
+  }
+  const name = arg.replace(/\s+/g, ' ').slice(0, 40);
+  globalcfg.set({ botName: name });
+  return reply(message, `Le bot s'appelle maintenant **${name}** dans le help`);
 }
 
 // ---------- Commandes serveur ----------
@@ -848,7 +868,7 @@ async function notifyNewGuild(guild) {
   const buttons = [];
   const url = await createInvite(guild);
   if (url) buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Rejoindre le serveur').setURL(url));
-  buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Support').setURL(SUPPORT));
+  if (SUPPORT) buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Support').setURL(SUPPORT));
   buttons.push(new ButtonBuilder().setCustomId(`ow_gleave:${guild.id}`).setLabel('Quitter ce serveur').setStyle(ButtonStyle.Danger));
   c.addActionRowComponents(new ActionRowBuilder().addComponents(...buttons));
   await owner.send({ components: [c], flags: V2, allowedMentions: NOMENT }).catch(() => {});
@@ -858,7 +878,7 @@ async function notifyNewGuild(guild) {
 const OWNER_COMMANDS = new Set([
   'cmd', 'cooldown', 'default', 'leave', 'maincolor', 'mainhelpbanner', 'dm', 'permdesac', 'prefix', 'settings',
 ]);
-const CONFIG_COMMANDS = new Set([]);
+const CONFIG_COMMANDS = new Set(['botname']);
 const handles = (cmd) => OWNER_COMMANDS.has(cmd) || CONFIG_COMMANDS.has(cmd);
 
 async function run(message, cmd, args) {
@@ -871,6 +891,7 @@ async function run(message, cmd, args) {
     case 'leave': return cmdLeave(message, args);
     case 'maincolor': return cmdColor(message, args, true);
     case 'color': return cmdColor(message, args, false);
+    case 'botname': return cmdBotName(message, args);
     case 'mainhelpbanner': return cmdHelpBanner(message, args, true);
     case 'helpbanner': return cmdHelpBanner(message, args, false);
     case 'prefix': return cmdPrefix(message, args, false);
@@ -929,5 +950,5 @@ function withPrefix(text, guildId) {
 
 module.exports = {
   withPrefix, handles, run, onInteraction, start, enforceBlacklist, onGuildCreate, checkCooldown, logCommand,
-  guildPrefix, globalPrefix, accentFor, helpBannerFor, inviteUrl, SUPPORT, defaultsState, isSystemBlacklisted, OWNER_COMMANDS, CONFIG_COMMANDS,
+  guildPrefix, globalPrefix, accentFor, helpBannerFor, botName, inviteUrl, SUPPORT, defaultsState, isSystemBlacklisted, OWNER_COMMANDS, CONFIG_COMMANDS,
 };

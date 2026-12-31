@@ -13,7 +13,7 @@ Au démarrage, le manager n'enregistre que `/mybot` en slash : les anciennes com
 - Le rôle du bot doit être placé au-dessus des rôles à attribuer.
 - discord.js du manager : au moins 14.28.1.
 
-## Commandes (144 en préfixe + `/mybot` en slash)
+## Commandes (146 en préfixe + `/mybot` en slash)
 
 ### Informations (19)
 `+help`, `+onepage`, `+search`, `+ping`, `+botinfo`, `+uptime`, `+serverinfo`, `+membercount`, `+userinfo`, `+avatar`, `+banner`, `+roleinfo`, `+channelinfo`, `+roles`, `+emojis`, `+boosters`, `+inviteinfo`, `+support`, `+botinvite`.
@@ -56,8 +56,10 @@ Les owners et les buyers ont accès à toutes les commandes, panneaux, protectio
 `+blacklist <@user/ID/list/clear> [raison]`, `+blacklistinfo`, `+editblacklist`, `+unblacklist`, `+blacklistlove`, `+blpic`, `+blplainte`, `+blreport`, `+blsticker`, `+cmd <log/top>`, `+cooldown`, `+default <ban/clear/mute>`, `+leave <ID>`, `+maincolor`, `+mainprefix`, `+prefix`, `+dm`, `+permdesac`, `+serverlist`, `+settings`.
 La blacklist est globale : l'utilisateur est banni de tous les serveurs du bot, re-banni s'il revient et sur tout nouveau serveur (données dans `data/global.json`). Quand le bot est ajouté à un serveur, l'owner principal reçoit un MP « Nouveau serveur » (rejoindre, support, quitter).
 
-### Configuration (15, réservé aux owners et buyers)
-`+activity`, `+botconfig` (Profile Builder), `+clearactivity`, `+color`, `+compet`, `+dnd`, `+helptype`, `+idle`, `+invisible`, `+listen`, `+online`, `+playto`, `+set <name/pic/banner/bio> <valeur> [serveur]`, `+stream`, `+watch`.
+### Configuration (16, réservé aux owners et buyers)
+`+activity`, `+botconfig` (Profile Builder), `+botname <nom>`, `+clearactivity`, `+color`, `+compet`, `+dnd`, `+helptype`, `+idle`, `+invisible`, `+listen`, `+online`, `+playto`, `+set <name/pic/banner/bio> <valeur> [serveur]`, `+stream`, `+watch`.
+- `+botname <nom>` change le nom du bot affiché dans le help et les pieds de page ; `+botname default` remet « Glow Bots ».
+- Dans un bot perso (donné par un manager revendeur), le bouton Support et la commande `+support` n'existent pas.
 
 ### Gestion des tickets (10)
 `+ticket` ouvre le panneau Paramètres des tickets (options, panel, catégories, logs). Dans un ticket : `+claim`, `+unclaim`, `+close [motif]`, `+reopen`, `+rename <nom>`, `+transcript`, `+ticketadd <@membre>`, `+ticketremove <@membre>`, `+stars <@staff>`.
@@ -82,9 +84,11 @@ Le bot doit avoir « Voir les logs du serveur » pour que l'antiraid retrouve l'
 ### Logs (9)
 `+modlog`, `+messagelog`, `+raidlog`, `+boostlog`, `+ticketlog`, `+embedlog`, `+setalerte`, `+setsuggest`, `+presetlogs`.
 
-### Permission (11)
-`+perm`, `+helpall`, `+block`, `+public`, `+setperm`, `+delperm`, `+change`, `+unchange`, `+permbots` (perms des autres bots), `+resetperm`, `+noperm`, `+configperm`.
+### Permission (12)
+`+perm`, `+helpall`, `+block`, `+public`, `+setperm`, `+delperm`, `+change`, `+unchange`, `+permbots` (perms des autres bots), `+permmode`, `+resetperm`, `+noperm`, `+configperm`.
 Niveaux Public, Perm1 à Perm9. Une commande sans niveau garde ses permissions Discord ; dès qu'on lui donne un niveau (`+change <commande> <niveau>`) ou un accès spécifique, le niveau remplace ces permissions.
+- `+permmode discord` (par défaut) : les permissions Discord décident (les niveaux setup définis restent appliqués aux commandes concernées).
+- `+permmode setup` : seules les permissions setup comptent ; les permissions Discord (Administrateur, Gérer les rôles…) ne donnent plus accès aux commandes. Une commande sans niveau demande au moins Perm 1, sauf les commandes publiques.
 
 ### Gestion des vocals (18)
 `+voicemute`, `+unvoicemute`, `+voicedeaf`, `+unvoicedeaf`, `+voicekick`, `+voicemove`, `+bring`, `+bringcc`, `+rolemove`, `+cleanup`, `+find`, `+joinvoc`, `+wakeup`, `+antijoinvoc`, `+blvoc`, `+voiceroles`, `+tempvoice`, `+pv`.

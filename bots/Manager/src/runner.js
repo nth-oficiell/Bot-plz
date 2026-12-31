@@ -83,6 +83,7 @@ function writeConfig(sub) {
     subId: sub.id,
     orderId: sub.orderId || null,
     product: sub.product,
+    noSupport: true, // bot perso : pas de bouton ni de commande support Glow Bots
     expiresAt: sub.expiresAt,
     status: sub.status,
     intents: meta.intents || prev.intents || ['Guilds'],

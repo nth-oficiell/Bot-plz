@@ -257,6 +257,40 @@ test('Gestion ouvre les commandes d’un autre bot à une de ses perms, et seul 
   assert.match(await s.dit(staff, '-absence vacances'), /Permission insuffisante/);
 });
 
+test('Gestion : +permmode setup force les permissions setup, même pour Administrateur et Gérer les rôles', async () => {
+  const s = scene([['Gestion', undefined, { prefix: '+' }]]);
+  const chef = s.membre('900000000000000001');
+  const roleMembre = '300000000000000021', roleHaut = '300000000000000022';
+  const admin = s.membre('900000000000000002');
+  admin.permissions = new PermissionsBitField(PermissionsBitField.Flags.Administrator | PermissionsBitField.Flags.ManageRoles);
+  const staff = s.membre('900000000000000003', roleMembre);
+  assert.match(await s.dit(chef, '+permmode'), /permissions Discord/);
+  assert.match(await s.dit(chef, '+permmode setup'), /permissions setup/);
+  // Même avec Administrateur et Gérer les rôles, rien ne passe sans niveau setup.
+  assert.match(await s.dit(admin, '+change ban 2'), /pas la permission/);
+  assert.match(await s.dit(admin, `+dogrole add <@&${roleHaut}>`), /pas la permission/);
+  // Avec Perm 1, les commandes sans niveau marchent et les contrôles Discord internes sont ignorés.
+  assert.match(await s.dit(chef, `+setperm perm 1 <@&${roleMembre}>`), /Perm1/);
+  assert.match(await s.dit(staff, '+change ban 2'), /accessible à partir de la \*\*Perm2\*\*/);
+  assert.match(await s.dit(staff, `+dogrole add <@&${roleHaut}>`), /peut maintenant utiliser/);
+  // Retour au mode Discord : les permissions Discord reprennent la main.
+  await s.dit(chef, '+permmode discord');
+  assert.match(await s.dit(admin, '+change ban 3'), /accessible à partir de la \*\*Perm3\*\*/);
+  assert.match(await s.dit(admin, `+dogrole add <@&${roleMembre}>`), /peut maintenant utiliser/);
+});
+
+test('Gestion : +botname change le nom affiché dans le help, et « default » le remet', async () => {
+  const s = scene([['Gestion', undefined, { prefix: '+' }]]);
+  const chef = s.membre('900000000000000001');
+  assert.match(await s.dit(chef, '+help'), /Glow Bots/);
+  assert.match(await s.dit(chef, '+botname Mon Bot'), /Mon Bot/);
+  const aide = await s.dit(chef, '+help');
+  assert.match(aide, /Mon Bot/);
+  assert.doesNotMatch(aide, /Glow Bots/);
+  assert.match(await s.dit(chef, '+botname default'), /Glow Bots/);
+  assert.match(await s.dit(chef, '+help'), /Glow Bots/);
+});
+
 test('le bot d’une autre personne n’est ni montré ni réglable, et le panneau reste à celui qui l’ouvre', async () => {
   const s = scene([['Gestion', undefined, { prefix: '+' }], ['Sanction', '900000000000000005', { prefix: '-' }], ['Giveaway', undefined, { prefix: '!' }]]);
   const chef = s.membre('900000000000000001'), g = s.all.Gestion.client;

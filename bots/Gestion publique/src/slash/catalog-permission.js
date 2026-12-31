@@ -28,6 +28,31 @@ defs.perm = {
   execute: i => i.reply(perms.renderPerm(i.guild, prefix(i)))
 };
 
+// permmode [discord/setup] : permissions Discord ou permissions setup
+const modeLabel = m => (m === 'setup' ? 'permissions setup' : 'permissions Discord');
+defs.permmode = {
+  ...base,
+  name: 'permmode',
+  description: 'Choisir si les commandes utilisent les permissions Discord ou setup',
+  options: b => b.addStringOption(o => o.setName('mode').setDescription('discord ou setup (vide : mode actuel)').addChoices(...choices('discord', 'setup'))),
+  execute: i => {
+    if (!canManage(i)) return deny(i);
+    const arg = String(i.options.getString('mode') || '').trim().toLowerCase();
+    const cur = perms.modeOf(i.guildId);
+    if (!arg) {
+      return respond(i, {
+        title: 'Mode des permissions',
+        body: `Mode actuel : **${modeLabel(cur)}**\n\n- \`${prefix(i)}permmode discord\` : les permissions Discord décident (les niveaux setup définis avec \`${prefix(i)}change\` restent appliqués aux commandes concernées).\n- \`${prefix(i)}permmode setup\` : seules les permissions setup comptent ; les permissions Discord (Administrateur, Gérer les rôles…) ne donnent plus accès aux commandes. Une commande sans niveau demande au moins Perm 1 (sauf les commandes publiques).\n\n-# Utilisation : ${prefix(i)}permmode <discord/setup>`,
+        ephemeral: false
+      });
+    }
+    if (!['discord', 'setup'].includes(arg)) return fail(i, `Mode invalide : utilise \`discord\` ou \`setup\`.`);
+    perms.state(i.guildId).mode = arg;
+    perms.save();
+    return say(i, `Mode des permissions : **${modeLabel(arg)}**${arg === 'setup' ? ' — les permissions Discord (y compris Administrateur et Gérer les rôles) ne contournent plus les permissions setup.' : ' — les commandes sans niveau setup utilisent les permissions Discord.'}`);
+  }
+};
+
 defs.helpall = {
   ...base,
   name: 'helpall',

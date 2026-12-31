@@ -56,7 +56,7 @@ defs.help = {
       body: `Toutes les commandes s'utilisent avec le préfixe \`${prefix}\` (ex. \`${prefix}help onepage\`), sauf \`/mybot\`.\n\n${groups}\n\n**Total : ${prefixTotal()} commandes préfixe + \`/mybot\`**`,
       color: COLORS.blue,
       ephemeral: true,
-      footer: 'Glow Bots • Gestion'
+      footer: require('../owner').botName()
     });
   }
 };
@@ -460,7 +460,7 @@ defs.support = {
     body: 'Serveur support : https://discord.gg/glowbots',
     color: COLORS.blue,
     ephemeral: false,
-    footer: 'Glow Bots • Gestion'
+    footer: require('../owner').botName()
   })
 };
 
