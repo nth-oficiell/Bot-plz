@@ -196,6 +196,35 @@ test('/duree change la fin d’un bot, pour les owners et le rôle du staff seul
   assert.equal(sub.expired, false);
 });
 
+test('/compensation ajoute des jours à tous les bots et relance ceux qui avaient expiré', async () => {
+  const dir = copieManager(), DAY = 86400000;
+  const { data } = require(path.join(dir, 'utils/db.js')), cmd = require(path.join(dir, 'commands/compensation.js'));
+  const now = Date.now();
+  const actif = { id: 1, product: 'Shield', ownerId: 'a', token: 'x', expiresAt: now + 10 * DAY, reminded3: true };
+  const expire = { id: 2, product: 'Gestion', ownerId: 'b', token: null, expiresAt: now - 2 * DAY, expired: true };
+  const ancien = { id: 3, product: 'Gestion', ownerId: 'c', token: 'y', expiresAt: now - DAY, expired: true };
+  const suspendu = { id: 4, product: 'Shield', ownerId: 'd', token: 'z', expiresAt: now - DAY, expired: true, disabled: true, suspended: true };
+  data.subs = [actif, expire, ancien, suspendu];
+  const runner = require(path.join(dir, 'utils/runner.js')), lances = [];
+  runner.start = async s => { lances.push(s.id); return { ok: true }; };
+  const lance = async user => {
+    let rep = '';
+    await cmd.execute({ user: { id: user, username: 'u' }, options: { getInteger: () => 5 }, reply: async p => { rep = texte(p); } });
+    return rep;
+  };
+  const jours = s => Math.round((s.expiresAt - now) / DAY);
+  assert.match(await lance('9'), /réservée aux owners/);
+  assert.equal(jours(actif), 10, 'rien ne change pour un non-owner');
+  const rep = await lance('1');
+  assert.equal(jours(actif), 15, 'les jours s’ajoutent à la date de fin');
+  assert.equal(jours(expire), 5, 'un bot expiré repart d’aujourd’hui');
+  assert.equal(jours(ancien), 5);
+  assert.equal(jours(suspendu), 5);
+  assert.deepEqual([actif.expired, expire.expired, ancien.expired, actif.reminded3], [false, false, false, false]);
+  assert.deepEqual(lances, [3], 'seul le bot expiré avec un token et non suspendu est relancé');
+  assert.match(rep, /5 jours[^]*\*\*4\*\* bots[^]*Bots relancés :\*\* 1[^]*Bots expirés à reconnecter :\*\* 1/);
+});
+
 // Une petite scène à plusieurs bots : chacun lit les messages du même serveur, comme en vrai.
 function scene(produits) {
   const { EventEmitter } = require('events');
