@@ -33,8 +33,6 @@ for (const [key, def] of Object.entries(defs)) {
   if (def.name !== key) throw new Error(`Commande ${key} : nom incohérent (${def.name}).`);
 }
 
-// Bots perso (donnés par un manager revendeur) : pas de commande support.
-if (!require('../owner').SUPPORT) delete defs.support;
 
 const built = new Map();
 function all(includePrefixOnly = false) {

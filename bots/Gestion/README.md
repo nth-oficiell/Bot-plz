@@ -13,10 +13,10 @@ Au démarrage, le manager n'enregistre que `/mybot` en slash : les anciennes com
 - Le rôle du bot doit être placé au-dessus des rôles à attribuer.
 - discord.js du manager : au moins 14.28.1.
 
-## Commandes (146 en préfixe + `/mybot` en slash)
+## Commandes (145 en préfixe + `/mybot` en slash)
 
-### Informations (19)
-`+help`, `+onepage`, `+search`, `+ping`, `+botinfo`, `+uptime`, `+serverinfo`, `+membercount`, `+userinfo`, `+avatar`, `+banner`, `+roleinfo`, `+channelinfo`, `+roles`, `+emojis`, `+boosters`, `+inviteinfo`, `+support`, `+botinvite`.
+### Informations (18)
+`+help`, `+onepage`, `+search`, `+ping`, `+botinfo`, `+uptime`, `+serverinfo`, `+membercount`, `+userinfo`, `+avatar`, `+banner`, `+roleinfo`, `+channelinfo`, `+roles`, `+emojis`, `+boosters`, `+inviteinfo`, `+botinvite`.
 Commande slash : `/mybot` (nom du bot, numéro, abonnement et temps restant, bouton **Inviter**).
 
 ### Tout régler d'un coup
@@ -59,7 +59,6 @@ La blacklist est globale : l'utilisateur est banni de tous les serveurs du bot, 
 ### Configuration (16, réservé aux owners et buyers)
 `+activity`, `+botconfig` (Profile Builder), `+botname <nom>`, `+clearactivity`, `+color`, `+compet`, `+dnd`, `+helptype`, `+idle`, `+invisible`, `+listen`, `+online`, `+playto`, `+set <name/pic/banner/bio> <valeur> [serveur]`, `+stream`, `+watch`.
 - `+botname <nom>` change le nom du bot affiché dans le help et les pieds de page ; `+botname default` remet « Glow Bots ».
-- Dans un bot perso (donné par un manager revendeur), le bouton Support et la commande `+support` n'existent pas.
 
 ### Gestion des tickets (10)
 `+ticket` ouvre le panneau Paramètres des tickets (options, panel, catégories, logs). Dans un ticket : `+claim`, `+unclaim`, `+close [motif]`, `+reopen`, `+rename <nom>`, `+transcript`, `+ticketadd <@membre>`, `+ticketremove <@membre>`, `+stars <@staff>`.

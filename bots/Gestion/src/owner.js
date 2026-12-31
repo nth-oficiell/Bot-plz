@@ -13,8 +13,8 @@ const { td, sep, V2, ContainerBuilder } = require('./ui');
 const NOMENT = { parse: [] };
 const ID = /^\d{17,20}$/;
 const PAGE = 10;
-// Les bots perso (donnés par un manager revendeur) n'ont ni bouton ni commande support.
-const SUPPORT = botconfig.get().noSupport ? '' : 'https://discord.gg/glowbots';
+// Les bots perso n'ont ni bouton ni commande support.
+const SUPPORT = '';
 const DEFAULT_NAME = 'Glow Bots';
 
 // ---------- Aides ----------

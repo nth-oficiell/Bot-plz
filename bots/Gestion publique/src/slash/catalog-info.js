@@ -451,19 +451,6 @@ defs.inviteinfo = {
   }
 };
 
-defs.support = {
-  name: 'support',
-  description: 'Afficher le serveur support du bot',
-  category: 'info',
-  execute: i => respond(i, {
-    title: 'Support',
-    body: 'Serveur support : https://discord.gg/glowbots',
-    color: COLORS.blue,
-    ephemeral: false,
-    footer: require('../owner').botName()
-  })
-};
-
 defs.botinvite = {
   name: 'botinvite',
   description: 'Obtenir le lien d\'invitation du bot',

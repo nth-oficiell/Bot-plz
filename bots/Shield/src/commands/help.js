@@ -23,7 +23,6 @@ const sections = (PREFIX) => [
     [`${PREFIX}systeme`, 'Ajouter ou retirer un système'],
     ['/onepage', 'Toutes les commandes sur une seule page'],
     ['/help', "Ce centre d'aide"],
-    ['/support', 'Rejoindre le serveur de support'],
   ] },
 ];
 
