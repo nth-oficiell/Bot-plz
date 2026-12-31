@@ -10,7 +10,7 @@ module.exports = {
     return i.reply(ui.payload({
       title: `${ui.TITLE} Support`,
       body: 'Une question, un souci ou une suggestion ? Rejoins le serveur support.',
-      rows: [ui.linkRow('Rejoindre le support', 'https://discord.gg/qc66WNmGfx')]
+      rows: [ui.linkRow('Rejoindre le support', 'https://discord.gg/glowbots')]
     }));
   }
 };

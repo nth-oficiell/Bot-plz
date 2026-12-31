@@ -444,7 +444,7 @@
     const faq = shop.faq.map((f) => `<details class="card"><summary>${esc(f.q)}</summary><p>${esc(String(f.a).replace(/`/g, ''))}</p></details>`).join('');
     return `
       <div class="home">
-        <header class="home-nav"><div class="brand-name">${esc(S.brand)}</div><a href="#tarifs">Tarifs</a><a href="#faq">Questions</a><a href="https://discord.gg/aHF89FbYR3" target="_blank" rel="noopener">Support</a></header>
+        <header class="home-nav"><div class="brand-name">${esc(S.brand)}</div><a href="#tarifs">Tarifs</a><a href="#faq">Questions</a><a href="https://discord.gg/glowbots" target="_blank" rel="noopener">Support</a></header>
         <section class="home-hero">
           <div class="crew home-crew" aria-hidden="true">${Object.keys(shop.prices).filter(n => !HERO_SKIP.has(n)).slice(0, 7).map((n, i) => `<span class="crew-bot" style="--i:${i}">${productBadge(n, (shop.avatars || {})[n])}</span>`).join('')}</div>
           <h1>Ton bot Discord, à toi, prêt à tourner</h1>

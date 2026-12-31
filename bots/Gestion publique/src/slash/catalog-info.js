@@ -457,7 +457,7 @@ defs.support = {
   category: 'info',
   execute: i => respond(i, {
     title: 'Support',
-    body: 'Serveur support : https://discord.gg/qc66WNmGfx',
+    body: 'Serveur support : https://discord.gg/glowbots',
     color: COLORS.blue,
     ephemeral: false,
     footer: 'Glow Bots • Gestion'

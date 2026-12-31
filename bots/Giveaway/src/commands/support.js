@@ -1,7 +1,7 @@
 const { SlashCommandBuilder, PermissionsBitField } = require('discord.js');
 const { card, linkRow } = require('../utils/v2');
 
-const SUPPORT_LINK = 'https://discord.gg/qc66WNmGfx';
+const SUPPORT_LINK = 'https://discord.gg/glowbots';
 const build = () => card({
     title: 'Support',
     body: 'Une question, un souci ou une suggestion ? Rejoins le serveur support.',

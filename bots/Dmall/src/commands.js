@@ -9,7 +9,7 @@ const ui = require('./ui');
 // Commandes du Multibot : reprise complete des commandes du fichier d'origine (remaders-multibot-js),
 // avec les emojis retires. Deja gerees ailleurs : dmall, stop, reset, dm (messageCreate), mybot et op (slash).
 const FOOTER = panel.FOOTER;
-const SUPPORT_URL = 'https://discord.gg/aHF89FbYR3';
+const SUPPORT_URL = 'https://discord.gg/glowbots';
 const TUTORIAL_URL =
   'https://cdn.discordapp.com/attachments/1317508338820452384/1317838450522718228/VID_20241215_135831_477.mp4';
 

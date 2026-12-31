@@ -1,7 +1,7 @@
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { box, text, sep, footer, payload } = require('../utils/ui');
 
-const SUPPORT_URL = 'https://discord.gg/qc66WNmGfx';
+const SUPPORT_URL = 'https://discord.gg/glowbots';
 
 module.exports = {
   name: 'support',
