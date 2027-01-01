@@ -9,5 +9,6 @@ module.exports = {
     try { await voice.onVoiceState(oldState, newState); } catch (e) { console.error('[voice]', e); }
     try { voicestats.onVoiceState(oldState, newState); } catch (e) { console.error('[voicestats]', e); }
     try { await tempvoice.onVoiceState(oldState, newState); } catch (e) { console.error('[tempvoice]', e); }
+    try { await require('../src/signalement').onVoiceState(oldState, newState); } catch (e) { console.error('[signalement]', e); }
   },
 };
