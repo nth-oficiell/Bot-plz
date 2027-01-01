@@ -64,6 +64,11 @@ function set(guildId, key, value) {
   save();
 }
 
+// Dernière version écrite sur le disque, sans toucher aux données en mémoire.
+function reread() {
+  try { return JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { return null; }
+}
+
 const guildsWith = (key) => Object.entries(load()).filter(([, v]) => v?.[key]).map(([id]) => id);
 
-module.exports = { peek, get, set, save, guildsWith };
+module.exports = { peek, get, set, save, flush, reread, guildsWith };

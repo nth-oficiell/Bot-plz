@@ -206,6 +206,57 @@ test('Giveaway : les conditions et les annonces réglées sur le site sont appli
   assert.match(mp[0][1], /Nitro \$&.*Serveur[^]*Ouvre un ticket/);
 });
 
+test('Giveaway : le nombre de participants du message suit les réactions', async () => {
+  const dir = copieBot('Giveaway');
+  const g = charge(dir, 'src/giveaway.js'), edits = [];
+  const ch = { id: 'c', isTextBased: () => true, send: async () => ({ id: 'm1', react: async () => {}, delete: async () => {} }), messages: { fetch: async () => ({ id: 'm1', edit: async p => { edits.push(texte(p)); } }) } };
+  const guild = { id: 'g', channels: { cache: new Map([['c', ch]]) }, emojis: { cache: new Map() }, members: { fetch: async () => null } };
+  const client = { ws: { destroyed: true }, guilds: { cache: new Map([['g', guild]]) } };
+  const gw = await g.create(client, guild, { id: 'h' }, { channel: ch, mode: 'reaction', prize: 'Nitro', winnersCount: 1, durationMs: 60000 });
+  const reaction = { message: { id: 'm1', channel: ch }, emoji: { name: '🎉' }, client };
+  await g.onReaction(reaction, { id: 'u1' }, true);
+  await g.onReaction(reaction, { id: 'u2' }, true);
+  await new Promise(r => setTimeout(r, 650));
+  assert.equal(gw.participants.length, 2);
+  assert.match(edits.at(-1), /Participants :\*\* 2/);
+  await g.onReaction(reaction, { id: 'u2' }, false);
+  await new Promise(r => setTimeout(r, 650));
+  assert.match(edits.at(-1), /Participants :\*\* 1/);
+});
+
+test('Gestion : le giveaway est enregistré tout de suite et le bouton le retrouve après redémarrage', async () => {
+  const dir = copieBot('Gestion');
+  const giveaway = charge(dir, 'src/giveaway.js'), guildId = '800000000000000001';
+  const ch = { id: 'c', isTextBased: () => true, send: async () => ({ id: 'm1', edit: async () => {}, delete: async () => {} }) };
+  const gw = await giveaway.create({ guildId, user: { id: '1' }, client: { ws: { destroyed: true }, guilds: { cache: new Map() } } }, { channel: ch, prize: 'Nitro', durationMs: 60000, winnersCount: 1 });
+  assert.equal(gw.messageId, 'm1');
+  for (const key of Object.keys(require.cache)) if (key.startsWith(dir + path.sep)) delete require.cache[key];
+  const give2 = require(path.join(dir, 'src/giveaway.js'));
+  assert.equal(give2.list(guildId).length, 1, 'giveaway écrit sur le disque dès sa création');
+  give2.list(guildId).length = 0;
+  let reply = null, updated = null;
+  const i = { customId: 'gw_join:abc', guildId, message: { id: 'm1' }, isButton: () => true, user: { id: '2' }, client: {}, member: { roles: { cache: { has: () => false } } }, memberPermissions: null,
+    reply: async p => { reply = p; }, update: async p => { updated = p; }, followUp: async () => {} };
+  assert.equal(await give2.onInteraction(i), true);
+  assert.equal(reply, null, 'pas de « giveaway introuvable »');
+  assert.ok(updated);
+  assert.equal(give2.list(guildId)[0].participants[0], '2');
+});
+
+test('Gestion V4 : le bouton Participer retrouve le giveaway par son message', async () => {
+  const dir = copieBot('Gestion V4');
+  const giveaway = charge(dir, 'src/giveaway.js'), guildId = '800000000000000002';
+  const ch = { id: 'c', isTextBased: () => true, send: async () => ({ id: 'm1', edit: async () => {}, delete: async () => {} }) };
+  await giveaway.create({ guildId, user: { id: '1' }, client: { ws: { destroyed: true }, guilds: { cache: new Map() } } }, { channel: ch, prize: 'Nitro', durationMs: 60000, winnersCount: 1 });
+  let reply = null, updated = null;
+  const i = { customId: 'gw_join:abc', guildId, message: { id: 'm1' }, isButton: () => true, user: { id: '2' }, client: {}, member: { roles: { cache: { has: () => false } } }, memberPermissions: null,
+    reply: async p => { reply = p; }, update: async p => { updated = p; }, followUp: async () => {} };
+  assert.equal(await giveaway.onInteraction(i), true);
+  assert.equal(reply, null);
+  assert.ok(updated);
+  assert.equal(giveaway.list(guildId)[0].participants[0], '2');
+});
+
 test('Voice Master : un salon créé suit les réglages du site, puis les choix de son propriétaire', async () => {
   const dir = copieBot('Voice Master');
   const { onVoiceState } = charge(dir, 'src/lib/tempvoc.js'), db = charge(dir, 'src/lib/db.js');
