@@ -76,16 +76,22 @@ const open = (message) => message.channel.send(panel(message.guild, message.auth
 // ---------- Message envoyé quand un membre rejoint un vocal ----------
 function prompt(guildId, userId, client) {
   const c = new ContainerBuilder()
+    .addTextDisplayComponents(td(`## <@${userId}>`))
+    .addSeparatorComponents(sep(true))
     .addTextDisplayComponents(td([
-      `<@${userId}>`,
       '**Insultes, harcèlement, contenu choquant ?**',
       'Préviens la modération sans quitter le vocal.',
+    ].join('\n')))
+    .addSeparatorComponents(sep(true))
+    .addTextDisplayComponents(td([
       `${em('locked', client)}Le membre signalé ne saura jamais que c'est toi`,
       `${em('zap', client)}L'équipe est alertée immédiatement`,
     ].join('\n')))
+    .addSeparatorComponents(sep(true))
     .addActionRowComponents(new ActionRowBuilder().addComponents(
       button(`sig_go:${guildId}`, 'Signaler un membre de ce vocal', ButtonStyle.Danger, 'warning', client),
     ))
+    .addSeparatorComponents(sep())
     .addTextDisplayComponents(td('-# Les signalements abusifs sont sanctionnés.'));
   return { components: [c], flags: V2, allowedMentions: { parse: [], users: [userId] } };
 }
