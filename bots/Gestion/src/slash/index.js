@@ -34,6 +34,26 @@ for (const [key, def] of Object.entries(defs)) {
 }
 
 
+// +perm affiche la liste des commandes par permission (même rendu que +helpall type liste),
+// seulement pour les permissions qui ont des commandes.
+{
+  const permissions = require('../permissions');
+  const globalcfg = require('../globalcfg');
+  const owner = require('../owner');
+  defs.perm.execute = i => {
+    const gc = globalcfg.get();
+    const prev = gc.helpAllType;
+    gc.helpAllType = 'liste';
+    let out;
+    try {
+      out = permissions.renderHelpAll(i.guild, i.user?.id || '0', '0', 0, owner.guildPrefix(i?.guildId || i?.guild?.id));
+    } finally {
+      gc.helpAllType = prev;
+    }
+    return i.reply(out);
+  };
+}
+
 const built = new Map();
 function all(includePrefixOnly = false) {
   return Object.values(defs).filter(def => includePrefixOnly || !def.prefixOnly).map(def => ({
