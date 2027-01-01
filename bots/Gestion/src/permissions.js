@@ -65,9 +65,9 @@ function publicByDefault(cmd) {
 }
 
 function parseLevel(token) {
-  const w = String(token || '').trim().toLowerCase();
-  if (w === 'gestion' || w === 'gestions') return GESTION_LEVEL;
-  if (w === 'admin' || w === 'permadmin' || w === 'perm admin') return ADMIN_LEVEL;
+  const w = String(token || '').trim().toLowerCase().replace(/^["'`]+|["'`]+$/g, '').replace(/\s+/g, ' ');
+  if (w === 'gestion' || w === 'gestions' || w === 'perm gestion' || w === 'permgestion') return GESTION_LEVEL;
+  if (w === 'admin' || w === 'permadmin' || w === 'perm admin' || w === 'perm-admin' || w === 'perm_admin' || w === 'administrateur') return ADMIN_LEVEL;
   const m = w.match(/^(?:public|perm\s*)?(\d{1,2})?$/);
   if (!m) return null;
   if (w === 'public') return 0;
