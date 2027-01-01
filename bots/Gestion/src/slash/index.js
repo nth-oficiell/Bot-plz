@@ -18,6 +18,7 @@ const CATALOGS = [
   require('./catalog-giveaway'),
   require('./catalog-fun'),
   require('./catalog-moderation'),
+  require('./catalog-warnlist'),
   require('./catalog-antiraid'),
   require('./catalog-logs'),
   require('./catalog-permission'),
