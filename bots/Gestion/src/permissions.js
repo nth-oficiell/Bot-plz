@@ -197,18 +197,12 @@ const container = (parts, rows = []) => {
 
 function renderPerm(guild, prefix = '+') {
   const st = state(guild.id);
-  const blocks = ['## 📋 Liste des rôles par permissions', `Mode des permissions : **${modeOf(guild.id) === 'setup' ? 'permissions setup' : 'permissions Discord'}** · \`${prefix}permmode\``];
+  const blocks = ['## Liste des rôles par permissions', `Mode des permissions : **${modeOf(guild.id) === 'setup' ? 'permissions setup' : 'permissions Discord'}** · \`${prefix}permmode\``];
   const lines = [];
-  for (let n = 0; n <= MAX_LEVEL; n++) {
-    const ids = n === 0 ? [] : (st.grants[n] || []);
-    if (n >= 4 && !ids.length) continue;
-    const label = n === 0 ? 'Public' : `Perm${n}`;
-    lines.push(`**${label}**\n${ids.length ? ids.map((id) => mentionId(guild, id)).join(' ') : 'Aucun'}`);
-  }
-  for (const [n, label] of [[GESTION_LEVEL, 'Gestions'], [ADMIN_LEVEL, 'Perm Admin']]) {
-    const ids = st.grants[n] || [];
-    lines.push(`**${label}**\n${ids.length ? ids.map((id) => mentionId(guild, id)).join(' ') : 'Aucun'}`);
-  }
+  const row = (label, ids) => `**${label}**\n${ids.length ? ids.map((id) => mentionId(guild, id)).join(' ') : 'Aucun'}`;
+  for (let n = 1; n <= MAX_LEVEL; n++) lines.push(row(`Permission ${n}`, st.grants[n] || []));
+  lines.push(row('Gestions', st.grants[GESTION_LEVEL] || []));
+  lines.push(row('Perm Admin', st.grants[ADMIN_LEVEL] || []));
   blocks.push(lines.join('\n\n'));
   blocks.push(`-# Voir ${prefix}helpall pour voir les commandes auxquelles chaque permission donne accès`);
   return container(blocks);
