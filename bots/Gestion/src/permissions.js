@@ -221,7 +221,7 @@ function effectiveLevel(st, cmd) {
 }
 
 // Type « liste » de +helpall : toutes les permissions sur une seule page, sans sélecteur.
-function renderHelpAllList(guild, prefix = '+') {
+function renderHelpAllList(guild, prefix = '+', skipPublic = false) {
   const st = state(guild.id);
   const groups = new Map();
   for (const c of commandNames()) {
@@ -233,6 +233,7 @@ function renderHelpAllList(guild, prefix = '+') {
   const labelOf = (lvl) => (lvl === '0' ? 'Public' : lvl === 'd' ? 'Permissions Discord' : lvl === String(GESTION_LEVEL) ? 'Gestions' : lvl === String(ADMIN_LEVEL) ? 'Perm Admin' : `Permission ${lvl}`);
   const blocks = [];
   for (const lvl of order) {
+    if (skipPublic && lvl === '0') continue;
     const list = groups.get(lvl);
     if (!list || !list.length) continue;
     blocks.push(`**${labelOf(lvl)}**\n> → ${list.map((c) => `${prefix}${c}`).join(', ')}`);
@@ -247,9 +248,9 @@ function renderHelpAllList(guild, prefix = '+') {
   ]);
 }
 
-function renderHelpAll(guild, userId, level = '0', page = 0, prefix = '+') {
+function renderHelpAll(guild, userId, level = '0', page = 0, prefix = '+', skipPublic = false) {
   const st = state(guild.id);
-  if ((globalcfg.get().helpAllType || 'menu') === 'liste') return renderHelpAllList(guild, prefix);
+  if ((globalcfg.get().helpAllType || 'menu') === 'liste') return renderHelpAllList(guild, prefix, skipPublic);
   // Les commandes des autres bots ouvertes à cette perm viennent à la suite.
   const others = level === 'd' || level === 'none' ? [] : (globalThis.__glowPermBots?.lines(guild.client, guild.id, Number(level)) || []).map((text) => ({ text }));
   const all = [...commandNames().filter((c) => effectiveLevel(st, c) === level), ...others];
