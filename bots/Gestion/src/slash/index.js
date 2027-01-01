@@ -35,7 +35,7 @@ for (const [key, def] of Object.entries(defs)) {
 
 
 // +perm affiche la liste des commandes par permission (même rendu que +helpall type liste),
-// seulement pour les permissions qui ont des commandes.
+// seulement pour les permissions qui ont des commandes, sans le groupe Public.
 {
   const permissions = require('../permissions');
   const globalcfg = require('../globalcfg');
@@ -46,7 +46,7 @@ for (const [key, def] of Object.entries(defs)) {
     gc.helpAllType = 'liste';
     let out;
     try {
-      out = permissions.renderHelpAll(i.guild, i.user?.id || '0', '0', 0, owner.guildPrefix(i?.guildId || i?.guild?.id));
+      out = permissions.renderHelpAll(i.guild, i.user?.id || '0', '0', 0, owner.guildPrefix(i?.guildId || i?.guild?.id), true);
     } finally {
       gc.helpAllType = prev;
     }
