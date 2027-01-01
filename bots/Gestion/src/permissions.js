@@ -188,9 +188,139 @@ async function denySlash(i, verdict, cmd) {
 const container = (parts, rows = []) => {
   const c = new ContainerBuilder();
   parts.forEach((p, idx) => {
-    if (p === '---') c.addSeparatorComponents(td(p));
+    if (p === '---') c.addSeparatorComponents(sep());
     else c.addTextDisplayComponents(td(p));
   });
   for (const r of rows) c.addActionRowComponents(r);
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
+};
+
+function renderPerm(guild, prefix = '+') {
+  const st = state(guild.id);
+  const blocks = ['## 📋 Liste des rôles par permissions', `Mode des permissions : **${modeOf(guild.id) === 'setup' ? 'permissions setup' : 'permissions Discord'}** · \`${prefix}permmode\``];
+  const lines = [];
+  for (let n = 0; n <= MAX_LEVEL; n++) {
+    const ids = n === 0 ? [] : (st.grants[n] || []);
+    if (n >= 4 && !ids.length) continue;
+    const label = n === 0 ? 'Public' : `Perm${n}`;
+    lines.push(`**${label}**\n${ids.length ? ids.map((id) => mentionId(guild, id)).join(' ') : 'Aucun'}`);
+  }
+  for (const [n, label] of [[GESTION_LEVEL, 'Gestions'], [ADMIN_LEVEL, 'Perm Admin']]) {
+    const ids = st.grants[n] || [];
+    lines.push(`**${label}**\n${ids.length ? ids.map((id) => mentionId(guild, id)).join(' ') : 'Aucun'}`);
+  }
+  blocks.push(lines.join('\n\n'));
+  blocks.push(`-# Voir ${prefix}helpall pour voir les commandes auxquelles chaque permission donne accès`);
+  return container(blocks);
+}
+
+function effectiveLevel(st, cmd) {
+  if (st.levels[cmd] !== undefined) return String(st.levels[cmd]);
+  if (publicByDefault(cmd)) return '0';
+  return st.mode === 'setup' ? 'none' : 'd';
+}
+
+// Type « liste » de +helpall : toutes les permissions sur une seule page, sans sélecteur.
+function renderHelpAllList(guild, prefix = '+') {
+  const st = state(guild.id);
+  const groups = new Map();
+  for (const c of commandNames()) {
+    const lvl = effectiveLevel(st, c);
+    if (!groups.has(lvl)) groups.set(lvl, []);
+    groups.get(lvl).push(c);
+  }
+  const order = ['0', ...Array.from({ length: ADMIN_LEVEL }, (_, k) => String(k + 1)), 'd'];
+  const labelOf = (lvl) => (lvl === '0' ? 'Public' : lvl === 'd' ? 'Permissions Discord' : lvl === String(GESTION_LEVEL) ? 'Gestions' : lvl === String(ADMIN_LEVEL) ? 'Perm Admin' : `Permission ${lvl}`);
+  const blocks = [];
+  for (const lvl of order) {
+    const list = groups.get(lvl);
+    if (!list || !list.length) continue;
+    blocks.push(`**${labelOf(lvl)}**\n> → ${list.map((c) => `${prefix}${c}`).join(', ')}`);
+  }
+  if (!blocks.length) blocks.push('Aucune commande');
+  return container([
+    '## Liste des commandes par permissions',
+    '---',
+    ...blocks,
+    '---',
+    `-# Tape \`${prefix}sethelpall menu\` pour revenir au sélecteur`,
+  ]);
+}
+
+function renderHelpAll(guild, userId, level = '0', page = 0, prefix = '+') {
+  const st = state(guild.id);
+  if ((globalcfg.get().helpAllType || 'menu') === 'liste') return renderHelpAllList(guild, prefix);
+  // Les commandes des autres bots ouvertes à cette perm viennent à la suite.
+  const others = level === 'd' || level === 'none' ? [] : (globalThis.__glowPermBots?.lines(guild.client, guild.id, Number(level)) || []).map((text) => ({ text }));
+  const all = [...commandNames().filter((c) => effectiveLevel(st, c) === level), ...others];
+  const pages = Math.max(1, Math.ceil(all.length / PAGE_SIZE));
+  const p = Math.min(Math.max(0, page), pages - 1);
+  const slice = all.slice(p * PAGE_SIZE, (p + 1) * PAGE_SIZE);
+  const label = level === '0' ? 'Public' : level === 'd' ? 'Permissions Discord' : level === String(GESTION_LEVEL) ? 'Gestions' : level === String(ADMIN_LEVEL) ? 'Perm Admin' : `Perm ${level}`;
+  const body = slice.length ? slice.map((c) => {
+    if (c.text) return c.text;
+    const extra = (st.specific[c] || []).length ? ` (+${st.specific[c].length} accès spécifique${st.specific[c].length > 1 ? 's' : ''})` : '';
+    return `${prefix}${c}${extra}`;
+  }).join('\n') : 'Aucune commande';
+
+  const select = new StringSelectMenuBuilder().setCustomId(`pm_sel:${userId}`).setPlaceholder('Fais un choix').addOptions(
+    { label: 'Public', value: '0' },
+    ...Array.from({ length: MAX_LEVEL }, (_, k) => k + 1).map((n) => ({ label: `Perm ${n}`, value: String(n) })),
+    { label: 'Gestions', value: String(GESTION_LEVEL), description: 'Rôles gestion : accès aux commandes Gestions' },
+    { label: 'Perm Admin', value: String(ADMIN_LEVEL), description: 'Rôles admin : accès à toutes les commandes' },
+    { label: 'Permissions Discord', value: 'd', description: 'Commandes sans niveau, réservées par les permissions Discord' },
+  );
+  const nav = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`pm_prev:${userId}:${level}:${p}`).setLabel('◀').setStyle(ButtonStyle.Secondary).setDisabled(p === 0),
+    new ButtonBuilder().setCustomId(`pm_page:${userId}`).setLabel(`${p + 1}/${pages}`).setStyle(ButtonStyle.Secondary).setDisabled(true),
+    new ButtonBuilder().setCustomId(`pm_next:${userId}:${level}:${p}`).setLabel('▶').setStyle(ButtonStyle.Secondary).setDisabled(p >= pages - 1),
+  );
+  return container([
+    '## 📋 Liste des commandes par permissions',
+    '*Les paramètres peuvent être des mentions, ou des IDs*\n*Si ce ne sont pas des mentions ils doivent être séparés par `,`*',
+    '---',
+    `__**${label}**__\n${body}`,
+  ], [new ActionRowBuilder().addComponents(select), nav]);
+}
+
+// Panneau des autres bots (+permbots) : les écrans viennent du manager, la présentation est celle de ce bot.
+function renderOthers({ title, body, rows }) {
+  return { components: [card(null, [`## ${title}`, body, ...(rows.length ? ['-'] : [])], rows)], flags: V2, allowedMentions: NO_MENTIONS };
+}
+function onOthers(interaction) {
+  const next = globalThis.__glowPermBots?.onInteraction(interaction) || { error: 'Indisponible pour le moment.' };
+  return next.error ? interaction.reply(ephemeral(next.error)) : interaction.update(renderOthers(next));
+}
+
+async function onInteraction(interaction) {
+  const parts = interaction.customId.split(':');
+  const action = parts[0].slice(3);
+  if (interaction.user.id !== parts[1]) {
+    return interaction.reply(ephemeral("Ce menu ne t'appartient pas."));
+  }
+  const prefix = require('./owner').guildPrefix(interaction.guildId);
+  if (action === 'sel') return interaction.update(renderHelpAll(interaction.guild, parts[1], interaction.values[0], 0, prefix));
+  if (action === 'prev') return interaction.update(renderHelpAll(interaction.guild, parts[1], parts[2], Number(parts[3]) - 1, prefix));
+  if (action === 'next') return interaction.update(renderHelpAll(interaction.guild, parts[1], parts[2], Number(parts[3]) + 1, prefix));
+}
+
+// ---------- Sauvegardes de configuration ----------
+function snapshot(guildId) {
+  const st = state(guildId);
+  return JSON.parse(JSON.stringify({ grants: st.grants, levels: st.levels, specific: st.specific, public: st.public }));
+}
+function applySnapshot(guildId, snap) {
+  const st = state(guildId);
+  st.grants = snap.grants || {};
+  st.levels = snap.levels || {};
+  st.specific = snap.specific || {};
+  st.public = snap.public || { enabled: true, channels: {} };
+  save();
+}
+const configs = (guildId) => store.get(guildId, CONFIGS_KEY, {});
+
+module.exports = {
+  EXEMPT, MAX_LEVEL, GESTION_LEVEL, ADMIN_LEVEL, state, save, modeOf, parseLevel, parseTargets, mention, mentionId, isOwnerLike, memberLevel, isKnownCommand, commandNames, elsewhere,
+  check, deny, denySlash, renderPerm, renderHelpAll, renderOthers, onOthers, onInteraction, snapshot, applySnapshot, configs,
+  run: permctx.run, isBypass: permctx.isBypass,
 };
