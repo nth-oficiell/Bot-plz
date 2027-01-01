@@ -121,7 +121,7 @@ defs.sethelpall = {
     if (!canManage) return deny(i);
     const type = i.options.getString('type') === 'liste' ? 'liste' : 'menu';
     globalcfg.set({ helpAllType: type });
-    return ok(i, 'Type de 'helpall modifié', `Le prochain \`+helpall\` utilisera le type **${type === 'liste' ? 'liste groupée' : 'menu déroulant'}**.`);
+    return ok(i, 'Type de +helpall modifié', `Le prochain \`+helpall\` utilisera le type **${type === 'liste' ? 'liste groupée' : 'menu déroulant'}**.`);
   }
 };
 
