@@ -419,6 +419,7 @@ const HELP_CATEGORIES = {
       { name: '+editsticker <name/description/tag/del> <valeur/clear>', desc: 'Modifie le nom, la description ou le tag d\'un sticker (via reply ou message avec sticker)' },
       { name: '+emojirename <emoji> <name>', desc: 'Renomme facilement un émoji existant sur votre serveur' },
       { name: '+firstmessage [channelID]', desc: 'Affiche le premier message d\'un salon' },
+      { name: '+signmenu', desc: 'Signalement en vocal : rôle à ping, salon, activer / désactiver' },
       { name: '+honeypot', desc: 'Configure le salon piège : tout message envoyé dedans déclenche une sanction automatique' },
     ],
   },
@@ -712,6 +713,10 @@ async function runCommand(message, cmd, parts) {
     if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id)) return;
     return ghostping.onCommand(message, parts.slice(1));
   }
+  if (cmd === 'signmenu') {
+    if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id)) return;
+    return require('./signalement').open(message).catch((e) => console.error('[+signmenu]', e));
+  }
   if (cmd === 'honeypot') {
     if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id)) return;
     return honeypot.open(message);
@@ -734,6 +739,7 @@ async function onInteraction(interaction) {
   try {
     // Owners et buyers du bot : mêmes droits sur les boutons que sur les commandes
     if (interaction.memberPermissions && isAllowed(null, interaction.user.id)) interaction.memberPermissions = new PermissionsBitField(PermissionsBitField.All);
+    if (interaction.customId?.startsWith('sig_')) return await require('./signalement').onInteraction(interaction);
     if (interaction.customId?.startsWith('gvr_')) return await require('./gwreport').onInteraction(interaction);
     if (interaction.customId?.startsWith('qt_')) return await require('./quota').onInteraction(interaction);
     if (interaction.customId?.startsWith('ark_')) return await require('./autoreact').onInteraction(interaction);

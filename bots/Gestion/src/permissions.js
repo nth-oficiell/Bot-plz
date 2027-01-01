@@ -40,7 +40,7 @@ function modeOf(guildId) {
 // ---------- Outils ----------
 const slashDefs = () => require('./slash').defs;
 function commandNames() {
-  return [...new Set([...Object.keys(slashDefs()), ...EXTRA_COMMANDS, ...require('./levelcmds').COMMANDS, 'container', 'soutien', 'ghostping', 'compteur', 'honeypot', 'joinsettings', 'variables', ...require('./owner').OWNER_COMMANDS, ...require('./owner').CONFIG_COMMANDS])].sort();
+  return [...new Set([...Object.keys(slashDefs()), ...EXTRA_COMMANDS, ...require('./levelcmds').COMMANDS, 'container', 'soutien', 'ghostping', 'compteur', 'honeypot', 'signmenu', 'joinsettings', 'variables', ...require('./owner').OWNER_COMMANDS, ...require('./owner').CONFIG_COMMANDS])].sort();
 }
 const isKnownCommand = (name) => commandNames().includes(name);
 // « -absence », « sanction:absence » : la commande d'un autre bot, réglée par le manager (utils/permbots.js).
