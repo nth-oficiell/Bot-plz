@@ -42,12 +42,13 @@ for (const [key, def] of Object.entries(defs)) {
   defs.perm.execute = i => i.reply(permissions.renderPerm(i.guild, owner.guildPrefix(i?.guildId || i?.guild?.id)));
 }
 
-// +setcmd : accepte les alias (bl → blacklist) et les mots avant le niveau (bl add 11).
+// +setcmd : accepte les alias (bl → blacklist) et règle une action (blvoc add 11) ou toute la commande.
 {
   const permissions = require('../permissions');
   const owner = require('../owner');
   const core = require('../slash-core');
   const aliases = require('../aliases');
+  const subperms = require('../subperms');
   const clean = raw => String(raw || '').trim().toLowerCase().replace(/^[^a-z0-9]+/, '').replace(/\s+/g, ' ');
   const known = raw => {
     const c = clean(raw);
@@ -78,7 +79,7 @@ for (const [key, def] of Object.entries(defs)) {
     const st = permissions.state(i.guildId);
     const rawCmd = String(i.options.getString('commande') || '').trim();
     const parsed = split(rawCmd, i.options.getString('niveau'));
-    if (!rawCmd || !parsed) return core.fail(i, `Utilisation : \`${p}setcmd <commande/all> <niveau>\` (niveau : public, 1 à 11, perm1 à perm11, gestion ou admin)`);
+    if (!rawCmd || !parsed) return core.fail(i, `Utilisation : \`${p}setcmd <commande> <action> <niveau>\` (niveau : public, 1 à 11, perm1 à perm11, gestion ou admin)`);
     const { level } = parsed, words = parsed.words;
     const first = clean(words[0] || '');
     if (first === 'all') {
@@ -93,11 +94,27 @@ for (const [key, def] of Object.entries(defs)) {
     const full = known(words.join(' '));
     const cmd = full || (words.length > 1 ? known(words[0]) : null);
     if (!cmd) return core.fail(i, `Commande inconnue : \`${clean(words.join(' '))}\``);
-    st.levels[cmd] = level;
+    // « blvoc add 11 » : règle seulement l'action add, pas toute la commande.
+    const action = !full && words.length > 1 ? subperms.validAction(cmd, words.slice(1).join(' ')) : null;
+    const key = action ? `${cmd} ${action}` : cmd;
+    st.levels[key] = level;
     permissions.save();
-    const note = full || words.length < 2 ? '' : `\n-# Les permissions sont réglées par commande : \`${p}${cmd}\` couvre ses sous-commandes.`;
-    return say(`La commande \`${p}${cmd}\` est maintenant accessible à partir de la **${levelName(level)}**${note}`);
+    return say(`La commande \`${p}${key}\` est maintenant accessible à partir de la **${levelName(level)}**`);
   };
+}
+
+// Permissions par action : chaque commande passe par subperms.block (règle « +setcmd cmd action niveau »).
+{
+  const subperms = require('../subperms');
+  for (const [name, def] of Object.entries(defs)) {
+    if (typeof def.execute !== 'function') continue;
+    const run = def.execute;
+    def.execute = async (i, client, sub) => {
+      const stop = subperms.block(name, i, sub);
+      if (stop) return stop;
+      return run(i, client, sub);
+    };
+  }
 }
 
 const built = new Map();
