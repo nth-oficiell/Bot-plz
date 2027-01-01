@@ -142,8 +142,8 @@ function check(ctx, cmd) {
       if (publicAllowed(guild.id, channel?.id) || level >= 1) return { ok: true };
       return { ok: false, reason: 'public' };
     }
-    // Commande sans niveau : au moins Perm 1.
-    return level >= 1 ? { ok: true, bypass: true } : { ok: false, reason: 'perm' };
+    // Commande sans niveau en mode setup : inaccessible (sauf owner/buyer et accès spécifique).
+    return { ok: false, reason: 'perm' };
   }
   if (!EXEMPT.has(cmd) && publicByDefault(cmd) && !publicAllowed(guild.id, channel?.id) && level < 1 && !isAdmin) {
     return { ok: false, reason: 'public' };
@@ -207,18 +207,18 @@ function renderPerm(guild, prefix = '+') {
 function effectiveLevel(st, cmd) {
   if (st.levels[cmd] !== undefined) return String(st.levels[cmd]);
   if (publicByDefault(cmd)) return '0';
-  return st.mode === 'setup' ? '1' : 'd';
+  return st.mode === 'setup' ? 'none' : 'd';
 }
 
 function renderHelpAll(guild, userId, level = '0', page = 0, prefix = '+') {
   const st = state(guild.id);
   // Les commandes des autres bots ouvertes à cette perm viennent à la suite.
-  const others = level === 'd' ? [] : (globalThis.__glowPermBots?.lines(guild.client, guild.id, Number(level)) || []).map((text) => ({ text }));
+  const others = level === 'd' || level === 'none' ? [] : (globalThis.__glowPermBots?.lines(guild.client, guild.id, Number(level)) || []).map((text) => ({ text }));
   const all = [...commandNames().filter((c) => effectiveLevel(st, c) === level), ...others];
   const pages = Math.max(1, Math.ceil(all.length / PAGE_SIZE));
   const p = Math.min(Math.max(0, page), pages - 1);
   const slice = all.slice(p * PAGE_SIZE, (p + 1) * PAGE_SIZE);
-  const label = level === '0' ? 'Public' : level === 'd' ? 'Permissions Discord' : `Perm ${level}`;
+  const label = level === '0' ? 'Public' : level === 'd' ? 'Permissions Discord' : level === 'none' ? 'Non réglées' : `Perm ${level}`;
   const body = slice.length ? slice.map((c) => {
     if (c.text) return c.text;
     const extra = (st.specific[c] || []).length ? ` (+${st.specific[c].length} accès spécifique${st.specific[c].length > 1 ? 's' : ''})` : '';
@@ -229,6 +229,7 @@ function renderHelpAll(guild, userId, level = '0', page = 0, prefix = '+') {
     { label: 'Public', value: '0' },
     ...Array.from({ length: MAX_LEVEL }, (_, k) => k + 1).map((n) => ({ label: `Perm ${n}`, value: String(n) })),
     { label: 'Permissions Discord', value: 'd', description: 'Commandes sans niveau, réservées par les permissions Discord' },
+    { label: 'Non réglées', value: 'none', description: 'Commandes sans niveau en mode setup (inaccessibles sauf owner/buyer)' },
   );
   const nav = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`pm_prev:${userId}:${level}:${p}`).setLabel('◀').setStyle(ButtonStyle.Secondary).setDisabled(p === 0),
