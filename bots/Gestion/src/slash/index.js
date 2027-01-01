@@ -42,10 +42,9 @@ for (const [key, def] of Object.entries(defs)) {
   defs.perm.execute = i => i.reply(permissions.renderPerm(i.guild, owner.guildPrefix(i?.guildId || i?.guild?.id)));
 }
 
-// +setcmd : accepte les alias (bl → blacklist) et règle une action (blvoc add 11) ou toute la commande.
+// Aides communes à +setcmd et +delcmd : alias (bl → blacklist), action et niveau placés avant ou après.
 {
   const permissions = require('../permissions');
-  const owner = require('../owner');
   const core = require('../slash-core');
   const aliases = require('../aliases');
   const subperms = require('../subperms');
@@ -70,8 +69,10 @@ for (const [key, def] of Object.entries(defs)) {
     return null;
   };
   const levelName = n => (n === 0 ? 'Public' : n === 12 ? 'Gestions' : n === 13 ? 'Perm Admin' : `Perm${n}`);
+
+  // +setcmd : règle une action (blvoc add 11) ou toute la commande.
   defs.setcmd.execute = i => {
-    const p = owner.guildPrefix(i?.guildId || i?.guild?.id);
+    const p = require('../owner').guildPrefix(i?.guildId || i?.guild?.id);
     const manage = core.isBotOwner(i.user) || core.isBotBuyer(i.user) || require('../permctx').isBypass() || i.user.id === i.guild.ownerId
       || !!i.member?.permissions?.has(core.P.Administrator) || permissions.memberLevel(i.guild, i.member, i.user.id) >= permissions.MAX_LEVEL;
     if (!manage) return core.fail(i, "Tu n'as pas la permission d'utiliser cette commande.");
@@ -100,6 +101,49 @@ for (const [key, def] of Object.entries(defs)) {
     st.levels[key] = level;
     permissions.save();
     return say(`La commande \`${p}${key}\` est maintenant accessible à partir de la **${levelName(level)}**`);
+  };
+
+  // +delcmd : enlève une règle de niveau (commande, action ou all) posée par +setcmd.
+  defs.delcmd = {
+    category: 'permission',
+    perms: core.P.Administrator,
+    name: 'delcmd',
+    description: "Supprimer le niveau de permission d'une commande (ou de toutes)",
+    options: b => b
+      .addStringOption(o => o.setName('commande').setDescription('Nom de la commande ou all').setRequired(true))
+      .addStringOption(o => o.setName('niveau').setDescription('Niveau (public, 1 à 11, perm1 à perm11, gestion ou admin)').setRequired(true)),
+    execute: i => {
+      const p = require('../owner').guildPrefix(i?.guildId || i?.guild?.id);
+      const manage = core.isBotOwner(i.user) || core.isBotBuyer(i.user) || require('../permctx').isBypass() || i.user.id === i.guild.ownerId
+        || !!i.member?.permissions?.has(core.P.Administrator) || permissions.memberLevel(i.guild, i.member, i.user.id) >= permissions.MAX_LEVEL;
+      if (!manage) return core.fail(i, "Tu n'as pas la permission d'utiliser cette commande.");
+      const say = body => core.respond(i, { body, ephemeral: false });
+      const st = permissions.state(i.guildId);
+      const rawCmd = String(i.options.getString('commande') || '').trim();
+      const parsed = split(rawCmd, i.options.getString('niveau'));
+      if (!rawCmd || !parsed) return core.fail(i, `Utilisation : \`${p}delcmd <commande> [action] <niveau>\` (niveau : public, 1 à 11, perm1 à perm11, gestion ou admin)`);
+      const { level, words } = parsed;
+      const first = clean(words[0] || '');
+      if (first === 'all') {
+        let n = 0;
+        for (const [c, lvl] of Object.entries(st.levels)) if (lvl === level) { delete st.levels[c]; n++; }
+        permissions.save();
+        return say(`**${n}** commande(s) de la **${levelName(level)}** remises par défaut`);
+      }
+      // La commande d'un autre bot (« -absence »…) passe avant celles de ce bot.
+      const away = permissions.elsewhere({ client: i.client, guild: i.guild, userId: i.user.id, prefix: p, raw: words.join(' '), level, remove: true });
+      if (away) return away.ok ? say(away.text) : core.fail(i, away.text);
+      const full = known(words.join(' '));
+      const cmd = full || (words.length > 1 ? known(words[0]) : null);
+      if (!cmd) return core.fail(i, `Commande inconnue : \`${clean(words.join(' '))}\``);
+      const action = !full && words.length > 1 ? subperms.validAction(cmd, words.slice(1).join(' ')) : null;
+      const key = action ? `${cmd} ${action}` : cmd;
+      if (st.levels[key] === undefined) return core.fail(i, `\`${p}${key}\` n'a pas de niveau réglé.`);
+      if (st.levels[key] !== level) return core.fail(i, `\`${p}${key}\` n'est pas réglée sur la **${levelName(level)}**.`);
+      delete st.levels[key];
+      permissions.save();
+      return say(`La commande \`${p}${key}\` est remise par défaut`);
+    }
   };
 }
 
