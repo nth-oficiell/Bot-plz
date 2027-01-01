@@ -2,7 +2,7 @@
 
 Application iPhone/iPad native (SwiftUI, iOS 16 et plus), indépendante : elle parle uniquement à l'API du
 manager Glow Bots, sans site ni fenêtre web. Elle reprend l'appli PC : l'adresse du manager est
-intégrée (`http://195.123.189.238:25646`, la même que sur PC) et ne se change pas dans l'appli.
+intégrée (`http://193.70.34.25:20122`, la même que sur PC) et ne se change pas dans l'appli.
 
 - Connexion : « Se connecter avec Discord » ouvre directement Discord dans le navigateur
   (`SFSafariViewController`), sans passer par la page http du manager. Discord revient sur la page GitHub
@@ -32,7 +32,7 @@ intégrée (`http://195.123.189.238:25646`, la même que sur PC) et ne se change
   un bouton « Tester la connexion » et « Copier le rapport complet ».
 - HTTP : `NSAllowsArbitraryLoads` est autorisé **seul** dans `Info.plist`. Ne pas remettre
   `NSAllowsLocalNetworking` à côté : depuis iOS 10, sa présence fait ignorer `NSAllowsArbitraryLoads`
-  et iOS bloque alors `http://195.123.189.238:25646` (c'était la cause du « Le manager ne répond pas »
+  et iOS bloque alors `http://193.70.34.25:20122` (c'était la cause du « Le manager ne répond pas »
   alors que le manager répondait).
 - Mise à jour : le manager sert `/api/app/ios/version` et `/api/app/ios/ipa` (lus dans la branche
   `ios-build`, dossier `dist/`, par `utils/iosupdate.js`, avec une copie dans `data/` si GitHub ne répond

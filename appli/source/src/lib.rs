@@ -4,5 +4,5 @@ pub mod app;
 pub mod win;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const PANEL: &str = "http://195.123.189.238:25646";
+pub const PANEL: &str = "http://193.70.34.25:20122";
 pub mod ui;
