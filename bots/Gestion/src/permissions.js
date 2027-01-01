@@ -6,6 +6,7 @@ const botconfig = require('./botconfig');
 const owners = require('./owners');
 const buyers = require('./buyers');
 const permctx = require('./permctx');
+const globalcfg = require('./globalcfg');
 const { card, td, sep, V2, ContainerBuilder, ephemeral } = require('./ui');
 
 const KEY = 'perms';
@@ -210,8 +211,36 @@ function effectiveLevel(st, cmd) {
   return st.mode === 'setup' ? 'none' : 'd';
 }
 
+// Type « liste » de +helpall : toutes les permissions sur une seule page, sans sélecteur.
+function renderHelpAllList(guild, prefix = '+') {
+  const st = state(guild.id);
+  const groups = new Map();
+  for (const c of commandNames()) {
+    const lvl = effectiveLevel(st, c);
+    if (!groups.has(lvl)) groups.set(lvl, []);
+    groups.get(lvl).push(c);
+  }
+  const order = ['0', ...Array.from({ length: MAX_LEVEL }, (_, k) => String(k + 1)), 'd', 'none'];
+  const labelOf = (lvl) => (lvl === '0' ? 'Public' : lvl === 'd' ? 'Permissions Discord' : lvl === 'none' ? 'Non réglées' : `Permission ${lvl}`);
+  const blocks = [];
+  for (const lvl of order) {
+    const list = groups.get(lvl);
+    if (!list || !list.length) continue;
+    blocks.push(`**${labelOf(lvl)}**\n> → ${list.map((c) => `${prefix}${c}`).join(', ')}`);
+  }
+  if (!blocks.length) blocks.push('Aucune commande');
+  return container([
+    '## Liste des commandes par permissions',
+    '---',
+    ...blocks,
+    '---',
+    `-# Tape \`${prefix}sethelpall menu\` pour revenir au sélecteur`,
+  ]);
+}
+
 function renderHelpAll(guild, userId, level = '0', page = 0, prefix = '+') {
   const st = state(guild.id);
+  if ((globalcfg.get().helpAllType || 'menu') === 'liste') return renderHelpAllList(guild, prefix);
   // Les commandes des autres bots ouvertes à cette perm viennent à la suite.
   const others = level === 'd' || level === 'none' ? [] : (globalThis.__glowPermBots?.lines(guild.client, guild.id, Number(level)) || []).map((text) => ({ text }));
   const all = [...commandNames().filter((c) => effectiveLevel(st, c) === level), ...others];
