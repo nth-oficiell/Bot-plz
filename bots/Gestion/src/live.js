@@ -52,18 +52,22 @@ async function rows(guild, kind) {
     const members = key.split('|').map(id => guild.members.cache.get(id));
     if (members.some(m => !m)) continue; // parti du serveur
     const people = members.map(person);
-    out.push({ name: people.map(p => p.name).join(' + '), people, amount, value: kind === 'msgs' ? `${amount.toLocaleString('fr-FR').replace(/\s/g, ' ')} msg` : voicestats.fmt(amount) })
+    out.push({ name: people.map(p => p.name).join(' + '), people, amount, value: kind === 'msgs' ? `${amount.toLocaleString('fr-FR').replace(/\s/g, ' ')} msg` : voicestats.fmt(amount) });
+    if (out.length === 15) break;
   }
   return out;
 }
 
+const bgFile = (guildId, kind) => path.join(BG_DIR, `${guildId}-${kind}.img`);
+
 async function renderChannel(guild, kind) {
   const c = cfg(guild.id), k = KINDS[kind];
-  const ch = guild.channels.cache.get(c.channels[kind]) || await guild.channels.fetch(c.channels[kind]).catch(() => null);
+  const ch = guild.channels.cache.get(c.channels[kind]);
   if (!ch) return;
   const data = await rows(guild, kind);
-  const bg = c.bg[kind], opacity = c.opacity[kind] ?? OPACITY;
-  const bgFile = id => path.join(BG_DIR, `${id}.${c.bgExt?.[kind] || 'png'}`);
+  const bg = [kind, 'all'].find(x => c.bg[x]);
+  const opacity = c.opacity[kind] ?? c.opacity.all ?? OPACITY;
+  const look = `${bg && c.bg[bg]}:${opacity}`;
   const state = JSON.stringify([data.map(r => [r.name, r.value, r.people.map(p => p.avatar)]), bg && c.bg[bg], opacity, guild.name, guild.icon]);
   const id = `${guild.id}:${kind}`;
   const msg = c.messages[kind] ? await ch.messages.fetch(c.messages[kind]).catch(e => { if (e.code === 10008) return null; throw e; }) : null;
@@ -125,78 +129,75 @@ function start(client) {
 }
 
 // Crée la catégorie et les 3 salons verrouillés (ou reprend ceux qui existent), puis lance les classements.
-async function setup(guild, category) {
-  const c = cfg(guild.id);
-  const cat = category || guild.channels.cache.find(ch => ch.type === ChannelType.GuildCategory && (ch.name === CAT_NAME || ch.name === OLD_CAT_NAME))
-    || await guild.channels.create({ name: CAT_NAME, type: ChannelType.GuildCategory, reason: '+live : classements' });
-  c.category = cat.id;
-  const overwrites = [
-    { id: guild.roles.everyone.id, deny: [F.ViewChannel] },
-    { id: guild.members.me?.id || guild.client.user.id, allow: [F.ViewChannel, F.SendMessages, F.EmbedLinks, F.AttachFiles, F.ManageMessages] },
-  ];
+async function create(guild) {
+  const c = cfg(guild.id), me = guild.members.me;
+  if (!me?.permissions.has(F.ManageChannels)) return { ok: false, error: 'Il me manque la permission « Gérer les salons ».' };
+  const mine = [F.ViewChannel, F.SendMessages, F.AttachFiles, F.EmbedLinks, F.ReadMessageHistory];
+  if (!me.permissions.has(mine)) return { ok: false, error: 'Il me manque une permission : voir les salons, envoyer des messages, joindre des fichiers, intégrer des liens ou voir les anciens messages.' };
+  let category = guild.channels.cache.get(c.category);
+  if (!category) category = await guild.channels.create({ name: CAT_NAME, type: ChannelType.GuildCategory });
+  else if (category.name === OLD_CAT_NAME) await category.setName(CAT_NAME);
+  c.category = category.id;
+  const lock = { SendMessages: false, AddReactions: false, CreatePublicThreads: false, CreatePrivateThreads: false };
+  const open = { ViewChannel: true, SendMessages: true, AttachFiles: true, EmbedLinks: true, ReadMessageHistory: true };
   for (const [kind, k] of Object.entries(KINDS)) {
     let ch = guild.channels.cache.get(c.channels[kind]);
-    if (!ch) ch = guild.channels.cache.find(x => x.parentId === cat.id && x.name === k.channel && x.type === ChannelType.GuildText);
-    if (!ch) ch = await guild.channels.create({ name: k.channel, type: ChannelType.GuildText, parent: cat.id, permissionOverwrites: overwrites, reason: '+live : classements' });
-    c.channels[kind] = ch.id;
+    if (!ch) {
+      ch = await guild.channels.create({ name: k.channel, type: ChannelType.GuildText, parent: category.id, permissionOverwrites: [
+        { id: guild.roles.everyone.id, deny: Object.keys(lock).map(p => F[p]) }, { id: me.id, allow: mine },
+      ] });
+      c.channels[kind] = ch.id;
+      c.messages[kind] = null;
+    } else {
+      await ch.permissionOverwrites.edit(me.id, open);
+      await ch.permissionOverwrites.edit(guild.roles.everyone.id, lock);
+    }
   }
   c.enabled = true;
   store.save();
-  for (const kind of Object.keys(KINDS)) await renderChannel(guild, kind).catch(e => console.error('[live]', kind, e.message));
+  await tickGuild(guild);
+  return { ok: true, channels: Object.keys(KINDS).map(kind => c.channels[kind]) };
 }
 
 function stop(guildId) {
-  const c = cfg(guildId);
-  c.enabled = false;
+  cfg(guildId).enabled = false;
   store.save();
 }
 
-// Supprime les salons et la catégorie créés par +live.
-async function destroy(guild) {
-  const c = cfg(guild.id);
-  for (const kind of Object.keys(KINDS)) {
-    const ch = guild.channels.cache.get(c.channels[kind]);
-    if (ch) await ch.delete().catch(() => {});
-    c.channels[kind] = null;
-    c.messages[kind] = null;
-    shown.delete(`${guild.id}:${kind}`);
-    sentAt.delete(`${guild.id}:${kind}`);
+// L'image est gardée sur le disque : un lien Discord cesse de marcher au bout d'un jour.
+async function setBg(guildId, kind, url) {
+  const c = cfg(guildId);
+  if (!url) {
+    for (const x of kind === 'all' ? ['all', ...Object.keys(KINDS)] : [kind]) { delete c.bg[x]; fs.rmSync(bgFile(guildId, x), { force: true }); }
+    store.save();
+    return { ok: true };
   }
-  const cat = guild.channels.cache.get(c.category);
-  if (cat) await cat.delete().catch(() => {});
-  c.category = null;
-  c.enabled = false;
-  store.save();
-}
-
-function background(guildId, kind, buffer, ext) {
-  const c = cfg(guildId);
-  c.bg = c.bg || {}; c.bgExt = c.bgExt || {};
+  let buf;
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    if (!r.ok || Number(r.headers.get('content-length')) > MAX_BG) throw new Error();
+    buf = Buffer.from(await r.arrayBuffer());
+  } catch { return { ok: false, error: 'Je n’arrive pas à télécharger cette image (8 Mo maximum).' }; }
+  if (gif.isGif(buf)) {
+    try { gif.parse(buf); } catch { return { ok: false, error: 'Ce GIF est trop lourd ou abîmé. Essaie-en un plus court ou plus petit.' }; }
+  }
+  const png = buf[0] === 0x89 && buf[1] === 0x50, jpg = buf[0] === 0xff && buf[1] === 0xd8;
+  if (buf.length > MAX_BG || (!png && !jpg && !gif.isGif(buf))) return { ok: false, error: 'Il me faut une image PNG, JPG ou un GIF animé, de 8 Mo maximum.' };
   fs.mkdirSync(BG_DIR, { recursive: true });
-  const old = c.bg[kind], oldExt = c.bgExt[kind];
-  if (old && oldExt) fs.rmSync(path.join(BG_DIR, `${old}.${oldExt}`), { force: true });
-  const token = `${kind}-${Date.now()}`;
-  fs.writeFileSync(path.join(BG_DIR, `${token}.${ext}`), buffer);
-  c.bg[kind] = token;
-  c.bgExt[kind] = ext;
+  fs.writeFileSync(bgFile(guildId, kind), buf);
+  if (kind === 'all') for (const x of Object.keys(KINDS)) delete c.bg[x];
+  c.bg[kind] = Date.now();
   store.save();
-  return token;
+  return { ok: true };
 }
 
-function clearBackground(guildId, kind) {
-  const c = cfg(guildId);
-  const old = c.bg?.[kind], oldExt = c.bgExt?.[kind];
-  if (old && oldExt) fs.rmSync(path.join(BG_DIR, `${old}.${oldExt}`), { force: true });
-  if (c.bg) c.bg[kind] = null;
-  if (c.bgExt) c.bgExt[kind] = null;
-  store.save();
-}
-
+// De 0 (fond invisible) à 100 (l'image telle quelle).
 function setOpacity(guildId, kind, value) {
   const c = cfg(guildId);
-  c.opacity = c.opacity || {};
-  c.opacity[kind] = Math.max(0, Math.min(100, value));
+  if (kind === 'all') c.opacity = {};
+  c.opacity[kind] = Math.max(0, Math.min(100, Math.round(value)));
   store.save();
+  return c.opacity[kind];
 }
 
-module.exports = { KEY, KINDS, INTERVAL, MAX_BG, cfg, start, setup, stop, destroy, renderChannel, tickGuild, rows, background, clearBackground, setOpacity };
+module.exports = { start, create, stop, setBg, setOpacity, cfg, KINDS, tickGuild, imageAvailable: img.available };
