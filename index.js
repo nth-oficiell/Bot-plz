@@ -474,7 +474,21 @@ async function syncFromGithub(options = {}) {
   return summary;
 }
 
+// Dossiers de travail du manager (données, sauvegardes, copies des bots) : créés au démarrage s'ils manquent.
+function ensureFolders() {
+  const dirs = [
+    path.join(ROOT, 'data'),
+    path.join(ROOT, 'data', 'sauvegardes'),
+    path.join(ROOT, buyerFolder()),
+  ];
+  for (const d of dirs) {
+    try { fs.mkdirSync(d, { recursive: true }); } catch (e) { warn(`Dossier ${path.relative(ROOT, d)} non créé : ${e.message}`); }
+  }
+  return dirs;
+}
+
 async function main() {
+  ensureFolders();
   if (!acquireManagerLock()) {
     console.log('Un autre manager tourne deja (data/manager.pid). Arret de ce processus.');
     process.exit(0);
@@ -542,4 +556,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { syncFromGithub, mergeConfigBuffer, isProtected, acquireManagerLock, releaseManagerLock, pidAlive };
+module.exports = { syncFromGithub, mergeConfigBuffer, isProtected, acquireManagerLock, releaseManagerLock, pidAlive, ensureFolders };

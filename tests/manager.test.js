@@ -584,6 +584,15 @@ test('un seul port public : le panneau web le garde et le callback OAuth2 Restor
   assert.equal((await fetch(base + '/callback/7')).status, 404);
 });
 
+test('le manager crée les dossiers data, sauvegardes et Buyer s’ils manquent', () => {
+  const dir = copieManager();
+  const index = require(path.join(dir, 'index.js'));
+  fs.rmSync(path.join(dir, 'data'), { recursive: true, force: true });
+  fs.rmSync(path.join(dir, 'Buyer'), { recursive: true, force: true });
+  index.ensureFolders();
+  for (const d of ['data', 'data/sauvegardes', 'Buyer']) assert.ok(fs.statSync(path.join(dir, d)).isDirectory(), d);
+});
+
 test('la mise à jour iOS se lit sur la branche ios-build, réessaie vite et reste servie sans GitHub', async t => {
   const dir = copieManager();
   const fake = Buffer.from('PK-faux-ipa-ios');
