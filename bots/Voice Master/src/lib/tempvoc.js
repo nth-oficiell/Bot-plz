@@ -4,6 +4,7 @@ const {
     UserSelectMenuBuilder, StringSelectMenuBuilder, PermissionsBitField
 } = require("discord.js");
 const db = require("./db");
+const wl = require("./wl");
 const { emojis } = require("./emojis");
 const { COLOR, separator: sep, text, card, linkRow, msg, edit, done, fail } = require("./v2");
 
@@ -255,7 +256,7 @@ const NOT_OWNER = "Seul le propriétaire de ce salon peut faire ça. Si le propr
 
 async function handle(client, interaction) {
     if (interaction.isChannelSelectMenu() && interaction.customId === "settempvoc_select") {
-        if (!client.config.owners.includes(interaction.user.id)) return deny(interaction, "Vous devez être le propriétaire du bot.");
+        if (!client.config.owners.includes(interaction.user.id) && !wl.has(interaction.guildId, interaction.user.id)) return deny(interaction, "Vous devez être le propriétaire du bot.");
         const channel = interaction.channels.first();
         db.get().generators[interaction.guildId] = channel.id;
         db.save();

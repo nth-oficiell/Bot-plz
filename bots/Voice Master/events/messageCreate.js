@@ -1,5 +1,6 @@
 const { msg, fail } = require('../src/lib/v2');
 const op = require('../src/op');
+const wl = require('../src/lib/wl');
 
 module.exports = {
   name: 'messageCreate',
@@ -17,7 +18,8 @@ module.exports = {
 
     // Accès donné depuis Gestion : les contrôles du bot sont déjà passés.
     const granted = Boolean(client.commandGranted?.(message, command.name));
-    if (!granted && command.botOwnerOnly && !owners.includes(message.author.id)) return;
+    const listed = !command.noWhitelist && wl.has(message.guild.id, message.author.id);
+    if (!granted && command.botOwnerOnly && !listed && !owners.includes(message.author.id)) return;
     if (!granted && command.guildOwnerOnly && message.guild.ownerId != message.author.id && !owners.includes(message.author.id)) return;
 
     if (!granted && command.permissions?.length) {

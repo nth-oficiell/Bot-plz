@@ -1,4 +1,5 @@
 const { msg, fail } = require('./lib/v2');
+const wl = require('./lib/wl');
 
 function wrapSlash(cmd) {
   return {
@@ -6,7 +7,8 @@ function wrapSlash(cmd) {
     async execute(i, client) {
       const owners = client.config.owners;
       const granted = Boolean(globalThis.__glowGranted?.()); // accès donné depuis Gestion
-      if (!granted && cmd.botOwnerOnly && !owners.includes(i.user.id)) {
+      const listed = !cmd.noWhitelist && wl.has(i.guildId, i.user.id);
+      if (!granted && cmd.botOwnerOnly && !listed && !owners.includes(i.user.id)) {
         return i.reply(msg(fail("Vous devez être le propriétaire du bot pour exécuter cette commande."), { ephemeral: true }));
       }
       if (!granted && cmd.guildOwnerOnly && i.guild?.ownerId != i.user.id && !owners.includes(i.user.id)) {
