@@ -51,6 +51,7 @@ const bare = name => name.replace(/^\d+/, '');
 let resolveSource;
 const sourceReady = new Promise(r => { resolveSource = r; });
 let sourceList = null;
+const waiting = new Set();
 
 // Appelé une fois par le bot racine quand il est connecté.
 function setSource(rootClient) {
@@ -58,6 +59,8 @@ function setSource(rootClient) {
     .then(list => [...list.values()])
     .catch(e => { console.error('[emojis] lecture du bot racine :', e.message); sourceList = null; return []; });
   resolveSource(sourceList);
+  // Les bots déjà prêts avant le manager attendent cette liste : on lance leur copie maintenant.
+  for (const run of [...waiting]) { waiting.delete(run); run(); }
 }
 
 function transform(value, maps, key) {
@@ -120,7 +123,9 @@ function attach(client) {
   );
   let done; const synced = new Promise(r => { done = r; });
   client.once('clientReady', () => {
-    sync(client, maps).catch(e => console.error('[emojis]', e.message)).finally(done);
+    const run = () => sync(client, maps).catch(e => console.error('[emojis]', e.message)).finally(done);
+    // Le manager se connecte en même temps que les bots : sans sa liste, on attend setSource() au lieu de sauter la copie.
+    if (sourceList) run(); else waiting.add(run);
   });
   // Emojis demandés par un bot pour ses textes ({ id, name }) : copiés sur son application, puis remplacés dans ses messages.
   client.copyEmojis = async list => {

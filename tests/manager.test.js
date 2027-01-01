@@ -352,6 +352,7 @@ test('les emojis demandés par un bot sont copiés une fois, puis remplacés dan
   const emojis = require(path.join(copieManager(), 'utils/appEmojis.js')), envois = [], crees = [];
   const own = new Collection([['7', { id: '7', name: '2deja' }]]);
   const client = Object.assign(new EventEmitter(), { user: { tag: 'bot' }, rest: { request: async o => { envois.push(o.body); } }, application: { emojis: { fetch: async () => own, create: async o => { if (o.name === '3casse') throw new Error('refus'); crees.push(o.name); return { id: '8', name: o.name }; } } } });
+  emojis.setSource({ application: { emojis: { fetch: async () => [] } } });
   emojis.attach(client);
   const pret = client.copyEmojis([{ id: '10000000000000000', name: '1marteau' }, { id: '20000000000000000', name: '2deja' }, { id: '30000000000000000', name: '3casse' }]);
   client.emit('clientReady');
@@ -360,6 +361,47 @@ test('les emojis demandés par un bot sont copiés une fois, puis remplacés dan
   assert.deepEqual(crees, ['1marteau']);
   assert.equal(envois[0].content, '<:1marteau:8> <:2deja:7> <:3casse:30000000000000000>');
   assert.ok(client.emo('10000000000000000') && !client.emo('30000000000000000'));
+});
+
+test('les emojis perso du manager arrivent sur un bot prêt avant lui', async () => {
+  const { EventEmitter } = require('events');
+  const dir = copieManager();
+  const emojis = require(path.join(dir, 'utils/appEmojis.js')), envois = [];
+  // Le bot racine (manager) est bien déclaré comme source dans son événement de connexion.
+  assert.match(fs.readFileSync(path.join(dir, 'events/ready.js'), 'utf8'), /appEmojis\.setSource\(client\)/);
+  const root = { application: { emojis: { fetch: async () => [{ id: '1', name: '294025silverscrollicon' }] } } };
+  const own = new Collection([['9', { id: '9', name: '294025silverscrollicon' }]]);
+  const client = Object.assign(new EventEmitter(), { user: { tag: 'bot' }, rest: { request: async o => { envois.push(o.body); } }, application: { emojis: { fetch: async () => own } } });
+  emojis.attach(client);
+  client.emit('clientReady');
+  const pret = client.copyEmojis([]);
+  emojis.setSource(root);
+  await pret;
+  await client.rest.request({ body: { content: '📜' } });
+  assert.equal(envois[0].content, '<:294025silverscrollicon:9>');
+});
+
+test('le manager enlève les commandes restées dans l’autre portée', async () => {
+  const dir = copieManager();
+  const slash = require(path.join(dir, 'utils/slash.js'));
+  const calls = [];
+  const client = () => ({
+    application: { id: 'app', commands: { set: async (body, guildId) => calls.push([guildId || null, body.length]) } },
+    guilds: { cache: new Collection([['g1', { id: 'g1' }]]) },
+    rest: { get: async route => { calls.push(['get']); return [{ id: '1', type: 1, name: 'ancienne' }]; } }
+  });
+  const cmds = new Map([['/test', { data: { toJSON: () => ({ name: 'test', description: 'test' }) } }]]);
+  // Commandes envoyées dans le serveur : les restes globaux sont effacés.
+  await slash.publish(client(), cmds, { guildId: 'g1', clearOther: true });
+  assert.deepEqual(calls.filter(c => c[0] !== 'get'), [['g1', 1], [null, 0]]);
+  // Passage en global : les restes du serveur sont effacés.
+  calls.length = 0;
+  await slash.publish(client(), cmds, { clearOther: true });
+  assert.deepEqual(calls.filter(c => c[0] !== 'get'), [[null, 1], ['g1', 0]]);
+  // Même portée : rien d'autre à nettoyer.
+  calls.length = 0;
+  await slash.publish(client(), cmds, { clearOther: true });
+  assert.deepEqual(calls.filter(c => c[0] !== 'get'), [[null, 1]]);
 });
 
 test('l’IA du manager parle à une API compatible OpenAI et ne montre jamais sa clé', async t => {

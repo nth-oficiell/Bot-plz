@@ -2,6 +2,9 @@
 // ApplicationCommand#equals de discord.js les croit toujours différentes (integration_types rempli par Discord,
 // nsfw absent du code) : chaque démarrage renvoyait alors toutes les commandes de tous les bots.
 const { Routes } = require('discord.js');
+const fs = require('fs');
+const path = require('path');
+const STATE = path.join(__dirname, '..', 'data', 'slash-scope.json');
 
 const words = o => JSON.stringify(Object.entries(o || {}).filter(([, v]) => v != null).sort());
 const option = o => [
@@ -27,16 +30,48 @@ function same(online, wanted) {
   });
 }
 
+// Discord affiche deux fois les mêmes commandes si une copie reste dans l'autre portée (globales ou de serveur).
+async function clearScope(client, app, scope) {
+  try {
+    const route = scope ? Routes.applicationGuildCommands(app, scope) : Routes.applicationCommands(app);
+    const online = await client.rest.get(route, { query: new URLSearchParams({ with_localizations: 'true' }) });
+    if (Array.isArray(online) && online.length) await client.application.commands.set([], scope || undefined);
+  } catch (e) { console.error('[commandes] portée à nettoyer :', e.message); }
+}
+
+function readScope() {
+  try { return JSON.parse(fs.readFileSync(STATE, 'utf8')); } catch { return null; }
+}
+
+function writeScope(scope) {
+  try {
+    fs.mkdirSync(path.dirname(STATE), { recursive: true });
+    fs.writeFileSync(STATE, JSON.stringify({ guildId: scope }));
+  } catch (e) { console.error('[commandes] portée enregistrée :', e.message); }
+}
+
 // Renvoie true si les commandes ont été envoyées, false si elles étaient déjà à jour. `current` : dit si le bot est toujours le bon.
-async function publish(client, commands, { guildId = null, current = () => true } = {}) {
+// `clearOther` : enlève les commandes de l'autre portée (manager seulement).
+async function publish(client, commands, { guildId = null, current = () => true, clearOther = false } = {}) {
   const body = [...commands.values()].map(c => c.data.toJSON());
   const app = client.application.id;
   const route = guildId ? Routes.applicationGuildCommands(app, guildId) : Routes.applicationCommands(app);
   const online = await client.rest.get(route, { query: new URLSearchParams({ with_localizations: 'true' }) });
   // Le passage par JSON enlève les champs « undefined », comme à l'envoi.
-  if (!current() || same(online, JSON.parse(JSON.stringify(body)))) return false;
-  await client.application.commands.set(body, guildId || undefined);
-  return true;
+  const sent = current() && !same(online, JSON.parse(JSON.stringify(body)));
+  if (sent) await client.application.commands.set(body, guildId || undefined);
+  if (clearOther && current()) {
+    const prev = readScope();
+    if (!prev) {
+      // Première fois : on nettoie l'autre portée si elle contient encore des commandes.
+      if (guildId) await clearScope(client, app, null);
+      else for (const id of client.guilds.cache.keys()) await clearScope(client, app, id);
+    } else if ((prev.guildId || null) !== (guildId || null)) {
+      await clearScope(client, app, prev.guildId || null);
+    }
+    writeScope(guildId || null);
+  }
+  return sent;
 }
 
 module.exports = { publish, same };
