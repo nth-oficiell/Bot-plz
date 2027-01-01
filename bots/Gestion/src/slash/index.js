@@ -147,6 +147,35 @@ for (const [key, def] of Object.entries(defs)) {
   };
 }
 
+// +hide / +unhide : sur une catégorie, cache ou affiche aussi tous ses salons.
+{
+  const { ChannelType } = require('discord.js');
+  const core = require('../slash-core');
+  const logs = require('../logs');
+  for (const [name, hide] of [['hide', true], ['unhide', false]]) {
+    const def = defs[name];
+    if (!def) continue;
+    def.execute = async i => {
+      const denied = "Tu n'as pas la permission d'utiliser cette commande.";
+      if (typeof core.hasModAccess === 'function' ? !core.hasModAccess(i.member, i.user, i.guildId, [core.P.ManageChannels]) : !i.member?.permissions?.has?.(core.P.ManageChannels)) {
+        return core.fail(i, denied);
+      }
+      const channel = i.options.getChannel('salon') || i.channel;
+      const isCat = channel.type === ChannelType.GuildCategory;
+      const targets = isCat ? [channel, ...[...i.guild.channels.cache.values()].filter(c => c.parentId === channel.id && !c.isThread())] : [channel];
+      const reason = `${isCat ? 'Catégorie' : 'Salon'} ${hide ? 'caché' : 'visible'} par ${i.user.tag}`;
+      let n = 0;
+      for (const ch of targets) {
+        try { await ch.permissionOverwrites.edit(i.guild.id, { ViewChannel: hide ? false : null }, { reason }); n++; } catch {}
+      }
+      if (!n) return core.fail(i, isCat ? "Je n'ai pas la permission de modifier cette catégorie." : "Je n'ai pas la permission de modifier ce salon.");
+      const word = isCat ? `la catégorie <#${channel.id}>${n > 1 ? ` et ses **${n - 1}** salon(s)` : ''}` : `le salon <#${channel.id}>`;
+      await core.respond(i, { body: hide ? `Les membres ne peuvent plus voir ${word}` : `Les membres peuvent à nouveau voir ${word}`, ephemeral: false });
+      logs.record(i.guild, { type: name, userId: null, moderatorId: i.user.id, body: `${i.user} a utilisé la commande \`${name}\` sur ${isCat ? 'la catégorie' : 'le salon'} <#${channel.id}>` }).catch(() => {});
+    };
+  }
+}
+
 // Permissions par action : chaque commande passe par subperms.block (règle « +setcmd cmd action niveau »).
 {
   const subperms = require('../subperms');
