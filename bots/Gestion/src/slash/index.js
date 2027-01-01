@@ -42,6 +42,64 @@ for (const [key, def] of Object.entries(defs)) {
   defs.perm.execute = i => i.reply(permissions.renderPerm(i.guild, owner.guildPrefix(i?.guildId || i?.guild?.id)));
 }
 
+// +setcmd : accepte les alias (bl → blacklist) et les mots avant le niveau (bl add 11).
+{
+  const permissions = require('../permissions');
+  const owner = require('../owner');
+  const core = require('../slash-core');
+  const aliases = require('../aliases');
+  const clean = raw => String(raw || '').trim().toLowerCase().replace(/^[^a-z0-9]+/, '').replace(/\s+/g, ' ');
+  const known = raw => {
+    const c = clean(raw);
+    if (!c) return null;
+    if (permissions.isKnownCommand(c)) return c;
+    const r = aliases.resolve(c);
+    return permissions.isKnownCommand(r) ? r : null;
+  };
+  const split = (rawCmd, rawLevel) => {
+    const cmdWords = String(rawCmd || '').trim().split(/\s+/).filter(Boolean);
+    const lvlWords = String(rawLevel || '').trim().split(/\s+/).filter(Boolean);
+    const full = permissions.parseLevel(lvlWords.join(' '));
+    if (full !== null) return { level: full, words: cmdWords };
+    for (const n of [2, 1]) {
+      if (lvlWords.length <= n) continue;
+      const l = permissions.parseLevel(lvlWords.slice(-n).join(' '));
+      if (l !== null) return { level: l, words: [...cmdWords, ...lvlWords.slice(0, -n)] };
+    }
+    return null;
+  };
+  const levelName = n => (n === 0 ? 'Public' : n === 12 ? 'Gestions' : n === 13 ? 'Perm Admin' : `Perm${n}`);
+  defs.setcmd.execute = i => {
+    const p = owner.guildPrefix(i?.guildId || i?.guild?.id);
+    const manage = core.isBotOwner(i.user) || core.isBotBuyer(i.user) || require('../permctx').isBypass() || i.user.id === i.guild.ownerId
+      || !!i.member?.permissions?.has(core.P.Administrator) || permissions.memberLevel(i.guild, i.member, i.user.id) >= permissions.MAX_LEVEL;
+    if (!manage) return core.fail(i, "Tu n'as pas la permission d'utiliser cette commande.");
+    const say = body => core.respond(i, { body, ephemeral: false });
+    const st = permissions.state(i.guildId);
+    const rawCmd = String(i.options.getString('commande') || '').trim();
+    const parsed = split(rawCmd, i.options.getString('niveau'));
+    if (!rawCmd || !parsed) return core.fail(i, `Utilisation : \`${p}setcmd <commande/all> <niveau>\` (niveau : public, 1 à 11, perm1 à perm11, gestion ou admin)`);
+    const { level } = parsed, words = parsed.words;
+    const first = clean(words[0] || '');
+    if (first === 'all') {
+      const targets = permissions.commandNames().filter(c => !permissions.EXEMPT.has(c));
+      for (const c of targets) st.levels[c] = level;
+      permissions.save();
+      return say(`**${targets.length}** commande(s) sont maintenant accessibles à partir de la **${levelName(level)}**`);
+    }
+    // La commande d'un autre bot (« -absence »…) passe avant celles de ce bot.
+    const away = permissions.elsewhere({ client: i.client, guild: i.guild, userId: i.user.id, prefix: p, raw: words.join(' '), level });
+    if (away) return away.ok ? say(away.text) : core.fail(i, away.text);
+    const full = known(words.join(' '));
+    const cmd = full || (words.length > 1 ? known(words[0]) : null);
+    if (!cmd) return core.fail(i, `Commande inconnue : \`${clean(words.join(' '))}\``);
+    st.levels[cmd] = level;
+    permissions.save();
+    const note = full || words.length < 2 ? '' : `\n-# Les permissions sont réglées par commande : \`${p}${cmd}\` couvre ses sous-commandes.`;
+    return say(`La commande \`${p}${cmd}\` est maintenant accessible à partir de la **${levelName(level)}**${note}`);
+  };
+}
+
 const built = new Map();
 function all(includePrefixOnly = false) {
   return Object.values(defs).filter(def => includePrefixOnly || !def.prefixOnly).map(def => ({
