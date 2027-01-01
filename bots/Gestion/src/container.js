@@ -485,9 +485,39 @@ const paint = (accent) => {
   return accent == null ? c : c.setAccentColor(accent);
 };
 
-function homeContainer(userId, ctx, accent, sep) {
+// Nom de commande d'une ligne du help (ex. « +ban <membre> » -> « ban »).
+function helpCommandName(entry) {
+  return String(entry?.name || '').replace(/^[+/]+/, '').trim().split(/\s+/)[0].toLowerCase();
+}
+
+// Le membre peut-il utiliser cette commande ? Même contrôle que l'exécution réelle.
+function helpAllowedName(ctx, userId, cmd) {
+  if (!ctx.guild || !cmd) return true;
+  const member = ctx.member || ctx.guild.members?.cache?.get?.(userId);
+  if (!member) return true;
+  try {
+    return permissions.check({
+      guild: ctx.guild, member, user: member.user || { id: member.id }, channel: ctx.channel,
+    }, cmd).ok;
+  } catch (e) { return true; }
+}
+
+// Catégories du help filtrées : seulement les commandes accessibles au membre.
+// Une catégorie sans commande accessible disparaît.
+function helpCategoriesFor(ctx, userId) {
+  const out = {};
+  for (const [key, cat] of Object.entries(HELP_CATEGORIES)) {
+    if (cat.home) { out[key] = cat; continue; }
+    const commands = cat.commands.filter((c) => helpAllowedName(ctx, userId, helpCommandName(c)));
+    if (commands.length) out[key] = { ...cat, commands };
+  }
+  if (!out.home) out.home = HELP_CATEGORIES.home || Object.values(HELP_CATEGORIES)[0];
+  return out;
+}
+
+function homeContainer(userId, ctx, accent, sep, visible) {
   const prefix = ownerMod.guildPrefix(ctx.guild?.id) || config.prefix;
-  const cats = Object.values(HELP_CATEGORIES).filter((c) => !c.home);
+  const cats = Object.values(visible || HELP_CATEGORIES).filter((c) => !c.home);
   const total = cats.reduce((n, c) => n + c.commands.length, 0);
   const td = (t) => new TextDisplayBuilder().setContent(t);
 
@@ -544,8 +574,8 @@ function footerSection(userId, key, client, content) {
 }
 
 // Toutes les commandes sur une seule page : noms seuls, groupés par thème.
-function allCommandsText(prefix) {
-  return Object.values(HELP_CATEGORIES).filter((c) => !c.home && c.commands.length).map((c) => {
+function allCommandsText(prefix, cats = HELP_CATEGORIES) {
+  return Object.values(cats).filter((c) => !c.home && c.commands.length).map((c) => {
     const names = [...new Set(c.commands.map((x) => String(x.name).replace(/^\+/, '').split(' ')[0]))];
     return `__**${c.label}**__\n${names.map((n) => (n.startsWith('/') ? n : prefix + n)).join(' · ')}`;
   }).join('\n');
@@ -554,10 +584,11 @@ function allCommandsText(prefix) {
 function renderHelp(userId, key = 'home', ctx = {}) {
   fillHelp();
   const gc = globalcfg.get();
-  if (key === 'home' && gc.homePage === false) key = Object.keys(HELP_CATEGORIES).find((k) => !HELP_CATEGORIES[k].home) || 'home';
-  const cat = key === 'all' ? { label: 'Toutes les commandes', commands: [] } : HELP_CATEGORIES[key] || HELP_CATEGORIES.home;
+  const visible = helpCategoriesFor(ctx, userId);
+  if (key === 'home' && gc.homePage === false) key = Object.keys(visible).find((k) => !visible[k].home) || 'home';
+  const cat = key === 'all' ? { label: 'Toutes les commandes', commands: [] } : visible[key] || visible.home;
   const prefix = ownerMod.guildPrefix(ctx.guild?.id) || config.prefix;
-  const list = key === 'all' ? allCommandsText(prefix) : cat.home ? '' : cat.commands.length
+  const list = key === 'all' ? allCommandsText(prefix, visible) : cat.home ? '' : cat.commands.length
     ? cat.commands.map((c) => `· **\`${String(c.name).startsWith('+') ? prefix + String(c.name).slice(1) : c.name}\`**\n-# └ **${c.desc}**`).join('\n')
     : 'Aucune commande pour le moment.';
 
@@ -576,7 +607,7 @@ function renderHelp(userId, key = 'home', ctx = {}) {
   }
 
   const container = cat.home
-    ? homeContainer(userId, ctx, accent, sep)
+    ? homeContainer(userId, ctx, accent, sep, visible)
     : paint(accent)
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## __${cat.label}__`))
       .addSeparatorComponents(sep())
@@ -584,7 +615,7 @@ function renderHelp(userId, key = 'home', ctx = {}) {
       .addSeparatorComponents(sep())
       .addSectionComponents(footerSection(userId, key, ctx.client, `-# \`<x>\` obligatoire · \`[x]\` facultatif\n-# Préfixe actuel : ${prefix}  ·  © ${ownerMod.botName()}`));
 
-  const entries = Object.entries(HELP_CATEGORIES).filter(([, c]) => !(c.home && gc.homePage === false));
+  const entries = Object.entries(visible).filter(([, c]) => !(c.home && gc.homePage === false));
   const rows = [];
   if (gc.helpType === 'bouton') {
     for (let i = 0; i < entries.length && rows.length < 5; i += 5) {
@@ -683,7 +714,7 @@ async function runCommand(message, cmd, parts) {
     return prefixCmds.run(message, cmd, parts.slice(1), ownerMod.guildPrefix(message.guild.id)).catch((e) => console.error(`[+${cmd}]`, e));
   }
   if (cmd === 'help') {
-    return message.channel.send(renderHelp(message.author.id, 'home', { client: message.client, guild: message.guild })).catch((e) => console.error(e));
+    return message.channel.send(renderHelp(message.author.id, 'home', { client: message.client, guild: message.guild, member: message.member, channel: message.channel })).catch((e) => console.error(e));
   }
   if (cmd === 'variables') {
     return message.channel.send(joinsettings.renderVariables()).catch((e) => console.error(e));
@@ -756,13 +787,13 @@ async function onInteraction(interaction) {
     if (interaction.isStringSelectMenu() && interaction.customId.startsWith('help_menu:')) {
       const ownerId = interaction.customId.split(':')[1];
       if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
-      return interaction.update(renderHelp(ownerId, interaction.values[0], { client: interaction.client, guild: interaction.guild }));
+      return interaction.update(renderHelp(ownerId, interaction.values[0], { client: interaction.client, guild: interaction.guild, member: interaction.member, channel: interaction.channel }));
     }
 
     if (interaction.isButton() && interaction.customId.startsWith('help_btn:')) {
       const [, ownerId, key] = interaction.customId.split(':');
       if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
-      return interaction.update(renderHelp(ownerId, key, { client: interaction.client, guild: interaction.guild }));
+      return interaction.update(renderHelp(ownerId, key, { client: interaction.client, guild: interaction.guild, member: interaction.member, channel: interaction.channel }));
     }
     if (interaction.customId?.startsWith('vo_ping:') || interaction.customId === 'vo_pick') return await require('./vocal').onInteraction(interaction);
     if (interaction.customId?.startsWith('cap_')) return await require('./captcha').onInteraction(interaction);
