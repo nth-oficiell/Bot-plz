@@ -49,25 +49,46 @@ const roleFrom = (guild, t) => {
   if (!t) return null;
   const id = idOf(t, /^<@&(\d+)>$/);
   if (id && guild.roles.cache.has(id)) return guild.roles.cache.get(id);
-  const name = t.toLowerCase().replace(/^@/, '');
-  return guild.roles.cache.find((r) => r.name.toLowerCase() === name && r.id !== guild.id) || null;
+  const name = t.toLowerCase().replace(/^@/, '').trim();
+  if (!name) return null;
+  const exact = guild.roles.cache.find((r) => r.name.toLowerCase() === name && r.id !== guild.id);
+  if (exact) return exact;
+  // Nom partiel : seulement s'il ne désigne qu'un seul rôle (ex : « VIP » pour « VIP Gold »).
+  const close = guild.roles.cache.filter((r) => r.id !== guild.id && r.name.toLowerCase().includes(name));
+  return close.size === 1 ? close.first() : null;
 };
 const memberFrom = async (guild, t) => {
   const id = idOf(t, /^<@!?(\d+)>$/);
   return id ? guild.members.fetch(id).catch(() => null) : null;
 };
 
-// [@membre/rôle] [salon] dans n'importe quel ordre ; par défaut @everyone et le salon actuel
+// [@membre/rôle] [salon] dans n'importe quel ordre ; par défaut @everyone et le salon actuel.
+// Un nom de rôle avec des espaces (« VIP Gold ») est reconnu en prenant tous les mots restants.
 async function targetAndChannel(message, args, { channel = true } = {}) {
   const { guild } = message;
   let target = null;
   let chan = null;
-  for (const t of args) {
+  const tokens = [...args];
+  const everyone = ['@everyone', 'everyone', 'tous', 'toutlemonde'];
+  while (tokens.length) {
+    const t = tokens[0];
     const c = channel && !chan && channelFrom(guild, t);
-    if (c) { chan = c; continue; }
+    if (c) { chan = c; tokens.shift(); continue; }
     if (!target) {
-      target = t === '@everyone' ? guild.roles.everyone : (await memberFrom(guild, t)) || roleFrom(guild, t);
-      if (target) continue;
+      if (everyone.includes(t.toLowerCase())) { target = guild.roles.everyone; tokens.shift(); continue; }
+      const m = await memberFrom(guild, t);
+      if (m) { target = m; tokens.shift(); continue; }
+      const r = roleFrom(guild, t);
+      if (r) {
+        // Nom complet avec des espaces (« VIP Gold ») : on prend tout ce qui reste
+        const full = tokens.length > 1 ? roleFrom(guild, tokens.join(' ')) : null;
+        if (full && full.id === r.id) { target = full; tokens.length = 0; continue; }
+        target = r; tokens.shift(); continue;
+      }
+      if (tokens.length > 1) {
+        const multi = roleFrom(guild, tokens.join(' '));
+        if (multi) { target = multi; tokens.length = 0; continue; }
+      }
     }
     stop(`Argument non reconnu : \`${t.slice(0, 50)}\``);
   }
@@ -105,12 +126,28 @@ async function setPerms(channel, target, perms, author) {
   await ch.permissionOverwrites.edit(target, perms, { reason: `Commande de ${author.tag}` });
 }
 
+// Discord exige « Gérer les rôles » pour modifier les permissions d'un salon (même pour @everyone).
+function checkOverwrites(message) {
+  const me = message.guild.members?.me;
+  if (!me) return;
+  const perms = typeof me.permissionsIn === 'function' ? me.permissionsIn(message.channel) : me.permissions;
+  if (perms && !perms.has(P.ManageRoles) && !perms.has(P.Administrator)) {
+    stop("Il me faut la permission « Gérer les rôles » pour changer les permissions des salons.");
+  }
+}
+
 async function setEverywhere(message, args, perms, done) {
   const { target } = await targetAndChannel(message, args, { channel: false });
+  checkOverwrites(message);
   await message.channel.sendTyping().catch(() => {});
   const list = manageable(message.guild);
-  const n = await ensemble(list, (ch) => ch.permissionOverwrites.edit(target, perms, { reason: `Commande de ${message.author.tag}` }));
-  if (!n) stop('Aucun salon n’a pu être changé : donne-moi la permission « Gérer les rôles » (et « Gérer les salons »).');
+  if (!list.length) stop("Aucun salon ne peut être modifié : il me faut « Gérer les salons ».");
+  let why = null;
+  const n = await ensemble(list, async (ch) => {
+    try { await ch.permissionOverwrites.edit(target, perms, { reason: `Commande de ${message.author.tag}` }); }
+    catch (e) { if (!why) why = e; throw e; }
+  });
+  if (!n) stop(`Aucun salon n’a pu être changé${why ? ` : ${friendlyError(why)}` : ''}. Vérifie que j’ai « Gérer les rôles » et « Gérer les salons ».`);
   return say(message, `${done} pour ${show(target)} : **${n}/${list.length}** salons`);
 }
 
