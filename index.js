@@ -3,16 +3,6 @@ const path = require('path');
 const https = require('https');
 const crypto = require('crypto');
 const vm = require('vm');
-// Installation neuve : le dossier ne contient que index.js (pas encore de utils ni de config).
-// On telecharge alors tout le depot GitHub ici, puis le manager demarre normalement.
-if (require.main === module && process.env.MANAGER_CHILD !== '1'
-  && ['config.js', 'utils/supervisor.js', 'utils/errorlog.js', 'commands'].some(f => !fs.existsSync(path.join(__dirname, f)))) {
-  bootstrapFromGithub().then(
-    () => require('./utils/supervisor').runSupervisor(__filename),
-    e => { console.error('[github] Téléchargement complet impossible :', e.message); process.exit(1); }
-  );
-  return;
-}
 // Processus lancé par l'hébergeur : il relance seulement le manager. Rien d'autre n'est chargé ici, ça coûtait du temps et de la mémoire.
 if (require.main === module && process.env.MANAGER_CHILD !== '1') {
   require('./utils/supervisor').runSupervisor(__filename);
@@ -484,90 +474,7 @@ async function syncFromGithub(options = {}) {
   return summary;
 }
 
-// Dossiers de travail du manager (données, sauvegardes, copies des bots) : créés au démarrage s'ils manquent.
-function ensureFolders() {
-  const dirs = [
-    path.join(ROOT, 'data'),
-    path.join(ROOT, 'data', 'sauvegardes'),
-    path.join(ROOT, buyerFolder()),
-  ];
-  for (const d of dirs) {
-    try { fs.mkdirSync(d, { recursive: true }); } catch (e) { warn(`Dossier ${path.relative(ROOT, d)} non créé : ${e.message}`); }
-  }
-  return dirs;
-}
-
-// Installation neuve (seul index.js est present) : telecharge tous les fichiers du depot GitHub
-// dans le dossier. `options.fetch(url, headers)` et `options.root` servent aux essais.
-async function bootstrapFromGithub(options = {}) {
-  const root = path.resolve(options.root || __dirname);
-  const owner = options.owner || 'nth-oficiell';
-  const repo = options.repo || 'Bot-plz';
-  const branch = options.branch || process.env.GITHUB_BRANCH || 'main';
-  const token = options.token !== undefined ? options.token : (process.env.GITHUB_TOKEN || '');
-  const timeout = options.timeout || 60000;
-  const say = typeof options.log === 'function' ? options.log : (...a) => console.log('[github]', ...a);
-  const fetchBuffer = options.fetch || ((url, headers) => request(url, headers, 5, timeout));
-  const api = `https://api.github.com/repos/${owner}/${repo}`;
-  const headers = {
-    'User-Agent': 'Bot-plz-auto-sync',
-    Accept: 'application/vnd.github+json',
-    'X-GitHub-Api-Version': '2022-11-28',
-    ...(token ? { Authorization: `Bearer ${token}` } : {})
-  };
-  const json = async url => JSON.parse((await fetchBuffer(url, headers)).toString('utf8'));
-  say('Dossier incomplet : téléchargement de tout le dépôt GitHub...');
-  let ref;
-  try {
-    ref = await json(`${api}/branches/${encodeURIComponent(branch)}`);
-  } catch (e) {
-    if (!token && [401, 403, 404].includes(e.status)) throw new Error('dépôt privé : ajoute GITHUB_TOKEN dans les variables d\'environnement');
-    throw e;
-  }
-  const commitSha = ref?.commit?.sha;
-  if (typeof commitSha !== 'string' || !/^[0-9a-f]{40}$/i.test(commitSha)) throw new Error('réponse GitHub invalide');
-  const tree = await json(`${api}/git/trees/${commitSha}?recursive=1`);
-  if (!tree || !Array.isArray(tree.tree)) throw new Error('réponse GitHub invalide');
-  if (tree.truncated) throw new Error('liste GitHub tronquée');
-  const files = {};
-  for (const entry of tree.tree) {
-    if (!entry || entry.type !== 'blob' || typeof entry.path !== 'string' || typeof entry.sha !== 'string') continue;
-    if (isProtected(entry.path, 'Buyer')) continue;
-    files[entry.path] = entry.sha;
-  }
-  const rels = Object.keys(files);
-  say(`${rels.length} fichier(s) à télécharger...`);
-  const updated = [], failed = [];
-  const worker = async () => {
-    while (rels.length) {
-      const rel = rels.shift();
-      try {
-        const abs = path.resolve(root, ...rel.split('/'));
-        if (abs !== root && !abs.startsWith(root + path.sep)) throw new Error('chemin invalide');
-        let local = null;
-        try { local = gitBlobSha(fs.readFileSync(abs)); } catch {}
-        if (local === files[rel]) continue;
-        const url = token
-          ? `${api}/git/blobs/${encodeURIComponent(files[rel])}`
-          : `https://raw.githubusercontent.com/${owner}/${repo}/${commitSha}/${rel.split('/').map(encodeURIComponent).join('/')}`;
-        const body = await fetchBuffer(url, token ? { ...headers, Accept: 'application/vnd.github.raw' } : { 'User-Agent': headers['User-Agent'] });
-        if (gitBlobSha(body) !== files[rel]) throw new Error('contenu différent du commit GitHub');
-        writeAtomic(abs, body);
-        updated.push(rel);
-      } catch (e) {
-        failed.push({ rel, error: e.message });
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(16, rels.length) }, worker));
-  if (failed.length) throw new Error(`${failed.length} fichier(s) non téléchargé(s) (${failed[0].rel} : ${failed[0].error})`);
-  writeAtomic(path.join(root, '.github-sync.json'), `${JSON.stringify({ repo: `${owner}/${repo}`, branch, commitSha, treeSha: tree.sha || null, files }, null, 2)}\n`);
-  say(`Dépôt téléchargé (${updated.length} fichier(s), commit ${commitSha.slice(0, 7)}).`);
-  return { commitSha, updated, failed };
-}
-
 async function main() {
-  ensureFolders();
   if (!acquireManagerLock()) {
     console.log('Un autre manager tourne deja (data/manager.pid). Arret de ce processus.');
     process.exit(0);
@@ -635,4 +542,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { syncFromGithub, bootstrapFromGithub, mergeConfigBuffer, isProtected, acquireManagerLock, releaseManagerLock, pidAlive, ensureFolders };
+module.exports = { syncFromGithub, mergeConfigBuffer, isProtected, acquireManagerLock, releaseManagerLock, pidAlive };
