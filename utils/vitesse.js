@@ -15,6 +15,8 @@ const fetchMembers = GuildMemberManager.prototype.fetch;
 GuildMemberManager.prototype.fetch = function (options) {
   const { client, guild, cache } = this;
   if (!fast.has(client) || !client.options.intents.has(GatewayIntentBits.GuildMembers)) return fetchMembers.call(this, options);
+  // Bot pas encore connecté (démarrage, reconnexion) : le shard n'existe pas, on refuse proprement.
+  if (!client.isReady?.()) return Promise.reject(new Error('Bot en cours de connexion.'));
   const o = options && typeof options === 'object' ? options : {};
   // Des membres précis, tous déjà connus.
   if (Array.isArray(o.user) && !o.force && !o.withPresences && o.user.every(id => typeof id === 'string' && cache.has(id) && !cache.get(id).partial)) {
