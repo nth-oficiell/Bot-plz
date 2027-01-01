@@ -15,10 +15,16 @@ const prompts = new Map();            // message envoyé dans le chat du vocal, 
 const config = (guildId) => store.get(guildId, KEY, { enabled: false, roleId: null, channelId: null });
 
 // Emoji du pack, ou rien s'il n'est pas installé (jamais d'emoji classique).
-const em = (key) => { const e = appemojis.get(key); return e ? `${e} ` : ''; };
-function button(id, label, style, emojiKey) {
+const getEmoji = (key, client) => {
+  const name = `gl_${String(key).replace('-', '_')}`;
+  const e = client?.application?.emojis?.cache?.find((x) => x.name === name);
+  if (e) return e;
+  return typeof appemojis.get === 'function' ? appemojis.get(key) : null;
+};
+const em = (key, client) => { const e = getEmoji(key, client); return e ? `${e} ` : ''; };
+function button(id, label, style, emojiKey, client) {
   const b = new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
-  const e = appemojis.get(emojiKey);
+  const e = getEmoji(emojiKey, client);
   if (e) b.setEmoji({ id: e.id, name: e.name, animated: !!e.animated });
   return b;
 }
@@ -45,21 +51,22 @@ function panel(guild, userId) {
     .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement);
   if (cfg.channelId && guild.channels.cache.has(cfg.channelId)) chanMenu.setDefaultChannels(cfg.channelId);
   const issues = problems(guild, cfg);
+  const client = guild.client;
 
   const c = new ContainerBuilder()
-    .addTextDisplayComponents(td(`## ${em('staff-shield')}Signalement vocal`))
+    .addTextDisplayComponents(td(`## ${em('staff-shield', client)}Signalement vocal`))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td([
-      `**État :** ${cfg.enabled ? `${em('whitetick')}Activé` : `${em('ban')}Désactivé`}`,
+      `**État :** ${cfg.enabled ? `${em('whitetick', client)}Activé` : `${em('ban', client)}Désactivé`}`,
       `**Rôle ping :** ${cfg.roleId ? `<@&${cfg.roleId}>` : 'Aucun'}`,
       `**Salon de signalement :** ${cfg.channelId ? `<#${cfg.channelId}>` : 'Aucun'}`,
-      ...issues.map((t) => `${em('warning')}${t}`),
+      ...issues.map((t) => `${em('warning', client)}${t}`),
     ].join('\n')))
     .addActionRowComponents(new ActionRowBuilder().addComponents(roleMenu))
     .addActionRowComponents(new ActionRowBuilder().addComponents(chanMenu))
     .addActionRowComponents(new ActionRowBuilder().addComponents(
-      button(`sig_on:${userId}`, 'Activer', ButtonStyle.Success, 'whitetick').setDisabled(cfg.enabled),
-      button(`sig_off:${userId}`, 'Désactiver', ButtonStyle.Danger, 'ban').setDisabled(!cfg.enabled),
+      button(`sig_on:${userId}`, 'Activer', ButtonStyle.Success, 'whitetick', client).setDisabled(cfg.enabled),
+      button(`sig_off:${userId}`, 'Désactiver', ButtonStyle.Danger, 'ban', client).setDisabled(!cfg.enabled),
     ));
   return { components: [c], flags: V2, allowedMentions: { parse: [] } };
 }
@@ -67,17 +74,17 @@ function panel(guild, userId) {
 const open = (message) => message.channel.send(panel(message.guild, message.author.id));
 
 // ---------- Message envoyé quand un membre rejoint un vocal ----------
-function prompt(guildId, userId) {
+function prompt(guildId, userId, client) {
   const c = new ContainerBuilder()
     .addTextDisplayComponents(td([
       `<@${userId}>`,
       '**Insultes, harcèlement, contenu choquant ?**',
       'Préviens la modération sans quitter le vocal.',
-      `${em('locked')}Le membre signalé ne saura jamais que c'est toi`,
-      `${em('zap')}L'équipe est alertée immédiatement`,
+      `${em('locked', client)}Le membre signalé ne saura jamais que c'est toi`,
+      `${em('zap', client)}L'équipe est alertée immédiatement`,
     ].join('\n')))
     .addActionRowComponents(new ActionRowBuilder().addComponents(
-      button(`sig_go:${guildId}`, 'Signaler un membre de ce vocal', ButtonStyle.Danger, 'warning'),
+      button(`sig_go:${guildId}`, 'Signaler un membre de ce vocal', ButtonStyle.Danger, 'warning', client),
     ))
     .addTextDisplayComponents(td('-# Les signalements abusifs sont sanctionnés.'));
   return { components: [c], flags: V2, allowedMentions: { parse: [], users: [userId] } };
@@ -99,7 +106,7 @@ async function onVoiceState(oldState, newState) {
   const channel = guild.voiceStates.cache.get(member.id)?.channel;
   if (!channel || channel.id !== joined) return;
 
-  const sent = await channel.send(prompt(guild.id, member.id))
+  const sent = await channel.send(prompt(guild.id, member.id, guild.client))
     .catch((e) => { console.error(`[signalement] envoi impossible dans ${channel.id} : ${e.message}`); return null; });
   if (!sent) return;
   if (guild.voiceStates.cache.get(member.id)?.channelId !== joined) return sent.delete().catch(() => {});
@@ -148,7 +155,7 @@ async function sendReport(i, guildId, voiceId) {
   const channel = guild.channels.cache.get(cfg.channelId);
   const link = new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Rejoindre le vocal')
     .setURL(`https://discord.com/channels/${guildId}/${voiceId}`);
-  const e = appemojis.get('bell');
+  const e = getEmoji('bell', i.client);
   if (e) link.setEmoji({ id: e.id, name: e.name, animated: !!e.animated });
   const report = box(
     `<@&${cfg.roleId}> Est-ce que tu pourrais aller voir ce vocal ? Car <@${i.user.id}> a signalé <@${target}>.`,
@@ -158,7 +165,7 @@ async function sendReport(i, guildId, voiceId) {
     .catch((err) => { console.error(`[signalement] ${err.message}`); return null; });
   if (!sent) reported.delete(key);
   return i.editReply({
-    components: [box(sent ? `${em('whitetick')}Signalement envoyé à la modération.` : `${em('warning')}Envoi impossible, préviens un membre du staff.`)],
+    components: [box(sent ? `${em('whitetick', i.client)}Signalement envoyé à la modération.` : `${em('warning', i.client)}Envoi impossible, préviens un membre du staff.`)],
     flags: V2, allowedMentions: { parse: [] },
   });
 }
