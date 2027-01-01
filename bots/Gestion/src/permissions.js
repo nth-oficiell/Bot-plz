@@ -232,11 +232,20 @@ function renderHelpAllList(guild, prefix = '+', skipPublic = false) {
   const order = ['0', ...Array.from({ length: ADMIN_LEVEL }, (_, k) => String(k + 1)), 'd'];
   const labelOf = (lvl) => (lvl === '0' ? 'Public' : lvl === 'd' ? 'Permissions Discord' : lvl === String(GESTION_LEVEL) ? 'Gestions' : lvl === String(ADMIN_LEVEL) ? 'Perm Admin' : `Permission ${lvl}`);
   const blocks = [];
-  for (const lvl of order) {
-    if (skipPublic && lvl === '0') continue;
-    const list = groups.get(lvl);
-    if (!list || !list.length) continue;
-    blocks.push(`**${labelOf(lvl)}**\n> → ${list.map((c) => `${prefix}${c}`).join(', ')}`);
+  const line = (lvl, list) => `**${labelOf(lvl)}**\n> → ${list.length ? list.map((c) => `${prefix}${c}`).join(', ') : 'Aucune commande'}`;
+  if (skipPublic) {
+    // +perm : toutes les permissions de 1 à Perm Admin, même sans commande.
+    for (let n = 1; n <= ADMIN_LEVEL; n++) blocks.push(line(String(n), groups.get(String(n)) || []));
+    for (const lvl of ['d']) {
+      const list = groups.get(lvl) || [];
+      if (list.length) blocks.push(line(lvl, list));
+    }
+  } else {
+    for (const lvl of order) {
+      const list = groups.get(lvl);
+      if (!list || !list.length) continue;
+      blocks.push(line(lvl, list));
+    }
   }
   if (!blocks.length) blocks.push('Aucune commande');
   return container([
