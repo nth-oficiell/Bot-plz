@@ -1305,3 +1305,87 @@ test('les bots perso n’ont plus de commande support ni de bouton Support', () 
   const shield = charge(copieBot('Shield'), 'src/commands/index.js');
   assert.ok(!shield.some(c => c.name === 'support'), 'Shield : commande support retirée de la liste');
 });
+
+test('Gestion : +hideall/+unhideall/+lockall/+unlockall marchent quand on choisit un rôle', async () => {
+  const dir = copieBot('Gestion'), M = f => charge(dir, `src/${f}.js`), P = PermissionsBitField.Flags;
+  const sr = M('salonsroles');
+  const gid = '1000', RID = '700000000000000070';
+  const mkRole = (id, name, position) => { const r = { id, name, position, managed: false, editable: true, guild: { id: gid }, permissions: new PermissionsBitField(0n) }; r.toString = () => (id === gid ? '@everyone' : `<@&${id}>`); return r; };
+  const rVip = mkRole(RID, 'VIP Gold', 20), everyone = mkRole(gid, '@everyone', 0);
+  const guild = { id: gid, ownerId: 'owner', roles: { cache: roles([everyone, rVip]), everyone }, client: { user: { id: 'bot' } } };
+  const edits = []; let fail = false;
+  const mkChan = (id) => ({ id, isThread: () => false, manageable: true, permissionOverwrites: { edit: async (target, perms, opts) => { if (fail) throw new Error('Missing Permissions'); edits.push({ id, target, perms, opts }); } } });
+  guild.channels = { cache: new Collection([['c1', mkChan('c1')], ['c2', mkChan('c2')]]) };
+  const bot = { id: 'bot', permissions: new PermissionsBitField(P.ManageRoles | P.ManageChannels) };
+  guild.members = { me: bot, fetch: async () => { throw new Error('absent'); } };
+  const author = { id: '10', username: 'u10', tag: 'u10', bot: false };
+  const member = { id: '10', user: author, guild, permissions: new PermissionsBitField(P.Administrator), roles: { highest: { position: 30 } } };
+  const envoi = [];
+  const message = (content) => ({ id: 'm1', content, guild, member, author, createdTimestamp: Date.now(), channel: { id: 'c1', send: async p => { envoi.push(p); return { edit: async () => {} }; }, sendTyping: async () => {} }, client: { users: { fetch: async () => null } }, attachments: { first: () => null } });
+  const run = async (cmd, args) => { edits.length = 0; envoi.length = 0; await sr.run(message(`+${cmd} ${args.join(' ')}`), cmd, args); return texte(envoi.at(-1)); };
+  const expected = {
+    hideall: { ViewChannel: false }, unhideall: { ViewChannel: null },
+    lockall: { SendMessages: false, SendMessagesInThreads: false }, unlockall: { SendMessages: null, SendMessagesInThreads: null },
+  };
+  for (const [cmd, perms] of Object.entries(expected)) {
+    // Mention du rôle
+    assert.match(await run(cmd, [`<@&${RID}>`]), new RegExp(`pour <@&${RID}> : \\*\\*2/2\\*\\* salons`), cmd);
+    assert.equal(edits.length, 2, cmd);
+    assert.ok(edits.every(e => e.target.id === RID && JSON.stringify(e.perms) === JSON.stringify(perms)), `${cmd} : rôle et permissions`);
+    // ID du rôle
+    assert.match(await run(cmd, [RID]), new RegExp(`pour <@&${RID}> : \\*\\*2/2\\*\\* salons`), `${cmd} par ID`);
+    assert.equal(edits[0].target.id, RID);
+    // Nom du rôle avec des espaces, tapé à la main
+    assert.match(await run(cmd, ['@VIP', 'Gold']), new RegExp(`pour <@&${RID}> : \\*\\*2/2\\*\\* salons`), `${cmd} par nom`);
+    assert.equal(edits[0].target.id, RID);
+    // Nom partiel quand un seul rôle correspond
+    assert.match(await run(cmd, ['@VIP']), new RegExp(`pour <@&${RID}> : \\*\\*2/2\\*\\* salons`), `${cmd} par nom partiel`);
+    assert.equal(edits[0].target.id, RID);
+  }
+  // Sans argument : @everyone
+  assert.match(await run('hideall', []), /pour @everyone : \*\*2\/2\*\* salons/);
+  assert.equal(edits[0].target.id, gid);
+  // Le vrai motif du refus Discord est affiché au lieu du message générique
+  fail = true;
+  assert.match(await run('hideall', [`<@&${RID}>`]), /Aucun salon n’a pu être changé : Missing Permissions/);
+  fail = false;
+  // Bot sans « Gérer les rôles » : message clair tout de suite
+  bot.permissions = new PermissionsBitField(P.ManageChannels);
+  assert.match(await run('lockall', [`<@&${RID}>`]), /« Gérer les rôles »/);
+  assert.equal(edits.length, 0);
+});
+
+test('Gestion V4 : +lockall et +unlockall acceptent un rôle ou un membre', async () => {
+  const dir = copieBot('Gestion V4'), M = f => charge(dir, `src/${f}.js`), P = PermissionsBitField.Flags;
+  const cmds = M('cmds/moderation');
+  const gid = '1000', RID = '700000000000000070', MID = '800000000000000080';
+  const mkRole = (id, name, position) => { const r = { id, name, position, managed: false, editable: true, permissions: new PermissionsBitField(0n) }; r.toString = () => (id === gid ? '@everyone' : `<@&${id}>`); return r; };
+  const rVip = mkRole(RID, 'VIP Gold', 20), everyone = mkRole(gid, '@everyone', 0);
+  const guild = { id: gid, ownerId: 'owner', roles: { cache: roles([everyone, rVip]), everyone } };
+  const edits = [];
+  const mkChan = (id) => ({ id, type: 0, permissionOverwrites: { edit: async (target, perms) => { edits.push({ id, target, perms }); } } });
+  guild.channels = { cache: new Collection([['c1', mkChan('c1')], ['c2', mkChan('c2')]]) };
+  const membreCible = { id: MID, toString: () => `<@${MID}>` };
+  guild.members = { cache: new Collection([[MID, membreCible]]), fetch: async () => null, me: { permissions: new PermissionsBitField(P.ManageRoles | P.ManageChannels) } };
+  const author = { id: '10', username: 'u10', tag: 'u10', bot: false };
+  const out = {};
+  const ctx = (args) => ({ guild, args, channel: guild.channels.cache.get('c1'), author, member: { id: '10', roles: { highest: { position: 30 } } }, can: () => true, ok: (title, body) => { out.last = `${title}\n${body}`; }, fail: (text) => { out.last = text; } });
+  const cmd = name => cmds.find(c => c.name === name);
+  assert.ok(cmd('lockall') && cmd('unlockall'));
+  for (const [name, perms] of [['lockall', { SendMessages: false }], ['unlockall', { SendMessages: null }]]) {
+    edits.length = 0;
+    await cmd(name).execute(ctx([`<@&${RID}>`]));
+    assert.equal(edits.length, 2, name);
+    assert.ok(edits.every(e => e.target.id === RID && JSON.stringify(e.perms) === JSON.stringify(perms)), name);
+    assert.match(out.last, new RegExp(`2/2 salon\\(s\\).*<@&${RID}>`));
+    edits.length = 0;
+    await cmd(name).execute(ctx(['@VIP', 'Gold']));
+    assert.equal(edits[0].target.id, RID, `${name} par nom`);
+    edits.length = 0;
+    await cmd(name).execute(ctx([MID]));
+    assert.equal(edits[0].target.id, MID, `${name} par membre`);
+    edits.length = 0;
+    await cmd(name).execute(ctx([]));
+    assert.equal(edits[0].target.id, gid, `${name} par défaut`);
+  }
+});

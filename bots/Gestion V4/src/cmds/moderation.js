@@ -13,6 +13,33 @@ const warnsanctions = require('../warnsanctions');
 const can = (ctx, perm = P.ModerateMembers) => ctx.can([perm], { mod: true });
 const deny = ctx => ctx.fail("Tu n'as pas la permission d'utiliser cette commande.");
 
+// Cible de +lockall / +unlockall : @everyone par défaut, sinon un rôle ou un membre (mention, ID ou nom)
+const EVERYONE = ['@everyone', 'everyone', 'tous', 'toutlemonde'];
+const label = (target, guild) => (target.id === guild.id ? ' pour @everyone' : ` pour ${target}`);
+async function permissionTarget(ctx) {
+  const guild = ctx.guild, tokens = [...ctx.args];
+  if (!tokens.length || EVERYONE.includes(String(tokens[0]).toLowerCase())) return guild.roles.everyone;
+  const t = tokens[0];
+  const id = parseId(t);
+  if (id) {
+    const role = guild.roles.cache.get(id);
+    if (role) return role;
+    const member = guild.members.cache.get(id) || await guild.members.fetch(id).catch(() => null);
+    if (member) return member;
+  }
+  const role = resolveRole(guild, t);
+  if (role) {
+    // Nom complet avec des espaces (« VIP Gold ») : on prend tout ce qui reste
+    const full = tokens.length > 1 ? resolveRole(guild, tokens.join(' ')) : null;
+    return full && full.id === role.id ? full : role;
+  }
+  if (tokens.length > 1) {
+    const multi = resolveRole(guild, tokens.join(' '));
+    if (multi) return multi;
+  }
+  throw new UserError(`Argument non reconnu : \`${String(t).slice(0, 50)}\``);
+}
+
 async function logAction(ctx, type, targetLabel, targetId, reason) {
   await logs.record(ctx.guild, {
     type, userId: targetId, moderatorId: ctx.author.id, reason: reason || '',
@@ -395,23 +422,33 @@ module.exports = [
     }
   },
   {
-    name: 'lockall', description: 'Verrouiller tous les salons textuels du serveur', category: 'moderation', perms: [P.ManageChannels], mod: true,
+    name: 'lockall', description: 'Verrouiller tous les salons textuels (pour @everyone, un rôle ou un membre)', category: 'moderation', perms: [P.ManageChannels], mod: true, usage: '[@everyone|@rôle|@membre]',
     execute: async ctx => {
       if (!can(ctx, P.ManageChannels)) return deny(ctx);
+      const target = await permissionTarget(ctx);
       const channels = ctx.guild.channels.cache.filter(c => c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement);
-      const done = await ensemble(channels.values(), ch => ch.permissionOverwrites.edit(ctx.guild.id, { SendMessages: false }, { reason: `Lockall par ${ctx.author.tag}` }));
-      if (!done) return ctx.fail('Aucun salon n’a pu être changé : donne-moi la permission « Gérer les rôles » (et « Gérer les salons »).');
-      return ctx.ok('Serveur verrouillé', `${done}/${channels.size} salon(s) verrouillé(s).`);
+      let why = null;
+      const done = await ensemble(channels.values(), async ch => {
+        try { await ch.permissionOverwrites.edit(target, { SendMessages: false }, { reason: `Lockall par ${ctx.author.tag}` }); }
+        catch (e) { if (!why) why = e; throw e; }
+      });
+      if (!done) return ctx.fail(`Aucun salon n’a pu être changé${why ? ` : ${why.message || why}` : ''} : donne-moi la permission « Gérer les rôles » (et « Gérer les salons »).`);
+      return ctx.ok('Serveur verrouillé', `${done}/${channels.size} salon(s) verrouillé(s)${label(target, ctx.guild)}.`);
     }
   },
   {
-    name: 'unlockall', description: 'Déverrouiller tous les salons textuels du serveur', category: 'moderation', perms: [P.ManageChannels], mod: true,
+    name: 'unlockall', description: 'Déverrouiller tous les salons textuels (pour @everyone, un rôle ou un membre)', category: 'moderation', perms: [P.ManageChannels], mod: true, usage: '[@everyone|@rôle|@membre]',
     execute: async ctx => {
       if (!can(ctx, P.ManageChannels)) return deny(ctx);
+      const target = await permissionTarget(ctx);
       const channels = ctx.guild.channels.cache.filter(c => c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement);
-      const done = await ensemble(channels.values(), ch => ch.permissionOverwrites.edit(ctx.guild.id, { SendMessages: null }, { reason: `Unlockall par ${ctx.author.tag}` }));
-      if (!done) return ctx.fail('Aucun salon n’a pu être changé : donne-moi la permission « Gérer les rôles » (et « Gérer les salons »).');
-      return ctx.ok('Serveur déverrouillé', `${done}/${channels.size} salon(s) déverrouillé(s).`);
+      let why = null;
+      const done = await ensemble(channels.values(), async ch => {
+        try { await ch.permissionOverwrites.edit(target, { SendMessages: null }, { reason: `Unlockall par ${ctx.author.tag}` }); }
+        catch (e) { if (!why) why = e; throw e; }
+      });
+      if (!done) return ctx.fail(`Aucun salon n’a pu être changé${why ? ` : ${why.message || why}` : ''} : donne-moi la permission « Gérer les rôles » (et « Gérer les salons »).`);
+      return ctx.ok('Serveur déverrouillé', `${done}/${channels.size} salon(s) déverrouillé(s)${label(target, ctx.guild)}.`);
     }
   },
   {

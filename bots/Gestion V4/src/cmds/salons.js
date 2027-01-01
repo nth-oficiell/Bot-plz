@@ -23,18 +23,33 @@ async function memberFrom(guild, token) {
   return guild.members.cache.get(id) || await guild.members.fetch(id).catch(() => null);
 }
 
-// [@membre/rôle] [#salon] dans n'importe quel ordre ; par défaut @everyone et le salon actuel
+// [@membre/rôle] [#salon] dans n'importe quel ordre ; par défaut @everyone et le salon actuel.
+// Un nom de rôle avec des espaces (« VIP Gold ») est reconnu en prenant tous les mots restants.
+const EVERYONE = ['@everyone', 'everyone', 'tous', 'toutlemonde'];
 async function targetAndChannel(ctx, { channel = true } = {}) {
   const guild = ctx.guild;
   let target = null;
   let chan = null;
-  for (const t of ctx.args) {
+  const tokens = [...ctx.args];
+  while (tokens.length) {
+    const t = tokens[0];
     const c = channel && !chan ? channelFrom(guild, t) : null;
-    if (c) { chan = c; continue; }
+    if (c) { chan = c; tokens.shift(); continue; }
     if (!target) {
-      if (t === '@everyone' || t === 'everyone' || t === 'tous') target = guild.roles.everyone;
-      else target = (await memberFrom(guild, t)) || resolveRole(guild, t) || null;
-      if (target) continue;
+      if (EVERYONE.includes(String(t).toLowerCase())) { target = guild.roles.everyone; tokens.shift(); continue; }
+      const m = await memberFrom(guild, t);
+      if (m) { target = m; tokens.shift(); continue; }
+      const r = resolveRole(guild, t);
+      if (r) {
+        // Nom complet avec des espaces (« VIP Gold ») : on prend tout ce qui reste
+        const full = tokens.length > 1 ? resolveRole(guild, tokens.join(' ')) : null;
+        if (full && full.id === r.id) { target = full; tokens.length = 0; continue; }
+        target = r; tokens.shift(); continue;
+      }
+      if (tokens.length > 1) {
+        const multi = resolveRole(guild, tokens.join(' '));
+        if (multi) { target = multi; tokens.length = 0; continue; }
+      }
     }
     throw new UserError(`Argument non reconnu : \`${String(t).slice(0, 50)}\``);
   }
@@ -51,12 +66,28 @@ async function setPerms(channel, target, perms, author) {
   await ch.permissionOverwrites.edit(target, perms, { reason: `Commande de ${author.tag}` });
 }
 
+// Discord exige « Gérer les rôles » pour modifier les permissions d'un salon (même pour @everyone).
+function checkOverwrites(ctx) {
+  const me = ctx.guild.members?.me;
+  if (!me) return;
+  const perms = typeof me.permissionsIn === 'function' ? me.permissionsIn(ctx.channel) : me.permissions;
+  if (perms && !perms.has(P.ManageRoles) && !perms.has(P.Administrator)) {
+    throw new UserError("Il me faut la permission « Gérer les rôles » pour changer les permissions des salons.");
+  }
+}
+
 async function setEverywhere(ctx, perms, done) {
   const { target } = await targetAndChannel(ctx, { channel: false });
+  checkOverwrites(ctx);
   await ctx.channel.sendTyping().catch(() => {});
   const list = manageable(ctx.guild);
-  const n = await ensemble(list, (ch) => ch.permissionOverwrites.edit(target, perms, { reason: `Commande de ${ctx.author.tag}` }));
-  if (!n) throw new UserError('Aucun salon n’a pu être changé : donne-moi la permission « Gérer les rôles » (et « Gérer les salons »).');
+  if (!list.length) throw new UserError("Aucun salon ne peut être modifié : il me faut « Gérer les salons ».");
+  let why = null;
+  const n = await ensemble(list, async (ch) => {
+    try { await ch.permissionOverwrites.edit(target, perms, { reason: `Commande de ${ctx.author.tag}` }); }
+    catch (e) { if (!why) why = e; throw e; }
+  });
+  if (!n) throw new UserError(`Aucun salon n’a pu être changé${why ? ` : ${why.message || why}` : ''}. Vérifie que j’ai « Gérer les rôles » et « Gérer les salons ».`);
   return ctx.ok(done, `**Cible :** ${show(target)}\n**Résultat :** ${n}/${list.length} salon(s).`);
 }
 
