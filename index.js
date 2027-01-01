@@ -512,6 +512,7 @@ async function main() {
   });
   require('./utils/memory').track(client);
   require('./utils/images').attach(client);
+  require('./utils/appEmojis').attach(client);
   client.commands = new Collection();
 
   for (const f of fs.readdirSync(path.join(__dirname, 'commands')).filter(f => f.endsWith('.js'))) {

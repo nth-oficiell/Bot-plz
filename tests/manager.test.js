@@ -367,8 +367,9 @@ test('les emojis perso du manager arrivent sur un bot prêt avant lui', async ()
   const { EventEmitter } = require('events');
   const dir = copieManager();
   const emojis = require(path.join(dir, 'utils/appEmojis.js')), envois = [];
-  // Le bot racine (manager) est bien déclaré comme source dans son événement de connexion.
+  // Le bot racine (manager) est bien déclaré comme source dans son événement de connexion, et ses propres messages reçoivent le pack.
   assert.match(fs.readFileSync(path.join(dir, 'events/ready.js'), 'utf8'), /appEmojis\.setSource\(client\)/);
+  assert.match(fs.readFileSync(path.join(dir, 'index.js'), 'utf8'), /require\('\.\/utils\/appEmojis'\)\.attach\(client\)/);
   const root = { application: { emojis: { fetch: async () => [{ id: '1', name: '294025silverscrollicon' }] } } };
   const own = new Collection([['9', { id: '9', name: '294025silverscrollicon' }]]);
   const client = Object.assign(new EventEmitter(), { user: { tag: 'bot' }, rest: { request: async o => { envois.push(o.body); } }, application: { emojis: { fetch: async () => own } } });
