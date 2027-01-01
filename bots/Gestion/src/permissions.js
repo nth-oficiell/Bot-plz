@@ -12,6 +12,7 @@ const KEY = 'perms';
 const CONFIGS_KEY = 'permconfigs';
 const NO_MENTIONS = { parse: [] };
 const PAGE_SIZE = 12;
+const MAX_LEVEL = 11;
 // Commandes toujours accessibles (consultation des permissions)
 const EXEMPT = new Set(['help', 'helpall', 'perm', 'permmode']);
 const EXTRA_COMMANDS = ['prison', 'jail', 'unjail', 'ticket', 'claim', 'unclaim', 'close', 'reopen', 'rename', 'transcript', 'stars', 'ticketadd', 'ticketremove', 'modmail', 'reply', 'closemail', 'rolemenu', 'msgrole', 'afk', 'clearafk', 'clearemojis', 'create', 'delete', 'sticky', 'delsticky', 'editsticker', 'emojirename', 'firstmessage', 'hideall', 'unhideall', 'lockall', 'unlockall', 'lockreact', 'unlockreact', 'permpic', 'unpermpic', 'permpicall', 'unpermpicall', 'modchannel', 'norenew', 'piconly', 'sync', 'autothread', 'threadmessage', 'addrole', 'delrole', 'antiaddrole', 'antibanrole', 'antidelrole', 'noderank', 'roleboosters', 'autoroles', 'createrole', 'deleterole', 'editrole', 'nickrole', 'limitrole', 'rolesave', 'temprole', 'untemprole', 'protectrole', 'wl'];
@@ -61,10 +62,10 @@ function publicByDefault(cmd) {
 }
 
 function parseLevel(token) {
-  const m = String(token || '').trim().toLowerCase().match(/^(?:public|perm\s*)?(\d)?$/);
+  const m = String(token || '').trim().toLowerCase().match(/^(?:public|perm\s*)?(\d{1,2})?$/);
   if (!m) return null;
   if (String(token).trim().toLowerCase() === 'public') return 0;
-  return m[1] === undefined ? null : Number(m[1]);
+  return m[1] === undefined || Number(m[1]) > MAX_LEVEL ? null : Number(m[1]);
 }
 
 // Extrait les mentions et IDs d'un texte (séparés par des virgules ou des espaces)
@@ -89,10 +90,10 @@ function isOwnerLike(guild, userId) {
 }
 
 function memberLevel(guild, member, userId) {
-  if (isOwnerLike(guild, userId)) return 9;
+  if (isOwnerLike(guild, userId)) return MAX_LEVEL;
   const s = state(guild.id);
   let level = 0;
-  for (let n = 1; n <= 9; n++) {
+  for (let n = 1; n <= MAX_LEVEL; n++) {
     const ids = s.grants[n] || [];
     if (ids.includes(userId) || (member && ids.some((id) => member.roles?.cache?.has(id)))) level = n;
   }
@@ -192,7 +193,7 @@ function renderPerm(guild, prefix = '+') {
   const st = state(guild.id);
   const blocks = ['## 📋 Liste des rôles par permissions', `Mode des permissions : **${modeOf(guild.id) === 'setup' ? 'permissions setup' : 'permissions Discord'}** · \`${prefix}permmode\``];
   const lines = [];
-  for (let n = 0; n <= 9; n++) {
+  for (let n = 0; n <= MAX_LEVEL; n++) {
     const ids = n === 0 ? [] : (st.grants[n] || []);
     if (n >= 4 && !ids.length) continue;
     const label = n === 0 ? 'Public' : `Perm${n}`;
@@ -226,7 +227,7 @@ function renderHelpAll(guild, userId, level = '0', page = 0, prefix = '+') {
 
   const select = new StringSelectMenuBuilder().setCustomId(`pm_sel:${userId}`).setPlaceholder('Fais un choix').addOptions(
     { label: 'Public', value: '0' },
-    ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ label: `Perm ${n}`, value: String(n) })),
+    ...Array.from({ length: MAX_LEVEL }, (_, k) => k + 1).map((n) => ({ label: `Perm ${n}`, value: String(n) })),
     { label: 'Permissions Discord', value: 'd', description: 'Commandes sans niveau, réservées par les permissions Discord' },
   );
   const nav = new ActionRowBuilder().addComponents(
@@ -279,7 +280,7 @@ function applySnapshot(guildId, snap) {
 const configs = (guildId) => store.get(guildId, CONFIGS_KEY, {});
 
 module.exports = {
-  EXEMPT, state, save, modeOf, parseLevel, parseTargets, mention, mentionId, isOwnerLike, memberLevel, isKnownCommand, commandNames, elsewhere,
+  EXEMPT, MAX_LEVEL, state, save, modeOf, parseLevel, parseTargets, mention, mentionId, isOwnerLike, memberLevel, isKnownCommand, commandNames, elsewhere,
   check, deny, denySlash, renderPerm, renderHelpAll, renderOthers, onOthers, onInteraction, snapshot, applySnapshot, configs,
   run: permctx.run, isBypass: permctx.isBypass,
 };
