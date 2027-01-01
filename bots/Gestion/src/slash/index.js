@@ -52,7 +52,7 @@ for (const [key, def] of Object.entries(defs)) {
   const known = raw => {
     const c = clean(raw);
     if (!c) return null;
-    if (permissions.isKnownCommand(c)) return c;
+    if (c === 'mybot' || permissions.isKnownCommand(c)) return c;
     const r = aliases.resolve(c);
     return permissions.isKnownCommand(r) ? r : null;
   };
