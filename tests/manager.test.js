@@ -381,27 +381,30 @@ test('les emojis perso du manager arrivent sur un bot prêt avant lui', async ()
   assert.equal(envois[0].content, '<:294025silverscrollicon:9>');
 });
 
-test('le manager enlève les commandes restées dans l’autre portée', async () => {
+test('le manager enlève les commandes restées dans une autre portée', async () => {
   const dir = copieManager();
   const slash = require(path.join(dir, 'utils/slash.js'));
   const calls = [];
   const client = () => ({
     application: { id: 'app', commands: { set: async (body, guildId) => calls.push([guildId || null, body.length]) } },
     guilds: { cache: new Collection([['g1', { id: 'g1' }]]) },
-    rest: { get: async route => { calls.push(['get']); return [{ id: '1', type: 1, name: 'ancienne' }]; } }
+    rest: { get: async () => [{ id: '1', type: 1, name: 'ancienne' }] }
   });
   const cmds = new Map([['/test', { data: { toJSON: () => ({ name: 'test', description: 'test' }) } }]]);
-  // Commandes envoyées dans le serveur : les restes globaux sont effacés.
-  await slash.publish(client(), cmds, { guildId: 'g1', clearOther: true });
-  assert.deepEqual(calls.filter(c => c[0] !== 'get'), [['g1', 1], [null, 0]]);
+  // Commandes envoyées dans le serveur g1 : les restes globaux sont effacés.
+  await slash.publish(client(), cmds, { guildId: 'g1' });
+  await slash.cleanOther(client(), ['g1']);
+  assert.deepEqual(calls, [['g1', 1], [null, 0]]);
   // Passage en global : les restes du serveur sont effacés.
   calls.length = 0;
-  await slash.publish(client(), cmds, { clearOther: true });
-  assert.deepEqual(calls.filter(c => c[0] !== 'get'), [[null, 1], ['g1', 0]]);
+  await slash.publish(client(), cmds);
+  await slash.cleanOther(client(), [null]);
+  assert.deepEqual(calls, [[null, 1], ['g1', 0]]);
   // Même portée : rien d'autre à nettoyer.
   calls.length = 0;
-  await slash.publish(client(), cmds, { clearOther: true });
-  assert.deepEqual(calls.filter(c => c[0] !== 'get'), [[null, 1]]);
+  await slash.publish(client(), cmds);
+  await slash.cleanOther(client(), [null]);
+  assert.deepEqual(calls, [[null, 1]]);
 });
 
 test('l’IA du manager parle à une API compatible OpenAI et ne montre jamais sa clé', async t => {

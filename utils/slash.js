@@ -30,7 +30,19 @@ function same(online, wanted) {
   });
 }
 
-// Discord affiche deux fois les mêmes commandes si une copie reste dans l'autre portée (globales ou de serveur).
+// Renvoie true si les commandes ont été envoyées, false si elles étaient déjà à jour. `current` : dit si le bot est toujours le bon.
+async function publish(client, commands, { guildId = null, current = () => true } = {}) {
+  const body = [...commands.values()].map(c => c.data.toJSON());
+  const app = client.application.id;
+  const route = guildId ? Routes.applicationGuildCommands(app, guildId) : Routes.applicationCommands(app);
+  const online = await client.rest.get(route, { query: new URLSearchParams({ with_localizations: 'true' }) });
+  // Le passage par JSON enlève les champs « undefined », comme à l'envoi.
+  if (!current() || same(online, JSON.parse(JSON.stringify(body)))) return false;
+  await client.application.commands.set(body, guildId || undefined);
+  return true;
+}
+
+// Discord affiche deux fois les mêmes commandes si une copie reste dans une autre portée (globales ou d'un serveur).
 async function clearScope(client, app, scope) {
   try {
     const route = scope ? Routes.applicationGuildCommands(app, scope) : Routes.applicationCommands(app);
@@ -39,39 +51,31 @@ async function clearScope(client, app, scope) {
   } catch (e) { console.error('[commandes] portée à nettoyer :', e.message); }
 }
 
-function readScope() {
-  try { return JSON.parse(fs.readFileSync(STATE, 'utf8')); } catch { return null; }
-}
-
-function writeScope(scope) {
+// `scopes` : les serveurs où le manager publie (null = global). Enlève ses commandes des autres portées.
+async function cleanOther(client, scopes) {
+  const app = client.application.id;
+  const keep = new Set(scopes.map(s => s || 'global'));
+  const keyOf = id => id || 'global';
+  let prev = null;
+  try { prev = JSON.parse(fs.readFileSync(STATE, 'utf8')); } catch {}
+  if (prev && Array.isArray(prev.scopes)) {
+    for (const id of prev.scopes) {
+      const key = keyOf(id);
+      if (!keep.has(key)) await clearScope(client, app, key === 'global' ? null : key);
+    }
+  } else {
+    // Première fois : on nettoie les copies restées ailleurs (c'est ce qui doublait les commandes).
+    if (keep.has('global')) {
+      for (const id of client.guilds.cache.keys()) await clearScope(client, app, id);
+    } else {
+      await clearScope(client, app, null);
+      for (const id of client.guilds.cache.keys()) if (!keep.has(id)) await clearScope(client, app, id);
+    }
+  }
   try {
     fs.mkdirSync(path.dirname(STATE), { recursive: true });
-    fs.writeFileSync(STATE, JSON.stringify({ guildId: scope }));
+    fs.writeFileSync(STATE, JSON.stringify({ scopes: [...keep] }));
   } catch (e) { console.error('[commandes] portée enregistrée :', e.message); }
 }
 
-// Renvoie true si les commandes ont été envoyées, false si elles étaient déjà à jour. `current` : dit si le bot est toujours le bon.
-// `clearOther` : enlève les commandes de l'autre portée (manager seulement).
-async function publish(client, commands, { guildId = null, current = () => true, clearOther = false } = {}) {
-  const body = [...commands.values()].map(c => c.data.toJSON());
-  const app = client.application.id;
-  const route = guildId ? Routes.applicationGuildCommands(app, guildId) : Routes.applicationCommands(app);
-  const online = await client.rest.get(route, { query: new URLSearchParams({ with_localizations: 'true' }) });
-  // Le passage par JSON enlève les champs « undefined », comme à l'envoi.
-  const sent = current() && !same(online, JSON.parse(JSON.stringify(body)));
-  if (sent) await client.application.commands.set(body, guildId || undefined);
-  if (clearOther && current()) {
-    const prev = readScope();
-    if (!prev) {
-      // Première fois : on nettoie l'autre portée si elle contient encore des commandes.
-      if (guildId) await clearScope(client, app, null);
-      else for (const id of client.guilds.cache.keys()) await clearScope(client, app, id);
-    } else if ((prev.guildId || null) !== (guildId || null)) {
-      await clearScope(client, app, prev.guildId || null);
-    }
-    writeScope(guildId || null);
-  }
-  return sent;
-}
-
-module.exports = { publish, same };
+module.exports = { publish, same, cleanOther };
