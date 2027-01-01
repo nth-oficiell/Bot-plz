@@ -593,6 +593,44 @@ test('le manager crée les dossiers data, sauvegardes et Buyer s’ils manquent'
   for (const d of ['data', 'data/sauvegardes', 'Buyer']) assert.ok(fs.statSync(path.join(dir, d)).isDirectory(), d);
 });
 
+test('un dossier avec seulement index.js télécharge tout le dépôt GitHub', async () => {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'glow-seul-'));
+  fs.copyFileSync(path.join(__dirname, '..', 'index.js'), path.join(dir, 'index.js'));
+  const crypto = require('crypto');
+  const blobSha = b => crypto.createHash('sha1').update(`blob ${b.length}\0`).update(b).digest('hex');
+  const content = { 'README.md': Buffer.from('# Glow'), 'utils/supervisor.js': Buffer.from('module.exports = {};'), 'config.js': Buffer.from('module.exports = {};') };
+  const shas = Object.fromEntries(Object.entries(content).map(([k, v]) => [k, blobSha(v)]));
+  const commit = 'a'.repeat(40), treeSha = 'b'.repeat(40), appels = [];
+  const fakeFetch = async (url, headers) => {
+    appels.push([url, headers]);
+    if (url.endsWith('/branches/main')) return Buffer.from(JSON.stringify({ commit: { sha: commit } }));
+    if (url.includes(`/git/trees/${commit}`)) return Buffer.from(JSON.stringify({
+      sha: treeSha,
+      tree: [
+        ...Object.entries(shas).map(([p, sha]) => ({ path: p, type: 'blob', sha })),
+        { path: 'Buyer/1/config.js', type: 'blob', sha: 'x' },
+        { path: 'data/db.json', type: 'blob', sha: 'y' },
+      ],
+    }));
+    const m = url.match(/\/git\/blobs\/([0-9a-f]+)$/);
+    if (m) {
+      const found = Object.entries(shas).find(([, s]) => s === m[1]);
+      if (found) return content[found[0]];
+    }
+    throw Object.assign(new Error('HTTP 404'), { status: 404 });
+  };
+  const index = require('../index.js');
+  const res = await index.bootstrapFromGithub({ root: dir, token: 'faux', fetch: fakeFetch, log: () => {} });
+  assert.deepEqual(res.updated.sort(), Object.keys(content).sort());
+  for (const [p, body] of Object.entries(content)) assert.deepEqual(fs.readFileSync(path.join(dir, p)), body, p);
+  assert.ok(!fs.existsSync(path.join(dir, 'Buyer/1/config.js')), 'Buyer/ est protégé');
+  assert.ok(!fs.existsSync(path.join(dir, 'data/db.json')), 'data/ est protégé');
+  const etat = JSON.parse(fs.readFileSync(path.join(dir, '.github-sync.json'), 'utf8'));
+  assert.deepEqual([etat.commitSha, etat.branch, Object.keys(etat.files).sort()], [commit, 'main', Object.keys(content).sort()]);
+  assert.ok(appels.some(([u]) => u === `https://api.github.com/repos/nth-oficiell/Bot-plz/git/blobs/${shas['README.md']}`));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('la mise à jour iOS se lit sur la branche ios-build, réessaie vite et reste servie sans GitHub', async t => {
   const dir = copieManager();
   const fake = Buffer.from('PK-faux-ipa-ios');
