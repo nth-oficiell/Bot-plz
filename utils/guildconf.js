@@ -163,6 +163,8 @@ function attach(client, sub, dir) {
     }
     return false;
   };
+  // +botconfig (Profile Builder + whitelist) sur tous les bots.
+  try { require('./botprofile').attach(client, sub, dir); } catch (e) { console.warn('[botconfig]', e.message); }
 }
 
 module.exports = { get, set, attach, refusal, customReply, HIDDEN, MODULES, moduleOf };
