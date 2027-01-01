@@ -253,7 +253,7 @@ function renderHelpAllList(guild, prefix = '+', skipPublic = false) {
 
 function renderHelpAll(guild, userId, level = '0', page = 0, prefix = '+', skipPublic = false) {
   const st = state(guild.id);
-  if ((globalcfg.get().helpAllType || 'menu') === 'liste') return renderHelpAllList(guild, prefix, skipPublic);
+  if ((globalcfg.get().helpAllType || 'menu') === 'liste') return renderHelpAllList(guild, prefix, true);
   // Les commandes des autres bots ouvertes à cette perm viennent à la suite.
   const others = level === 'd' || level === 'none' ? [] : (globalThis.__glowPermBots?.lines(guild.client, guild.id, Number(level)) || []).map((text) => ({ text }));
   const all = [...commandNames().filter((c) => effectiveLevel(st, c) === level), ...others];
