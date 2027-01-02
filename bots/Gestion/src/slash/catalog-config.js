@@ -8,7 +8,6 @@ const honeypot = require('../honeypot');
 const joinsettings = require('../joinsettings');
 const ghostping = require('../ghostping');
 const leave = require('../leave');
-const globalcfg = require('../globalcfg');
 const perms = require('../permissions');
 
 const allowed = (i, perm = P.ManageGuild) => hasPerm(i.member, i.user, [perm]);
@@ -120,7 +119,8 @@ defs.sethelpall = {
       || !!i.member?.permissions?.has(P.Administrator) || perms.memberLevel(i.guild, i.member, i.user.id) >= perms.MAX_LEVEL;
     if (!canManage) return deny(i);
     const type = i.options.getString('type') === 'liste' ? 'liste' : 'menu';
-    globalcfg.set({ helpAllType: type });
+    perms.state(i.guildId).helpAll = type;
+    perms.save();
     return ok(i, 'Type de +helpall modifié', `Le prochain \`+helpall\` utilisera le type **${type === 'liste' ? 'liste groupée' : 'menu déroulant'}**.`);
   }
 };

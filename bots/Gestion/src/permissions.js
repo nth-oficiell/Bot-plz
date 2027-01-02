@@ -225,22 +225,21 @@ function renderHelpAllList(guild, prefix = '+', skipPublic = false) {
   }
   const order = ['0', ...Array.from({ length: ADMIN_LEVEL }, (_, k) => String(k + 1)), 'd'];
   const labelOf = (lvl) => (lvl === '0' ? 'Public' : lvl === 'd' ? 'Permissions Discord' : lvl === String(GESTION_LEVEL) ? 'Gestions' : lvl === String(ADMIN_LEVEL) ? 'Perm Admin' : `Permission ${lvl}`);
-  const blocks = [];
-  const line = (lvl, list) => `**${labelOf(lvl)}**\n> → ${list.length ? list.map((c) => `${prefix}${c}`).join(', ') : 'Aucune commande'}`;
-  if (skipPublic) {
-    // +perm : toutes les permissions de 1 à Perm Admin, même sans commande.
-    for (let n = 1; n <= ADMIN_LEVEL; n++) blocks.push(line(String(n), groups.get(String(n)) || []));
-    for (const lvl of ['d']) {
-      const list = groups.get(lvl) || [];
-      if (list.length) blocks.push(line(lvl, list));
-    }
-  } else {
-    for (const lvl of order) {
-      const list = groups.get(lvl);
-      if (!list || !list.length) continue;
-      blocks.push(line(lvl, list));
-    }
-  }
+  // Les commandes des autres bots ouvertes à cette perm viennent à la suite, comme dans le menu.
+  const others = (lvl) => (/^\d+$/.test(lvl) && globalThis.__glowPermBots?.lines(guild.client, guild.id, Number(lvl))) || [];
+  // Discord s'arrête à 4000 caractères par message : les listes trop longues sont coupées, avec le nombre de commandes en plus.
+  let cap = 3600;
+  const cut = (names) => {
+    let n = 0, size = 0;
+    while (n < names.length && (size += names[n].length + 2) <= cap) n++;
+    return n < names.length ? `${names.slice(0, n).join(', ')} et ${names.length - n} de plus` : names.join(', ');
+  };
+  const line = (lvl, list) => `**${labelOf(lvl)}**\n> → ${cut([...list.map((c) => `${prefix}${c}`), ...others(lvl)]) || 'Aucune commande'}`;
+  // Sans Public : toutes les permissions de 1 à Perm Admin, même sans commande.
+  const shown = skipPublic ? order.filter((lvl) => lvl !== '0' && (lvl !== 'd' || groups.get('d'))) : order.filter((lvl) => groups.get(lvl) || others(lvl).length);
+  const draw = () => shown.map((lvl) => line(lvl, groups.get(lvl) || []));
+  let blocks = draw();
+  while (cap > 200 && blocks.join('').length > 3700) { cap -= 200; blocks = draw(); }
   if (!blocks.length) blocks.push('Aucune commande');
   return container([
     '## Liste des commandes par permissions',
@@ -253,7 +252,8 @@ function renderHelpAllList(guild, prefix = '+', skipPublic = false) {
 
 function renderHelpAll(guild, userId, level = '0', page = 0, prefix = '+', skipPublic = false) {
   const st = state(guild.id);
-  if ((globalcfg.get().helpAllType || 'menu') === 'liste') return renderHelpAllList(guild, prefix, true);
+  // Réglé par serveur ; l'ancien réglage, commun à tous les serveurs, sert de départ.
+  if ((st.helpAll || globalcfg.get().helpAllType) === 'liste') return renderHelpAllList(guild, prefix, true);
   // Les commandes des autres bots ouvertes à cette perm viennent à la suite.
   const others = level === 'd' || level === 'none' ? [] : (globalThis.__glowPermBots?.lines(guild.client, guild.id, Number(level)) || []).map((text) => ({ text }));
   const all = [...commandNames().filter((c) => effectiveLevel(st, c) === level), ...others];

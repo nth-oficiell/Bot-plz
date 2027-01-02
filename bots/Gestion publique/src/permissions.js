@@ -6,12 +6,16 @@ const botconfig = require('./botconfig');
 const owners = require('./owners');
 const buyers = require('./buyers');
 const permctx = require('./permctx');
+const globalcfg = require('./globalcfg');
 const { card, td, sep, V2, ContainerBuilder, ephemeral } = require('./ui');
 
 const KEY = 'perms';
 const CONFIGS_KEY = 'permconfigs';
 const NO_MENTIONS = { parse: [] };
 const PAGE_SIZE = 12;
+const MAX_LEVEL = 11;
+const GESTION_LEVEL = 12; // +setperm gestion @role : accès à tous les niveaux 1-11 et aux commandes « Gestion »
+const ADMIN_LEVEL = 13; // +setperm admin @role : accès à tout, y compris les commandes « Perm Admin »
 // Commandes toujours accessibles (consultation des permissions)
 const EXEMPT = new Set(['help', 'helpall', 'perm', 'permmode']);
 const EXTRA_COMMANDS = ['prison', 'jail', 'unjail', 'ticket', 'claim', 'unclaim', 'close', 'reopen', 'rename', 'ticketadd', 'ticketremove', 'rolemenu', 'msgrole', 'afk', 'clearafk', 'clearemojis', 'create', 'delete', 'sticky', 'delsticky', 'editsticker', 'emojirename', 'firstmessage', 'hideall', 'unhideall', 'lockall', 'unlockall', 'lockreact', 'unlockreact', 'permpic', 'unpermpic', 'permpicall', 'unpermpicall', 'modchannel', 'norenew', 'piconly', 'sync', 'autothread', 'threadmessage', 'addrole', 'delrole', 'antiaddrole', 'antibanrole', 'antidelrole', 'noderank', 'roleboosters', 'autoroles', 'createrole', 'deleterole', 'editrole', 'nickrole', 'limitrole', 'rolesave', 'temprole', 'untemprole', 'protectrole', 'wl'];
@@ -61,10 +65,13 @@ function publicByDefault(cmd) {
 }
 
 function parseLevel(token) {
-  const m = String(token || '').trim().toLowerCase().match(/^(?:public|perm\s*)?(\d)?$/);
+  const w = String(token || '').trim().toLowerCase().replace(/^["'`]+|["'`]+$/g, '').replace(/\s+/g, ' ');
+  if (w === 'gestion' || w === 'gestions' || w === 'perm gestion' || w === 'permgestion') return GESTION_LEVEL;
+  if (w === 'admin' || w === 'permadmin' || w === 'perm admin' || w === 'perm-admin' || w === 'perm_admin' || w === 'administrateur') return ADMIN_LEVEL;
+  const m = w.match(/^(?:public|perm\s*)?(\d{1,2})?$/);
   if (!m) return null;
-  if (String(token).trim().toLowerCase() === 'public') return 0;
-  return m[1] === undefined ? null : Number(m[1]);
+  if (w === 'public') return 0;
+  return m[1] === undefined || Number(m[1]) > MAX_LEVEL ? null : Number(m[1]);
 }
 
 // Extrait les mentions et IDs d'un texte (séparés par des virgules ou des espaces)
@@ -89,10 +96,10 @@ function isOwnerLike(guild, userId) {
 }
 
 function memberLevel(guild, member, userId) {
-  if (isOwnerLike(guild, userId)) return 9;
+  if (isOwnerLike(guild, userId)) return ADMIN_LEVEL;
   const s = state(guild.id);
   let level = 0;
-  for (let n = 1; n <= 9; n++) {
+  for (let n = 1; n <= ADMIN_LEVEL; n++) {
     const ids = s.grants[n] || [];
     if (ids.includes(userId) || (member && ids.some((id) => member.roles?.cache?.has(id)))) level = n;
   }
@@ -142,8 +149,8 @@ function check(ctx, cmd) {
       if (publicAllowed(guild.id, channel?.id) || level >= 1) return { ok: true };
       return { ok: false, reason: 'public' };
     }
-    // Commande sans niveau : au moins Perm 1.
-    return level >= 1 ? { ok: true, bypass: true } : { ok: false, reason: 'perm' };
+    // Commande sans niveau en mode setup : inaccessible (sauf owner/buyer et accès spécifique).
+    return { ok: false, reason: 'perm' };
   }
   if (!EXEMPT.has(cmd) && publicByDefault(cmd) && !publicAllowed(guild.id, channel?.id) && level < 1 && !isAdmin) {
     return { ok: false, reason: 'public' };
@@ -191,14 +198,12 @@ const container = (parts, rows = []) => {
 
 function renderPerm(guild, prefix = '+') {
   const st = state(guild.id);
-  const blocks = ['## 📋 Liste des rôles par permissions', `Mode des permissions : **${modeOf(guild.id) === 'setup' ? 'permissions setup' : 'permissions Discord'}** · \`${prefix}permmode\``];
+  const blocks = ['## Liste des rôles par permissions', `Mode des permissions : **${modeOf(guild.id) === 'setup' ? 'permissions setup' : 'permissions Discord'}** · \`${prefix}permmode\``];
   const lines = [];
-  for (let n = 0; n <= 9; n++) {
-    const ids = n === 0 ? [] : (st.grants[n] || []);
-    if (n >= 4 && !ids.length) continue;
-    const label = n === 0 ? 'Public' : `Perm${n}`;
-    lines.push(`**${label}**\n${ids.length ? ids.map((id) => mentionId(guild, id)).join(' ') : 'Aucun'}`);
-  }
+  const row = (label, ids) => `**${label}**\n${ids.length ? ids.map((id) => mentionId(guild, id)).join(' ') : 'Aucun'}`;
+  for (let n = 1; n <= MAX_LEVEL; n++) lines.push(row(`Permission ${n}`, st.grants[n] || []));
+  lines.push(row('Gestions', st.grants[GESTION_LEVEL] || []));
+  lines.push(row('Perm Admin', st.grants[ADMIN_LEVEL] || []));
   blocks.push(lines.join('\n\n'));
   blocks.push(`-# Voir ${prefix}helpall pour voir les commandes auxquelles chaque permission donne accès`);
   return container(blocks);
@@ -207,18 +212,56 @@ function renderPerm(guild, prefix = '+') {
 function effectiveLevel(st, cmd) {
   if (st.levels[cmd] !== undefined) return String(st.levels[cmd]);
   if (publicByDefault(cmd)) return '0';
-  return st.mode === 'setup' ? '1' : 'd';
+  return st.mode === 'setup' ? 'none' : 'd';
 }
 
-function renderHelpAll(guild, userId, level = '0', page = 0, prefix = '+') {
+// Type « liste » de +helpall : toutes les permissions sur une seule page, sans sélecteur.
+function renderHelpAllList(guild, prefix = '+', skipPublic = false) {
   const st = state(guild.id);
+  const groups = new Map();
+  for (const c of commandNames()) {
+    const lvl = effectiveLevel(st, c);
+    if (!groups.has(lvl)) groups.set(lvl, []);
+    groups.get(lvl).push(c);
+  }
+  const order = ['0', ...Array.from({ length: ADMIN_LEVEL }, (_, k) => String(k + 1)), 'd'];
+  const labelOf = (lvl) => (lvl === '0' ? 'Public' : lvl === 'd' ? 'Permissions Discord' : lvl === String(GESTION_LEVEL) ? 'Gestions' : lvl === String(ADMIN_LEVEL) ? 'Perm Admin' : `Permission ${lvl}`);
+  // Les commandes des autres bots ouvertes à cette perm viennent à la suite, comme dans le menu.
+  const others = (lvl) => (/^\d+$/.test(lvl) && globalThis.__glowPermBots?.lines(guild.client, guild.id, Number(lvl))) || [];
+  // Discord s'arrête à 4000 caractères par message : les listes trop longues sont coupées, avec le nombre de commandes en plus.
+  let cap = 3600;
+  const cut = (names) => {
+    let n = 0, size = 0;
+    while (n < names.length && (size += names[n].length + 2) <= cap) n++;
+    return n < names.length ? `${names.slice(0, n).join(', ')} et ${names.length - n} de plus` : names.join(', ');
+  };
+  const line = (lvl, list) => `**${labelOf(lvl)}**\n> → ${cut([...list.map((c) => `${prefix}${c}`), ...others(lvl)]) || 'Aucune commande'}`;
+  // Sans Public : toutes les permissions de 1 à Perm Admin, même sans commande.
+  const shown = skipPublic ? order.filter((lvl) => lvl !== '0' && (lvl !== 'd' || groups.get('d'))) : order.filter((lvl) => groups.get(lvl) || others(lvl).length);
+  const draw = () => shown.map((lvl) => line(lvl, groups.get(lvl) || []));
+  let blocks = draw();
+  while (cap > 200 && blocks.join('').length > 3700) { cap -= 200; blocks = draw(); }
+  if (!blocks.length) blocks.push('Aucune commande');
+  return container([
+    '## Liste des commandes par permissions',
+    '---',
+    ...blocks,
+    '---',
+    `-# Tape \`${prefix}sethelpall menu\` pour revenir au sélecteur`,
+  ]);
+}
+
+function renderHelpAll(guild, userId, level = '0', page = 0, prefix = '+', skipPublic = false) {
+  const st = state(guild.id);
+  // Réglé par serveur ; l'ancien réglage, commun à tous les serveurs, sert de départ.
+  if ((st.helpAll || globalcfg.get().helpAllType) === 'liste') return renderHelpAllList(guild, prefix, true);
   // Les commandes des autres bots ouvertes à cette perm viennent à la suite.
-  const others = level === 'd' ? [] : (globalThis.__glowPermBots?.lines(guild.client, guild.id, Number(level)) || []).map((text) => ({ text }));
+  const others = level === 'd' || level === 'none' ? [] : (globalThis.__glowPermBots?.lines(guild.client, guild.id, Number(level)) || []).map((text) => ({ text }));
   const all = [...commandNames().filter((c) => effectiveLevel(st, c) === level), ...others];
   const pages = Math.max(1, Math.ceil(all.length / PAGE_SIZE));
   const p = Math.min(Math.max(0, page), pages - 1);
   const slice = all.slice(p * PAGE_SIZE, (p + 1) * PAGE_SIZE);
-  const label = level === '0' ? 'Public' : level === 'd' ? 'Permissions Discord' : `Perm ${level}`;
+  const label = level === '0' ? 'Public' : level === 'd' ? 'Permissions Discord' : level === String(GESTION_LEVEL) ? 'Gestions' : level === String(ADMIN_LEVEL) ? 'Perm Admin' : `Perm ${level}`;
   const body = slice.length ? slice.map((c) => {
     if (c.text) return c.text;
     const extra = (st.specific[c] || []).length ? ` (+${st.specific[c].length} accès spécifique${st.specific[c].length > 1 ? 's' : ''})` : '';
@@ -227,7 +270,9 @@ function renderHelpAll(guild, userId, level = '0', page = 0, prefix = '+') {
 
   const select = new StringSelectMenuBuilder().setCustomId(`pm_sel:${userId}`).setPlaceholder('Fais un choix').addOptions(
     { label: 'Public', value: '0' },
-    ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ label: `Perm ${n}`, value: String(n) })),
+    ...Array.from({ length: MAX_LEVEL }, (_, k) => k + 1).map((n) => ({ label: `Perm ${n}`, value: String(n) })),
+    { label: 'Gestions', value: String(GESTION_LEVEL), description: 'Rôles gestion : accès aux commandes Gestions' },
+    { label: 'Perm Admin', value: String(ADMIN_LEVEL), description: 'Rôles admin : accès à toutes les commandes' },
     { label: 'Permissions Discord', value: 'd', description: 'Commandes sans niveau, réservées par les permissions Discord' },
   );
   const nav = new ActionRowBuilder().addComponents(
@@ -280,7 +325,7 @@ function applySnapshot(guildId, snap) {
 const configs = (guildId) => store.get(guildId, CONFIGS_KEY, {});
 
 module.exports = {
-  EXEMPT, state, save, modeOf, parseLevel, parseTargets, mention, mentionId, isOwnerLike, memberLevel, isKnownCommand, commandNames, elsewhere,
+  EXEMPT, MAX_LEVEL, GESTION_LEVEL, ADMIN_LEVEL, state, save, modeOf, parseLevel, parseTargets, mention, mentionId, isOwnerLike, memberLevel, isKnownCommand, commandNames, elsewhere,
   check, deny, denySlash, renderPerm, renderHelpAll, renderOthers, onOthers, onInteraction, snapshot, applySnapshot, configs,
   run: permctx.run, isBypass: permctx.isBypass,
 };
