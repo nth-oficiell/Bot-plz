@@ -311,6 +311,8 @@ const HELP_CATEGORIES = {
       { name: '+soutien', desc: 'Configure les rôles donnés selon le statut Discord et le tag du serveur' },
       { name: '+addrole <@user/ID> <rôle>', desc: 'Donne un rôle à un membre' },
       { name: '+antiaddrole <add/remove/clear/list> <@role>', desc: 'Empêche l\'ajout d\'un rôle via addrole' },
+      { name: '+protectrole <@rôle> [remove/list/clear]', desc: 'Rôle retiré tout de suite à tout membre hors whitelist qui le reçoit' },
+      { name: '+wl <add/remove/list/clear> [@membre]', desc: 'Whitelist des rôles protégés (les membres gardent le rôle)' },
       { name: '+antibanrole <add/remove/clear/list> <@role>', desc: 'Définit un rôle protégé contre les bans' },
       { name: '+antidelrole <add/remove/clear/list> <@role>', desc: 'Empêche le retrait d\'un rôle via delrole' },
       { name: '+autoroles <add/remove/clear/list> [@role]', desc: 'Rôles ajoutés aux nouveaux membres' },
@@ -448,7 +450,7 @@ function homeContainer(userId, ctx, accent, sep) {
   const td = (t) => new TextDisplayBuilder().setContent(t);
 
   const head = new SectionBuilder().addTextDisplayComponents(
-    td(`# __Glow Bots__\nBienvenue <@${userId}> ! Choisis un thème dans le menu ci-dessous.`),
+    td(`# __${ownerMod.botName()}__\nBienvenue <@${userId}> ! Choisis un thème dans le menu ci-dessous.`),
   );
   // Le bouton liste prend la place de la photo du bot, en haut à droite.
   head.setButtonAccessory(helpButton(userId, 'all', ctx.client));
@@ -467,10 +469,12 @@ function homeContainer(userId, ctx, accent, sep) {
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(`-# Tape \`${prefix}helpall\` pour voir tes commandes`));
 
-  const links = [new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Support').setURL(ownerMod.SUPPORT)];
+  const links = [];
+  if (ownerMod.SUPPORT) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Support').setURL(ownerMod.SUPPORT));
   if (ctx.client?.user?.id) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Inviter le bot').setURL(ownerMod.inviteUrl(ctx.client)));
   if (ORDER_URL) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Commander un bot').setURL(ORDER_URL));
-  return c.addActionRowComponents(new ActionRowBuilder().addComponents(links));
+  if (links.length) c.addActionRowComponents(new ActionRowBuilder().addComponents(links));
+  return c;
 }
 
 // Image du help (lien direct). Vide : on reprend l'image réglée dans le bot.
@@ -526,7 +530,7 @@ function renderHelp(userId, key = 'home', ctx = {}) {
       new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(img)),
     );
   } else {
-    banner.addTextDisplayComponents(new TextDisplayBuilder().setContent('## __Glow Bots__'));
+    banner.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## __${ownerMod.botName()}__`));
   }
 
   const container = cat.home
@@ -536,7 +540,7 @@ function renderHelp(userId, key = 'home', ctx = {}) {
       .addSeparatorComponents(sep())
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(list.slice(0, 3900)))
       .addSeparatorComponents(sep())
-      .addSectionComponents(footerSection(userId, key, ctx.client, `-# \`<x>\` obligatoire · \`[x]\` facultatif\n-# Préfixe actuel : ${prefix}  ·  © Glow Bots`));
+      .addSectionComponents(footerSection(userId, key, ctx.client, `-# \`<x>\` obligatoire · \`[x]\` facultatif\n-# Préfixe actuel : ${prefix}  ·  © ${ownerMod.botName()}`));
 
   const entries = Object.entries(HELP_CATEGORIES).filter(([, c]) => !(c.home && gc.homePage === false));
   const rows = [];
@@ -653,23 +657,23 @@ async function runCommand(message, cmd, parts) {
     return require('./msgrole').openWithImage(message).catch((e) => console.error('[+msgrole]', e));
   }
   if (cmd === 'soutien') {
-    if (!isAllowed(message.member, message.author.id)) return;
+    if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id)) return;
     return soutien.open(message);
   }
   if (cmd === 'ghostping') {
-    if (!isAllowed(message.member, message.author.id)) return;
+    if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id)) return;
     return ghostping.onCommand(message, parts.slice(1));
   }
   if (cmd === 'honeypot') {
-    if (!isAllowed(message.member, message.author.id)) return;
+    if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id)) return;
     return honeypot.open(message);
   }
   if (cmd === 'joinsettings') {
-    if (!isAllowed(message.member, message.author.id)) return;
+    if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id)) return;
     return joinsettings.open(message);
   }
   if (cmd !== 'container') return require('./suggest').unknown(message, cmd, ownerMod.guildPrefix(message.guild.id));
-  if (!isAllowed(message.member, message.author.id)) return;
+  if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id)) return;
 
   const state = newState(message.author.id);
   const sent = await message.channel.send(renderBuilder(state)).catch((e) => console.error(e));

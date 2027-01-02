@@ -13,10 +13,10 @@ Au démarrage, le manager n'enregistre que `/mybot` en slash : les anciennes com
 - Le rôle du bot doit être placé au-dessus des rôles à attribuer.
 - discord.js du manager : au moins 14.28.1.
 
-## Commandes (139 en préfixe + `/mybot` en slash)
+## Commandes (145 en préfixe + `/mybot` en slash)
 
-### Informations (19)
-`+help`, `+onepage`, `+search`, `+ping`, `+botinfo`, `+uptime`, `+serverinfo`, `+membercount`, `+userinfo`, `+avatar`, `+banner`, `+roleinfo`, `+channelinfo`, `+roles`, `+emojis`, `+boosters`, `+inviteinfo`, `+support`, `+botinvite`.
+### Informations (18)
+`+help`, `+onepage`, `+search`, `+ping`, `+botinfo`, `+uptime`, `+serverinfo`, `+membercount`, `+userinfo`, `+avatar`, `+banner`, `+roleinfo`, `+channelinfo`, `+roles`, `+emojis`, `+boosters`, `+inviteinfo`, `+botinvite`.
 Commande slash : `/mybot` (nom du bot, numéro, abonnement et temps restant, bouton **Inviter**).
 
 ### Tout régler d'un coup
@@ -56,8 +56,9 @@ Les owners et les buyers ont accès à toutes les commandes, panneaux, protectio
 `+blacklist <@user/ID/list/clear> [raison]`, `+blacklistinfo`, `+editblacklist`, `+unblacklist`, `+blacklistlove`, `+blpic`, `+blplainte`, `+blreport`, `+blsticker`, `+cmd <log/top>`, `+cooldown`, `+default <ban/clear/mute>`, `+leave <ID>`, `+maincolor`, `+mainprefix`, `+prefix`, `+dm`, `+permdesac`, `+serverlist`, `+settings`.
 La blacklist est globale : l'utilisateur est banni de tous les serveurs du bot, re-banni s'il revient et sur tout nouveau serveur (données dans `data/global.json`). Quand le bot est ajouté à un serveur, l'owner principal reçoit un MP « Nouveau serveur » (rejoindre, support, quitter).
 
-### Configuration (15, réservé aux owners et buyers)
-`+activity`, `+botconfig` (Profile Builder), `+clearactivity`, `+color`, `+compet`, `+dnd`, `+helptype`, `+idle`, `+invisible`, `+listen`, `+online`, `+playto`, `+set <name/pic/banner/bio> <valeur> [serveur]`, `+stream`, `+watch`.
+### Configuration (16, réservé aux owners et buyers)
+`+activity`, `+botconfig` (Profile Builder), `+botname <nom>`, `+clearactivity`, `+color`, `+compet`, `+dnd`, `+helptype`, `+idle`, `+invisible`, `+listen`, `+online`, `+playto`, `+set <name/pic/banner/bio> <valeur> [serveur]`, `+stream`, `+watch`.
+- `+botname <nom>` change le nom du bot affiché dans le help et les pieds de page ; `+botname default` remet « Glow Bots ».
 
 ### Gestion des tickets (10)
 `+ticket` ouvre le panneau Paramètres des tickets (options, panel, catégories, logs). Dans un ticket : `+claim`, `+unclaim`, `+close [motif]`, `+reopen`, `+rename <nom>`, `+transcript`, `+ticketadd <@membre>`, `+ticketremove <@membre>`, `+stars <@staff>`.
@@ -76,12 +77,17 @@ La blacklist est globale : l'utilisateur est banni de tous les serveurs du bot, 
 `+secur` (panneau des sécurités), `+antibot`, `+antiadmin`, `+antiban`, `+antichannel`, `+antirole`, `+antiupdate`, `+antidown`, `+antieveryone`, `+antiwebhook`, `+antilink`, `+punition`, `+server`, `+bypass`.
 Le bot doit avoir « Voir les logs du serveur » pour que l'antiraid retrouve l'auteur des actions.
 
+### Rôles protégés (2)
+`+protectrole @rôle` (ou `add @rôle`, `remove @rôle`, `list`, `clear`) protège un rôle : dès qu'un membre qui n'est pas dans la whitelist reçoit ce rôle, le bot le lui retire tout de suite. `+wl add @membre`, `+wl remove @membre`, `+wl list`, `+wl clear` gèrent la whitelist (comme `+bypass`). Le propriétaire du serveur et les owners du bot peuvent toujours garder les rôles protégés. Il faut la permission « Gérer les rôles » pour ces commandes, et le rôle du bot doit être au-dessus du rôle protégé.
+
 ### Logs (9)
 `+modlog`, `+messagelog`, `+raidlog`, `+boostlog`, `+ticketlog`, `+embedlog`, `+setalerte`, `+setsuggest`, `+presetlogs`.
 
-### Permission (11)
-`+perm`, `+helpall`, `+block`, `+public`, `+setperm`, `+delperm`, `+change`, `+unchange`, `+permbots` (perms des autres bots), `+resetperm`, `+noperm`, `+configperm`.
+### Permission (12)
+`+perm`, `+helpall`, `+block`, `+public`, `+setperm`, `+delperm`, `+change`, `+unchange`, `+permbots` (perms des autres bots), `+permmode`, `+resetperm`, `+noperm`, `+configperm`.
 Niveaux Public, Perm1 à Perm9. Une commande sans niveau garde ses permissions Discord ; dès qu'on lui donne un niveau (`+change <commande> <niveau>`) ou un accès spécifique, le niveau remplace ces permissions.
+- `+permmode discord` (par défaut) : les permissions Discord décident (les niveaux setup définis restent appliqués aux commandes concernées).
+- `+permmode setup` : seules les permissions setup comptent ; les permissions Discord (Administrateur, Gérer les rôles…) ne donnent plus accès aux commandes. Une commande sans niveau demande au moins Perm 1, sauf les commandes publiques.
 
 ### Gestion des vocals (18)
 `+voicemute`, `+unvoicemute`, `+voicedeaf`, `+unvoicedeaf`, `+voicekick`, `+voicemove`, `+bring`, `+bringcc`, `+rolemove`, `+cleanup`, `+find`, `+joinvoc`, `+wakeup`, `+antijoinvoc`, `+blvoc`, `+voiceroles`, `+tempvoice`, `+pv`.
@@ -91,8 +97,10 @@ Niveaux Public, Perm1 à Perm9. Une commande sans niveau garde ses permissions D
 ### Gestion des Giveaway (6)
 `+giveaway` ouvre le panneau Settings Giveaway (salon, prix, titre, description, réaction, durée, gagnants, rôle requis, lanceur, gagnant imposé, lancement) ; `+giveaway <durée> <gagnants> <lot>` lance directement un giveaway (bouton Participer). `+end`, `+pause`, `+unpause`, `+reroll` prennent l'ID du giveaway ou de son message ; `+list` liste les giveaways en cours.
 
-### Fun (8)
-`+coinflip`, `+dice`, `+8ball`, `+love`, `+rate`, `+joke`, `+rps`, `+quote`.
+### Fun (11)
+`+coinflip`, `+dice`, `+8ball`, `+love`, `+rate`, `+joke`, `+rps`, `+quote`, `+dog <@membre>` (renomme la personne en « pseudo ( 🐕‍🦺 de <ton pseudo> ) »), `+undog <@membre>` (remet son pseudo d'avant), `+dogrole <add/remove/clear/list> [@rôle]` (choisit les rôles qui peuvent utiliser `+dog` et `+undog`).
+- `+dog @membre` renomme le membre en `Paul ( 🐕‍🦺 de aymane )` (son pseudo, puis le tien) ; `+undog @membre` remet le pseudo d'avant (ou le retire s'il n'y en avait pas). Seuls les rôles ajoutés avec `+dogrole` (et les administrateurs) peuvent les utiliser. Le bot doit avoir la permission « Gérer les pseudos ». Réponses en containers sans couleur avec les emojis du bot.
+- 36 nouveaux emojis perso du bot : chien 🐕‍🦺, patte 🐾, os 🦴, cœur ❤️, feu 🔥, étoile ⭐, étincelles ✨, couronne 👑, gemme 💎, horloge ⏰, calendrier 📅, musique 🎵, manette 🎮, épées ⚔️, fleur 🌸, soleil ☀️, lune 🌙, café ☕, fusée 🚀, clé 🔑, fantôme 👻, robot 🤖, crâne 💀, éclair ⚡, nuage ☁️, épingle 📌, dossier 📁, graphique 📊, puzzle 🧩, gâteau 🎂, trèfle 🍀, arc-en-ciel 🌈, feuille 🍃, trophée 🏆, pouce 👍, œil 👁️. Ils remplacent automatiquement ces emojis dans les messages du bot.
 
 ## Données
 

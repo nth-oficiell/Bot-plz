@@ -248,11 +248,15 @@ async function releaseEntry(entry) {
   if (sh) {
     const route = sh.owners.get(entry.token);
     if (route !== undefined) {
-      if (sh.routes.get(route) === entry.handler) sh.routes.delete(route);
+      if (sh.routes.get(route) === entry.handler) {
+        sh.routes.delete(route);
+        if (sh.panel) { try { globalThis.__glowPanelRoutes?.remove?.(route); } catch {} }
+      }
       sh.owners.delete(entry.token);
     }
     if (sh.owners.size > 0) return;
     if (shared.get(sh.port) === sh) shared.delete(sh.port);
+    if (sh.panel) return; // le serveur appartient au panneau web : on ne le ferme pas
     const p = closeServer(sh.server);
     sharedClosing.set(sh.port, p);
     p.finally(() => { if (sharedClosing.get(sh.port) === p) sharedClosing.delete(sh.port); });
@@ -277,9 +281,30 @@ function acquirePort(entry, cfg, candidate, routePath, handler, secure) {
         if (sh.routes.has(routePath)) {
           return { error: `Le chemin ${routePath} du port ${candidate} est deja utilise par un autre bot OAuth2 Restore. Laisse publicUrl vide dans config.js puis relance /verify.` };
         }
+        if (sh.panel && !globalThis.__glowPanelRoutes?.add?.(routePath, handler)) {
+          return { error: `Le chemin ${routePath} du port ${candidate} est deja utilise sur le panneau web.` };
+        }
         sh.routes.set(routePath, handler);
         sh.owners.set(entry.token, routePath);
         entry.shared = sh;
+        entry.handler = handler;
+        entry.port = candidate;
+        return { port: candidate, shared: true };
+      }
+      // Le panneau web du manager tient deja le port public : le callback passe par son serveur
+      // au lieu d'ouvrir un second serveur sur le meme port (sinon le panneau basculerait sur un port invisible).
+      const routes = globalThis.__glowPanelRoutes;
+      if (!sh && !secure && routes && routes.port === candidate && typeof routes.add === 'function') {
+        if (!routes.add(routePath, handler)) {
+          return { error: `Le chemin ${routePath} du port ${candidate} est deja utilise sur le panneau web.` };
+        }
+        const panelShared = {
+          server: null, port: candidate, secure, panel: true,
+          routes: new Map([[routePath, handler]]),
+          owners: new Map([[entry.token, routePath]]),
+        };
+        shared.set(candidate, panelShared);
+        entry.shared = panelShared;
         entry.handler = handler;
         entry.port = candidate;
         return { port: candidate, shared: true };

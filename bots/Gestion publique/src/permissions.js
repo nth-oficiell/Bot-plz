@@ -13,12 +13,13 @@ const CONFIGS_KEY = 'permconfigs';
 const NO_MENTIONS = { parse: [] };
 const PAGE_SIZE = 12;
 // Commandes toujours accessibles (consultation des permissions)
-const EXEMPT = new Set(['help', 'helpall', 'perm']);
-const EXTRA_COMMANDS = ['prison', 'jail', 'unjail', 'ticket', 'claim', 'unclaim', 'close', 'reopen', 'rename', 'ticketadd', 'ticketremove', 'rolemenu', 'msgrole', 'afk', 'clearafk', 'clearemojis', 'create', 'delete', 'sticky', 'delsticky', 'editsticker', 'emojirename', 'firstmessage', 'hideall', 'unhideall', 'lockall', 'unlockall', 'lockreact', 'unlockreact', 'permpic', 'unpermpic', 'permpicall', 'unpermpicall', 'modchannel', 'norenew', 'piconly', 'sync', 'autothread', 'threadmessage', 'addrole', 'delrole', 'antiaddrole', 'antibanrole', 'antidelrole', 'noderank', 'roleboosters', 'autoroles', 'createrole', 'deleterole', 'editrole', 'nickrole', 'limitrole', 'rolesave', 'temprole', 'untemprole'];
+const EXEMPT = new Set(['help', 'helpall', 'perm', 'permmode']);
+const EXTRA_COMMANDS = ['prison', 'jail', 'unjail', 'ticket', 'claim', 'unclaim', 'close', 'reopen', 'rename', 'ticketadd', 'ticketremove', 'rolemenu', 'msgrole', 'afk', 'clearafk', 'clearemojis', 'create', 'delete', 'sticky', 'delsticky', 'editsticker', 'emojirename', 'firstmessage', 'hideall', 'unhideall', 'lockall', 'unlockall', 'lockreact', 'unlockreact', 'permpic', 'unpermpic', 'permpicall', 'unpermpicall', 'modchannel', 'norenew', 'piconly', 'sync', 'autothread', 'threadmessage', 'addrole', 'delrole', 'antiaddrole', 'antibanrole', 'antidelrole', 'noderank', 'roleboosters', 'autoroles', 'createrole', 'deleterole', 'editrole', 'nickrole', 'limitrole', 'rolesave', 'temprole', 'untemprole', 'protectrole', 'wl'];
 const DEFAULT_MESSAGE = "Tu n'as pas la permission d'utiliser cette commande.";
 
 function state(guildId) {
   const s = store.get(guildId, KEY, {});
+  s.mode = s.mode === 'setup' ? 'setup' : 'discord';
   s.grants = s.grants || {};
   s.levels = s.levels || {};
   s.specific = s.specific || {};
@@ -30,6 +31,10 @@ function state(guildId) {
   return s;
 }
 const save = () => store.save();
+// Mode des permissions : « discord » (par défaut) ou « setup » (seules les permissions setup comptent).
+function modeOf(guildId) {
+  return store.peek(guildId, KEY)?.mode === 'setup' ? 'setup' : 'discord';
+}
 
 // ---------- Outils ----------
 const slashDefs = () => require('./slash').defs;
@@ -104,12 +109,14 @@ function publicAllowed(guildId, channelId) {
 function check(ctx, cmd) {
   const { guild, member, user, channel } = ctx;
   if (!guild || !user) return { ok: true };
-  if (member?.permissions?.has('Administrator')) return { ok: true, bypass: true };
+  const setupMode = modeOf(guild.id) === 'setup';
+  if (!setupMode && member?.permissions?.has('Administrator')) return { ok: true, bypass: true };
   if (isOwnerLike(guild, user.id)) return { ok: true, bypass: true };
+  if (setupMode && !isKnownCommand(cmd)) return { ok: true };
   const s = store.peek(guild.id, KEY);
   if (!s) return { ok: true };
   const st = state(guild.id);
-  const isAdmin = !!member?.permissions?.has('Administrator');
+  const isAdmin = !setupMode && !!member?.permissions?.has('Administrator');
 
   if (st.blocked.length && st.blocked.includes(channel?.id) && !isAdmin) return { ok: false, reason: 'block' };
   if (st.blockedCmds[cmd]?.includes(channel?.id) && !isAdmin) return { ok: false, reason: 'block' };
@@ -127,6 +134,16 @@ function check(ctx, cmd) {
       return { ok: false, reason: 'public' };
     }
     return level >= override ? { ok: true, bypass: true } : { ok: false, reason: 'perm' };
+  }
+  if (setupMode) {
+    // Mode setup : les permissions Discord (Administrateur, Gérer les rôles…) ne donnent plus accès.
+    if (EXEMPT.has(cmd)) return { ok: true };
+    if (publicByDefault(cmd)) {
+      if (publicAllowed(guild.id, channel?.id) || level >= 1) return { ok: true };
+      return { ok: false, reason: 'public' };
+    }
+    // Commande sans niveau : au moins Perm 1.
+    return level >= 1 ? { ok: true, bypass: true } : { ok: false, reason: 'perm' };
   }
   if (!EXEMPT.has(cmd) && publicByDefault(cmd) && !publicAllowed(guild.id, channel?.id) && level < 1 && !isAdmin) {
     return { ok: false, reason: 'public' };
@@ -174,7 +191,7 @@ const container = (parts, rows = []) => {
 
 function renderPerm(guild, prefix = '+') {
   const st = state(guild.id);
-  const blocks = ['## 📋 Liste des rôles par permissions'];
+  const blocks = ['## 📋 Liste des rôles par permissions', `Mode des permissions : **${modeOf(guild.id) === 'setup' ? 'permissions setup' : 'permissions Discord'}** · \`${prefix}permmode\``];
   const lines = [];
   for (let n = 0; n <= 9; n++) {
     const ids = n === 0 ? [] : (st.grants[n] || []);
@@ -189,7 +206,8 @@ function renderPerm(guild, prefix = '+') {
 
 function effectiveLevel(st, cmd) {
   if (st.levels[cmd] !== undefined) return String(st.levels[cmd]);
-  return publicByDefault(cmd) ? '0' : 'd';
+  if (publicByDefault(cmd)) return '0';
+  return st.mode === 'setup' ? '1' : 'd';
 }
 
 function renderHelpAll(guild, userId, level = '0', page = 0, prefix = '+') {
@@ -262,7 +280,7 @@ function applySnapshot(guildId, snap) {
 const configs = (guildId) => store.get(guildId, CONFIGS_KEY, {});
 
 module.exports = {
-  EXEMPT, state, save, parseLevel, parseTargets, mention, mentionId, isOwnerLike, memberLevel, isKnownCommand, commandNames, elsewhere,
+  EXEMPT, state, save, modeOf, parseLevel, parseTargets, mention, mentionId, isOwnerLike, memberLevel, isKnownCommand, commandNames, elsewhere,
   check, deny, denySlash, renderPerm, renderHelpAll, renderOthers, onOthers, onInteraction, snapshot, applySnapshot, configs,
   run: permctx.run, isBypass: permctx.isBypass,
 };

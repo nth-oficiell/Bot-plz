@@ -45,6 +45,8 @@ const isBotBuyer = user => buyers.isBuyer(user?.id);
 function hasPerm(member, user, perms = []) {
   if (isBotOwner(user) || isBotBuyer(user) || require('./permctx').isBypass()) return true;
   if (!member) return false;
+  // Mode setup : les permissions Discord (Administrateur, Gérer les rôles…) ne donnent pas accès.
+  if (store.peek(member.guild?.id, 'perms')?.mode === 'setup') return false;
   if (member.permissions.has(P.Administrator)) return true;
   return perms.every(p => member.permissions.has(p));
 }

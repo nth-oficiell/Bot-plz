@@ -315,6 +315,24 @@ async function refreshMessage(guild, gw) {
   return { channel, msg };
 }
 
+// Les réactions arrivent en rafale : un seul changement du message par giveaway toutes les 0,5 s.
+const refreshTimers = new Map();
+function scheduleRefresh(client, gw, msg) {
+  if (refreshTimers.has(gw.id)) return;
+  const timer = setTimeout(async () => {
+    refreshTimers.delete(gw.id);
+    if (gw.ended) return;
+    try {
+      const guild = client?.guilds?.cache?.get?.(gw.guildId);
+      if (guild) return void await refreshMessage(guild, gw);
+      const fresh = await msg?.channel?.messages?.fetch?.(gw.messageId).catch(() => null);
+      if (fresh) await fresh.edit(render(gw)).catch(() => {});
+    } catch {}
+  }, 500);
+  timer.unref?.();
+  refreshTimers.set(gw.id, timer);
+}
+
 // Délai pour réclamer le lot, réglé avec la commande « reclamer » (0 = pas de délai).
 const claimMs = (guildId) => Math.max(0, Number(panelstore.get(guildId).claimMs) || 0);
 const MAX_CLAIM_ROUNDS = 5;
@@ -622,6 +640,9 @@ async function onReaction(reaction, user, added) {
   const idx = gw.participants.indexOf(user.id);
   if (added && idx === -1) { gw.participants.push(user.id); save(); }
   else if (!added && idx !== -1) { gw.participants.splice(idx, 1); save(); }
+  else return true;
+  // Le compteur du message suit les réactions tout de suite, pas seulement à la fin du giveaway.
+  scheduleRefresh(reaction.client, gw, reaction.message);
   return true;
 }
 

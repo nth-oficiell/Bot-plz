@@ -73,6 +73,24 @@ let auditCache = null;
 let ownerOverride = null; // utilisé uniquement par les tests
 const states = new Map();
 const knownUsers = new Map();
+// Routes d'autres modules du manager servies sur le port du panneau (ex. callback OAuth2 Restore).
+// Sur un hébergeur qui ne donne qu'un port public (SERVER_PORT), le panneau le garde et ces routes passent par lui.
+const extraRoutes = new Map();
+function publishRoutes() {
+  globalThis.__glowPanelRoutes = {
+    port: serverInfo?.port || 0,
+    add(pathname, handler) {
+      if (typeof handler !== 'function') return false;
+      const p = String(pathname || '');
+      if (!/^\/[A-Za-z0-9._~/-]+$/.test(p) || p.includes('..') || p.includes('//')) return false;
+      if (p === '/' || p.startsWith('/api/') || p.startsWith('/auth/') || p === '/statut' || p === '/status') return false;
+      if (extraRoutes.has(p)) return false;
+      extraRoutes.set(p, handler);
+      return true;
+    },
+    remove(pathname) { return extraRoutes.delete(String(pathname || '')); },
+  };
+}
 
 // ------------------------------- utilitaires -------------------------------
 
@@ -438,6 +456,58 @@ function appSession(body) {
   const proof = crypto.createHash('sha256').update(String(body.verifier || '')).digest('base64url');
   if (!entry || entry.exp <= Date.now() || !safeEqual(entry.challenge, proof)) return null;
   return { token: signSession(entry.uid, APP_SESSION_DAYS) };
+}
+
+// Connexion de l'appli sans passer par la page du manager : le navigateur va directement sur Discord, qui
+// revient sur la page https de relais (GitHub Pages) ; elle renvoie le code à l'appli sur 127.0.0.1.
+// L'appli envoie ensuite le code et sa preuve PKCE ici : le manager échange le code avec Discord et rend
+// une session de 30 jours. Sans preuve PKCE valide, Discord refuse et aucune session n'est créée.
+async function appDiscordSession(req, res) {
+  const s = settings();
+  const info = configInfo(s);
+  if (!info.ok) return json(res, 400, { error: 'La connexion Discord n’est pas disponible sur ce manager (identifiant d’application introuvable).' });
+  if (info.mode !== 'relay') return json(res, 400, { error: 'Ce manager utilise sa propre adresse de redirection : la connexion passe par sa page de connexion.' });
+  let body;
+  try { body = await readJson(req, 4096); } catch (e) { return json(res, e.status || 400, { error: e.message || 'Demande invalide.' }); }
+  const code = String(body.code || '');
+  const verifier = String(body.verifier || '');
+  if (!/^[A-Za-z0-9._~-]{10,200}$/.test(code) || !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) {
+    return json(res, 400, { error: 'Connexion expirée, recommence.' });
+  }
+  let tokRes;
+  let tokJson = {};
+  try {
+    const form = new URLSearchParams({
+      client_id: info.appId,
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: info.redirectUri,
+      code_verifier: verifier,
+    });
+    if (s.clientSecret) form.set('client_secret', s.clientSecret);
+    tokRes = await fetch(`${API}/oauth2/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: form,
+    });
+    tokJson = await tokRes.json().catch(() => ({}));
+  } catch (e) {
+    return json(res, 502, { error: `Impossible de contacter Discord : ${e.message}` });
+  }
+  if (!tokRes.ok || !tokJson.access_token) {
+    console.warn('[web] échange OAuth2 appli refusé :', tokJson.error || tokRes.status);
+    return json(res, 400, { error: explainOAuth(tokJson) });
+  }
+  let me = {};
+  try {
+    const meRes = await fetch(`${API}/users/@me`, { headers: { Authorization: `Bearer ${tokJson.access_token}` } });
+    me = await meRes.json().catch(() => ({}));
+  } catch {}
+  if (!me.id) return json(res, 400, { error: 'Profil illisible : impossible de lire le profil Discord.' });
+  const pubMe = toPublicUser(me);
+  knownUsers.set(String(me.id), { at: Date.now(), user: pubMe });
+  logAudit({ id: pubMe.id, name: pubMe.globalName || pubMe.username || pubMe.id }, 'login', "Connexion à l'appli via Discord");
+  return json(res, 200, { token: signSession(me.id, APP_SESSION_DAYS) });
 }
 
 function handleLogin(req, res, url) {
@@ -1502,6 +1572,7 @@ async function handle(req, res) {
     return redirect(res, '/');
   }
   if (method === 'GET' && (pathname === '/statut' || pathname === '/status')) return html(res, 200, statusPage());
+  if (method === 'GET' && extraRoutes.has(pathname)) return await extraRoutes.get(pathname)(req, res, url);
   if (!pathname.startsWith('/api/')) {
     if (method === 'GET') return serveStatic(res, pathname);
     return json(res, 405, { error: 'Méthode non autorisée.' });
@@ -1511,12 +1582,22 @@ async function handle(req, res) {
     const session = appSession(await readJson(req, 4096));
     return session ? json(res, 200, session) : json(res, 400, { error: 'Connexion expirée, recommence.' });
   }
+  // Connexion de l'appli iOS : Discord directement, relais GitHub, puis échange du code ici.
+  if (method === 'POST' && pathname === '/api/app/discord') return await appDiscordSession(req, res);
   // Sans connexion : l'appli se met à jour même quand la session est finie. L'installateur ne contient aucun secret.
   if (method === 'GET' && (pathname === '/api/app/version' || pathname === '/api/app/installer')) {
     const last = await require('./appupdate').latest();
     if (!last) return json(res, 404, { error: 'Aucune version de l’appli disponible.' });
     if (pathname === '/api/app/version') return json(res, 200, last.info);
     res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="Installer Glow Bots.exe"', 'Content-Length': last.bytes.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    return res.end(last.bytes);
+  }
+  // L'appli iOS : version et IPA non signé, publiés par GitHub Actions dans la branche ios-build.
+  if (method === 'GET' && (pathname === '/api/app/ios/version' || pathname === '/api/app/ios/ipa')) {
+    const last = await require('./iosupdate').latest();
+    if (!last) return json(res, 404, { error: 'Aucune version de l’appli iOS disponible.' });
+    if (pathname === '/api/app/ios/version') return json(res, 200, last.info);
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="GlowBots.ipa"', 'Content-Length': last.bytes.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     return res.end(last.bytes);
   }
 
@@ -2034,7 +2115,11 @@ async function start(client, options = {}) {
     console.log('[web] Panneau web désactivé (webPanel.enabled = false).');
     return null;
   }
-  if (server) return serverInfo;
+  if (server) {
+    // Le panneau démarre avant la connexion Discord : on revérifie la configuration une fois le client prêt.
+    if (clientRef?.isReady?.() && !configInfo(settings()).ok) console.warn('[web] Connexion Discord non configurée : ajoute WEB_CLIENT_SECRET (ou webPanel.clientSecret) pour activer le bouton de connexion.');
+    return serverInfo;
+  }
   watchAvatars();
 
   const forced = Number.isInteger(options.port) ? options.port : null;
@@ -2064,6 +2149,7 @@ async function start(client, options = {}) {
       const port = await listen(instance, candidate);
       server = instance;
       serverInfo = { port };
+      publishRoutes();
       const local = localAddresses().map(ip => `http://${ip}:${port}`);
       console.log(`[web] Panneau web démarré sur le port ${port} : ${local.join(', ') || `http://<ip-serveur>:${port}`}`);
       if (fixed && candidate !== base) {
@@ -2074,7 +2160,7 @@ async function start(client, options = {}) {
         if (ip) console.log(`[web] Depuis Internet : http://${ip}:${port}`);
       }).catch(() => {});
       const info = configInfo(settings());
-      if (!info.ok) console.warn('[web] Connexion Discord non configurée : ajoute WEB_CLIENT_SECRET (ou webPanel.clientSecret) pour activer le bouton de connexion.');
+      if (!info.ok && clientRef?.isReady?.()) console.warn('[web] Connexion Discord non configurée : ajoute WEB_CLIENT_SECRET (ou webPanel.clientSecret) pour activer le bouton de connexion.');
       return serverInfo;
     } catch (e) {
       lastError = e;
@@ -2092,6 +2178,7 @@ function stop() {
     if (!server) return resolve();
     const srv = server;
     server = null;
+    if (globalThis.__glowPanelRoutes && serverInfo && globalThis.__glowPanelRoutes.port === serverInfo.port) globalThis.__glowPanelRoutes = null;
     serverInfo = null;
     try { srv.closeAllConnections?.(); } catch {}
     srv.close(() => resolve());

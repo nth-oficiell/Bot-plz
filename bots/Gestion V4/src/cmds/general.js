@@ -278,7 +278,7 @@ module.exports = [
   },
   {
     name: 'support', description: 'Afficher le serveur support du bot', category: 'general',
-    execute: ctx => ctx.note('Support', 'Serveur support : https://discord.gg/qc66WNmGfx')
+    execute: ctx => ctx.note('Support', 'Serveur support : https://discord.gg/glowbots')
   },
   {
     name: 'servericon', description: 'Afficher l\'icône du serveur', category: 'general',

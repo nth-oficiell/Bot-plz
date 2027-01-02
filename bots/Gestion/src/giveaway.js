@@ -244,7 +244,9 @@ async function create(i, { channel, prize, durationMs, winnersCount, roleId, tit
   const sent = await channel.send(render(gw));
   gw.messageId = sent.id;
   list(i.guildId).push(gw);
+  // Écrit tout de suite : un redémarrage juste après la création ne doit pas faire disparaître le giveaway.
   store.save();
+  store.flush();
   start(i.client);
   return gw;
 }
@@ -310,11 +312,23 @@ async function checkView(guild, gw, note) {
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
+// Retrouve un giveaway par son ID, l'ID de son message ou le message qui porte le bouton.
+// S'il n'est pas dans la liste en mémoire (bot redémarré, autre copie du bot), relit le fichier enregistré.
+function forButton(guildId, ref, messageId) {
+  const match = (g) => g && (g.id === ref || g.messageId === ref || (messageId && g.messageId === messageId));
+  const found = list(guildId).find(match);
+  if (found) return found;
+  const saved = store.reread()?.[guildId]?.[KEY]?.list?.find(match);
+  if (!saved) return null;
+  data(guildId).list.push(saved);
+  return saved;
+}
+
 async function onInteraction(interaction) {
   if (interaction.isButton() && /^gw_(fix|chk):/.test(interaction.customId)) {
     const [kind, gid] = interaction.customId.split(':');
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)) { await reply(interaction, 'Il faut la permission « Gérer les messages ».'); return true; }
-    const gw = list(interaction.guildId).find(g => g.id === gid);
+    const gw = forButton(interaction.guildId, gid);
     if (!gw) { await reply(interaction, 'Ce giveaway est introuvable.'); return true; }
     await interaction.deferUpdate().catch(() => {});
     let note;
@@ -332,7 +346,7 @@ async function onInteraction(interaction) {
   }
   if (!interaction.isButton() || !interaction.customId.startsWith('gw_join:')) return false;
   if (!interaction.guildId) return true;
-  const gw = list(interaction.guildId).find((g) => g.id === interaction.customId.split(':')[1]);
+  const gw = forButton(interaction.guildId, interaction.customId.split(':')[1], interaction.message?.id);
   if (!gw) { await reply(interaction, 'Ce giveaway est introuvable.'); return true; }
   if (gw.ended) { await reply(interaction, 'Ce giveaway est terminé.'); return true; }
   if (gw.paused) { await reply(interaction, 'Ce giveaway est en pause.'); return true; }

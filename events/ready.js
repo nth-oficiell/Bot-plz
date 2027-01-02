@@ -41,6 +41,9 @@ module.exports = {
   async execute(c, client) {
     console.log(`Manager connecté : ${client.user.tag}`);
     errorlog.setClient(client);
+    const appEmojis = require('../utils/appEmojis');
+    globalThis.__glowEmojis = appEmojis;
+    appEmojis.setSource(client);
     require('../utils/botlog').setClient(client);
     blacklist.register('manager', client);
     blacklist.attach(client);
@@ -52,7 +55,13 @@ module.exports = {
     (async () => {
       const n = client.commands.size;
       if (config.guildId && !client.guilds.cache.has(config.guildId)) return console.error(`[commandes] Serveur ${config.guildId} introuvable : le bot n'y est pas.`);
-      const sent = await require('../utils/slash').publish(client, client.commands, { guildId: config.guildId || null });
+      // Commandes par serveur quand le manager en a peu : Discord les affiche tout de suite (le global peut mettre du temps).
+      const slash = require('../utils/slash');
+      const guilds = [...client.guilds.cache.keys()];
+      const scopes = config.guildId ? [config.guildId] : (guilds.length && guilds.length <= 20 ? guilds : [null]);
+      let sent = false;
+      for (const id of scopes) sent = (await slash.publish(client, client.commands, { guildId: id })) || sent;
+      await slash.cleanOther(client, scopes);
       console.log(sent ? `[commandes] ${n} commandes enregistrées : ${[...client.commands.keys()].join(', ')}` : `[commandes] ${n} commandes à jour`);
     })().catch(e => console.error('[commandes] Échec de l\'enregistrement :', e.rawError ? JSON.stringify(e.rawError) : e.message));
 

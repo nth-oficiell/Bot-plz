@@ -18,7 +18,7 @@ const DANGEROUS = [P.Administrator, P.ManageGuild, P.ManageRoles, P.ManageChanne
 const defaults = () => ({
   modchannel: null, norenew: [], piconly: [], autothread: {},
   antiaddrole: [], antibanrole: [], antidelrole: [], noderank: [], autoboost: [],
-  limits: {}, nick: [], rolesave: false, saved: {}, temp: [],
+  limits: {}, nick: [], rolesave: false, saved: {}, temp: [], protectrole: [], wl: [],
 });
 function conf(guildId) {
   // Toujours le même objet : il reste valable après un await (store.get en recrée un à chaque appel)
@@ -248,7 +248,9 @@ async function memberAndRole(message, args) {
 
 add('addrole', P.ManageRoles, async (message, args) => {
   const { member, role } = await memberAndRole(message, args);
-  if (conf(message.guild.id).antiaddrole.includes(role.id)) stop(`**${role.name}** ne peut pas être ajouté via cette commande.`);
+  const rc = conf(message.guild.id);
+  if (rc.antiaddrole.includes(role.id)) stop(`**${role.name}** ne peut pas être ajouté via cette commande.`);
+  if (rc.protectrole.includes(role.id) && !wlAllowed(member, rc.wl)) stop(`**${role.name}** est un rôle protégé et ${member} n'est pas dans la whitelist.`);
   await member.roles.add(role, `Addrole par ${message.author.tag}`);
   return say(message, `${role} ajouté à ${member}`);
 });
@@ -263,6 +265,70 @@ add('antibanrole', P.Administrator, roleList('antibanrole', 'antibanrole', 'Rôl
 add('antidelrole', P.Administrator, roleList('antidelrole', 'antidelrole', 'Rôles impossibles à retirer'));
 add('noderank', P.Administrator, roleList('noderank', 'noderank', 'Rôles conservés en cas de derank'));
 add('roleboosters', P.Administrator, roleList('autoboost', 'roleboosters', 'Rôles des boosters', true));
+
+// Rôle protégé : retiré tout de suite à tout membre hors whitelist qui le reçoit.
+add('protectrole', P.ManageRoles, async (message, args) => {
+  const c = conf(message.guild.id);
+  const usage = 'Utilisation : `protectrole <@rôle>` · `protectrole remove <@rôle>` · `protectrole list` · `protectrole clear`';
+  const known = ['add', 'remove', 'del', 'list', 'clear'];
+  const first = String(args[0] || '').toLowerCase();
+  const action = known.includes(first) ? (first === 'del' ? 'remove' : first) : 'add';
+  const rest = known.includes(first) ? args.slice(1) : args;
+  const liste = () => c.protectrole.map((id) => `<@&${id}>`).join('\n') || 'Aucun';
+  if (action === 'list' || (action === 'add' && !args.length)) {
+    return say(message, `**Rôles protégés**\n${liste()}\n\n-# Tout membre hors whitelist qui reçoit un rôle protégé le perd tout de suite. Gère la whitelist avec \`wl add @membre\`.`);
+  }
+  if (action === 'clear') {
+    c.protectrole = [];
+    store.save();
+    return say(message, 'Tous les rôles protégés sont retirés');
+  }
+  const raw = rest.join(' ').trim();
+  if (!raw) stop(usage);
+  const role = roleFrom(message.guild, raw);
+  if (action === 'add') {
+    const checked = checkRole(message, role);
+    if (c.protectrole.includes(checked.id)) return say(message, `${checked} est déjà protégé`);
+    c.protectrole.push(checked.id);
+    store.save();
+    return say(message, `${checked} est maintenant protégé : un membre hors whitelist qui le reçoit le perd tout de suite.\nAjoute des membres avec \`wl add @membre\`.`);
+  }
+  const id = role?.id || idOf(raw, /^<@&(\d+)>$/);
+  if (!id || !c.protectrole.includes(id)) stop("Ce rôle n'est pas dans la liste des rôles protégés.");
+  c.protectrole = c.protectrole.filter((x) => x !== id);
+  store.save();
+  return say(message, `${role ? role.toString() : `<@&${id}>`} n'est plus protégé`);
+});
+
+// Whitelist des rôles protégés (comme le bypass, mais pour +protectrole).
+add('wl', P.ManageRoles, async (message, args) => {
+  const c = conf(message.guild.id);
+  const usage = 'Utilisation : `wl add @membre` · `wl remove @membre` · `wl list` · `wl clear`';
+  const known = ['add', 'remove', 'del', 'list', 'clear'];
+  const first = String(args[0] || '').toLowerCase();
+  const action = known.includes(first) ? (first === 'del' ? 'remove' : first) : (first ? 'add' : 'list');
+  const raw = (known.includes(first) ? args.slice(1) : args).join(' ').trim();
+  if (action === 'list') {
+    return say(message, `**Whitelist des rôles protégés**\n${c.wl.map((id) => `<@${id}>`).join('\n') || 'Aucun'}\n\n-# Le propriétaire du serveur et les owners du bot peuvent toujours garder les rôles protégés.`);
+  }
+  if (action === 'clear') {
+    c.wl = [];
+    store.save();
+    return say(message, 'Whitelist des rôles protégés vidée');
+  }
+  const id = idOf(raw, /^<@!?(\d+)>$/);
+  if (!id) stop(usage);
+  if (action === 'add') {
+    if (c.wl.includes(id)) return say(message, `<@${id}> est déjà dans la whitelist des rôles protégés`);
+    c.wl.push(id);
+    store.save();
+    return say(message, `<@${id}> est dans la whitelist : il peut garder les rôles protégés`);
+  }
+  if (!c.wl.includes(id)) return say(message, `<@${id}> n'est pas dans la whitelist des rôles protégés`);
+  c.wl = c.wl.filter((x) => x !== id);
+  store.save();
+  return say(message, `<@${id}> n'est plus dans la whitelist des rôles protégés`);
+});
 
 // La liste est enregistrée sous la clé lue par src/autorole.js
 const autoroleConf = (guildId) => {
@@ -360,7 +426,9 @@ add('temprole', P.ManageRoles, async (message, args) => {
   const ms = parseDuration(args[args.length - 1]);
   if (!ms || ms > 365 * 86400000) stop(usage);
   const { member, role } = await memberAndRole(message, args.slice(0, -1));
-  if (conf(message.guild.id).antiaddrole.includes(role.id)) stop(`**${role.name}** ne peut pas être ajouté via cette commande.`);
+  const rc = conf(message.guild.id);
+  if (rc.antiaddrole.includes(role.id)) stop(`**${role.name}** ne peut pas être ajouté via cette commande.`);
+  if (rc.protectrole.includes(role.id) && !wlAllowed(member, rc.wl)) stop(`**${role.name}** est un rôle protégé et ${member} n'est pas dans la whitelist.`);
   await member.roles.add(role, `Temprole par ${message.author.tag}`);
   c.temp = c.temp.filter((t) => !(t.user === member.id && t.role === role.id)).concat({ user: member.id, role: role.id, until: Date.now() + ms });
   store.save();
@@ -420,6 +488,26 @@ const banProtected = (member) => !!peek(member.guild.id) && hasAny(member, conf(
 const renewProtected = (channel) => !!peek(channel.guild.id)?.norenew.includes(channel.id);
 const keptOnDerank = (guildId) => peek(guildId)?.noderank || [];
 
+// Whitelist des rôles protégés : propriétaire du serveur, bot, owners/buyers du bot et membres de +wl.
+function wlAllowed(member, wl) {
+  const guild = member.guild;
+  if (!guild) return true;
+  if (member.id === guild.ownerId || member.id === guild.client?.user?.id) return true;
+  if (isBotOwner(member.user) || isBotBuyer(member.user)) return true;
+  return Array.isArray(wl) && wl.includes(member.id);
+}
+
+// Retire les rôles protégés que porte un membre hors whitelist.
+async function dropProtected(member, c) {
+  if (!c.protectrole?.length || wlAllowed(member, c.wl)) return;
+  for (const id of c.protectrole) {
+    if (!member.roles.cache.has(id)) continue;
+    const role = member.roles.cache.get(id);
+    if (!role?.editable) continue;
+    await member.roles.remove(id, 'Rôle protégé : membre hors whitelist').catch(() => {});
+  }
+}
+
 // Renvoie true si la commande de modération doit être ignorée dans ce salon
 async function wrongModChannel(message, cmd) {
   const id = peek(message.guild.id)?.modchannel;
@@ -470,6 +558,7 @@ async function onJoin(member) {
   if (!c) return;
   if (c.rolesave) for (const id of c.saved[member.id] || []) await give(member, id, 'Rolesave');
   for (const t of c.temp) if (t.user === member.id && t.until > Date.now()) await give(member, t.role, 'Temprole');
+  await dropProtected(member, c);
   await syncNick(member);
 }
 
@@ -483,6 +572,7 @@ function onLeave(member) {
 async function onUpdate(oldMember, member) {
   const c = peek(member.guild.id);
   if (!c) return;
+  await dropProtected(member, c);
   if (!oldMember.partial) {
     if (!oldMember.premiumSince && member.premiumSince) for (const id of c.autoboost) await give(member, id, 'Boost du serveur');
     if (oldMember.premiumSince && !member.premiumSince) {
@@ -531,5 +621,5 @@ function start(client) {
 
 module.exports = {
   COMMANDS: Object.keys(COMMANDS), run, onInteraction, onMessage, onJoin, onLeave, onUpdate, syncNick, start, sweep,
-  banProtected, renewProtected, keptOnDerank, wrongModChannel,
+  banProtected, renewProtected, keptOnDerank, wrongModChannel, wlAllowed, dropProtected,
 };

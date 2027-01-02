@@ -206,6 +206,57 @@ test('Giveaway : les conditions et les annonces réglées sur le site sont appli
   assert.match(mp[0][1], /Nitro \$&.*Serveur[^]*Ouvre un ticket/);
 });
 
+test('Giveaway : le nombre de participants du message suit les réactions', async () => {
+  const dir = copieBot('Giveaway');
+  const g = charge(dir, 'src/giveaway.js'), edits = [];
+  const ch = { id: 'c', isTextBased: () => true, send: async () => ({ id: 'm1', react: async () => {}, delete: async () => {} }), messages: { fetch: async () => ({ id: 'm1', edit: async p => { edits.push(texte(p)); } }) } };
+  const guild = { id: 'g', channels: { cache: new Map([['c', ch]]) }, emojis: { cache: new Map() }, members: { fetch: async () => null } };
+  const client = { ws: { destroyed: true }, guilds: { cache: new Map([['g', guild]]) } };
+  const gw = await g.create(client, guild, { id: 'h' }, { channel: ch, mode: 'reaction', prize: 'Nitro', winnersCount: 1, durationMs: 60000 });
+  const reaction = { message: { id: 'm1', channel: ch }, emoji: { name: '🎉' }, client };
+  await g.onReaction(reaction, { id: 'u1' }, true);
+  await g.onReaction(reaction, { id: 'u2' }, true);
+  await new Promise(r => setTimeout(r, 650));
+  assert.equal(gw.participants.length, 2);
+  assert.match(edits.at(-1), /Participants :\*\* 2/);
+  await g.onReaction(reaction, { id: 'u2' }, false);
+  await new Promise(r => setTimeout(r, 650));
+  assert.match(edits.at(-1), /Participants :\*\* 1/);
+});
+
+test('Gestion : le giveaway est enregistré tout de suite et le bouton le retrouve après redémarrage', async () => {
+  const dir = copieBot('Gestion');
+  const giveaway = charge(dir, 'src/giveaway.js'), guildId = '800000000000000001';
+  const ch = { id: 'c', isTextBased: () => true, send: async () => ({ id: 'm1', edit: async () => {}, delete: async () => {} }) };
+  const gw = await giveaway.create({ guildId, user: { id: '1' }, client: { ws: { destroyed: true }, guilds: { cache: new Map() } } }, { channel: ch, prize: 'Nitro', durationMs: 60000, winnersCount: 1 });
+  assert.equal(gw.messageId, 'm1');
+  for (const key of Object.keys(require.cache)) if (key.startsWith(dir + path.sep)) delete require.cache[key];
+  const give2 = require(path.join(dir, 'src/giveaway.js'));
+  assert.equal(give2.list(guildId).length, 1, 'giveaway écrit sur le disque dès sa création');
+  give2.list(guildId).length = 0;
+  let reply = null, updated = null;
+  const i = { customId: 'gw_join:abc', guildId, message: { id: 'm1' }, isButton: () => true, user: { id: '2' }, client: {}, member: { roles: { cache: { has: () => false } } }, memberPermissions: null,
+    reply: async p => { reply = p; }, update: async p => { updated = p; }, followUp: async () => {} };
+  assert.equal(await give2.onInteraction(i), true);
+  assert.equal(reply, null, 'pas de « giveaway introuvable »');
+  assert.ok(updated);
+  assert.equal(give2.list(guildId)[0].participants[0], '2');
+});
+
+test('Gestion V4 : le bouton Participer retrouve le giveaway par son message', async () => {
+  const dir = copieBot('Gestion V4');
+  const giveaway = charge(dir, 'src/giveaway.js'), guildId = '800000000000000002';
+  const ch = { id: 'c', isTextBased: () => true, send: async () => ({ id: 'm1', edit: async () => {}, delete: async () => {} }) };
+  await giveaway.create({ guildId, user: { id: '1' }, client: { ws: { destroyed: true }, guilds: { cache: new Map() } } }, { channel: ch, prize: 'Nitro', durationMs: 60000, winnersCount: 1 });
+  let reply = null, updated = null;
+  const i = { customId: 'gw_join:abc', guildId, message: { id: 'm1' }, isButton: () => true, user: { id: '2' }, client: {}, member: { roles: { cache: { has: () => false } } }, memberPermissions: null,
+    reply: async p => { reply = p; }, update: async p => { updated = p; }, followUp: async () => {} };
+  assert.equal(await giveaway.onInteraction(i), true);
+  assert.equal(reply, null);
+  assert.ok(updated);
+  assert.equal(giveaway.list(guildId)[0].participants[0], '2');
+});
+
 test('Voice Master : un salon créé suit les réglages du site, puis les choix de son propriétaire', async () => {
   const dir = copieBot('Voice Master');
   const { onVoiceState } = charge(dir, 'src/lib/tempvoc.js'), db = charge(dir, 'src/lib/db.js');
@@ -446,6 +497,246 @@ test('Gestion : un rôle perso demande 2 boosts, n’a aucune permission et part
   assert.equal(rp._test.count(fan), 1);
   await fait(chef, 'rp_s_allow', { values: ['20'] });
   assert.match((await fait(fan, 'rp_open')).t, /pas encore de rôle perso/);
+});
+
+test('Gestion : +dog renomme en « pseudo ( 🐕‍🦺 de … ) », +undog remet le pseudo d’avant', async () => {
+  const dir = copieBot('Gestion'), M = f => charge(dir, `src/${f}.js`), P = PermissionsBitField.Flags;
+  const dog = M('dog'), prefix = M('prefix'), slash = M('slash/index');
+  assert.ok(slash.defs.dog && slash.defs.undog && slash.defs.dogrole, 'les commandes sont dans le catalogue');
+  assert.match(prefix.describe('dog'), /^dog <membre>$/);
+  assert.match(prefix.describe('undog'), /^undog <membre>$/);
+  assert.match(prefix.describe('dogrole'), /^dogrole \[action\] \[role\]$/);
+  const gid = '1000', CHIEN = '🐕‍🦺', nomChien = (pseudo, auteur) => `${pseudo} ( ${CHIEN} de ${auteur} )`;
+  const rMod = { id: '30', name: 'Modérateur', position: 30 }, rMembre = { id: '31', name: 'Membre', position: 2 }, rChef = { id: '45', name: 'Chef', position: 45 }, rBot = { id: '50', name: 'Gestion', position: 50 };
+  const guild = { id: gid, ownerId: 'owner', roles: { cache: new Collection([rMod, rMembre, rChef, rBot].map(r => [r.id, r])) } };
+  const membres = {};
+  const membre = (id, nom, list = [], perms = 0n, displayName = nom) => {
+    const u = { id, username: nom, tag: nom, bot: false, displayName };
+    const m = { id, user: u, guild, displayName, permissions: new PermissionsBitField(perms), roles: { cache: new Collection(list.map(r => [r.id, r])), highest: { position: Math.max(0, ...list.map(r => r.position)) } } };
+    m.setNickname = async (nick, reason) => { m.nick = nick; m.nickname = nick ?? null; m.displayName = nick || displayName; m.raison = reason; };
+    membres[id] = m;
+    return m;
+  };
+  const bot = membre('bot', 'Gestion', [rBot], P.ManageNicknames);
+  guild.members = { me: bot, fetch: async (id) => { const m = membres[id]; if (!m) throw new Error('absent'); return m; } };
+  const chef = membre('10', 'Léa', [rMod]), simple = membre('11', 'Tom', [rMembre]), cible = membre('20', 'Paul', [rMembre]), haut = membre('21', 'Boss', [rChef]), resp = membre('30', 'Resp', [], P.ManageRoles);
+  const lancer = async (m, { config = false, undo = false, membre: cibleId, action, role } = {}) => {
+    let out = null;
+    await (config ? dog.roles : undo ? dog.undo : dog.rename)({
+      guild, guildId: gid, member: m, user: m.user,
+      options: { getUser: () => (cibleId ? (membres[cibleId]?.user || { id: cibleId, bot: false }) : null), getString: () => action ?? null, getRole: () => role ?? null },
+      reply: async (p) => { out = p; return p; },
+    });
+    return out;
+  };
+  const t = p => texte(p);
+  // Réglage : uniquement avec « Gérer les rôles ».
+  assert.match(t(await lancer(chef, { config: true, action: 'add', role: rMod })), /Gérer les rôles/);
+  assert.deepEqual(dog.rolesOf(gid), []);
+  assert.match(t(await lancer(resp, { config: true, action: 'add', role: rMod })), /Modérateur\*\* peut maintenant utiliser/);
+  assert.deepEqual(dog.rolesOf(gid), ['30']);
+  assert.match(t(await lancer(resp, { config: true, action: 'list' })), /<@&30>/);
+  assert.match(t(await lancer(resp, { config: true, action: 'add', role: rMod })), /déjà utiliser/);
+  // Sans le rôle : refus, rien n'est renommé.
+  assert.match(t(await lancer(simple, { membre: '20' })), /pas un rôle autorisé/);
+  assert.equal(cible.nick, undefined);
+  // Avec le rôle : « Paul ( 🐕‍🦺 de Léa ) », en container sans couleur et avec l'emoji chien.
+  const r = await lancer(chef, { membre: '20' });
+  assert.equal(cible.nick, nomChien('Paul', 'Léa'));
+  assert.equal(cible.raison, 'Léa : +dog');
+  assert.deepEqual(dog.conf(gid).saved, { 20: null });
+  assert.equal(r.components[0].toJSON().accent_color, undefined);
+  assert.ok(r.flags & (1 << 15), 'container Components V2');
+  assert.match(t(r), /^## 🐶 Chien/);
+  assert.ok(t(r).includes(`<@20> s'appelle maintenant **${nomChien('Paul', 'Léa')}**.`));
+  // Un membre de rang supérieur ou égal ne se renomme pas ; le bot a besoin de « Gérer les pseudos ».
+  assert.match(t(await lancer(chef, { membre: '21' })), /rôle supérieur ou égal/);
+  assert.equal(haut.nick, undefined);
+  bot.permissions = new PermissionsBitField(0n);
+  assert.match(t(await lancer(chef, { membre: '20' })), /Gérer les pseudos/);
+  bot.permissions = new PermissionsBitField(P.ManageNicknames);
+  const robot = membre('40', 'Robot', [rMembre]); robot.user.bot = true;
+  assert.match(t(await lancer(chef, { membre: '40' })), /renommer un bot/);
+  assert.match(t(await lancer(chef, { membre: '99' })), /pas sur le serveur/);
+  assert.match(t(await lancer(chef, {})), /Utilisation : `\+dog @membre`/);
+  // +undog retire le pseudo s'il n'y en avait pas avant, puis refuse si rien à annuler.
+  assert.match(t(await lancer(simple, { undo: true, membre: '20' })), /pas un rôle autorisé/);
+  const u1 = await lancer(chef, { undo: true, membre: '20' });
+  assert.equal(cible.nick, null);
+  assert.match(t(u1), /^## 🐾 Chien/);
+  assert.match(t(u1), /Le pseudo de <@20> a été retiré\./);
+  assert.deepEqual(dog.conf(gid).saved, {});
+  assert.match(t(await lancer(chef, { undo: true, membre: '20' })), /n'a pas été renommé avec `\+dog`/);
+  // +undog remet le pseudo d'avant, même si +dog est relancé avec un autre auteur.
+  cible.displayName = 'Paul'; cible.nickname = 'Paul';
+  await lancer(chef, { membre: '20' });
+  assert.equal(cible.nick, nomChien('Paul', 'Léa'));
+  assert.deepEqual(dog.conf(gid).saved, { 20: 'Paul' });
+  const long = membre('12', 'X'.repeat(40), [rMod]);
+  await lancer(long, { membre: '20' });
+  assert.equal(cible.nick, nomChien('Paul', 'XXXXXXXXXX'), 'le pseudo de base revient et l’auteur est coupé');
+  assert.ok(cible.nick.length <= 32);
+  const u2 = await lancer(chef, { undo: true, membre: '20' });
+  assert.equal(cible.nick, 'Paul');
+  assert.match(t(u2), /<@20> a retrouvé le pseudo \*\*Paul\*\*\./);
+  // Un pseudo de membre trop long est coupé pour tenir dans 32 caractères.
+  const cibleLongue = membre('22', 'PseudoLong', [rMembre]);
+  await lancer(long, { membre: '22' });
+  assert.equal(cibleLongue.nick.length, 32);
+  assert.match(cibleLongue.nick, /^PseudoLo \( 🐕‍🦺 de X{10} \)$/);
+  // Retirer le rôle, puis tout vider. « +dogrole @rôle » ajoute directement.
+  await lancer(resp, { config: true, action: 'remove', role: rMod });
+  assert.match(t(await lancer(chef, { membre: '20' })), /Aucun rôle n'est autorisé/);
+  assert.deepEqual(dog.rolesOf(gid), []);
+  await lancer(resp, { config: true, role: rMod });
+  assert.deepEqual(dog.rolesOf(gid), ['30']);
+  assert.match(t(await lancer(resp, { config: true, action: 'clear' })), /Tous les rôles sont retirés/);
+  assert.deepEqual(dog.rolesOf(gid), []);
+  assert.match(t(await lancer(resp, { config: true, action: 'list' })), /Aucun rôle n'est autorisé/);
+  assert.match(t(await lancer(resp, { config: true, action: 'nimporte' })), /Utilisation : `\+dogrole/);
+  // Un administrateur peut toujours utiliser +dog et +undog.
+  const admin = membre('50', 'Admin', [], P.Administrator);
+  assert.ok(t(await lancer(admin, { membre: '20' })).includes(`<@20> s'appelle maintenant **${nomChien('Paul', 'Admin')}**`));
+  assert.match(t(await lancer(admin, { undo: true, membre: '20' })), /a retrouvé le pseudo \*\*Paul\*\*/);
+  // Les commandes passent aussi par le vrai chemin préfixe (catalogue, arguments, réponse).
+  const envoi = [], message = (m, content) => ({ id: 'm1', content, guild, member: m, author: m.user, createdTimestamp: Date.now(), channel: { id: 'c', send: async p => { envoi.push(p); return { edit: async () => {} }; }, sendTyping: async () => {} }, client: { users: { fetch: async id => membres[id]?.user } }, attachments: { first: () => null } });
+  await prefix.run(message(resp, '+dogrole add <@&30>'), 'dogrole', ['add', '<@&30>'], '+');
+  assert.deepEqual(dog.rolesOf(gid), ['30']);
+  await prefix.run(message(chef, '+dog <@20>'), 'dog', ['<@20>'], '+');
+  assert.equal(cible.nick, nomChien('Paul', 'Léa'));
+  assert.match(texte(envoi.at(-1)), /s'appelle maintenant \*\*/);
+  await prefix.run(message(chef, '+undog <@20>'), 'undog', ['<@20>'], '+');
+  assert.equal(cible.nick, 'Paul');
+  assert.match(texte(envoi.at(-1)), /a retrouvé le pseudo \*\*Paul\*\*/);
+});
+
+test('Gestion : +protectrole retire le rôle aux membres hors whitelist, +wl les autorise', async () => {
+  const dir = copieBot('Gestion'), M = f => charge(dir, `src/${f}.js`), P = PermissionsBitField.Flags;
+  const sr = M('salonsroles'), store = M('store');
+  assert.ok(sr.COMMANDS.includes('protectrole') && sr.COMMANDS.includes('wl'), 'les commandes sont connues');
+  const gid = '1000';
+  const mkRole = (id, name, position) => ({ id, name, position, managed: false, editable: true, permissions: new PermissionsBitField(0n), toString: () => `<@&${id}>` });
+  const rProt = mkRole('70', 'VIP', 20), rFree = mkRole('71', 'Libre', 15), rMod = mkRole('30', 'Modérateur', 30), rBot = mkRole('50', 'Gestion', 50);
+  const guild = { id: gid, ownerId: 'owner', roles: { cache: roles([rProt, rFree, rMod, rBot]) }, client: { user: { id: 'bot' } } };
+  const membres = {};
+  const membre = (id, list = [], perms = 0n) => {
+    const u = { id, username: `u${id}`, tag: `u${id}`, bot: false };
+    const cache = new Collection(list.map(r => [r.id, r]));
+    const m = { id, user: u, guild, displayName: `u${id}`, permissions: new PermissionsBitField(perms), roles: { cache, highest: { position: Math.max(0, ...list.map(r => r.position)) } } };
+    m.toString = () => `<@${id}>`;
+    m.roles.remove = async (rid, reason) => { cache.delete(rid); (m.retraits ||= []).push({ rid, reason }); return m; };
+    m.roles.add = async (r, reason) => { cache.set(r.id, r); (m.ajouts ||= []).push({ rid: r.id, reason }); return m; };
+    membres[id] = m;
+    return m;
+  };
+  const bot = membre('bot', [rBot], P.ManageRoles);
+  const chef = membre('10', [rMod], P.ManageRoles), simple = membre('11'), cible = membre('20'), wlMembre = membre('21');
+  guild.members = { me: bot, fetch: async id => { const m = membres[id]; if (!m) throw new Error('absent'); return m; } };
+  const envoi = [];
+  const message = (m, content) => ({ id: 'm1', content, guild, member: m, author: m.user, createdTimestamp: Date.now(), channel: { id: 'c', send: async p => { envoi.push(p); return { edit: async () => {} }; }, sendTyping: async () => {} }, client: { users: { fetch: async id => membres[id]?.user } }, attachments: { first: () => null } });
+  const run = async (m, cmd, ...args) => { envoi.length = 0; await sr.run(message(m, `+${cmd} ${args.join(' ')}`), cmd, args); return texte(envoi.at(-1)); };
+  const conf = () => store.peek(gid, 'salonsroles');
+  const maj = (m) => sr.onUpdate({ partial: false, roles: { cache: new Collection() }, premiumSince: null }, m);
+  const ajoute = (m, role) => m.roles.cache.set(role.id, role);
+  // Réglage réservé à « Gérer les rôles ».
+  assert.match(await run(simple, 'protectrole', '<@&70>'), /pas la permission/);
+  assert.deepEqual(conf()?.protectrole || [], []);
+  // +protectrole @rôle protège le rôle ; +protectrole seul montre la liste.
+  assert.match(await run(chef, 'protectrole', '<@&70>'), /est maintenant protégé/);
+  assert.deepEqual(conf().protectrole, ['70']);
+  assert.match(await run(chef, 'protectrole', '<@&70>'), /déjà protégé/);
+  assert.match(await run(chef, 'protectrole'), /<@&70>/);
+  // Hors whitelist : le rôle protégé est retiré dès qu'il est reçu, un rôle normal reste.
+  ajoute(cible, rProt); ajoute(cible, rFree);
+  await maj(cible);
+  assert.equal(cible.roles.cache.has('70'), false);
+  assert.equal(cible.roles.cache.has('71'), true, 'un rôle non protégé reste');
+  assert.equal(cible.retraits.length, 1);
+  assert.match(cible.retraits[0].reason, /protégé.*hors whitelist/);
+  // Un rôle protégé au-dessus du bot n'est pas retiré et ne fait pas planter le bot.
+  const rHaut = mkRole('72', 'Haut', 90); rHaut.editable = false;
+  guild.roles.cache.set('72', rHaut);
+  conf().protectrole.push('72'); store.save(); ajoute(cible, rHaut);
+  await maj(cible);
+  assert.equal(cible.roles.cache.has('72'), true, 'rôle au-dessus du bot : impossible à retirer');
+  conf().protectrole = conf().protectrole.filter(id => id !== '72'); store.save();
+  cible.roles.cache.delete('72');
+  // +wl add @membre autorise le membre ; +wl list et +wl @membre (sans add) marchent aussi.
+  assert.match(await run(chef, 'wl', 'add', '<@21>'), /<@21> est dans la whitelist/);
+  assert.deepEqual(conf().wl, ['21']);
+  assert.match(await run(chef, 'wl', 'add', '<@21>'), /déjà dans la whitelist/);
+  assert.match(await run(chef, 'wl', 'list'), /<@21>/);
+  ajoute(wlMembre, rProt);
+  await maj(wlMembre);
+  assert.equal(wlMembre.roles.cache.has('70'), true, 'membre whitelisté garde le rôle');
+  assert.equal(wlMembre.retraits, undefined);
+  assert.match(await run(chef, 'wl', '<@22>'), /<@22> est dans la whitelist/);
+  assert.deepEqual(conf().wl, ['21', '22']);
+  assert.match(await run(chef, 'wl', 'remove', '<@21>'), /n'est plus dans la whitelist/);
+  await maj(wlMembre);
+  assert.equal(wlMembre.roles.cache.has('70'), false, 'retiré de la whitelist : le rôle part');
+  assert.match(await run(chef, 'wl', 'remove', '<@21>'), /n'est pas dans la whitelist/);
+  assert.match(await run(chef, 'wl', 'clear'), /vidée/);
+  assert.deepEqual(conf().wl, []);
+  // Le propriétaire du serveur garde toujours le rôle.
+  const proprio = { id: guild.ownerId, user: { id: guild.ownerId, username: 'owner', tag: 'owner', bot: false }, guild, displayName: 'owner', roles: { cache: roles([rProt]), highest: { position: 100 } } };
+  proprio.roles.remove = async () => { proprio.retire = true; };
+  await maj(proprio);
+  assert.equal(proprio.retire, undefined);
+  // +addrole refuse un rôle protégé à un membre hors whitelist, mais l'accepte à un membre whitelisté.
+  assert.match(await run(chef, 'addrole', '<@20>', '<@&70>'), /rôle protégé.*pas dans la whitelist/);
+  assert.match(await run(chef, 'wl', 'add', '<@21>'), /est dans la whitelist/);
+  assert.match(await run(chef, 'addrole', '<@21>', '<@&70>'), /<@&70> ajouté à <@21>/);
+  assert.equal(wlMembre.roles.cache.has('70'), true);
+  // À l'arrivée, un membre hors whitelist qui porte un rôle protégé le perd aussi.
+  const arrivant = membre('23', [rProt]);
+  await sr.onJoin(arrivant);
+  assert.equal(arrivant.roles.cache.has('70'), false);
+  // remove puis clear.
+  assert.match(await run(chef, 'protectrole', 'remove', '<@&70>'), /n'est plus protégé/);
+  assert.deepEqual(conf().protectrole, []);
+  assert.match(await run(chef, 'protectrole', 'remove', '<@&70>'), /pas dans la liste/);
+  ajoute(cible, rProt);
+  await maj(cible);
+  assert.equal(cible.roles.cache.has('70'), true, 'rôle retiré de la protection : il reste');
+  await run(chef, 'protectrole', '<@&70>');
+  assert.match(await run(chef, 'protectrole', 'clear'), /Tous les rôles protégés/);
+  assert.deepEqual(conf().protectrole, []);
+});
+
+test('Gestion : les emojis perso marchent tout de suite, même pendant la création des nouveaux', async () => {
+  const dir = copieBot('Gestion'), M = f => charge(dir, `src/${f}.js`);
+  const app = M('appemojis');
+  const fake = (id, name) => { const e = { id, name, animated: false }; e.toString = () => `<:${name}:${id}>`; return e; };
+  let release;
+  const gate = new Promise(r => { release = r; });
+  const created = [], atts = [];
+  const client = {
+    application: { emojis: {
+      fetch: async () => [fake('900', 'gl_home'), fake('901', 'gl_person')],
+      create: async ({ name, attachment }) => {
+        created.push(name); atts.push(attachment);
+        if (name === 'gl_dog') await gate;
+        if (name === 'gl_bone') throw Object.assign(new Error('Maximum number of emojis reached'), { code: 30008 });
+        return fake(String(1000 + created.length), name);
+      },
+    } },
+    rest: { request: async o => o },
+  };
+  const send = content => client.rest.request({ fullRoute: '/channels/1/messages', body: { content } });
+  const fin = app.install(client);
+  await new Promise(r => setImmediate(r));
+  // Les anciens emojis marchent déjà pendant que gl_dog se crée.
+  const avant = (await send('🏠 👤')).body.content;
+  assert.match(avant, /<:gl_home:900>/);
+  assert.match(avant, /<:gl_person:901>/);
+  assert.equal(created[0], 'gl_dog');
+  assert.ok(atts[0].startsWith('data:image/png;base64,'));
+  release();
+  await fin;
+  const apres = (await send('🐶 🐾 🐕‍🦺 🦴')).body.content;
+  assert.match(apres, /<:gl_dog:\d+> <:gl_paw:\d+> <:gl_dog:\d+> 🦴/);
+  assert.equal(created.at(-1), 'gl_bone', 'arrêt à la limite d’emojis');
 });
 
 test('Gestion : « Créer la configuration » crée les salons une seule fois, et cache ceux du staff', async () => {
@@ -1173,4 +1464,23 @@ test('Rank : les données d’avant les réglages de rang restent utilisables', 
   assert.match(await w.dit(rec, `R?rankup <@${cible.id}>`), /est maintenant/); w.recu();
   assert.deepEqual(w.a(200), [r.helper, r.commun].sort());
   assert.match(await w.dit(rec, `R?rankup <@${cible.id}>`), /jusqu’à/);
+});
+
+test('les bots perso n’ont plus de commande support ni de bouton Support', () => {
+  for (const nom of ['Gestion', 'Gestion publique']) {
+    const dir = copieBot(nom, { prefix: '+' });
+    const owner = charge(dir, 'src/owner.js'), slash = charge(dir, 'src/slash/index.js'), container = charge(dir, 'src/container.js');
+    assert.equal(owner.SUPPORT, '', nom);
+    assert.equal(slash.defs.support, undefined, `${nom} : commande +support retirée`);
+    assert.equal(charge(dir, 'src/aliases.js').resolve('sup'), 'sup', `${nom} : alias retiré avec la commande`);
+    const guild = { id: '100000000000000001', ownerId: 'x', roles: { cache: new Collection() }, channels: { cache: new Collection() } };
+    const home = texte(container.renderHelp('1', 'home', { guild, client: {} }));
+    assert.doesNotMatch(home, /\[Support\]/, `${nom} : bouton Support retiré`);
+  }
+  for (const nom of ['Voice Master', 'Blacklist', 'Giveaway', 'Sanction', 'Shield']) {
+    const dir = copieBot(nom);
+    assert.ok(!require('fs').existsSync(path.join(dir, 'commands/support.js')), `${nom} : commande support retirée`);
+  }
+  const shield = charge(copieBot('Shield'), 'src/commands/index.js');
+  assert.ok(!shield.some(c => c.name === 'support'), 'Shield : commande support retirée de la liste');
 });

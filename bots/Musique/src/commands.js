@@ -3,7 +3,7 @@ const lavalink = require('./lavalink');
 const music = require('./music');
 const { RED, card, error, linkRow, imageOf, fit } = require('./v2');
 
-const SUPPORT_URL = 'https://discord.gg/qc66WNmGfx';
+const SUPPORT_URL = 'https://discord.gg/glowbots';
 
 const LOOP_LABELS = { off: 'désactivée', track: 'musique en cours', queue: 'file' };
 

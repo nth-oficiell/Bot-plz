@@ -121,6 +121,7 @@ function start(client) {
   const mine = timer = setInterval(() => {
     // Bot arrêté ou relancé : ce minuteur ne doit pas lui survivre.
     if (!client.token || client.ws?.destroyed) { clearInterval(mine); return; }
+    if (!client.isReady?.()) return; // bot pas encore connecté : pas de fetch des membres
     voicestats.flush();
     for (const g of client.guilds.cache.values()) if (store.peek(g.id, KEY)?.enabled) tickGuild(g);
   }, INTERVAL);

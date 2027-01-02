@@ -105,10 +105,9 @@ function stripColor(payload) {
 }
 
 // Owners et buyers du bot : tout. Accès donné par +change / +setperm : la permission que demande la commande.
-function permissionsOf(message, needed) {
-  if (isBotOwner(message.author) || isBotBuyer(message.author)) return new PermissionsBitField(PermissionsBitField.All);
-  const own = message.member?.permissions;
-  return own && needed && permctx.isBypass() ? new PermissionsBitField([own, needed]) : own;
+function permissionsOf(message) {
+  if (isBotOwner(message.author) || isBotBuyer(message.author) || permctx.isBypass()) return new PermissionsBitField(PermissionsBitField.All);
+  return message.member?.permissions;
 }
 
 function makeInteraction(message, name, values, subcommand, needed) {

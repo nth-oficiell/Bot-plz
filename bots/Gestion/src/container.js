@@ -321,6 +321,7 @@ const HELP_CATEGORIES = {
     commands: [
       { name: '+activity [texte]', desc: 'Définit un statut personnalisé pour le bot' },
       { name: '+botconfig', desc: "Modifie d'un coup le profil du bot" },
+      { name: '+botname <nom>', desc: 'Change le nom du bot affiché dans le help' },
       { name: '+clearactivity', desc: "Retire immédiatement l'activité actuelle du bot" },
       { name: '+color [default/hex/couleur/random/discord]', desc: 'Change la couleur du bot ou affiche la couleur actuelle' },
       { name: '+compet [texte]', desc: 'Définit le statut du bot en compétition' },
@@ -345,6 +346,8 @@ const HELP_CATEGORIES = {
       { name: '+soutien', desc: 'Configure les rôles donnés selon le statut Discord et le tag du serveur' },
       { name: '+addrole <@user/ID> <rôle>', desc: 'Donne un rôle à un membre' },
       { name: '+antiaddrole <add/remove/clear/list> <@role>', desc: 'Empêche l\'ajout d\'un rôle via addrole' },
+      { name: '+protectrole <@rôle> [remove/list/clear]', desc: 'Rôle retiré tout de suite à tout membre hors whitelist qui le reçoit' },
+      { name: '+wl <add/remove/list/clear> [@membre]', desc: 'Whitelist des rôles protégés (les membres gardent le rôle)' },
       { name: '+antibanrole <add/remove/clear/list> <@role>', desc: 'Définit un rôle protégé contre les bans' },
       { name: '+antidelrole <add/remove/clear/list> <@role>', desc: 'Empêche le retrait d\'un rôle via delrole' },
       { name: '+autoroles <add/remove/clear/list> [@role]', desc: 'Rôles ajoutés aux nouveaux membres' },
@@ -416,6 +419,7 @@ const HELP_CATEGORIES = {
       { name: '+editsticker <name/description/tag/del> <valeur/clear>', desc: 'Modifie le nom, la description ou le tag d\'un sticker (via reply ou message avec sticker)' },
       { name: '+emojirename <emoji> <name>', desc: 'Renomme facilement un émoji existant sur votre serveur' },
       { name: '+firstmessage [channelID]', desc: 'Affiche le premier message d\'un salon' },
+      { name: '+signmenu', desc: 'Signalement en vocal : rôle à ping, salon, activer / désactiver' },
       { name: '+honeypot', desc: 'Configure le salon piège : tout message envoyé dedans déclenche une sanction automatique' },
     ],
   },
@@ -481,14 +485,44 @@ const paint = (accent) => {
   return accent == null ? c : c.setAccentColor(accent);
 };
 
-function homeContainer(userId, ctx, accent, sep) {
+// Nom de commande d'une ligne du help (ex. « +ban <membre> » -> « ban »).
+function helpCommandName(entry) {
+  return String(entry?.name || '').replace(/^[+/]+/, '').trim().split(/\s+/)[0].toLowerCase();
+}
+
+// Le membre peut-il utiliser cette commande ? Même contrôle que l'exécution réelle.
+function helpAllowedName(ctx, userId, cmd) {
+  if (!ctx.guild || !cmd) return true;
+  const member = ctx.member || ctx.guild.members?.cache?.get?.(userId);
+  if (!member) return true;
+  try {
+    return permissions.check({
+      guild: ctx.guild, member, user: member.user || { id: member.id }, channel: ctx.channel,
+    }, cmd).ok;
+  } catch (e) { return true; }
+}
+
+// Catégories du help filtrées : seulement les commandes accessibles au membre.
+// Une catégorie sans commande accessible disparaît.
+function helpCategoriesFor(ctx, userId) {
+  const out = {};
+  for (const [key, cat] of Object.entries(HELP_CATEGORIES)) {
+    if (cat.home) { out[key] = cat; continue; }
+    const commands = cat.commands.filter((c) => helpAllowedName(ctx, userId, helpCommandName(c)));
+    if (commands.length) out[key] = { ...cat, commands };
+  }
+  if (!out.home) out.home = HELP_CATEGORIES.home || Object.values(HELP_CATEGORIES)[0];
+  return out;
+}
+
+function homeContainer(userId, ctx, accent, sep, visible) {
   const prefix = ownerMod.guildPrefix(ctx.guild?.id) || config.prefix;
-  const cats = Object.values(HELP_CATEGORIES).filter((c) => !c.home);
+  const cats = Object.values(visible || HELP_CATEGORIES).filter((c) => !c.home);
   const total = cats.reduce((n, c) => n + c.commands.length, 0);
   const td = (t) => new TextDisplayBuilder().setContent(t);
 
   const head = new SectionBuilder().addTextDisplayComponents(
-    td(`# __Glow Bots__\nBienvenue <@${userId}> ! Choisis un thème dans le menu ci-dessous.`),
+    td(`# __${ownerMod.botName()}__\nBienvenue <@${userId}> ! Choisis un thème dans le menu ci-dessous.`),
   );
   // Le bouton liste prend la place de la photo du bot, en haut à droite.
   head.setButtonAccessory(helpButton(userId, 'all', ctx.client));
@@ -507,10 +541,12 @@ function homeContainer(userId, ctx, accent, sep) {
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(`-# Tape \`${prefix}helpall\` pour voir tes commandes`));
 
-  const links = [new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Support').setURL(ownerMod.SUPPORT)];
+  const links = [];
+  if (ownerMod.SUPPORT) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Support').setURL(ownerMod.SUPPORT));
   if (ctx.client?.user?.id) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Inviter le bot').setURL(ownerMod.inviteUrl(ctx.client)));
   if (ORDER_URL) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Commander un bot').setURL(ORDER_URL));
-  return c.addActionRowComponents(new ActionRowBuilder().addComponents(links));
+  if (links.length) c.addActionRowComponents(new ActionRowBuilder().addComponents(links));
+  return c;
 }
 
 // Image du help (lien direct). Vide : on reprend l'image réglée dans le bot.
@@ -538,8 +574,8 @@ function footerSection(userId, key, client, content) {
 }
 
 // Toutes les commandes sur une seule page : noms seuls, groupés par thème.
-function allCommandsText(prefix) {
-  return Object.values(HELP_CATEGORIES).filter((c) => !c.home && c.commands.length).map((c) => {
+function allCommandsText(prefix, cats = HELP_CATEGORIES) {
+  return Object.values(cats).filter((c) => !c.home && c.commands.length).map((c) => {
     const names = [...new Set(c.commands.map((x) => String(x.name).replace(/^\+/, '').split(' ')[0]))];
     return `__**${c.label}**__\n${names.map((n) => (n.startsWith('/') ? n : prefix + n)).join(' · ')}`;
   }).join('\n');
@@ -548,10 +584,11 @@ function allCommandsText(prefix) {
 function renderHelp(userId, key = 'home', ctx = {}) {
   fillHelp();
   const gc = globalcfg.get();
-  if (key === 'home' && gc.homePage === false) key = Object.keys(HELP_CATEGORIES).find((k) => !HELP_CATEGORIES[k].home) || 'home';
-  const cat = key === 'all' ? { label: 'Toutes les commandes', commands: [] } : HELP_CATEGORIES[key] || HELP_CATEGORIES.home;
+  const visible = helpCategoriesFor(ctx, userId);
+  if (key === 'home' && gc.homePage === false) key = Object.keys(visible).find((k) => !visible[k].home) || 'home';
+  const cat = key === 'all' ? { label: 'Toutes les commandes', commands: [] } : visible[key] || visible.home;
   const prefix = ownerMod.guildPrefix(ctx.guild?.id) || config.prefix;
-  const list = key === 'all' ? allCommandsText(prefix) : cat.home ? '' : cat.commands.length
+  const list = key === 'all' ? allCommandsText(prefix, visible) : cat.home ? '' : cat.commands.length
     ? cat.commands.map((c) => `· **\`${String(c.name).startsWith('+') ? prefix + String(c.name).slice(1) : c.name}\`**\n-# └ **${c.desc}**`).join('\n')
     : 'Aucune commande pour le moment.';
 
@@ -566,19 +603,19 @@ function renderHelp(userId, key = 'home', ctx = {}) {
       new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(img)),
     );
   } else {
-    banner.addTextDisplayComponents(new TextDisplayBuilder().setContent('## __Glow Bots__'));
+    banner.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## __${ownerMod.botName()}__`));
   }
 
   const container = cat.home
-    ? homeContainer(userId, ctx, accent, sep)
+    ? homeContainer(userId, ctx, accent, sep, visible)
     : paint(accent)
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## __${cat.label}__`))
       .addSeparatorComponents(sep())
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(list.slice(0, 3900)))
       .addSeparatorComponents(sep())
-      .addSectionComponents(footerSection(userId, key, ctx.client, `-# \`<x>\` obligatoire · \`[x]\` facultatif\n-# Préfixe actuel : ${prefix}  ·  © Glow Bots`));
+      .addSectionComponents(footerSection(userId, key, ctx.client, `-# \`<x>\` obligatoire · \`[x]\` facultatif\n-# Préfixe actuel : ${prefix}  ·  © ${ownerMod.botName()}`));
 
-  const entries = Object.entries(HELP_CATEGORIES).filter(([, c]) => !(c.home && gc.homePage === false));
+  const entries = Object.entries(visible).filter(([, c]) => !(c.home && gc.homePage === false));
   const rows = [];
   if (gc.helpType === 'bouton') {
     for (let i = 0; i < entries.length && rows.length < 5; i += 5) {
@@ -677,7 +714,7 @@ async function runCommand(message, cmd, parts) {
     return prefixCmds.run(message, cmd, parts.slice(1), ownerMod.guildPrefix(message.guild.id)).catch((e) => console.error(`[+${cmd}]`, e));
   }
   if (cmd === 'help') {
-    return message.channel.send(renderHelp(message.author.id, 'home', { client: message.client, guild: message.guild })).catch((e) => console.error(e));
+    return message.channel.send(renderHelp(message.author.id, 'home', { client: message.client, guild: message.guild, member: message.member, channel: message.channel })).catch((e) => console.error(e));
   }
   if (cmd === 'variables') {
     return message.channel.send(joinsettings.renderVariables()).catch((e) => console.error(e));
@@ -696,7 +733,7 @@ async function runCommand(message, cmd, parts) {
     return require('./msgrole').openWithImage(message).catch((e) => console.error('[+msgrole]', e));
   }
   if (cmd === 'soutien') {
-    if (!isAllowed(message.member, message.author.id)) return;
+    if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id)) return;
     return soutien.open(message);
   }
   if (cmd === 'compteur') {
@@ -704,19 +741,23 @@ async function runCommand(message, cmd, parts) {
     return compteur.open(message).catch((e) => console.error('[+compteur]', e));
   }
   if (cmd === 'ghostping') {
-    if (!isAllowed(message.member, message.author.id)) return;
+    if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id)) return;
     return ghostping.onCommand(message, parts.slice(1));
   }
+  if (cmd === 'signmenu') {
+    if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id)) return;
+    return require('./signalement').open(message).catch((e) => console.error('[+signmenu]', e));
+  }
   if (cmd === 'honeypot') {
-    if (!isAllowed(message.member, message.author.id)) return;
+    if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id)) return;
     return honeypot.open(message);
   }
   if (cmd === 'joinsettings') {
-    if (!isAllowed(message.member, message.author.id)) return;
+    if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id)) return;
     return joinsettings.open(message);
   }
   if (cmd !== 'container') return require('./suggest').unknown(message, cmd, ownerMod.guildPrefix(message.guild.id));
-  if (!isAllowed(message.member, message.author.id)) return;
+  if (!permissions.isBypass?.() && !isAllowed(message.member, message.author.id)) return;
 
   const state = newState(message.author.id);
   const sent = await message.channel.send(renderBuilder(state)).catch((e) => console.error(e));
@@ -729,6 +770,7 @@ async function onInteraction(interaction) {
   try {
     // Owners et buyers du bot : mêmes droits sur les boutons que sur les commandes
     if (interaction.memberPermissions && isAllowed(null, interaction.user.id)) interaction.memberPermissions = new PermissionsBitField(PermissionsBitField.All);
+    if (interaction.customId?.startsWith('sig_')) return await require('./signalement').onInteraction(interaction);
     if (interaction.customId?.startsWith('gvr_')) return await require('./gwreport').onInteraction(interaction);
     if (interaction.customId?.startsWith('qt_')) return await require('./quota').onInteraction(interaction);
     if (interaction.customId?.startsWith('ark_')) return await require('./autoreact').onInteraction(interaction);
@@ -745,13 +787,13 @@ async function onInteraction(interaction) {
     if (interaction.isStringSelectMenu() && interaction.customId.startsWith('help_menu:')) {
       const ownerId = interaction.customId.split(':')[1];
       if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
-      return interaction.update(renderHelp(ownerId, interaction.values[0], { client: interaction.client, guild: interaction.guild }));
+      return interaction.update(renderHelp(ownerId, interaction.values[0], { client: interaction.client, guild: interaction.guild, member: interaction.member, channel: interaction.channel }));
     }
 
     if (interaction.isButton() && interaction.customId.startsWith('help_btn:')) {
       const [, ownerId, key] = interaction.customId.split(':');
       if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
-      return interaction.update(renderHelp(ownerId, key, { client: interaction.client, guild: interaction.guild }));
+      return interaction.update(renderHelp(ownerId, key, { client: interaction.client, guild: interaction.guild, member: interaction.member, channel: interaction.channel }));
     }
     if (interaction.customId?.startsWith('vo_ping:') || interaction.customId === 'vo_pick') return await require('./vocal').onInteraction(interaction);
     if (interaction.customId?.startsWith('cap_')) return await require('./captcha').onInteraction(interaction);

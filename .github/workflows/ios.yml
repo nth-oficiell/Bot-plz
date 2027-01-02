@@ -1,0 +1,137 @@
+name: Appli iOS
+on:
+  push:
+    paths:
+      - 'appli/ios/**'
+      - 'web/icon-512.png'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: appli-ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ipa:
+    name: Construire l'IPA
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construire l'IPA (et la signer si le certificat est dans les secrets)
+        id: build
+        env:
+          IOS_P12: ${{ secrets.IOS_P12 }}
+          IOS_P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+          IOS_PROFILE: ${{ secrets.IOS_PROFILE }}
+          IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+        run: |
+          set -o pipefail
+          signer() {
+            if [ -z "$IOS_P12$IOS_PROFILE" ]; then
+              echo "Pas de certificat dans les secrets : l'IPA reste non signé."
+              return 0
+            fi
+            sh appli/ios/signer.sh "$GITHUB_WORKSPACE/sortie-ios"
+          }
+          if sh appli/ios/construire.sh "$GITHUB_WORKSPACE/sortie-ios" > journal.txt 2>&1 && signer >> journal.txt 2>&1; then
+            echo "ok" > statut.txt
+          else
+            echo "echec" > statut.txt
+            cat journal.txt
+            exit 1
+          fi
+      - name: Garder l'IPA (artifact)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GlowBots-ios
+          path: sortie-ios/GlowBots.ipa
+          if-no-files-found: error
+      - name: Publier le résultat (branche ios-build)
+        if: always()
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD: ${{ steps.build.outcome }}
+        run: |
+          set -e
+          SITE="https://nth-oficiell.github.io/Bot-plz"
+          mkdir -p pub/dist
+          echo "${BUILD:-skipped}" > pub/statut.txt
+          echo "${GITHUB_SHA}" > pub/commit.txt
+          cp journal.txt pub/journal.txt 2>/dev/null || true
+          if [ "${BUILD}" = "success" ] && [ -f sortie-ios/GlowBots.ipa ]; then
+            cp sortie-ios/GlowBots.ipa pub/GlowBots.ipa
+            cp sortie-ios/GlowBots.ipa pub/dist/GlowBots.ipa
+            version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" appli/ios/GlowBots/Info.plist)
+            sha=$(shasum -a 256 sortie-ios/GlowBots.ipa | awk '{print $1}')
+            if [ -f sortie-ios/signature.txt ]; then
+              genre=$(cat sortie-ios/signature.txt)
+              identifiant=$(cat sortie-ios/bundle-id.txt)
+              jour=$(date -u +%d/%m/%Y)
+              printf '{\n  "version": "%s",\n  "sha256": "%s",\n  "install": "itms-services://?action=download-manifest&url=%s/manifest.plist"\n}\n' "$version" "$sha" "$SITE" > pub/dist/version.json
+              sips -z 57 57 web/icon-512.png --out pub/icone-57.png >/dev/null
+              cp web/icon-512.png pub/icone-512.png
+              cat > pub/manifest.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>items</key>
+            <array>
+              <dict>
+                <key>assets</key>
+                <array>
+                  <dict>
+                    <key>kind</key><string>software-package</string>
+                    <key>url</key><string>${SITE}/GlowBots.ipa</string>
+                  </dict>
+                  <dict>
+                    <key>kind</key><string>display-image</string>
+                    <key>needs-shine</key><false/>
+                    <key>url</key><string>${SITE}/icone-57.png</string>
+                  </dict>
+                  <dict>
+                    <key>kind</key><string>full-size-image</string>
+                    <key>needs-shine</key><false/>
+                    <key>url</key><string>${SITE}/icone-512.png</string>
+                  </dict>
+                </array>
+                <key>metadata</key>
+                <dict>
+                  <key>bundle-identifier</key><string>${identifiant}</string>
+                  <key>bundle-version</key><string>${version}</string>
+                  <key>kind</key><string>software</string>
+                  <key>title</key><string>Glow Bots</string>
+                </dict>
+              </dict>
+            </array>
+          </dict>
+          </plist>
+          EOF
+              cat > pub/install.html <<EOF
+          <!doctype html>
+          <html lang="fr">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>Installer Glow Bots</title>
+          <style>body{font-family:-apple-system,system-ui,sans-serif;background:#0f1117;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}a{background:#5865f2;color:#fff;text-decoration:none;padding:16px 28px;border-radius:14px;font-size:19px;font-weight:600}p{color:#aab;max-width:420px;line-height:1.45}</style>
+          </head>
+          <body>
+          <h1>Glow Bots</h1>
+          <p>Version ${version} (${genre}), publiée le ${jour}.</p>
+          <a href="itms-services://?action=download-manifest&amp;url=${SITE}/manifest.plist">Installer Glow Bots</a>
+          <p>iOS demande de confirmer. Si l'appli ne s'ouvre pas : Réglages &gt; Général &gt; VPN et gestion de l'appareil, puis fais confiance au certificat.</p>
+          </body>
+          </html>
+          EOF
+            else
+              printf '{\n  "version": "%s",\n  "sha256": "%s"\n}\n' "$version" "$sha" > pub/dist/version.json
+            fi
+          fi
+          cd pub
+          git init -q -b ios-build
+          git add -A
+          git -c user.name="Glow Bots" -c user.email="glowbots@users.noreply.github.com" commit -qm "Appli iOS : ${GITHUB_SHA}"
+          git push -q --force "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/ios-build

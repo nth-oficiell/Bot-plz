@@ -48,7 +48,7 @@ function clearTimers(id) {
   box.stopped = true;
   for (const t of box.list) clearInterval(t);
 }
-const SUPPORT_MESSAGE = 'Serveur support : https://discord.gg/aHF89FbYR3';
+const SUPPORT_MESSAGE = 'Serveur support : https://discord.gg/glowbots';
 const container = content => ({
   components: [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(content))],
   flags: MessageFlags.IsComponentsV2,
@@ -81,9 +81,11 @@ function killClient(client) {
 }
 
 // Envoie le message de support une seule fois par personne et par bot, avant sa premiere commande.
-// Le produit Manager (payant) et les bots qu'il donne n'affichent aucune pub de support.
+// Les bots perso (Gestion, Voice Master, Blacklist, Sanction, Shield, Giveaway, Stats), le produit
+// Manager et les bots qu'il donne n'affichent aucune pub de support.
+const NO_SUPPORT = new Set(['Manager', 'Gestion', 'Gestion publique', 'Voice Master', 'Blacklist', 'Sanction', 'Shield', 'Giveaway', 'Stats']);
 async function sendSupportOnce(sub, user, channel, interaction) {
-  if (!sub || sub.product === 'Manager' || !user?.id) return false;
+  if (!sub || NO_SUPPORT.has(sub.product) || !user?.id) return false;
   try {
     data.supportSeen ??= {};
     const seen = (data.supportSeen[String(sub.id)] ??= {});

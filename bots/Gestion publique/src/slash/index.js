@@ -33,6 +33,7 @@ for (const [key, def] of Object.entries(defs)) {
   if (def.name !== key) throw new Error(`Commande ${key} : nom incohérent (${def.name}).`);
 }
 
+
 const built = new Map();
 function all(includePrefixOnly = false) {
   return Object.values(defs).filter(def => includePrefixOnly || !def.prefixOnly).map(def => ({

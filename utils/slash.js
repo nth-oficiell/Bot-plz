@@ -2,6 +2,9 @@
 // ApplicationCommand#equals de discord.js les croit toujours différentes (integration_types rempli par Discord,
 // nsfw absent du code) : chaque démarrage renvoyait alors toutes les commandes de tous les bots.
 const { Routes } = require('discord.js');
+const fs = require('fs');
+const path = require('path');
+const STATE = path.join(__dirname, '..', 'data', 'slash-scope.json');
 
 const words = o => JSON.stringify(Object.entries(o || {}).filter(([, v]) => v != null).sort());
 const option = o => [
@@ -39,4 +42,40 @@ async function publish(client, commands, { guildId = null, current = () => true 
   return true;
 }
 
-module.exports = { publish, same };
+// Discord affiche deux fois les mêmes commandes si une copie reste dans une autre portée (globales ou d'un serveur).
+async function clearScope(client, app, scope) {
+  try {
+    const route = scope ? Routes.applicationGuildCommands(app, scope) : Routes.applicationCommands(app);
+    const online = await client.rest.get(route, { query: new URLSearchParams({ with_localizations: 'true' }) });
+    if (Array.isArray(online) && online.length) await client.application.commands.set([], scope || undefined);
+  } catch (e) { console.error('[commandes] portée à nettoyer :', e.message); }
+}
+
+// `scopes` : les serveurs où le manager publie (null = global). Enlève ses commandes des autres portées.
+async function cleanOther(client, scopes) {
+  const app = client.application.id;
+  const keep = new Set(scopes.map(s => s || 'global'));
+  const keyOf = id => id || 'global';
+  let prev = null;
+  try { prev = JSON.parse(fs.readFileSync(STATE, 'utf8')); } catch {}
+  if (prev && Array.isArray(prev.scopes)) {
+    for (const id of prev.scopes) {
+      const key = keyOf(id);
+      if (!keep.has(key)) await clearScope(client, app, key === 'global' ? null : key);
+    }
+  } else {
+    // Première fois : on nettoie les copies restées ailleurs (c'est ce qui doublait les commandes).
+    if (keep.has('global')) {
+      for (const id of client.guilds.cache.keys()) await clearScope(client, app, id);
+    } else {
+      await clearScope(client, app, null);
+      for (const id of client.guilds.cache.keys()) if (!keep.has(id)) await clearScope(client, app, id);
+    }
+  }
+  try {
+    fs.mkdirSync(path.dirname(STATE), { recursive: true });
+    fs.writeFileSync(STATE, JSON.stringify({ scopes: [...keep] }));
+  } catch (e) { console.error('[commandes] portée enregistrée :', e.message); }
+}
+
+module.exports = { publish, same, cleanOther };

@@ -6,13 +6,13 @@ const prefix = (i) => require('../owner').guildPrefix(i?.guildId || i?.guild?.id
 const say = (i, body) => respond(i, { body, ephemeral: false });
 const deny = i => fail(i, "Tu n'as pas la permission d'utiliser cette commande.");
 const canManage = i => isBotOwner(i.user) || isBotBuyer(i.user) || require('../permctx').isBypass() || i.user.id === i.guild.ownerId
-  || !!i.member?.permissions?.has(P.Administrator) || perms.memberLevel(i.guild, i.member, i.user.id) >= 9;
+  || !!i.member?.permissions?.has(P.Administrator) || perms.memberLevel(i.guild, i.member, i.user.id) >= perms.MAX_LEVEL;
 // « -absence » : la commande d'un autre bot. Répond et renvoie true si c'en était une.
 const other = (i, raw, what) => {
   const r = perms.elsewhere({ client: i.client, guild: i.guild, userId: i.user.id, prefix: prefix(i), raw, ...what });
   return r && (r.ok ? say(i, r.text) : fail(i, r.text));
 };
-const levelName = n => (n === 0 ? 'Public' : `Perm${n}`);
+const levelName = n => (n === 0 ? 'Public' : n === 12 ? 'Gestions' : n === 13 ? 'Perm Admin' : `Perm${n}`);
 const cleanCmd = raw => String(raw || '').trim().toLowerCase().replace(/^[^a-z0-9]+/, '');
 const choices = (...names) => names.map(n => ({ name: n, value: n }));
 
@@ -26,6 +26,31 @@ defs.perm = {
   perms: undefined,
   description: 'Afficher la liste des rôles par permission',
   execute: i => i.reply(perms.renderPerm(i.guild, prefix(i)))
+};
+
+// permmode [discord/setup] : permissions Discord ou permissions setup
+const modeLabel = m => (m === 'setup' ? 'permissions setup' : 'permissions Discord');
+defs.permmode = {
+  ...base,
+  name: 'permmode',
+  description: 'Choisir si les commandes utilisent les permissions Discord ou setup',
+  options: b => b.addStringOption(o => o.setName('mode').setDescription('discord ou setup (vide : mode actuel)').addChoices(...choices('discord', 'setup'))),
+  execute: i => {
+    if (!canManage(i)) return deny(i);
+    const arg = String(i.options.getString('mode') || '').trim().toLowerCase();
+    const cur = perms.modeOf(i.guildId);
+    if (!arg) {
+      return respond(i, {
+        title: 'Mode des permissions',
+        body: `Mode actuel : **${modeLabel(cur)}**\n\n- \`${prefix(i)}permmode discord\` : les permissions Discord décident (les niveaux setup définis avec \`${prefix(i)}change\` restent appliqués aux commandes concernées).\n- \`${prefix(i)}permmode setup\` : seules les permissions setup comptent ; les permissions Discord (Administrateur, Gérer les rôles…) ne donnent plus accès aux commandes. Une commande sans niveau demande au moins Perm 1 (sauf les commandes publiques).\n\n-# Utilisation : ${prefix(i)}permmode <discord/setup>`,
+        ephemeral: false
+      });
+    }
+    if (!['discord', 'setup'].includes(arg)) return fail(i, `Mode invalide : utilise \`discord\` ou \`setup\`.`);
+    perms.state(i.guildId).mode = arg;
+    perms.save();
+    return say(i, `Mode des permissions : **${modeLabel(arg)}**${arg === 'setup' ? ' — les permissions Discord (y compris Administrateur et Gérer les rôles) ne contournent plus les permissions setup.' : ' — les commandes sans niveau setup utilisent les permissions Discord.'}`);
+  }
 };
 
 defs.helpall = {
@@ -125,14 +150,14 @@ defs.setperm = {
   name: 'setperm',
   description: 'Donner un niveau de permission à un rôle ou un membre',
   options: b => b
-    .addStringOption(o => o.setName('permission').setDescription('Niveau (1 à 9 ou perm1 à perm9)').setRequired(true))
+    .addStringOption(o => o.setName('permission').setDescription('Niveau (1 à 11, perm1 à perm11, gestion ou admin)').setRequired(true))
     .addStringOption(o => o.setName('cible').setDescription('@membre ou @rôle (ou IDs séparés par des virgules)').setRequired(true)),
   execute: i => {
     if (!canManage(i)) return deny(i);
     let word = i.options.getString('permission'), cible = i.options.getString('cible');
-    if (/^perm$/i.test(word) && /^\d\s/.test(cible)) { word += cible[0]; cible = cible.slice(2); } // « perm 1 @role »
+    if (/^perm$/i.test(word) && /^\d{1,2}\s/.test(cible)) { const n = cible.match(/^\d+/)[0]; word += n; cible = cible.slice(n.length).trim(); } // « perm 1 @role »
     const level = perms.parseLevel(word);
-    if (!level) return fail(i, 'Niveau invalide : utilise un nombre de 1 à 9 (ex: `3` ou `perm3`).');
+    if (!level) return fail(i, 'Niveau invalide : utilise un nombre de 1 à 11 (ex: `3` ou `perm3`), `gestion` ou `admin`.');
     const targets = perms.parseTargets(i.guild, cible);
     if (!targets.length) return fail(i, 'Mentionne au moins un rôle ou un membre (ou donne un ID).');
     const st = perms.state(i.guildId);
@@ -150,12 +175,12 @@ defs.delperm = {
   name: 'delperm',
   description: 'Retirer un niveau de permission à un rôle, un membre ou tous',
   options: b => b
-    .addStringOption(o => o.setName('permission').setDescription('Niveau (perm0 à perm9)').setRequired(true))
+    .addStringOption(o => o.setName('permission').setDescription('Niveau (public, 1 à 11, gestion ou admin)').setRequired(true))
     .addStringOption(o => o.setName('cible').setDescription('@membre, @rôle, IDs ou all').setRequired(true)),
   execute: i => {
     if (!canManage(i)) return deny(i);
     const level = perms.parseLevel(i.options.getString('permission'));
-    if (level === null) return fail(i, 'Niveau invalide : utilise un nombre de 0 à 9.');
+    if (level === null) return fail(i, 'Niveau invalide : utilise public, un nombre de 1 à 11, `gestion` ou `admin`.');
     const st = perms.state(i.guildId);
     const raw = i.options.getString('cible').trim();
     if (raw.toLowerCase() === 'all') {
@@ -181,14 +206,14 @@ defs.change = {
   description: "Gérer les permissions des commandes (individuel ou transfert total)",
   options: b => b
     .addStringOption(o => o.setName('commande').setDescription('Nom de la commande ou all').setRequired(true))
-    .addStringOption(o => o.setName('niveau').setDescription('Niveau (public, 1-9) ou @membre / @rôle').setRequired(true))
+    .addStringOption(o => o.setName('niveau').setDescription('Niveau (public, 1-11, gestion, admin) ou @membre / @rôle').setRequired(true))
     .addStringOption(o => o.setName('cible').setDescription('Avec all : niveau de destination')),
   execute: i => {
     if (!canManage(i)) return deny(i);
     const st = perms.state(i.guildId);
     const cmd = cleanCmd(i.options.getString('commande'));
     let arg = i.options.getString('niveau').trim(), dest = i.options.getString('cible');
-    if (/^perm$/i.test(arg) && /^\d\b/.test(dest || '')) { arg += dest[0]; dest = dest.slice(1).trim(); } // « perm 1 »
+    if (/^perm$/i.test(arg) && /^\d{1,2}\b/.test(dest || '')) { const n = dest.match(/^\d+/)[0]; arg += n; dest = dest.slice(n.length).trim(); } // « perm 1 »
     const away = other(i, i.options.getString('commande'), { level: perms.parseLevel(arg), ids: perms.parseTargets(i.guild, `${arg} ${dest || ''}`).map(t => t.id) });
     if (away) return away;
 
@@ -212,7 +237,7 @@ defs.change = {
       return say(i, `La commande \`${prefix(i)}${cmd}\` est maintenant accessible à partir de la **${levelName(level)}**`);
     }
     const targets = perms.parseTargets(i.guild, arg);
-    if (!targets.length) return fail(i, 'Donne un niveau (public, 1 à 9) ou mentionne un rôle / un membre.');
+    if (!targets.length) return fail(i, 'Donne un niveau (public, 1 à 11, gestion, admin) ou mentionne un rôle / un membre.');
     const list = st.specific[cmd] || [];
     for (const t of targets) if (!list.includes(t.id)) list.push(t.id);
     st.specific[cmd] = list;
@@ -228,7 +253,7 @@ defs.unchange = {
   description: "Retirer l'accessibilité d'une commande (niveau ou accès spécifique)",
   options: b => b
     .addStringOption(o => o.setName('commande').setDescription('Nom de la commande ou all').setRequired(true))
-    .addStringOption(o => o.setName('niveau').setDescription('Niveau (public, 1-9) ou @membre / @rôle').setRequired(true)),
+    .addStringOption(o => o.setName('niveau').setDescription('Niveau (public, 1-11, gestion, admin) ou @membre / @rôle').setRequired(true)),
   execute: i => {
     if (!canManage(i)) return deny(i);
     const st = perms.state(i.guildId);
@@ -276,13 +301,13 @@ defs.setcmd = {
   description: "Définir le niveau de permission d'une commande (ou de toutes)",
   options: b => b
     .addStringOption(o => o.setName('commande').setDescription('Nom de la commande ou all').setRequired(true))
-    .addStringOption(o => o.setName('niveau').setDescription('Niveau (public, 1 à 9 ou perm1 à perm9)').setRequired(true)),
+    .addStringOption(o => o.setName('niveau').setDescription('Niveau (public, 1 à 11, perm1 à perm11, gestion ou admin)').setRequired(true)),
   execute: i => {
     if (!canManage(i)) return deny(i);
     const st = perms.state(i.guildId);
     const cmd = cleanCmd(i.options.getString('commande'));
     const level = perms.parseLevel(i.options.getString('niveau'));
-    if (!cmd || level === null) return fail(i, `Utilisation : \`${prefix(i)}setcmd <commande/all> <niveau>\` (niveau : public, 1 à 9 ou perm1 à perm9)`);
+    if (!cmd || level === null) return fail(i, `Utilisation : \`${prefix(i)}setcmd <commande/all> <niveau>\` (niveau : public, 1 à 11, perm1 à perm11, gestion ou admin)`);
     const away = other(i, i.options.getString('commande'), { level });
     if (away) return away;
 
@@ -440,7 +465,7 @@ defs.configperm = {
       return say(i, `Configuration **${name}** chargée`);
     }
     const snap = all[name];
-    const levels = Object.entries(snap.grants || {}).map(([n, ids]) => `Perm${n} : ${ids.length} accès`).join('\n') || 'Aucun niveau attribué';
+    const levels = Object.entries(snap.grants || {}).map(([n, ids]) => `${levelName(Number(n))} : ${ids.length} accès`).join('\n') || 'Aucun niveau attribué';
     return respond(i, {
       title: `Configuration ${name}`,
       body: `${levels}\n**Commandes avec niveau :** ${Object.keys(snap.levels || {}).length}\n**Commandes avec accès spécifiques :** ${Object.keys(snap.specific || {}).length}\n**Commandes publiques :** ${snap.public?.enabled === false ? 'désactivées' : 'activées'}`,

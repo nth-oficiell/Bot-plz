@@ -11,5 +11,4 @@ module.exports = [
   require('./owners'),
   require('./systeme'),
   require('./onepage'),
-  require('./support'),
 ];

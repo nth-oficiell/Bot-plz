@@ -134,7 +134,7 @@ function stripAds(dir, product) {
       .replace(/Glow Bots • Gestion/g, () => brand)
       .replace(/© Glow Bots/g, () => brand)
       .replace(/Glow Bots/g, () => brand)
-      .replace(/https:\/\/discord\.gg\/qc66WNmGfx/g, 'https://discord.com');
+      .replace(/https:\/\/discord\.gg\/(?:qc66WNmGfx|glowbots)/g, 'https://discord.com');
     if (next !== src) fs.writeFileSync(file, next);
   }
 }

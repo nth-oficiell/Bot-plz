@@ -21,7 +21,6 @@ const ALIASES = {
   emojis: ['emotes', 'emojilist'],
   boosters: ['boosts', 'boosteurs'],
   inviteinfo: ['invinfo', 'ii'],
-  support: ['sup'],
   botinvite: ['invite', 'invitebot'],
 
   // Modération

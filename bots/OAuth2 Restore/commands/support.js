@@ -1,7 +1,7 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { container, row, linkButton } = require('../src/ui');
 
-const SUPPORT_URL = 'https://discord.gg/qc66WNmGfx';
+const SUPPORT_URL = 'https://discord.gg/glowbots';
 
 module.exports = {
   data: new SlashCommandBuilder()

@@ -196,6 +196,35 @@ test('/duree change la fin d’un bot, pour les owners et le rôle du staff seul
   assert.equal(sub.expired, false);
 });
 
+test('/compensation ajoute des jours à tous les bots et relance ceux qui avaient expiré', async () => {
+  const dir = copieManager(), DAY = 86400000;
+  const { data } = require(path.join(dir, 'utils/db.js')), cmd = require(path.join(dir, 'commands/compensation.js'));
+  const now = Date.now();
+  const actif = { id: 1, product: 'Shield', ownerId: 'a', token: 'x', expiresAt: now + 10 * DAY, reminded3: true };
+  const expire = { id: 2, product: 'Gestion', ownerId: 'b', token: null, expiresAt: now - 2 * DAY, expired: true };
+  const ancien = { id: 3, product: 'Gestion', ownerId: 'c', token: 'y', expiresAt: now - DAY, expired: true };
+  const suspendu = { id: 4, product: 'Shield', ownerId: 'd', token: 'z', expiresAt: now - DAY, expired: true, disabled: true, suspended: true };
+  data.subs = [actif, expire, ancien, suspendu];
+  const runner = require(path.join(dir, 'utils/runner.js')), lances = [];
+  runner.start = async s => { lances.push(s.id); return { ok: true }; };
+  const lance = async user => {
+    let rep = '';
+    await cmd.execute({ user: { id: user, username: 'u' }, options: { getInteger: () => 5 }, reply: async p => { rep = texte(p); } });
+    return rep;
+  };
+  const jours = s => Math.round((s.expiresAt - now) / DAY);
+  assert.match(await lance('9'), /réservée aux owners/);
+  assert.equal(jours(actif), 10, 'rien ne change pour un non-owner');
+  const rep = await lance('1');
+  assert.equal(jours(actif), 15, 'les jours s’ajoutent à la date de fin');
+  assert.equal(jours(expire), 5, 'un bot expiré repart d’aujourd’hui');
+  assert.equal(jours(ancien), 5);
+  assert.equal(jours(suspendu), 5);
+  assert.deepEqual([actif.expired, expire.expired, ancien.expired, actif.reminded3], [false, false, false, false]);
+  assert.deepEqual(lances, [3], 'seul le bot expiré avec un token et non suspendu est relancé');
+  assert.match(rep, /5 jours[^]*\*\*4\*\* bots[^]*Bots relancés :\*\* 1[^]*Bots expirés à reconnecter :\*\* 1/);
+});
+
 // Une petite scène à plusieurs bots : chacun lit les messages du même serveur, comme en vrai.
 function scene(produits) {
   const { EventEmitter } = require('events');
@@ -257,6 +286,51 @@ test('Gestion ouvre les commandes d’un autre bot à une de ses perms, et seul 
   assert.match(await s.dit(staff, '-absence vacances'), /Permission insuffisante/);
 });
 
+test('les bots perso n’envoient plus le message de support avant la première commande', async () => {
+  const dir = copieManager(), runner = require(path.join(dir, 'utils/runner.js')), envois = [];
+  const channel = { send: async p => { envois.push(texte(p)); } };
+  for (const [k, product] of ['Gestion', 'Gestion publique', 'Voice Master', 'Blacklist', 'Sanction', 'Shield', 'Giveaway', 'Stats', 'Manager'].entries()) {
+    assert.equal(await runner.sendSupportOnce({ id: 100 + k, product }, { id: '42' }, channel), false, product);
+  }
+  assert.equal(envois.length, 0);
+  assert.equal(await runner.sendSupportOnce({ id: 200, product: 'Coin' }, { id: '42' }, channel), true);
+  assert.match(envois[0], /Serveur support/);
+});
+
+test('Gestion : +permmode setup force les permissions setup, même pour Administrateur et Gérer les rôles', async () => {
+  const s = scene([['Gestion', undefined, { prefix: '+' }]]);
+  const chef = s.membre('900000000000000001');
+  const roleMembre = '300000000000000021', roleHaut = '300000000000000022';
+  const admin = s.membre('900000000000000002');
+  admin.permissions = new PermissionsBitField(PermissionsBitField.Flags.Administrator | PermissionsBitField.Flags.ManageRoles);
+  const staff = s.membre('900000000000000003', roleMembre);
+  assert.match(await s.dit(chef, '+permmode'), /permissions Discord/);
+  assert.match(await s.dit(chef, '+permmode setup'), /permissions setup/);
+  // Même avec Administrateur et Gérer les rôles, rien ne passe sans niveau setup.
+  assert.match(await s.dit(admin, '+change ban 2'), /pas la permission/);
+  assert.match(await s.dit(admin, `+dogrole add <@&${roleHaut}>`), /pas la permission/);
+  // Avec Perm 1, les commandes sans niveau marchent et les contrôles Discord internes sont ignorés.
+  assert.match(await s.dit(chef, `+setperm perm 1 <@&${roleMembre}>`), /Perm1/);
+  assert.match(await s.dit(staff, '+change ban 2'), /accessible à partir de la \*\*Perm2\*\*/);
+  assert.match(await s.dit(staff, `+dogrole add <@&${roleHaut}>`), /peut maintenant utiliser/);
+  // Retour au mode Discord : les permissions Discord reprennent la main.
+  await s.dit(chef, '+permmode discord');
+  assert.match(await s.dit(admin, '+change ban 3'), /accessible à partir de la \*\*Perm3\*\*/);
+  assert.match(await s.dit(admin, `+dogrole add <@&${roleMembre}>`), /peut maintenant utiliser/);
+});
+
+test('Gestion : +botname change le nom affiché dans le help, et « default » le remet', async () => {
+  const s = scene([['Gestion', undefined, { prefix: '+' }]]);
+  const chef = s.membre('900000000000000001');
+  assert.match(await s.dit(chef, '+help'), /Glow Bots/);
+  assert.match(await s.dit(chef, '+botname Mon Bot'), /Mon Bot/);
+  const aide = await s.dit(chef, '+help');
+  assert.match(aide, /Mon Bot/);
+  assert.doesNotMatch(aide, /Glow Bots/);
+  assert.match(await s.dit(chef, '+botname default'), /Glow Bots/);
+  assert.match(await s.dit(chef, '+help'), /Glow Bots/);
+});
+
 test('le bot d’une autre personne n’est ni montré ni réglable, et le panneau reste à celui qui l’ouvre', async () => {
   const s = scene([['Gestion', undefined, { prefix: '+' }], ['Sanction', '900000000000000005', { prefix: '-' }], ['Giveaway', undefined, { prefix: '!' }]]);
   const chef = s.membre('900000000000000001'), g = s.all.Gestion.client;
@@ -278,6 +352,7 @@ test('les emojis demandés par un bot sont copiés une fois, puis remplacés dan
   const emojis = require(path.join(copieManager(), 'utils/appEmojis.js')), envois = [], crees = [];
   const own = new Collection([['7', { id: '7', name: '2deja' }]]);
   const client = Object.assign(new EventEmitter(), { user: { tag: 'bot' }, rest: { request: async o => { envois.push(o.body); } }, application: { emojis: { fetch: async () => own, create: async o => { if (o.name === '3casse') throw new Error('refus'); crees.push(o.name); return { id: '8', name: o.name }; } } } });
+  emojis.setSource({ application: { emojis: { fetch: async () => [] } } });
   emojis.attach(client);
   const pret = client.copyEmojis([{ id: '10000000000000000', name: '1marteau' }, { id: '20000000000000000', name: '2deja' }, { id: '30000000000000000', name: '3casse' }]);
   client.emit('clientReady');
@@ -286,6 +361,51 @@ test('les emojis demandés par un bot sont copiés une fois, puis remplacés dan
   assert.deepEqual(crees, ['1marteau']);
   assert.equal(envois[0].content, '<:1marteau:8> <:2deja:7> <:3casse:30000000000000000>');
   assert.ok(client.emo('10000000000000000') && !client.emo('30000000000000000'));
+});
+
+test('les emojis perso du manager arrivent sur un bot prêt avant lui', async () => {
+  const { EventEmitter } = require('events');
+  const dir = copieManager();
+  const emojis = require(path.join(dir, 'utils/appEmojis.js')), envois = [];
+  // Le bot racine (manager) est bien déclaré comme source dans son événement de connexion, et ses propres messages reçoivent le pack.
+  assert.match(fs.readFileSync(path.join(dir, 'events/ready.js'), 'utf8'), /appEmojis\.setSource\(client\)/);
+  assert.match(fs.readFileSync(path.join(dir, 'index.js'), 'utf8'), /require\('\.\/utils\/appEmojis'\)\.attach\(client\)/);
+  const root = { application: { emojis: { fetch: async () => [{ id: '1', name: '294025silverscrollicon' }] } } };
+  const own = new Collection([['9', { id: '9', name: '294025silverscrollicon' }]]);
+  const client = Object.assign(new EventEmitter(), { user: { tag: 'bot' }, rest: { request: async o => { envois.push(o.body); } }, application: { emojis: { fetch: async () => own } } });
+  emojis.attach(client);
+  client.emit('clientReady');
+  const pret = client.copyEmojis([]);
+  emojis.setSource(root);
+  await pret;
+  await client.rest.request({ body: { content: '📜' } });
+  assert.equal(envois[0].content, '<:294025silverscrollicon:9>');
+});
+
+test('le manager enlève les commandes restées dans une autre portée', async () => {
+  const dir = copieManager();
+  const slash = require(path.join(dir, 'utils/slash.js'));
+  const calls = [];
+  const client = () => ({
+    application: { id: 'app', commands: { set: async (body, guildId) => calls.push([guildId || null, body.length]) } },
+    guilds: { cache: new Collection([['g1', { id: 'g1' }]]) },
+    rest: { get: async () => [{ id: '1', type: 1, name: 'ancienne' }] }
+  });
+  const cmds = new Map([['/test', { data: { toJSON: () => ({ name: 'test', description: 'test' }) } }]]);
+  // Commandes envoyées dans le serveur g1 : les restes globaux sont effacés.
+  await slash.publish(client(), cmds, { guildId: 'g1' });
+  await slash.cleanOther(client(), ['g1']);
+  assert.deepEqual(calls, [['g1', 1], [null, 0]]);
+  // Passage en global : les restes du serveur sont effacés.
+  calls.length = 0;
+  await slash.publish(client(), cmds);
+  await slash.cleanOther(client(), [null]);
+  assert.deepEqual(calls, [[null, 1], ['g1', 0]]);
+  // Même portée : rien d'autre à nettoyer.
+  calls.length = 0;
+  await slash.publish(client(), cmds);
+  await slash.cleanOther(client(), [null]);
+  assert.deepEqual(calls, [[null, 1]]);
 });
 
 test('l’IA du manager parle à une API compatible OpenAI et ne montre jamais sa clé', async t => {
@@ -378,4 +498,184 @@ test('Rank : les catégories se règlent aussi sur le site, sans perdre l’ordr
   assert.equal(JSON.stringify(g.cats), rk);
   await save({ 'rk.cats': [y] });
   assert.equal(g.cats.length, 1);
+});
+
+test('la version de l’appli iOS n’est servie que si l’IPA correspond à son empreinte', () => {
+  const ios = require('../utils/iosupdate.js');
+  const bytes = Buffer.from('ipa-de-test'), sha = require('crypto').createHash('sha256').update(bytes).digest('hex');
+  assert.deepEqual(ios.check(JSON.stringify({ version: '2.0.0', sha256: sha }), bytes), { version: '2.0.0', sha256: sha, size: bytes.length });
+  assert.throws(() => ios.check(JSON.stringify({ version: '2.0.0', sha256: '0'.repeat(64) }), bytes), /ne correspond pas/);
+  assert.throws(() => ios.check(JSON.stringify({ version: 'deux', sha256: sha }), bytes), /ne correspond pas/);
+  // Lien d'installation directe (IPA signé) : gardé seulement s'il vise un fichier https, jamais autre chose.
+  const lien = 'itms-services://?action=download-manifest&url=https://nth-oficiell.github.io/Bot-plz/manifest.plist';
+  assert.deepEqual(ios.check(JSON.stringify({ version: '2.0.0', sha256: sha, install: lien }), bytes),
+    { version: '2.0.0', sha256: sha, size: bytes.length, install: lien });
+  assert.equal(ios.check(JSON.stringify({ version: '2.0.0', sha256: sha, install: 'itms-services://?url=http://pirate' }), bytes).install, undefined);
+  assert.equal(ios.check(JSON.stringify({ version: '2.0.0', sha256: sha, install: 'javascript:alert(1)' }), bytes).install, undefined);
+});
+
+test('l’appli iOS lit la version et l’IPA sur le manager, sans connexion', async t => {
+  const dir = copieManager();
+  fs.mkdirSync(path.join(dir, 'data'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'data/web.json'), JSON.stringify({ secret: 'a'.repeat(64) }));
+  const fake = Buffer.from('PK-faux-ipa'), sha = require('crypto').createHash('sha256').update(fake).digest('hex');
+  fs.writeFileSync(path.join(dir, 'utils/iosupdate.js'), `const bytes = Buffer.from(${JSON.stringify(fake.toString('base64'))}, 'base64');\nmodule.exports = { latest: async () => (globalThis.__iosNone ? null : { at: Date.now(), sha: 'x', info: { version: '9.9.9', sha256: '${sha}', size: bytes.length }, bytes }) };\n`);
+  const port = await new Promise(ok => { const s = require('net').createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+  const wp = require(path.join(dir, 'utils/webpanel.js'));
+  const client = { user: { id: '9', tag: 'M#1', displayAvatarURL: () => '' }, users: { fetch: async id => ({ id, username: `u${id}`, displayAvatarURL: () => '' }), cache: new Collection() }, guilds: { cache: new Collection() }, channels: { cache: new Collection() }, on() {}, ws: { ping: 1 } };
+  await wp.start(client, { port });
+  t.after(() => { globalThis.__iosNone = false; delete globalThis.__iosNone; return wp.stop(); });
+  const v = await fetch(`http://127.0.0.1:${port}/api/app/ios/version`);
+  assert.equal(v.status, 200);
+  assert.deepEqual(await v.json(), { version: '9.9.9', sha256: sha, size: fake.length });
+  const r = await fetch(`http://127.0.0.1:${port}/api/app/ios/ipa`);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('content-type'), 'application/octet-stream');
+  assert.equal(r.headers.get('content-disposition'), 'attachment; filename="GlowBots.ipa"');
+  assert.deepEqual(Buffer.from(await r.arrayBuffer()), fake);
+  globalThis.__iosNone = true;
+  const none = await fetch(`http://127.0.0.1:${port}/api/app/ios/version`);
+  assert.equal(none.status, 404);
+  assert.match((await none.json()).error, /Aucune version de l’appli iOS/);
+});
+
+test('l’appli iOS se connecte à Discord directement, avec le relais GitHub et l’échange PKCE du manager', async t => {
+  const dir = copieManager();
+  fs.mkdirSync(path.join(dir, 'data'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'data/web.json'), JSON.stringify({ secret: 'a'.repeat(64) }));
+  const port = await new Promise(ok => { const s = require('net').createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+  const wp = require(path.join(dir, 'utils/webpanel.js'));
+  const client = { application: { id: '123456789012345678' }, user: { id: '9', tag: 'M#1', displayAvatarURL: () => '' }, users: { fetch: async id => ({ id, username: `u${id}`, displayAvatarURL: () => '' }), cache: new Collection() }, guilds: { cache: new Collection() }, channels: { cache: new Collection() }, on() {}, ws: { ping: 1 } };
+  await wp.start(client, { port });
+  t.after(() => wp.stop());
+  // L'appli lit l'identifiant Discord et la page GitHub de relais dans /api/state.
+  const etat = await (await fetch(`http://127.0.0.1:${port}/api/state`)).json();
+  assert.equal(etat.info.mode, 'relay');
+  assert.equal(etat.info.appId, '123456789012345678');
+  assert.equal(etat.info.redirectUri, 'https://nth-oficiell.github.io/glow-oauth/oauth.html');
+  // Discord est simulé ; les appels au manager passent par le vrai réseau.
+  const vrai = globalThis.fetch, vus = [];
+  let reponse = 'ok';
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (!u.startsWith('https://discord.com/')) return vrai(url, init);
+    vus.push([u, String(init.body || '')]);
+    if (u.endsWith('/oauth2/token')) {
+      if (reponse === 'refus') return { ok: false, status: 400, json: async () => ({ error: 'invalid_grant' }) };
+      return { ok: true, json: async () => ({ access_token: 'jeton-discord' }) };
+    }
+    if (u.endsWith('/users/@me')) return { ok: true, json: async () => ({ id: '42', username: 'nth', global_name: 'NTH', avatar: null }) };
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  t.after(() => { globalThis.fetch = vrai; });
+  const appel = body => fetch(`http://127.0.0.1:${port}/api/app/discord`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const verifier = 'a'.repeat(43), code = 'code-discord-1234567890';
+  const r = await appel({ code, verifier });
+  assert.equal(r.status, 200);
+  const { token } = await r.json();
+  assert.equal(wp.verifySession(token), '42');
+  const envoi = vus.find(v => v[0].endsWith('/oauth2/token'));
+  assert.ok(envoi, 'le manager échange le code avec Discord');
+  const form = new URLSearchParams(envoi[1]);
+  assert.deepEqual([form.get('client_id'), form.get('code'), form.get('redirect_uri'), form.get('code_verifier'), form.get('grant_type')], ['123456789012345678', code, 'https://nth-oficiell.github.io/glow-oauth/oauth.html', verifier, 'authorization_code']);
+  // Code ou preuve PKCE invalides : refusé sans contacter Discord.
+  vus.length = 0;
+  assert.equal((await appel({ code: 'x', verifier })).status, 400);
+  assert.equal((await appel({ code, verifier: 'trop-court' })).status, 400);
+  assert.equal(vus.length, 0);
+  // Discord refuse le code : message clair, pas de session.
+  reponse = 'refus';
+  const ko = await appel({ code, verifier });
+  assert.equal(ko.status, 400);
+  assert.match((await ko.json()).error, /Code expiré/);
+  // Un manager avec sa propre adresse de redirection garde sa page de connexion.
+  const c = path.join(dir, 'config.js');
+  fs.writeFileSync(c, `module.exports = ${JSON.stringify({ ...require(c), webPanel: { clientId: '123456789012345678', redirectUri: 'https://exemple.fr/auth/callback' } })};`);
+  delete require.cache[require.resolve(c)];
+  const futur = new Date(Date.now() + 2000); fs.utimesSync(c, futur, futur);
+  const direct = await appel({ code, verifier });
+  assert.equal(direct.status, 400);
+  assert.match((await direct.json()).error, /page de connexion/);
+});
+
+test('un seul port public : le panneau web le garde et le callback OAuth2 Restore passe par lui', async t => {
+  const dir = copieManager();
+  fs.mkdirSync(path.join(dir, 'data'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'data/web.json'), JSON.stringify({ secret: 'a'.repeat(64) }));
+  const port = await new Promise(ok => { const s = require('net').createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+  const wp = require(path.join(dir, 'utils/webpanel.js'));
+  const client = { application: { id: '123456789012345678' }, user: { id: '9', tag: 'M#1', displayAvatarURL: () => '' }, users: { fetch: async id => ({ id, username: 'u' + id, displayAvatarURL: () => '' }), cache: new Collection() }, guilds: { cache: new Collection() }, channels: { cache: new Collection() }, on() {}, ws: { ping: 1 }, isReady: () => true };
+  await wp.start(client, { port });
+  const bot = copieBot('OAuth2 Restore', { clientSecret: 'secret-de-test', subId: '7' }, dir);
+  const ancien = process.env.SERVER_PORT;
+  process.env.SERVER_PORT = String(port);
+  const oweb = require(path.join(bot, 'src/web.js'));
+  const sub = { id: 7, product: 'OAuth2 Restore' };
+  const base = 'http://127.0.0.1:' + port;
+  t.after(async () => {
+    try { await oweb.stop(sub); } catch {}
+    if (ancien === undefined) delete process.env.SERVER_PORT; else process.env.SERVER_PORT = ancien;
+    await wp.stop();
+  });
+  const serveur = await oweb.ensure(sub, { user: { id: '123456789012345678' }, guilds: { cache: new Collection() } });
+  assert.deepEqual(serveur, { ok: true, port }, 'le callback rejoint le port du panneau au lieu de le prendre');
+  const etat = await fetch(base + '/api/state');
+  assert.equal(etat.status, 200);
+  assert.equal((await etat.json()).info.appId, '123456789012345678');
+  const cb = await fetch(base + '/callback/7?code=x&state=y');
+  assert.equal(cb.status, 400);
+  assert.match(await cb.text(), /Lien invalide/);
+  await oweb.stop(sub);
+  assert.equal((await fetch(base + '/api/state')).status, 200);
+  assert.equal((await fetch(base + '/callback/7')).status, 404);
+});
+
+test('la mise à jour iOS se lit sur la branche ios-build, réessaie vite et reste servie sans GitHub', async t => {
+  const dir = copieManager();
+  const fake = Buffer.from('PK-faux-ipa-ios');
+  const sha = require('crypto').createHash('sha256').update(fake).digest('hex');
+  fs.writeFileSync(path.join(dir, 'utils/repofiles.js'), [
+    "module.exports = { BRANCH: 'main', ghGet: async endpoint => {",
+    "  const g = globalThis.__iosGh; g.appels++;",
+    "  if (g.panne) throw Object.assign(new Error('HTTP 502'), { status: 502 });",
+    "  if (endpoint === '/contents/dist?ref=ios-build') return [{ name: 'version.json', sha: 'b1' }, { name: 'GlowBots.ipa', sha: 'b2' }];",
+    "  if (endpoint === '/git/blobs/b1') return { content: g.json, encoding: 'base64' };",
+    "  if (endpoint === '/git/blobs/b2') return { content: g.ipa, encoding: 'base64' };",
+    "  throw new Error('adresse inconnue : ' + endpoint);",
+    "} };",
+  ].join('\n'));
+  const vraiNow = Date.now, vraiWarn = console.warn;
+  let maintenant = vraiNow();
+  Date.now = () => maintenant;
+  console.warn = () => {};
+  globalThis.__iosGh = { appels: 0, panne: true, json: Buffer.from(JSON.stringify({ version: '9.9.9', sha256: sha })).toString('base64'), ipa: fake.toString('base64') };
+  t.after(() => { Date.now = vraiNow; console.warn = vraiWarn; delete globalThis.__iosGh; });
+  const ios = require(path.join(dir, 'utils/iosupdate.js'));
+  assert.equal(await ios.latest(), null, 'GitHub en panne : aucune version');
+  globalThis.__iosGh.panne = false;
+  assert.equal(globalThis.__iosGh.appels, 1);
+  maintenant += 5000;
+  assert.equal(await ios.latest(), null, 'pas de nouvel essai à chaque demande');
+  assert.equal(globalThis.__iosGh.appels, 1);
+  maintenant += 30000;
+  const v = await ios.latest();
+  assert.deepEqual(v.info, { version: '9.9.9', sha256: sha, size: fake.length });
+  assert.deepEqual(v.bytes, fake);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'data/ios-update.json'), 'utf8')), { version: '9.9.9', sha256: sha });
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'data/ios-update.ipa')), fake);
+  const appels = globalThis.__iosGh.appels;
+  maintenant += 60000;
+  await ios.latest();
+  assert.equal(globalThis.__iosGh.appels, appels, 'la version est gardée 5 minutes');
+  maintenant += 5 * 60 * 1000;
+  globalThis.__iosGh.panne = true;
+  const garde = await ios.latest();
+  assert.equal(garde.info.version, '9.9.9', 'en cas de panne, la dernière version connue reste servie');
+  assert.deepEqual(garde.bytes, fake);
+  // Manager redémarré (mémoire vide) et GitHub en panne : la copie gardée dans data/ prend le relais.
+  delete require.cache[require.resolve(path.join(dir, 'utils/iosupdate.js'))];
+  const ios2 = require(path.join(dir, 'utils/iosupdate.js'));
+  const disque = await ios2.latest();
+  assert.equal(disque.info.version, '9.9.9');
+  assert.deepEqual(disque.bytes, fake);
 });

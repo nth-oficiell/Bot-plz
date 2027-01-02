@@ -56,7 +56,7 @@ defs.help = {
       body: `Toutes les commandes s'utilisent avec le préfixe \`${prefix}\` (ex. \`${prefix}help onepage\`), sauf \`/mybot\`.\n\n${groups}\n\n**Total : ${prefixTotal()} commandes préfixe + \`/mybot\`**`,
       color: COLORS.blue,
       ephemeral: true,
-      footer: 'Glow Bots • Gestion'
+      footer: require('../owner').botName()
     });
   }
 };
@@ -449,19 +449,6 @@ defs.inviteinfo = {
       `**Expire :** ${inv.expiresTimestamp ? `<t:${Math.floor(inv.expiresTimestamp / 1000)}:R>` : 'jamais'}`
     ].join('\n'));
   }
-};
-
-defs.support = {
-  name: 'support',
-  description: 'Afficher le serveur support du bot',
-  category: 'info',
-  execute: i => respond(i, {
-    title: 'Support',
-    body: 'Serveur support : https://discord.gg/qc66WNmGfx',
-    color: COLORS.blue,
-    ephemeral: false,
-    footer: 'Glow Bots • Gestion'
-  })
 };
 
 defs.botinvite = {
