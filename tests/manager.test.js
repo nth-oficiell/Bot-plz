@@ -502,15 +502,15 @@ test('Rank : les catégories se règlent aussi sur le site, sans perdre l’ordr
   runner.dirOf = () => bot;
   runner.get = () => ({ user: { username: 'Rank' }, guilds: { cache: new Collection([[guild.id, guild]]) } });
   const save = values => reglages.applyGuildSettings(sub, runner, guild.id, { values });
-  const g = store.get(guild.id), vide = { desc: '', roles: [], acc: [], users: [], base: [], keep: false };
+  const g = store.get(guild.id), vide = { desc: '', roles: [], acc: [], users: [], base: [], keep: false, one: false };
   await save({ 'rk.cats': [{ ...vide, name: 'Modération', roles: [c, a], acc: [b] }, { ...vide, name: 'Animation' }], 'rk.reason': true, 'rk.managersUsers': ['400000000000000001'] });
   assert.deepEqual([g.cats.map(x => x.name), g.cats[0].roles, g.reason, g.managers], [['Modération', 'Animation'], [a, c], true, ['400000000000000001']]);
   // Un ordre et une limite choisis sur Discord restent après un enregistrement sur le site.
   set.moveRole(g.cats[0], c, 0); set.grant(guild, g.cats[0], b, c);
   const lu = () => reglages.getGuildSettings(sub, runner, guild.id).sections.find(s => s.id === 'rankcats').fields[0].value;
   const [m, n] = lu();
-  await save({ 'rk.cats': [{ ...n, name: 'Modération' }, { ...m, name: 'Animation', roles: [...m.roles, b] }] });
-  assert.deepEqual([g.cats.map(x => x.name), g.cats[1].roles, g.cats[1].acc], [['Modération', 'Animation'], [b, c, a], [{ id: b, max: c }]]);
+  await save({ 'rk.cats': [{ ...n, name: 'Modération' }, { ...m, name: 'Animation', roles: [...m.roles, b], one: true }] });
+  assert.deepEqual([g.cats.map(x => x.name), g.cats[1].roles, g.cats[1].acc, lu().map(x => x.one)], [['Modération', 'Animation'], [b, c, a], [{ id: b, max: c }], [false, true]]);
   // Un refus ne change rien du tout.
   const avant = JSON.stringify(g.cats), [x, y] = lu();
   for (const faux of [[{ ...x, roles: [bots] }, y], [{ ...x, roles: [haut] }, y], [{ ...x, roles: [a] }, y], [{ ...x, name: 'animation' }, y], [{ ...x, base: [a] }, y]]) await assert.rejects(save({ 'rk.cats': faux }), e => e.status === 400);

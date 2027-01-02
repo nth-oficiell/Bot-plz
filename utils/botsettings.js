@@ -776,10 +776,10 @@ const GUILD_ADAPTERS = {
       ];
       return [{
         id: 'rankcats', group: 'Rangs', title: 'Catégories',
-        desc: 'Chaque catégorie a ses rôles et ses accès. L’ordre des rangs et la limite de chaque accès se règlent sur Discord, avec /config.',
+        desc: 'Chaque catégorie a ses rôles et ses accès. L’ordre des rangs et la limite de chaque accès se règlent sur Discord, avec /config. Pour tout régler d’un coup : /setup.',
         fields: [{
           key: 'rk.cats', label: 'Catégories', type: 'list', maxItems: m.set.MAX_CATS, itemLabel: 'Catégorie', addLabel: 'Ajouter une catégorie',
-          value: g.cats.map(c => ({ _id: c.id, name: c.name, desc: c.desc, roles: c.roles.filter(isRole), acc: c.acc.map(a => a.id).filter(isRole), users: users(c.acc.map(a => a.id)), base: c.base.filter(isRole), keep: Boolean(c.keep) })),
+          value: g.cats.map(c => ({ _id: c.id, name: c.name, desc: c.desc, roles: c.roles.filter(isRole), acc: c.acc.map(a => a.id).filter(isRole), users: users(c.acc.map(a => a.id)), base: c.base.filter(isRole), keep: Boolean(c.keep), one: Boolean(c.one) })),
           fields: [
             { key: 'name', label: 'Nom', type: 'text', maxLength: m.set.NAME, required: true, placeholder: 'Modération' },
             { key: 'desc', label: 'Description', type: 'text', maxLength: 200 },
@@ -788,6 +788,7 @@ const GUILD_ADAPTERS = {
             { key: 'users', label: 'Membres qui peuvent utiliser /rank ici', type: 'lines', format: 'id', maxItems: 25, maxLength: 22, value: [] },
             { key: 'base', label: 'Rôles communs', type: 'roles', maxItems: 10, value: [], hint: 'Donnés avec tous les rangs de la catégorie, par exemple un rôle « Staff ».' },
             { key: 'keep', label: 'Garder les rangs du dessous', type: 'bool', value: false },
+            { key: 'one', label: 'Liée aux autres catégories liées', type: 'bool', value: false, hint: 'Un seul rang par membre parmi les catégories liées. La première de la liste est la plus haute.' },
           ],
         }],
       }, ...(all.length ? [{
@@ -858,6 +859,7 @@ const GUILD_ADAPTERS = {
           m.set.setBase(guild, null, c, x.base);
           m.set.setAccess(guild, c, [...x.acc, ...x.users]);
           c.keep = x.keep;
+          c.one = Boolean(x.one);
         }
       }
       if (v['rk.ranks']) for (const c of g.cats) for (const id of c.roles) {

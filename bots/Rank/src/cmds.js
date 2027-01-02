@@ -6,6 +6,7 @@ const ranks = require('./ranks');
 const reglages = require('./reglages');
 const ecrans = require('./ecrans');
 const annonces = require('./annonces');
+const setup = require('./setup');
 const ui = require('./ui');
 
 const CATS = [
@@ -35,7 +36,8 @@ function done(ctx, error, text) {
 // La catégorie visée : celle donnée, sinon la seule possible. Renvoie { c } ou { error }.
 function aim(ctx, target, c, { held = false } = {}) {
   if (c) return { c };
-  const list = ranks.catsFor(ctx.member, ctx.granted).filter(x => !held || ranks.level(target, x) >= 0);
+  // Des catégories liées comptent pour une seule : celle de son rang, ou la plus basse s'il n'en a pas.
+  const list = ranks.catsFor(ctx.member, ctx.granted).filter(x => !held || ranks.level(target, x) >= 0).filter((x, n, all) => !x.one || all.findLastIndex(y => y.one) === n);
   if (list.length === 1) return { c: list[0] };
   if (!list.length) return { error: held && ranks.catsFor(ctx.member, ctx.granted).length ? `<@${target.id}> n’a pas de rang que tu peux gérer.` : 'Tu n’as accès à aucune catégorie de rangs.' };
   return { error: `Précise la catégorie : ${list.map(x => `\`${x.name}\``).join(', ')}.` };
@@ -88,8 +90,12 @@ def('historique', {
 const sees = ctx => ctx.granted || ranks.manager(ctx.member) || ranks.catsFor(ctx.member).length > 0;
 
 // ---------- Configuration ----------
+def('setup', {
+  cat: 'config', alias: ['setupall', 'toutregler', 'auto'], staff: true, desc: 'Tout régler : je trouve tes rôles Perm et leurs rangs, puis je règle le bot',
+  run: ctx => setup.open(ctx),
+});
 def('config', {
-  cat: 'config', alias: ['setup', 'panel'], staff: true, desc: 'Le panneau de réglages : catégories, rôles, accès, logs', opts: [CAT],
+  cat: 'config', alias: ['panel'], staff: true, desc: 'Le panneau de réglages : catégories, rôles, accès, logs', opts: [CAT],
   run: (ctx, o) => (o.categorie ? ecrans.category(ctx.guild, ctx.member.id, o.categorie) : ecrans.config(ctx.guild, ctx.member.id)),
 });
 const NOM = { name: 'nom', type: 'text', desc: 'Le nom', need: true, max: reglages.NAME };
