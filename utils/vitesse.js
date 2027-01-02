@@ -38,7 +38,22 @@ GuildMemberManager.prototype.fetch = function (options) {
   return entry.busy;
 };
 
+// Modifier un message de plus d'une heure trop souvent : Discord répond « attends », parfois très longtemps, et toutes les
+// modifications suivantes du salon attendaient derrière. Au-delà de 30 s, celle-ci est abandonnée : la prochaine sera à jour.
+const MAX_WAIT = 30_000, waits = new Map();
+function giveUp(data) {
+  const ms = Math.max(data.sublimitTimeout || 0, data.retryAfter || 0);
+  if (data.global || data.method !== 'PATCH' || data.route !== '/channels/:id/messages/:id' || ms < MAX_WAIT) return false;
+  if (Date.now() - (waits.get(data.majorParameter) || 0) > 3600_000) {
+    if (waits.size > 500) waits.clear();
+    waits.set(data.majorParameter, Date.now());
+    console.warn(`[discord] salon ${data.majorParameter} : message modifié trop souvent, Discord demande ${Math.round(ms / 1000)} s d'attente.`);
+  }
+  return true;
+}
+
 function attach(client) {
+  client.rest.options.rejectOnRateLimit ??= giveUp;
   client.rest.setAgent(agent);
   fast.add(client);
   require('./images').attach(client);
@@ -52,4 +67,4 @@ function flushData() {
 const memory = require('./memory');
 globalThis.__glowFast = { attach, flushData, publish: require('./slash').publish, options: memory.options, track: memory.track };
 
-module.exports = { attach, flushData };
+module.exports = { attach, flushData, giveUp };

@@ -2,7 +2,7 @@
 // se met à jour toutes les 30 secondes (top vocal, top messages, top duos).
 const fs = require('fs');
 const path = require('path');
-const { ChannelType, PermissionFlagsBits: F, AttachmentBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, SectionBuilder, ThumbnailBuilder } = require('discord.js');
+const { ChannelType, MessageFlags, PermissionFlagsBits: F, AttachmentBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, SectionBuilder, ThumbnailBuilder } = require('discord.js');
 const store = require('./store');
 const voicestats = require('./voicestats');
 const msgstats = require('./msgstats');
@@ -15,6 +15,9 @@ const CAT_NAME = 'Leaderboards';
 const OLD_CAT_NAME = 'Leaderboards (app on change stv)';
 const INTERVAL = 30000;
 const INTERVAL_GIF = 60000; // un GIF pèse plusieurs Mo : on l'envoie deux fois moins souvent
+// Discord limite les modifications d'un message de plus d'une heure : à force, il ne s'actualisait plus.
+// Passé cet âge, le classement part donc dans un message neuf (sans notification) et l'ancien est retiré.
+const MAX_AGE = 50 * 60000;
 const OPACITY = 72;
 const MAX_BG = 8 * 1024 * 1024;
 const BG_DIR = path.join(__dirname, '..', 'data', 'live');
@@ -41,6 +44,12 @@ function person(member) {
   return { name: clean(member.displayName) || clean(member.user.username) || 'Membre', tag: member.user.username, avatar: member.displayAvatarURL({ extension: 'png', forceStatic: true, size: 128 }) };
 }
 
+// Les minutes restent affichées même après un jour de vocal : sans elles, l'image ne bougeait plus qu'une fois par heure.
+function time(ms) {
+  const m = Math.floor(ms / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24);
+  return d ? `${d} j ${h % 24} h ${m % 60} min` : voicestats.fmt(ms);
+}
+
 async function rows(guild, kind) {
   const totals = kind === 'voc' ? voicestats.totals(guild.id) : kind === 'duos' ? voicestats.duoTotals(guild.id) : msgstats.totals(guild.id);
   const min = kind === 'msgs' ? 1 : 60000;
@@ -52,7 +61,7 @@ async function rows(guild, kind) {
     const members = key.split('|').map(id => guild.members.cache.get(id));
     if (members.some(m => !m)) continue; // parti du serveur
     const people = members.map(person);
-    out.push({ name: people.map(p => p.name).join(' + '), people, amount, value: kind === 'msgs' ? `${amount.toLocaleString('fr-FR').replace(/\s/g, ' ')} msg` : voicestats.fmt(amount) });
+    out.push({ name: people.map(p => p.name).join(' + '), people, amount, value: kind === 'msgs' ? `${amount.toLocaleString('fr-FR').replace(/\s/g, ' ')} msg` : time(amount) });
     if (out.length === 15) break;
   }
   return out;
@@ -86,13 +95,13 @@ async function renderChannel(guild, kind) {
   if (buf) box.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`).setDescription(`${k.title} de ${guild.name}`.slice(0, 200))));
   else box.addTextDisplayComponents(td(data.map((r, j) => `**${j + 1}.** ${r.name} : ${r.value}`).join('\n') || k.empty));
   box.addSeparatorComponents(sep());
-  box.addTextDisplayComponents(td(`-# Mis à jour toutes les ${made?.moving ? 'minutes' : '30 secondes'}`));
+  box.addTextDisplayComponents(td(`-# S’actualise tout seul, toutes les ${made?.moving ? 'minutes' : '30 secondes'} · dernier changement <t:${Math.floor(Date.now() / 1000)}:R>`));
   const payload = { components: [box], flags: V2, files: buf ? [new AttachmentBuilder(buf, { name })] : [], allowedMentions: { parse: [] } };
 
-  // Un message d'avant les containers ne peut pas en devenir un : on le remplace.
-  if (msg?.flags.has(V2)) await msg.edit({ ...payload, attachments: [] });
+  // Un message d'avant les containers ne peut pas en devenir un : on le remplace aussi.
+  if (msg?.flags.has(V2) && Date.now() - msg.createdTimestamp < MAX_AGE) await msg.edit({ ...payload, attachments: [] });
   else {
-    const sent = await ch.send(payload);
+    const sent = await ch.send({ ...payload, flags: V2 | MessageFlags.SuppressNotifications });
     c.messages[kind] = sent.id;
     store.save();
     await msg?.delete().catch(() => {});

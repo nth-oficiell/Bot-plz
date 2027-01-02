@@ -127,6 +127,15 @@ function check(ctx, cmd) {
   if (st.blocked.length && st.blocked.includes(channel?.id) && !isAdmin) return { ok: false, reason: 'block' };
   if (st.blockedCmds[cmd]?.includes(channel?.id) && !isAdmin) return { ok: false, reason: 'block' };
 
+  // Une règle propre à l'action (« blvoc add » réglée sur Perm 3) passe avant celle de la commande.
+  const key = ctx.action ? `${cmd} ${ctx.action}` : null;
+  if (key && (st.levels[key] !== undefined || st.specific[key]?.length)) {
+    const named = (st.specific[key] || []).some((id) => id === user.id || member?.roles?.cache?.has(id));
+    const rule = st.levels[key];
+    if (named || rule === 0 || (rule !== undefined && memberLevel(guild, member, user.id) >= rule)) return { ok: true, bypass: true, only: key };
+    return { ok: false, reason: 'perm' };
+  }
+
   const specific = st.specific[cmd] || [];
   if (specific.length && (specific.includes(user.id) || specific.some((id) => member?.roles?.cache?.has(id)))) {
     return { ok: true, bypass: true };

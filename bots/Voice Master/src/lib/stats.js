@@ -1,6 +1,10 @@
 const db = require("./db");
 const { card, imageOf } = require("./v2");
 
+// Discord limite les modifications d'un message de plus d'une heure : à force, le panneau ne bougeait plus.
+const MAX_AGE = 50 * 60 * 1000;
+const SLOW = 10 * 60 * 1000;
+
 const fmt = (n) => n.toLocaleString("fr-FR");
 
 function compute(guild) {
@@ -36,11 +40,12 @@ function statsPayload(guild, pre) {
     });
 }
 
-async function postPanel(channel) {
+async function postPanel(channel, pre, quiet) {
     const data = db.get();
     data.stats ??= {};
     const old = data.stats[channel.guild.id];
-    const sent = await channel.send(statsPayload(channel.guild));
+    const payload = statsPayload(channel.guild, pre);
+    const sent = await channel.send(quiet ? { ...payload, flags: payload.flags | 4096 } : payload); // 4096 : sans notification
     data.stats[channel.guild.id] = { channelId: channel.id, messageId: sent.id };
     db.save();
     // Ne supprime l'ancien panneau qu'apres l'envoi du nouveau (si l'envoi echoue, l'ancien reste valide).
@@ -53,6 +58,7 @@ async function postPanel(channel) {
 }
 
 const lastSig = new Map();
+const editedAt = new Map();
 const sign = (guild, s) => `${guild.name}|${s.members}|${s.online}|${s.active}|${s.inVoice}|${s.streaming}|${s.muted}`;
 
 async function refreshAll(client) {
@@ -73,7 +79,18 @@ async function refreshAll(client) {
             const channel = await guild.channels.fetch(ref.channelId);
             const message = await channel.messages.fetch(ref.messageId);
             if (lastSig.get(ref.messageId) === sig) continue;
+            if (Date.now() - message.createdTimestamp > MAX_AGE) {
+                // Dernier message du salon : un neuf prend sa place. Sinon il reste où il est, et change moins souvent.
+                if (channel.lastMessageId === message.id) {
+                    lastSig.delete(message.id);
+                    editedAt.delete(message.id);
+                    lastSig.set((await postPanel(channel, s, true)).id, sig);
+                    continue;
+                }
+                if (Date.now() - (editedAt.get(message.id) || 0) < SLOW) continue;
+            }
             await message.edit(statsPayload(guild, s));
+            editedAt.set(ref.messageId, Date.now());
             lastSig.set(ref.messageId, sig);
         } catch (e) {
             if (e.code === 10003 || e.code === 10008) {
@@ -87,7 +104,8 @@ async function refreshAll(client) {
 
 function startStatsLoop(client) {
     const h = setInterval(() => {
-        if (!client.isReady()) return clearInterval(h);
+        if (!client.token || client.ws?.destroyed) return clearInterval(h); // bot arrêté ou relancé
+        if (!client.isReady()) return;
         refreshAll(client).catch(() => {});
     }, 60 * 1000);
 }

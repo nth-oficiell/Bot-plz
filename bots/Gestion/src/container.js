@@ -683,7 +683,7 @@ async function onMessage(message) {
   if (['buyer', 'buyers', 'buyeradd', 'buyerremove', 'buyerinfo', 'buyerclear'].includes(cmd)) {
     return buyerCommand.handle(message, cmd, parts.slice(1));
   }
-  const verdict = permissions.check({ guild: message.guild, member: message.member, user: message.author, channel: message.channel }, cmd);
+  const verdict = permissions.check({ guild: message.guild, member: message.member, user: message.author, channel: message.channel, action: require('./subperms').typed(cmd, parts[1]) }, cmd);
   if (!verdict.ok) return permissions.deny(message, cmd, verdict);
   if (permissions.isKnownCommand(cmd)) {
     const wait = ownerMod.checkCooldown(message);
@@ -691,7 +691,7 @@ async function onMessage(message) {
     ownerMod.logCommand(message, cmd).catch(() => {});
   }
   if (await salonsroles.wrongModChannel(message, cmd)) return;
-  if (verdict.bypass) return permissions.run(() => runCommand(message, cmd, parts));
+  if (verdict.bypass) return permissions.run(() => runCommand(message, cmd, parts), verdict.only);
   return runCommand(message, cmd, parts);
 }
 
