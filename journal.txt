@@ -1,0 +1,3 @@
+IPA prêt : /Users/runner/work/Bot-plz/Bot-plz/sortie-ios/GlowBots.ipa
+-rw-r--r--  1 runner  staff  1324383 Jan  2 10:35 /Users/runner/work/Bot-plz/Bot-plz/sortie-ios/GlowBots.ipa
+Pas de certificat dans les secrets : l'IPA reste non signé.
