@@ -309,14 +309,41 @@ test('Gestion : +permmode setup force les permissions setup, même pour Administ
   // Même avec Administrateur et Gérer les rôles, rien ne passe sans niveau setup.
   assert.match(await s.dit(admin, '+change ban 2'), /pas la permission/);
   assert.match(await s.dit(admin, `+dogrole add <@&${roleHaut}>`), /pas la permission/);
-  // Avec Perm 1, les commandes sans niveau marchent et les contrôles Discord internes sont ignorés.
+  // Une commande sans niveau reste fermée, même à Perm 1. Ouverte à Perm 1, elle marche et les contrôles Discord internes sont ignorés.
   assert.match(await s.dit(chef, `+setperm perm 1 <@&${roleMembre}>`), /Perm1/);
+  assert.match(await s.dit(staff, '+change ban 2'), /pas la permission/);
+  for (const x of ['change', 'dogrole']) assert.match(await s.dit(chef, `+setcmd ${x} 1`), /accessible à partir de la \*\*Perm1/);
   assert.match(await s.dit(staff, '+change ban 2'), /accessible à partir de la \*\*Perm2\*\*/);
   assert.match(await s.dit(staff, `+dogrole add <@&${roleHaut}>`), /peut maintenant utiliser/);
-  // Retour au mode Discord : les permissions Discord reprennent la main.
+  // Retour au mode Discord : les permissions Discord reprennent la main sur les commandes sans niveau.
+  for (const x of ['change', 'dogrole']) assert.match(await s.dit(chef, `+delcmd ${x} 1`), /remise par défaut/);
   await s.dit(chef, '+permmode discord');
   assert.match(await s.dit(admin, '+change ban 3'), /accessible à partir de la \*\*Perm3\*\*/);
   assert.match(await s.dit(admin, `+dogrole add <@&${roleMembre}>`), /peut maintenant utiliser/);
+});
+
+test('Gestion et Gestion publique : 11 perms, Gestions et Perm Admin, réglables par action, et +helpall en liste', async () => {
+  for (const produit of ['Gestion', 'Gestion publique']) {
+    const s = scene([[produit, undefined, { prefix: '+' }]]), chef = s.membre('900000000000000001'), role = '300000000000000021', staff = s.membre('900000000000000003', role);
+    const perms = require(path.join(s.all[produit].d, 'src/permissions.js')), liste = p => perms.renderHelpAll(s.guild, chef.id, '0', 0, p).components[0].toJSON().components.filter(c => c.type === 10).map(c => c.content).join('\n');
+    for (const [ecrit, lu] of [['gestion', 'Gestions'], ['perm admin', 'Perm Admin'], ['11', 'Perm11']]) {
+      assert.match(await s.dit(chef, `+setcmd ban ${ecrit}`), new RegExp(`\\*\\*${lu}\\*\\*`));
+      assert.match(await s.dit(chef, `+delcmd ban ${ecrit}`), /remise par défaut/);
+    }
+    assert.match(await s.dit(chef, '+setcmd ban 12'), /niveau : public, 1 à 11/);
+    // Une seule action d'une commande : le reste garde sa permission.
+    assert.match(await s.dit(chef, '+setcmd blvoc add 11'), /`\+blvoc add`/);
+    assert.equal(perms.state(s.guild.id).levels['blvoc add'], 11);
+    assert.match(await s.dit(chef, '+delcmd blvoc add 11'), /remise par défaut/);
+    await s.dit(chef, `+setperm gestion <@&${role}>`);
+    assert.equal(perms.memberLevel(s.guild, staff, staff.id), 12);
+    // En liste, tout tient dans un message, et le choix ne vaut que pour ce serveur.
+    await s.dit(chef, '+setcmd all 3');
+    assert.match(await s.dit(chef, '+sethelpall liste'), /liste groupée/);
+    for (const p of ['+', 'glow!!']) assert.ok(liste(p).length <= 4000, `${liste(p).length} caractères`);
+    assert.match(liste('glow!!'), /Permission 3\*\*[\s\S]* et \d+ de plus[\s\S]*Perm Admin/);
+    assert.ok(perms.renderHelpAll({ ...s.guild, id: '100000000000000099' }, chef.id, '0', 0, '+').components[0].toJSON().components.some(c => c.type === 1), 'un autre serveur garde le menu');
+  }
 });
 
 test('Gestion : +botname change le nom affiché dans le help, et « default » le remet', async () => {

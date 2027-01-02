@@ -1,6 +1,6 @@
 // Les permissions des autres bots, réglées depuis Gestion : « +change -absence 1 », « +permbots ».
 // La règle est gardée dans data/panel-config.json du bot visé (permBots) et appliquée par client.commandGate :
-//   { <commande>: { level: 0 à 9 (0 = tout le monde), ids: [rôles et membres en plus], by: n° du bot Gestion } }
+//   { <commande>: { level: 0 à 13 (0 = tout le monde, 12 = Gestions, 13 = Perm Admin), ids: [rôles et membres en plus], by: n° du bot Gestion } }
 // Seul un owner du bot visé peut la changer : ses commandes peuvent toucher à tous ses serveurs.
 const path = require('path');
 const { AsyncLocalStorage } = require('async_hooks');
@@ -22,7 +22,8 @@ const NEVER = {
 // Celles-ci font monter quelqu'un en grade ou touchent à tout : elles se règlent une par une, jamais avec « toutes ».
 const ALONE = { Sanction: ['rank', 'gestion'], Blacklist: ['unblacklistall', 'unbanall'], Coin: ['reset'], Rank: ['rank', 'rankup', 'derank', 'unrank'] };
 const isGestion = product => /^Gestion/.test(product || '');
-const levelName = n => (n === 0 ? 'Public' : `Perm ${n}`);
+const TOP = { 12: 'Gestions', 13: 'Perm Admin' }; // comme GESTION_LEVEL et ADMIN_LEVEL dans src/permissions.js de Gestion
+const levelName = n => (n === 0 ? 'Public' : TOP[n] || `Perm ${n}`);
 
 const live = new Map(); // n° de l'abonnement -> { client, sub, dir }
 const attach = (client, sub, dir) => { live.set(sub.id, { client, sub, dir }); };
@@ -117,7 +118,7 @@ const ruleText = (guild, r) => [r.level === undefined ? null : `**${levelName(r.
 const notOwner = b => `Seuls les owners de **${titleOf(b)}** peuvent régler ses permissions.`;
 
 // Le texte tapé vise-t-il un autre bot ? Fait le changement et renvoie { ok, text }, ou null si aucun bot n'a cette commande.
-// `level` (0 à 9) ou `ids` ; `remove` pour l'enlever.
+// `level` (0 à 13) ou `ids` ; `remove` pour l'enlever.
 function change({ client, guild, userId, raw, level = null, ids = [], remove = false }) {
   const hits = find(client, guild.id, raw), me = meOf(client);
   if (!hits.length) return null;
@@ -127,7 +128,7 @@ function change({ client, guild, userId, raw, level = null, ids = [], remove = f
   }
   const { bot, names, all } = hits[0], p = prefixOf(bot, guild.id);
   if (!owns(bot, userId)) return { ok: false, text: notOwner(bot) };
-  if (level === null && !ids.length) return { ok: false, text: 'Donne un niveau (public, 1 à 9) ou mentionne un rôle / un membre.' };
+  if (level === null && !ids.length) return { ok: false, text: 'Donne un niveau (public, 1 à 11, gestion, admin) ou mentionne un rôle / un membre.' };
   const what = all ? `Les **${names.length}** commandes de **${titleOf(bot)}**` : `\`${p}${names[0]}\` (**${titleOf(bot)}**)`;
   if (remove) {
     const rules = rulesOf(bot, guild.id), had = names.filter(n => rules[n] && (level !== null ? rules[n].level === level : ids.some(id => rules[n].ids?.includes(id))));
@@ -203,7 +204,7 @@ function commandScreen(b, guild, userId, name) {
   const levels = [
     { value: 'd', label: 'Règles du bot', description: 'Comme si rien n’était réglé ici' },
     { value: '0', label: 'Public', description: 'Tout le monde' },
-    ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => { const k = grants(n); return { value: String(n), label: `Perm ${n} et plus`, description: k ? `${k} rôle${k > 1 ? 's' : ''} ou membre${k > 1 ? 's' : ''} à la perm ${n}` : 'Personne pour l’instant (+setperm)' }; }),
+    ...Array.from({ length: 13 }, (_, k) => k + 1).map(n => { const k = grants(n); return { value: String(n), label: `${levelName(n)}${n < 13 ? ' et plus' : ''}`, description: k ? `${k} rôle${k > 1 ? 's' : ''} ou membre${k > 1 ? 's' : ''} à ce niveau` : 'Personne pour l’instant (+setperm)' }; }),
   ].map(o => ({ ...o, default: !all && o.value === (r.level === undefined ? 'd' : String(r.level)) }));
   const rows = [row(new StringSelectMenuBuilder().setCustomId(`pb_lvl:${key}`).setPlaceholder('Qui a accès ?').addOptions(levels))];
   if (!all) {
