@@ -71,7 +71,7 @@ test('chaque mise à jour est annoncée aux clients, dans le format de Mélanie,
   assert.doesNotMatch(lu, /renderPerm|catalog|193\.70|compensation|Raid|upload|faille|affiche les rôles\n|ui\.get/);
   assert.deepEqual(messages.first().edits[0].allowedMentions, { parse: [] });
   // Rien pour les clients : pas de message, et ces commits ne reviennent pas plus tard.
-  sha = pousse('Essais : plus rapides', 'Manager : /duree');
+  sha = pousse('Essais : plus rapides', 'Manager : /duree', 'Socle de Tribunal et Games : réglages', 'Divers\n\nAjouts :\n- Tribunal : nouvelle carte');
   assert.equal(await maj.announce(sha), null);
   // Plus tard : une nouvelle annonce, au numéro qui suit le plus grand du salon, même écrit à la main.
   poser({ content: '# `UPDATE: 1.0.9` |' });
