@@ -33,7 +33,7 @@ const ALIASES = {
   panneaux: ['panneau'],
   setupall: ['toutregler', 'setall'],
   kick: ['k', 'expulser'],
-  mute: ['tempmute', 'tm', 'timeout'],
+  tempmute: ['tm', 'timeout'],
   unmute: ['um', 'untimeout'],
   muterole: ['mr'],
   clear: ['purge', 'clean', 'prune', 'cl'],
