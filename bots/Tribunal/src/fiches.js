@@ -6,6 +6,7 @@ const reglages = require('./reglages');
 const data = require('./data');
 const run = require('./run');
 const kit = require('./kit');
+const noms = require('./noms');
 const o = require('./outils');
 const pieces = require('./pieces');
 
@@ -33,10 +34,11 @@ function etat(guild, f) {
   if (f.state === 'expire') return f.rate ? `**Temps dépassé** ${quand} : je n’ai pas pu débannir, fais-le à la main.` : `**Temps dépassé** ${quand} : le membre est débanni.`;
   if (f.state === 'debanni') return `**Débanni à la main**${f.judge ? ` par <@${f.judge}>` : ''} ${quand}.`;
   if (justifiee(f)) return '**Justifiée** : un juge doit la valider ou non.';
-  if (f.group) return `**À justifier** : une raison et au moins une preuve.\n-# Plus de ${RAFALE} bans en une minute : pas de débannissement automatique pour cette fiche.`;
-  if (f.retard) return '**Temps dépassé** : cette fiche attend toujours une raison et une preuve.';
-  if (!f.due) return '**À justifier** : une raison et au moins une preuve.';
-  return `**À justifier avant** ${kit.stamp(f.due, 't')} (${kit.stamp(f.due, 'R')}) : une raison et au moins une preuve.\n-# ${g.fic_deban ? 'Sans justification à temps, le membre est débanni automatiquement.' : 'Passé ce délai, un rappel est envoyé.'}`;
+  const il = f.reason ? 'au moins une preuve' : f.proofs.length ? 'une raison' : 'une raison et au moins une preuve';
+  if (f.group) return `**À justifier** : ${il}.\n-# Plus de ${RAFALE} bans en une minute : pas de débannissement automatique pour cette fiche.`;
+  if (f.retard) return `**Temps dépassé** : cette fiche attend toujours ${il}.`;
+  if (!f.due) return `**À justifier** : ${il}.${f.sans ? '\n-# Aucun salon n’est réglé pour les fiches : pas de débannissement automatique.' : ''}`;
+  return `**À justifier avant** ${kit.stamp(f.due, 't')} (${kit.stamp(f.due, 'R')}) : ${il}.\n-# ${g.fic_deban ? 'Sans justification à temps, le membre est débanni automatiquement.' : 'Passé ce délai, un rappel est envoyé.'}`;
 }
 function membres(f) {
   if (!f.group) return `**Membre :** \`${kit.clean(f.tag, 40).replace(/`/g, '')}\` · <@${f.user}> · \`${f.user}\``;
@@ -95,11 +97,9 @@ async function annonce(guild, f) {
   await o.salon(guild, f.ch)?.send({ ...p, allowedMentions: { parse: [], roles } }).catch(e => console.error('[tribunal] juges', e.message));
 }
 
-// Envoie une fiche neuve. Les preuves venues d'un autre message y sont recopiées.
-async function publier(guild, f, source) {
-  const ch = o.salon(guild, o.reg(guild.id).fic_salon);
+// Envoie une fiche neuve, avec ses fichiers (`neufs`). Les preuves venues d'un autre message (`source`) y sont recopiées.
+async function publier(guild, f, { source, neufs = [], ch = o.salon(guild, o.reg(guild.id).fic_salon) } = {}) {
   if (!ch) return;
-  let neufs = [];
   if (source) {
     const la = pieces.montres(await o.message(guild, source.ch, source.msg));
     neufs = source.noms.filter(n => la.has(n)).map(n => ({ name: n, url: la.get(n).url }));
@@ -116,27 +116,52 @@ async function publier(guild, f, source) {
   data.save();
 }
 
+// ---------- Demander la preuve à l'auteur ----------
+// Le salon où il verra le message : celui de sa fiche, sinon celui où il a tapé sa commande. null : aucun des deux.
+async function vu(guild, f) {
+  const m = await o.membre(guild, f.by);
+  return [f.ch, f.ici].map(id => o.salon(guild, id)).find(ch => m && ch?.permissionsFor?.(m)?.has(P.ViewChannel)) || null;
+}
+// « X est banni », ce qu'il manque, et le bouton pour tout donner d'un coup.
+const demande = (guild, f, ping = false) => kit.fiche({
+  above: ping ? `<@${f.by}>` : null,
+  parts: [`<@${f.user}> est banni.\n${etat(guild, f)}`],
+  rows: [kit.buttons(f.state === 'attente' && !justifiee(f) && kit.btn(`fic:tout:${f.n}`, 'Justifier le ban'), f.msg && kit.link(o.lien(guild, f.ch, f.msg), 'Voir la fiche'))],
+  ping: ping ? { users: [f.by] } : undefined,
+});
+// La fiche mentionne déjà son auteur : ceci sert seulement s'il ne voit pas le salon des fiches.
+async function demander(guild, f) {
+  if (!f.by || f.isBot || !f.msg || f.state !== 'attente' || justifiee(f)) return;
+  const ch = await vu(guild, f);
+  if (ch?.id === f.ch) return;
+  if (ch && await ch.send(demande(guild, f, true)).catch(() => null)) return;
+  await o.mp(guild.client, f.by, `Ton ban de **${kit.clean(f.tag, 40)}** sur **${kit.clean(guild.name, 60)}** attend une raison et une preuve${f.due ? ` avant ${kit.stamp(f.due, 't')}` : ''}.`, 'Tu ne vois pas le salon des fiches : donne-les à un juge, il remplira la fiche.');
+}
+
 // ---------- Qui a banni ? ----------
 const vus = new Map(); // serveur -> messages récents qui parlent de ban
 const PAS_BAN = /unban|deban|débann|banner|banni[eè]re|banlist|demandeban/i;
+const estBan = mot => (/ban/i.test(mot) && !PAS_BAN.test(mot)) || /(^|[^a-z])(bl|blacklist)$/i.test(mot); // +ban, /tempban, +bl
 const textes = c => JSON.stringify((c || []).map(x => (x.toJSON ? x.toJSON() : x)));
 // Appelé pour chaque message : les commandes de ban des autres bots, et leurs réponses.
 function voir(message) {
   if (!message.guild) return;
+  const ici = message.channelId || message.channel?.id;
   let x;
   if (message.author?.bot) {
     const qui = message.interactionMetadata?.user?.id;
     if (!qui) return;
     const cmd = message.interaction?.commandName, texte = `${message.content || ''} ${textes(message.components)} ${textes(message.embeds)}`;
-    if (cmd ? !/ban/i.test(cmd) || PAS_BAN.test(cmd) : !/bann?/i.test(texte)) return;
+    if (cmd ? !estBan(cmd) : !/ban|blacklist/i.test(texte)) return;
     x = { qui, bot: message.author.id, cmd: cmd ? `/${cmd}` : null, texte };
   } else {
     const [mot = '', ...reste] = String(message.content || '').trim().split(/\s+/);
-    if (!/ban/i.test(mot) || PAS_BAN.test(mot) || mot.length > 30) return;
-    x = { qui: message.author.id, cmd: mot, texte: reste.join(' ') };
+    if (!estBan(mot) || mot.length > 30) return;
+    // En réponse à un message, le membre visé n'est pas écrit dans la commande.
+    x = { qui: message.author.id, cmd: mot, texte: [...reste, message.mentions?.repliedUser?.id].filter(Boolean).join(' ') };
   }
   const l = (vus.get(message.guild.id) || []).filter(v => Date.now() - v.at < 30000);
-  l.push({ ...x, at: Date.now() });
+  l.push({ ...x, ici, at: Date.now() });
   vus.set(message.guild.id, l.slice(-50));
 }
 // La commande récente (20 s) qui vise ce membre : celle du bot qui a banni d'abord.
@@ -144,6 +169,8 @@ function commande(gid, userId, botId) {
   const l = (vus.get(gid) || []).filter(v => Date.now() - v.at < 20000 && v.qui !== userId && (!v.bot || v.bot === botId));
   return l.reverse().find(v => v.texte.includes(userId)) || l.find(v => v.bot === botId && v.cmd) || null;
 }
+
+const recente = gid => (vus.get(gid) || []).some(v => Date.now() - v.at < 20000);
 
 async function journal(guild, type, targetId) {
   if (!guild.members.me?.permissions.has(P.ViewAuditLog)) return null;
@@ -156,7 +183,22 @@ async function journal(guild, type, targetId) {
   return null;
 }
 
-// { by, how, bot, botName, cmd, typed, isBot }
+// Les bots Glow écrivent « pseudo : raison » ou « raison · par pseudo » dans le journal.
+async function parNom(guild, raison) {
+  const nom = (/^([a-z0-9._]{2,32})(?:#\d{1,4})? : /i.exec(raison) || /(?:^|\s)par ([a-z0-9._]{2,32})(?:#\d{1,4})?(?: : |$)/i.exec(raison))?.[1]?.toLowerCase();
+  if (!nom) return null;
+  const lui = m => m.user?.username === nom && !m.user.bot;
+  const trouve = guild.members.cache.find(lui) || (await guild.members.fetch({ query: nom, limit: 10 }).catch(() => null))?.find?.(lui);
+  return trouve?.id || null;
+}
+// La raison tapée, sans le pseudo de l'auteur ni le texte mis quand il n'y en a pas.
+async function tapee(guild, by, raison) {
+  const nom = (await o.membre(guild, by))?.user.username;
+  const r = nom && raison.toLowerCase().startsWith(`${nom} : `.toLowerCase()) ? raison.slice(nom.length + 3) : raison;
+  return /^(aucune|pas de|sans) raison\b.{0,20}$/i.test(r.trim()) ? '' : r.trim().slice(0, 300);
+}
+
+// { by, how, bot, botName, cmd, typed, isBot, ici }
 async function auteur(guild, userId) {
   const e = await journal(guild, AuditLogEvent.MemberBanAdd, userId);
   if (!e) return { by: null, how: 'inconnu' };
@@ -166,12 +208,14 @@ async function auteur(guild, userId) {
   const bot = { bot: u.id, botName: u.username };
   let c = commande(guild.id, userId, u.id);
   if (!c) { await dors(ATTENTE.reponse); c = commande(guild.id, userId, u.id); } // la réponse du bot arrive parfois après le ban
-  if (c) return { ...bot, by: c.qui, how: 'cmd', cmd: c.cmd, typed: raison || c.texte.replace(/<@!?\d+>|\d{17,20}|\[.*$/g, '').trim().slice(0, 300) };
+  if (c) return { ...bot, by: c.qui, how: 'cmd', cmd: c.cmd, ici: c.ici, typed: await tapee(guild, c.qui, raison) || c.texte.replace(/<@!?\d+>|\d{17,20}|\[.*$/g, '').trim().slice(0, 300) };
   for (const id of raison.match(/\d{17,20}/g) || []) {
     if (id === userId || id === u.id) continue;
     const m = await o.membre(guild, id);
     if (m && !m.user.bot) return { ...bot, by: id, how: 'raison', typed: raison };
   }
+  const nomme = await parNom(guild, raison);
+  if (nomme && nomme !== userId) return { ...bot, by: nomme, how: 'raison', typed: await tapee(guild, nomme, raison) };
   return { ...bot, by: u.id, how: 'bot', typed: raison, isBot: true };
 }
 async function ignore(guild, a) {
@@ -186,7 +230,7 @@ async function ignore(guild, a) {
 
 // ---------- Les bans ----------
 const prevus = new Map(); // bans faits par ce bot : serveur:membre -> d'où ils viennent
-// info : { by, origine, reason, raison, preuves: { ch, msg, noms }, liens }
+// info : { by, origine, reason, raison, preuves: { ch, msg, noms }, liens } ; muet : l'appelant fait la fiche lui-même
 async function bannir(guild, userId, info) {
   const key = `${guild.id}:${userId}`;
   prevus.set(key, { ...info, at: Date.now() });
@@ -216,18 +260,24 @@ const neuve = (guild, x) => data.ajoute(guild.id, 'fic', { state: 'attente', at:
 const traites = new Set();
 async function surBan(ban) {
   const guild = ban.guild, user = ban.user, g = o.reg(guild.id), key = `${guild.id}:${user.id}`;
-  const prevu = prevus.get(key);
+  const prevu = prevus.get(key), salon = o.salon(guild, g.fic_salon);
   prevus.delete(key);
-  if (!g.fic_on || !o.salon(guild, g.fic_salon) || traites.has(key)) return;
+  if (prevu?.muet || !g.fic_on || traites.has(key) || (prevu && !salon)) return;
   traites.add(key);
   try {
     if (prevu && Date.now() - prevu.at < MINUTE) {
       // Un ban fait par ce bot : la fiche est déjà remplie et validée.
       const f = neuve(guild, { user: user.id, tag: user.username, by: prevu.by, how: 'tribunal', origine: prevu.origine, reason: prevu.raison, state: 'valide', judge: prevu.by, judgedAt: Date.now(), liens: prevu.liens });
-      return await publier(guild, f, prevu.preuves);
+      return await publier(guild, f, { source: prevu.preuves });
     }
+    // Sans salon réglé, la fiche arrive là où la commande a été tapée : inutile de chercher s'il n'y a pas eu de commande.
+    if (!salon && !recente(guild.id)) { await dors(ATTENTE.reponse); if (!recente(guild.id)) return; }
     const a = await auteur(guild, user.id);
     if (await ignore(guild, a)) return;
+    if (!salon) {
+      const ch = a.how === 'cmd' && o.salon(guild, a.ici);
+      return ch ? await publier(guild, neuve(guild, { user: user.id, tag: user.username, ...a, sans: true }), { ch }) : undefined;
+    }
     const r = a.by ? rafale(guild.id, a.by) : null;
     if (r && r.t.length > RAFALE) {
       const m = { id: user.id, tag: user.username };
@@ -243,7 +293,9 @@ async function surBan(ban) {
     }
     // Le délai ne court que si quelqu'un peut justifier : un ban fait seul par un bot (anti-raid), ou d'auteur inconnu, reste en place.
     const limite = g.fic_delai && a.by && !a.isBot;
-    return await publier(guild, neuve(guild, { user: user.id, tag: user.username, ...a, due: limite ? Date.now() + g.fic_delai * MINUTE : null }));
+    const f = neuve(guild, { user: user.id, tag: user.username, ...a, due: limite ? Date.now() + g.fic_delai * MINUTE : null });
+    await publier(guild, f);
+    return await demander(guild, f);
   } finally { traites.delete(key); }
 }
 
@@ -275,7 +327,7 @@ async function echeances(guild, now = Date.now()) {
     if (f.state !== 'attente' || !f.due || justifiee(f) || f.retard) continue;
     const ping = async text => {
       const p = kit.note(`${f.by && !f.isBot ? `<@${f.by}> ` : ''}${text} · [voir la fiche](${o.lien(guild, f.ch, f.msg)}).`);
-      await o.salon(guild, f.ch)?.send({ ...p, allowedMentions: { parse: [], users: f.by && !f.isBot ? [f.by] : [] } }).catch(e => console.error('[tribunal] rappel', e.message));
+      await (await vu(guild, f) || o.salon(guild, f.ch))?.send({ ...p, allowedMentions: { parse: [], users: f.by && !f.isBot ? [f.by] : [] } }).catch(e => console.error('[tribunal] rappel', e.message));
     };
     if (now < f.due) {
       if (g.fic_rappel && !f.rappele && now >= (f.at + f.due) / 2) {
@@ -318,32 +370,44 @@ const champ = (id, label, value, max, long, need) => {
   if (value) t.setValue(String(value).slice(0, max));
   return new LabelBuilder().setLabel(label).setTextInputComponent(t);
 };
-const formPreuve = f => new ModalBuilder().setCustomId(`fic:fpre:${f.n}`).setTitle(`Preuve, fiche n° ${f.n}`).addLabelComponents(
+const champsPreuve = f => [
   new LabelBuilder().setLabel('Images ou vidéos').setFileUploadComponent(new FileUploadBuilder().setCustomId('fichiers').setMinValues(0).setMaxValues(Math.max(1, Math.min(10, pieces.MAX - f.proofs.length))).setRequired(false)),
   champ('lien', 'Ou un lien', '', 200),
-);
+];
+const formPreuve = f => new ModalBuilder().setCustomId(`fic:fpre:${f.n}`).setTitle(`Preuve, fiche n° ${f.n}`).addLabelComponents(...champsPreuve(f));
+const formTout = f => new ModalBuilder().setCustomId(`fic:ftout:${f.n}`).setTitle(`Justifier le ban, fiche n° ${f.n}`).addLabelComponents(champ('raison', 'Raison du ban', f.reason || f.typed, 1000, true, true), ...champsPreuve(f));
 
-async function ajouterPreuve(i, f) {
+// Les preuves du formulaire, vérifiées : { neufs, url }.
+function lirePreuves(i, f) {
   const url = i.fields.getTextInputValue('lien').trim();
   if (url && !/^https?:\/\/[^\s()<>]{4,190}$/.test(url)) run.refus('Le lien doit commencer par https:// et tenir en 200 caractères.');
   const neufs = pieces.verifie(i.fields.getUploadedFiles('fichiers'), f.proofs.length + (url ? 1 : 0));
-  if (!url && !neufs.length) run.refus('Ajoute un fichier ou un lien.');
   if (url && f.proofs.filter(p => p.url).length >= 5) run.refus('Cinq liens au plus.');
-  await i.deferReply({ flags: 64 });
+  return { neufs, url };
+}
+// Renvoie false si la fiche n'a pas pu être modifiée.
+async function poser(guild, f, { neufs, url }) {
   const ajout = [...neufs.map(x => ({ name: x.name })), ...(url ? [{ url }] : [])];
   f.proofs.push(...ajout); data.save();
-  if (!(await redessine(i.guild, f, neufs))) {
+  if (!(await redessine(guild, f, neufs))) {
     f.proofs = f.proofs.filter(p => !ajout.includes(p)); data.save();
-    return i.editReply(kit.note('Je n’ai pas pu ajouter la preuve à la fiche.', 'Vérifie que la fiche existe toujours et que je peux joindre des fichiers dans ce salon.'));
+    return false;
   }
-  await annonce(i.guild, f);
-  return i.editReply(kit.note('La preuve est ajoutée.'));
+  await annonce(guild, f);
+  return true;
+}
+const RATE = ['Je n’ai pas pu ajouter la preuve à la fiche.', 'Vérifie que la fiche existe toujours et que je peux joindre des fichiers dans ce salon.'];
+async function ajouterPreuve(i, f) {
+  const p = lirePreuves(i, f);
+  if (!p.url && !p.neufs.length) run.refus('Ajoute un fichier ou un lien.');
+  await i.deferReply({ flags: 64 });
+  return i.editReply(await poser(i.guild, f, p) ? kit.note('La preuve est ajoutée.') : kit.note(...RATE));
 }
 
 run.on('fic', async (i, [act, n]) => {
   if (act === 'look' || act === 'flook') gerant(i);
   const f = fiche(i, n);
-  if (act === 'rai') { remplir(i, f); return i.showModal(new ModalBuilder().setCustomId(`fic:frai:${f.n}`).setTitle(`Raison, fiche n° ${f.n}`).addLabelComponents(champ('raison', 'Raison du ban', f.reason, 1000, true, true))); }
+  if (act === 'rai') { remplir(i, f); return i.showModal(new ModalBuilder().setCustomId(`fic:frai:${f.n}`).setTitle(`Raison, fiche n° ${f.n}`).addLabelComponents(champ('raison', 'Raison du ban', f.reason || f.typed, 1000, true, true))); }
   if (act === 'pre') { remplir(i, f); if (f.proofs.length >= pieces.MAX) run.refus(`${pieces.MAX} preuves au plus.`); return i.showModal(formPreuve(f)); }
   if (act === 'frai') {
     remplir(i, f);
@@ -355,6 +419,17 @@ run.on('fic', async (i, [act, n]) => {
     return annonce(i.guild, f);
   }
   if (act === 'fpre') { remplir(i, f); return ajouterPreuve(i, f); }
+  if (act === 'tout') { remplir(i, f); return i.showModal(formTout(f)); }
+  if (act === 'ftout') {
+    remplir(i, f);
+    const raison = i.fields.getTextInputValue('raison').trim().slice(0, 1000), p = lirePreuves(i, f);
+    if (!raison) run.refus('La raison est vide.');
+    f.reason = raison; data.save();
+    await i.deferUpdate();
+    const ok = await poser(i.guild, f, p);
+    await i.editReply(demande(i.guild, f));
+    return ok ? undefined : i.followUp(kit.quiet(kit.note(...RATE)));
+  }
   if (act === 'ok' || act === 'no') {
     juger(i, f);
     if (act === 'ok' && !justifiee(f)) run.refus('Il manque une raison ou une preuve.');
@@ -387,7 +462,37 @@ run.on('fic', async (i, [act, n]) => {
   }
 });
 
-// ---------- La commande ----------
+// ---------- Les commandes ----------
+run.def('ban', {
+  cat: 'Bannissements', desc: 'Bannir quelqu’un, puis donner la preuve', alias: ['bannir'], hidden: true, defer: true,
+  opts: [{ n: 'membre', t: 'user', d: 'La personne (ou son identifiant)', req: true }, { n: 'raison', t: 'text', d: 'Pourquoi' }, { n: 'preuve', t: 'file', d: 'Une image ou une vidéo' }],
+  async run({ guild, client, member, channel, message, args, prefix, say }) {
+    const id = args.membre, g = o.reg(guild.id), cible = await o.membre(guild, id);
+    if (id === member.id) run.refus('Tu ne peux pas te bannir.');
+    const non = o.interdit(client, guild, member, cible, 'BanMembers');
+    if (non) run.refus(non);
+    if (!cible && await guild.bans.fetch({ user: id, force: true }).catch(() => null)) run.refus('Cette personne est déjà bannie.');
+    const neufs = pieces.verifie(message ? message.attachments : args.preuve ? [args.preuve] : []);
+    const u = cible?.user || await client.users.fetch(id).catch(() => null);
+    if (!u) run.refus('Je ne trouve personne avec cet identifiant.');
+    const raison = String(args.raison || '').trim().slice(0, 1000);
+    try { await bannir(guild, id, { muet: true, reason: `${member.user.username} : ${raison || 'aucune raison pour l’instant'}`.slice(0, 500) }); } catch (e) {
+      run.refus('Je n’ai pas pu bannir cette personne.', globalThis.__glowWhy?.(e) || 'Il me faut « Bannir des membres » et un rôle au-dessus du sien.');
+    }
+    if (!g.fic_on || await ignore(guild, { by: member.id })) return say(kit.note(`<@${id}> est banni.`));
+    const salon = o.salon(guild, g.fic_salon);
+    const f = neuve(guild, {
+      user: id, tag: u.username, by: member.id, how: 'tribunal', origine: `commande \`${prefix}${noms.nameOf('ban')}\``, reason: raison, proofs: neufs.map(p => ({ name: p.name })),
+      ici: channel?.id, sans: !salon, due: salon && g.fic_delai ? Date.now() + g.fic_delai * MINUTE : null,
+    });
+    await publier(guild, f, { neufs, ch: salon || channel });
+    if (!f.msg) return say(kit.note(`<@${id}> est banni, mais je n’ai pas pu envoyer sa fiche.`, 'Il me faut voir le salon des fiches, y écrire et y joindre des fichiers.'));
+    await annonce(guild, f);
+    // Sans salon réglé, la fiche est déjà sous les yeux de l'auteur.
+    return say(salon ? demande(guild, f) : kit.note(`<@${id}> est banni.`, justifiee(f) ? null : 'Il reste à remplir sa fiche, dans ce salon.'));
+  },
+});
+
 run.def('fiche', {
   cat: 'Bannissements', desc: 'Retrouver une fiche de ban', hidden: true,
   opts: [{ n: 'numero', t: 'int', d: 'Le numéro de la fiche', req: true, min: 1 }],

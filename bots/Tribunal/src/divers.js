@@ -64,6 +64,7 @@ function tribunal(guild) {
   const sig = manque(guild, g.sig_salon, [['BanMembers', 'Bannir'], ['KickMembers', 'Expulser'], ['ModerateMembers', 'Exclure temporairement'], ['MoveMembers', 'Déplacer des membres'], ['MuteMembers', 'Rendre muet']]);
   if (!g.sig_ping.length) sig.push('aucun rôle à mentionner');
   const fic = manque(guild, g.fic_salon, [['ViewAuditLog', 'Voir les logs du serveur'], ['BanMembers', 'Bannir']]);
+  if (!g.fic_salon) fic.push('en attendant, la fiche arrive là où la commande de ban est tapée');
   if (!g.fic_juges.length) fic.push('aucun rôle de juge (les gérants jugent)');
   return kit.fiche({
     title: kit.clean(o.texte(guild, 't_tribunal'), 100), sub: g.equipe.length ? `Équipe : ${g.equipe.map(x => `<@&${x}>`).join(' ')}` : 'Aucun rôle d’équipe : seuls les gérants traitent.',

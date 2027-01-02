@@ -443,3 +443,79 @@ test('Tribunal : les réglages passent par le site du manager, et le bot est ven
   assert.ok(shop.isHiddenProduct('Tribunal') && gifts.NOT_GIFTABLE.has('Tribunal'));
   assert.ok(require(path.join(manager, 'config.js')).prices.Tribunal);
 });
+
+test('Tribunal : /ban bannit, puis demande la raison et la preuve jusqu’à ce que la fiche soit complète', async () => {
+  const x = faux();
+  x.modo = x.membre('modo', { roles: [x.staff], perms: ['BanMembers'] });
+  assert.match(await x.dit(x.alice, `T?ban <@${x.bob.id}> pub`), /pas la permission/);
+  assert.match(await x.dit(x.modo, `T?ban <@${x.modo.id}>`), /te bannir/);
+  assert.match(await x.dit(x.modo, `T?ban <@${x.juge.id}>`), /aussi haut/);
+  assert.equal(x.bans.size, 0);
+  const t = await x.dit(x.modo, `T?ban <@${x.bob.id}>`);
+  assert.ok(x.bans.has(x.bob.id));
+  assert.match(t, /est banni[\s\S]*À justifier avant[\s\S]*une raison et au moins une preuve[\s\S]*\[Justifier le ban\]/);
+  assert.equal(x.fic.recus.size, 1, 'une seule fiche, pas une deuxième par l’événement du ban');
+  const msg = x.dernier(x.fic), rep = x.dernier(x.ici), f = x.data.trouve(x.guild.id, 'fic', 1);
+  assert.match(texte(msg), /commande `T\?ban`[\s\S]*à remplir/);
+  assert.deepEqual(msg.payload.allowedMentions.users, [x.modo.id]);
+  assert.match((await x.clic(x.alice, 'fic:tout:1', { msg: rep })).t, /Seuls l’auteur/);
+  assert.equal((await x.clic(x.modo, 'fic:tout:1', { msg: rep })).modal.components.length, 3);
+  // La raison seule ne suffit pas, puis la preuve.
+  await x.clic(x.modo, 'fic:ftout:1', { msg: rep, champs: { raison: 'Publicité' } });
+  assert.match(texte(rep), /À justifier avant[\s\S]*: au moins une preuve/);
+  await x.clic(x.modo, 'fic:ftout:1', { msg: rep, champs: { raison: 'Publicité' }, fichiers: [image()] });
+  assert.equal(f.proofs.length, 1); assert.equal(msg.la.size, 1);
+  assert.match(texte(rep), /Justifiée/);
+  assert.doesNotMatch(texte(rep), /\[Justifier le ban\]/);
+  await x.clic(x.juge, 'fic:ok:1', { msg });
+  assert.match(texte(msg), /\*\*Validé\*\* par/);
+  // Tout donné d'un coup : la fiche naît justifiée et les juges sont prévenus.
+  await x.dit(x.modo, `T?ban <@${x.alice.id}> spam`, [image('1.png'), image('2.png')]);
+  assert.equal(x.data.trouve(x.guild.id, 'fic', 2).proofs.length, 2);
+  assert.match(texte(x.dernier(x.fic)), /Fiche n° 2 justifiée/);
+  // Sans preuve à temps, le membre est débanni.
+  const c = x.membre('carl');
+  await x.dit(x.modo, `T?ban ${c.id} test`);
+  await x.fiches.echeances(x.guild, Date.now() + 2 * H);
+  assert.ok(!x.bans.has(c.id)); assert.ok(x.bans.has(x.alice.id));
+});
+
+test('Tribunal : sans salon des fiches, +ban demande quand même la preuve là où il est tapé, sans débannir', async () => {
+  const x = faux(), gestion = x.membre('Gestion', { bot: true, roles: [x.bot] });
+  x.reg.set(x.guild, 'fic_salon', null);
+  x.fiches.voir({ guild: x.guild, channelId: x.ici.id, author: x.agent.user, content: '+ban pub', mentions: { repliedUser: { id: x.bob.id } } });
+  x.bans.set(x.bob.id, ''); x.banAudit(x.bob.id, gestion, 'agent : pub');
+  await x.fiches.surBan({ guild: x.guild, user: x.bob.user });
+  const msg = x.dernier(x.ici);
+  assert.match(texte(msg), /commande `\+ban` \(bot Gestion\)[\s\S]*Raison tapée dans la commande : pub\n[\s\S]*Aucun salon n’est réglé/);
+  assert.deepEqual(msg.payload.allowedMentions.users, [x.agent.id]);
+  await x.fiches.echeances(x.guild, Date.now() + 5 * H);
+  assert.ok(x.bans.has(x.bob.id));
+  await x.clic(x.agent, 'fic:ftout:1', { msg, champs: { raison: 'pub', lien: 'https://exemple.fr/v' } });
+  assert.match(texte(x.dernier(x.ici)), /Fiche n° 1 justifiée/);
+  // Un ban à la main, sans commande : aucun salon où demander, donc rien.
+  const avant = x.envois.length;
+  x.banAudit(x.alice.id, x.agent, '');
+  await x.fiches.surBan({ guild: x.guild, user: x.alice.user });
+  assert.equal(x.envois.length, avant);
+});
+
+test('Tribunal : l’auteur qui ne voit pas le salon des fiches est prévenu ailleurs, +bl et le pseudo du journal comptent', async () => {
+  const x = faux(), gestion = x.membre('Gestion', { bot: true, roles: [x.bot] });
+  x.fic.permissionsFor = m => new PermissionsBitField(m.id === x.agent.id ? [] : PermissionsBitField.All);
+  x.fiches.voir({ guild: x.guild, channelId: x.ici.id, author: x.agent.user, content: `+bl <@${x.bob.id}> insultes` });
+  x.banAudit(x.bob.id, gestion, 'Blacklist : insultes');
+  await x.fiches.surBan({ guild: x.guild, user: x.bob.user });
+  assert.match(texte(x.dernier(x.fic)), /commande `\+bl`/);
+  const rep = x.dernier(x.ici);
+  assert.match(texte(rep), /est banni[\s\S]*\[Justifier le ban\]/);
+  assert.deepEqual(rep.payload.allowedMentions.users, [x.agent.id]);
+  await x.fiches.echeances(x.guild, Date.now() + 31 * 60000);
+  assert.match(texte(x.dernier(x.ici)), /La fiche n° 1 attend/, 'le rappel aussi arrive où il le voit');
+  // « / » dont la réponse est cachée : le pseudo écrit dans le journal suffit, et la demande part en privé.
+  x.banAudit(x.alice.id, gestion, 'agent : pub');
+  await x.fiches.surBan({ guild: x.guild, user: x.alice.user });
+  assert.equal(x.data.trouve(x.guild.id, 'fic', 2).by, x.agent.id);
+  assert.match(x.mps.at(-1)[1], /attend une raison et une preuve/);
+  assert.equal(x.mps.at(-1)[0], x.agent.id);
+});
