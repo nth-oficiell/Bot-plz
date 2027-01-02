@@ -13,18 +13,17 @@ function panelPayload(selected, { ephemeral = false, edit = false, disabled = fa
   const sel = new Set(selected);
   const c = new ContainerBuilder();
 
-  c.addTextDisplayComponents(text(`## ${ui.TITLE} Module de sauvegarde`));
-  c.addTextDisplayComponents(text('> *Dans ce panneau, tu peux créer une sauvegarde avec des réglages précis.*'));
+  c.addTextDisplayComponents(text('## Nouvelle sauvegarde\nChoisis ce que la sauvegarde doit contenir.'));
   c.addTextDisplayComponents(text([
-    `- ${ui.WARN} Activer un module supprimera tout ce qui lui est associé lors de la restauration (ex. : les salons).`,
-    `- Tu peux créer une sauvegarde toutes les ${cooldownMin} min, choisis tes valeurs avec soin.`
+    '-# À la restauration, ce qui est coché est d’abord effacé du serveur (les salons, par exemple).',
+    `-# Une sauvegarde toutes les ${cooldownMin} min.`
   ].join('\n')));
   sep(c);
 
-  c.addTextDisplayComponents(text('### Mes modules sélectionnés'));
+  c.addTextDisplayComponents(text(`**Contenu de la sauvegarde :** ${sel.size ? `${sel.size} sur ${MODULES.length}` : '*à choisir*'}`));
   const menu = new StringSelectMenuBuilder()
     .setCustomId('backup_modules')
-    .setPlaceholder('Choisis les modules à sauvegarder')
+    .setPlaceholder('Choisis quoi sauvegarder')
     .setMinValues(0)
     .setMaxValues(MODULES.length)
     .setDisabled(disabled)
@@ -37,22 +36,15 @@ function panelPayload(selected, { ephemeral = false, edit = false, disabled = fa
   c.addActionRowComponents(new ActionRowBuilder().addComponents(menu));
   sep(c);
 
-  c.addTextDisplayComponents(text(`**Modules actifs : ${sel.size}/${MODULES.length}**`));
-  c.addTextDisplayComponents(text(sel.size
-    ? `- **${MODULES.filter(m => sel.has(m.key)).map(m => m.label).join(', ')}**`
-    : '- **Aucun module sélectionné**'));
-  sep(c);
-
   const back = new ButtonBuilder()
     .setCustomId('backup_back')
+    .setLabel('Retour')
     .setStyle(ButtonStyle.Secondary)
-    .setEmoji('↩️')
     .setDisabled(disabled);
   const create = new ButtonBuilder()
     .setCustomId('backup_create')
     .setLabel('Créer la sauvegarde')
-    .setStyle(ButtonStyle.Primary)
-    .setEmoji({ id: '1584335868833955941', name: '857273loading', animated: true })
+    .setStyle(ButtonStyle.Secondary)
     .setDisabled(disabled || sel.size === 0);
   c.addActionRowComponents(new ActionRowBuilder().addComponents(back, create));
 
@@ -69,12 +61,11 @@ function progressPayload(selected, done) {
     .filter(m => selected.includes(m.key))
     .map(m => {
       const st = done.get(m.key);
-      const icon = st === undefined ? ui.LOADING : st ? ui.CHECK : ui.WARN;
-      return `- ${m.label} : ${icon}`;
+      return `**${m.label} :** ${st === undefined ? '*en cours*' : st ? 'fait' : 'pas sauvegardé'}`;
     });
   return ui.payload({
-    title: `${ui.LOADING} Sauvegarde en cours`,
-    body: `> *Merci de patienter pendant la création de ta sauvegarde.*\n\n**Modules actifs :**\n${lines.join('\n')}`,
+    title: 'Sauvegarde en cours',
+    body: ['Patiente pendant la création de ta sauvegarde.', lines.join('\n')],
     edit: true
   });
 }

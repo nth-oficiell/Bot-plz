@@ -18,7 +18,7 @@ module.exports = {
 
         const arg = args[1];
         const channel = message.mentions.channels.first() || (arg ? (message.guild.channels.cache.get(arg) || await message.guild.channels.fetch(arg).catch(() => null)) : null);
-        if (!channel || !channelType.includes(channel.type)) return message.channel.send(msg(fail("Veuillez mentionner un salon vocal valide")));
+        if (!channel || !channelType.includes(channel.type)) return message.channel.send(msg(fail("Indique un salon vocal.")));
 
         member.voice.setChannel(channel)
             .then(() => message.channel.send(msg(done('Membre déplacé', `**${member.user.username}** a été déplacé vers ${channel}`))))
@@ -30,7 +30,7 @@ module.exports = {
 
         if (!member) return interaction.reply(msg(fail("Aucun membre trouvé"), { ephemeral: true }));
         if (!member.voice.channel) return interaction.reply(msg(fail(`${member.user.username} n'est connecté dans aucun salon vocal`), { ephemeral: true }));
-        if (!channel || !channelType.includes(channel.type)) return interaction.reply(msg(fail("Veuillez mentionner un salon vocal valide"), { ephemeral: true }));
+        if (!channel || !channelType.includes(channel.type)) return interaction.reply(msg(fail("Indique un salon vocal."), { ephemeral: true }));
 
         member.voice.setChannel(channel)
             .then(() => interaction.reply(msg(done('Membre déplacé', `**${member.user.username}** a été déplacé vers ${channel}`), { ephemeral: true })))

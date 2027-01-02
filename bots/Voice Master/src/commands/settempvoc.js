@@ -4,6 +4,16 @@ const {
 const db = require("../lib/db");
 const { card, imageOf } = require("../lib/v2");
 
+function menuFor(current) {
+    const menu = new ChannelSelectMenuBuilder()
+        .setCustomId("settempvoc_select")
+        .setPlaceholder("Choisir le salon vocal générateur")
+        .setChannelTypes(ChannelType.GuildVoice)
+        .setMinValues(1)
+        .setMaxValues(1);
+    return current ? menu.setDefaultChannels(current) : menu;
+}
+
 function payload(guild, ephemeral) {
     const current = db.get().generators[guild.id];
     return card({
@@ -12,21 +22,13 @@ function payload(guild, ephemeral) {
         thumb: imageOf(guild),
         body: [
             [
-                "> **1.** Choisis le salon vocal **générateur** dans le menu",
-                "> **2.** Un membre le rejoint : un vocal à son nom est créé dans la même catégorie",
-                "> **3.** Le vocal est supprimé quand il est vide"
+                "Choisis le salon **générateur** : un membre le rejoint, un vocal à son nom est créé dans la même catégorie.",
+                "Le vocal est supprimé quand il est vide."
             ].join("\n"),
-            `**Générateur actuel :** ${current ? `<#${current}>` : "aucun"}`
+            `**Générateur :** ${guild.channels.cache.has(current) ? `<#${current}>` : "*à choisir*"}`
         ],
         rows: [
-            new ActionRowBuilder().addComponents(
-                new ChannelSelectMenuBuilder()
-                    .setCustomId("settempvoc_select")
-                    .setPlaceholder("Choisir le salon vocal générateur")
-                    .setChannelTypes(ChannelType.GuildVoice)
-                    .setMinValues(1)
-                    .setMaxValues(1)
-            )
+            new ActionRowBuilder().addComponents(menuFor(guild.channels.cache.has(current) ? current : null))
         ]
     }, { ephemeral });
 }

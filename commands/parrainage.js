@@ -17,7 +17,7 @@ module.exports = {
     const code = R.codeOf(i.user.id);
     return i.reply(v2e([
       text('## Ton code de parrainage'), sep(),
-      text(`\`${code}\`\n\nDonne-le à un ami. Il fait \`/parrainage utiliser\` avant son premier achat, et quand son paiement est accepté, vous gagnez tous les deux **${R.REFERRAL_DAYS} jours** sur votre bot.`)
+      text(`\`${code}\`\n\nDonne-le à un ami. Il fait \`/parrainage utiliser\` avant son premier achat, et quand son paiement est accepté, vous gagnez tous les deux **${R.REFERRAL_DAYS} jours** chacun sur son bot.`)
     ]));
   }
 };

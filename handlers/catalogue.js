@@ -20,7 +20,7 @@ module.exports = {
     if (!C.list().includes(name) || !C.offers(name).some(d => d.months === months)) return gone(i);
     const s = S.getS(i.user.id);
     const existing = s.cart.find(x => x.product === name && x.months === months);
-    if (!existing && s.cart.length >= 25) return i.reply(v2eph([text('Votre panier est plein.')]));
+    if (!existing && s.cart.length >= 25) return i.reply(v2eph([text('Ton panier est plein.')]));
     if (existing) existing.qty += 1; else s.cart.push({ product: name, months, qty: 1 });
     s.touched = Date.now(); s.reminded = false;
     return i.reply(v2eph(S.buildCart(s.cart, s.coupon)));

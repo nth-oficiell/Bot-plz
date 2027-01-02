@@ -3,6 +3,7 @@ const {
   SectionBuilder, ThumbnailBuilder, TextDisplayBuilder, ModalBuilder, TextInputBuilder, TextInputStyle,
   LabelBuilder, FileUploadBuilder, ActivityType, PermissionFlagsBits, MessageFlags, Routes, ChannelType,
 } = require('discord.js');
+const { clean, note, quiet } = require('./kit');
 const globalcfg = require('./globalcfg');
 const store = require('./store');
 const owners = require('./owners');
@@ -95,21 +96,14 @@ async function unbanEverywhere(client, userId) {
 }
 
 function blacklistPage(page) {
-  const entries = Object.entries(bl());
-  const pages = Math.max(1, Math.ceil(entries.length / PAGE));
-  const p = Math.min(Math.max(page, 0), pages - 1);
-  const slice = entries.slice(p * PAGE, p * PAGE + PAGE);
-  const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('**Liste des utilisateurs blacklistés**'))
-    .addTextDisplayComponents(td(slice.map(([id, e]) => `**${e.tag || 'Inconnu'}** (${id})`).join('\n') || 'Aucun utilisateur.'))
-    .addTextDisplayComponents(td(`-# Page ${p + 1}/${pages}`));
-  const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('ow_bl:0:first').setEmoji('⏮️').setStyle(ButtonStyle.Secondary).setDisabled(p === 0),
-    new ButtonBuilder().setCustomId(`ow_bl:${p - 1}:prev`).setEmoji('◀️').setStyle(ButtonStyle.Secondary).setDisabled(p === 0),
-    new ButtonBuilder().setCustomId(`ow_bl:${p + 1}:next`).setEmoji('▶️').setStyle(ButtonStyle.Secondary).setDisabled(p >= pages - 1),
-    new ButtonBuilder().setCustomId(`ow_bl:${pages - 1}:last`).setEmoji('⏭️').setStyle(ButtonStyle.Secondary).setDisabled(p >= pages - 1),
-  );
-  return { components: [c, row], flags: V2, allowedMentions: NOMENT };
+  const { fiche, plural } = require('./kit');
+  const pages = require('./pages');
+  const entries = Object.entries(bl()), t = pages.tranche(entries, page, PAGE);
+  return fiche({
+    title: 'Blacklist', sub: plural(entries.length, 'personne'),
+    parts: [[t.list.map(([id, e]) => `**${clean(e.tag || 'Inconnu', 40)}** \`${id}\``).join('\n') || '*personne*', pages.numero(t)].filter(Boolean).join('\n')],
+    rows: [pages.nav((p) => `ow_bl:${p}:${p < t.p ? 'prev' : 'next'}`, t)],
+  });
 }
 
 async function cmdBlacklist(message, args) {
@@ -214,7 +208,7 @@ async function cmdSystemList(message, cmd, args) {
     return reply(message, `Utilisation : \`${prefix}${cmd} <add/remove/clear/list> [@user/@role/ID]\``);
   }
   if (action === 'list') {
-    const lines = st.entries.map((e) => `• ${e.type === 'role' ? `<@&${e.id}>` : `<@${e.id}>`} (\`${e.id}\`)`);
+    const lines = st.entries.map((e) => `${e.type === 'role' ? `<@&${e.id}>` : `<@${e.id}>`} (\`${e.id}\`)`);
     return reply(message, [`**Blacklist ${label}**`, lines.join('\n') || 'Aucune entrée.']);
   }
   if (action === 'clear') {
@@ -475,51 +469,38 @@ async function cmdPermDesac(message, args) {
 async function cmdSettings(message) {
   const g = message.guild.id;
   const gc = globalcfg.get();
-  const d = defaultsState(g);
+  const df = defaultsState(g);
   const cd = cooldownState(g);
-  const code = (v) => `\`${v}\``;
-  const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## ⚙️ Paramètres généraux'))
-    .addTextDisplayComponents(td([
-      `**Prefix :** ${code(guildPrefix(g))}`,
-      `**Couleur :** ${code(colorLabel(accentFor(g)))}`,
-      `**Commandes publiques :** ${code('Activé')}`,
-    ].join('\n')))
-    .addTextDisplayComponents(td('## ⚙️ Paramètres Help & Navigation'))
-    .addTextDisplayComponents(td([
-      `**Help type :** ${code(gc.helpType)}`,
-      `**Page Accueil :** ${code(gc.homePage ? 'activée' : 'désactivée')}`,
-    ].join('\n')))
-    .addTextDisplayComponents(td('## ⚙️ Paramètres Modération'))
-    .addTextDisplayComponents(td([
-      `**Default Clear :** ${code(d.clear)}`,
-      `**Default Mute :** ${code(fmtDuration(d.mute))}`,
-      `**Ban Clear :** ${code(`${d.ban}s`)}`,
-      `**Cooldown Global :** ${code(cd.enabled ? `${cd.seconds}s` : 'off')}`,
-    ].join('\n')));
-  return message.channel.send({ components: [c], flags: V2, allowedMentions: NOMENT });
+  const me = message.client?.user;
+  return message.channel.send(require('./kit').fiche({
+    title: 'Réglages du bot', side: me?.displayAvatarURL?.({ size: 256 }),
+    parts: [
+      `**Serveur**\n**Préfixe :** \`${guildPrefix(g)}\`\n**Couleur :** ${colorLabel(accentFor(g))}\n-# \`+prefix\` et \`+color\``,
+      `**Aide**\n**Thèmes :** ${gc.helpType === 'menu' ? 'dans un menu' : 'avec des boutons'}\n**Page d’accueil :** ${gc.homePage ? 'activée' : 'désactivée'}\n-# \`+helptype\``,
+      `**Modération**\n**Messages effacés par +clear :** ${df.clear}\n**Durée d’un mute :** ${fmtDuration(df.mute)}\n**Messages effacés au ban :** ${df.ban ? `les ${fmtDuration(df.ban * 1000)} d’avant` : 'aucun'}\n**Délai entre deux commandes :** ${cd.enabled ? `${cd.seconds} s` : 'désactivé'}\n-# \`+default\` et \`+cooldown\``,
+    ],
+  }));
 }
 
 // ---------- +helptype ----------
 function renderHelpType() {
   const gc = globalcfg.get();
-  const c = panel('Configuration du help', [
-    `**Type :** ${gc.helpType === 'menu' ? 'menu déroulant' : 'boutons'}`,
-    `**Page Accueil :** ${gc.homePage ? 'activée' : 'désactivée'}`,
-  ]);
-  c.addActionRowComponents(new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('ow_ht:type').setLabel(`Type : ${gc.helpType === 'menu' ? 'menu' : 'boutons'}`).setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId('ow_ht:home').setLabel(`Page Accueil : ${gc.homePage ? 'activée' : 'désactivée'}`).setStyle(ButtonStyle.Secondary),
-  ));
-  return { components: [c], flags: V2 };
+  const { fiche, menu, btn } = require('./kit');
+  return fiche({
+    title: 'Réglages de l’aide',
+    parts: [
+      { text: '**Comment changer de thème dans +help**', rows: [menu('ow_ht:type', 'Choisis un menu ou des boutons',
+        [['menu', 'Avec un menu', 'Les thèmes dans une liste à dérouler'], ['bouton', 'Avec des boutons', 'Un bouton par thème']], gc.helpType === 'menu' ? 'menu' : 'bouton')] },
+      { text: `**Page d’accueil :** ${gc.homePage ? 'activée' : 'désactivée'}\n-# Désactivée, +help montre directement le premier thème.`,
+        side: btn('ow_ht:home', gc.homePage ? 'Désactiver' : 'Activer') },
+    ],
+  });
 }
 
 // ---------- Statuts ----------
 const TYPES = { Playing: ActivityType.Playing, Streaming: ActivityType.Streaming, Listening: ActivityType.Listening, Watching: ActivityType.Watching, Competing: ActivityType.Competing };
-const TYPE_LABEL = { Playing: 'En jeu', Streaming: 'En stream', Listening: 'En écoute', Watching: 'Regarde', Competing: 'En compétition' };
-const PRESENCE_LABEL = { online: 'En ligne', idle: 'Inactif', dnd: 'Ne pas déranger', invisible: 'Hors ligne' };
-const PRESENCE_EMOJI = { online: '🟢', idle: '🟡', dnd: '🔴', invisible: '⚫' };
-const TYPE_EMOJI = { Playing: '🎮', Streaming: '🟣', Listening: '🎧', Watching: '👀', Competing: '🏆' };
+const TYPE_LABEL = { Playing: 'Joue à', Streaming: 'En stream', Listening: 'Écoute', Watching: 'Regarde', Competing: 'En compétition' };
+const PRESENCE_LABEL = { online: 'En ligne', idle: 'Inactif', dnd: 'Ne pas déranger', invisible: 'Invisible' };
 
 function applyStatus(client) {
   const s = globalcfg.get().status;
@@ -637,35 +618,32 @@ async function cmdSet(message, args) {
 function renderBotConfig(client) {
   const gc = globalcfg.get();
   const s = gc.status;
-  const name = client.user.username;
-  const bio = client.application?.description || 'Aucune biographie configurée';
-  const round = (id, emoji, locked = false) => new ButtonBuilder().setCustomId(id).setEmoji(emoji).setStyle(ButtonStyle.Secondary).setDisabled(locked);
-  const sectionBtn = (title, value, button) => new SectionBuilder()
-    .addTextDisplayComponents(td(`**${title}**\n${value}`)).setButtonAccessory(button);
-
-  const head = new SectionBuilder()
-    .addTextDisplayComponents(td(`## ${name} - Profile Builder`))
-    .addTextDisplayComponents(td('Configurez rapidement le profil, le statut et l\'activité du bot.'))
-    .addTextDisplayComponents(td(`-# Pour configurer un profil pour un serveur précis, utilisez la commande \`${globalPrefix()}set\``))
-    .setThumbnailAccessory(new ThumbnailBuilder().setURL(client.user.displayAvatarURL({ extension: 'png', size: 256 })));
+  const btn = (id, label) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(ButtonStyle.Secondary);
+  const side = (text, button) => new SectionBuilder().addTextDisplayComponents(td(text)).setButtonAccessory(button);
+  const choice = (id, placeholder, labels, current) => new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(id).setPlaceholder(placeholder)
+    .addOptions(Object.entries(labels).map(([value, label]) => ({ value, label, default: value === current }))));
+  const bio = client.application?.description;
 
   const c = new ContainerBuilder()
-    .addSectionComponents(head)
+    .addSectionComponents(new SectionBuilder()
+      .addTextDisplayComponents(td(`## Profil du bot\n-# Sur un seul serveur : commande \`${globalPrefix()}set\`.`))
+      .setThumbnailAccessory(new ThumbnailBuilder().setURL(client.user.displayAvatarURL({ extension: 'png', size: 256 }))))
     .addSeparatorComponents(sep())
-    .addSectionComponents(sectionBtn('Biographie', bio.slice(0, 300), round('ow_bc:bio', '✏️')))
-    .addSectionComponents(sectionBtn('Présence', PRESENCE_LABEL[s.presence], round('ow_bc:presence', PRESENCE_EMOJI[s.presence], true)))
-    .addSectionComponents(sectionBtn("Type d'activité", s.custom ? 'Statut personnalisé' : TYPE_LABEL[s.type], round('ow_bc:type', TYPE_EMOJI[s.type] || '🎮', true)))
-    .addSectionComponents(sectionBtn('Rotation automatique', gc.rotation ? 'Activée' : 'Désactivée', round('ow_bc:rotation', gc.rotation ? '✅' : '❌')))
+    .addSectionComponents(side(`**Nom**\n${client.user.username}`, btn('ow_bc:name', 'Modifier')))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(`**Texte configuré**\n${s.text || 'Aucun texte'}`))
+    .addTextDisplayComponents(td('**Photo et bannière**'))
+    .addActionRowComponents(new ActionRowBuilder().addComponents(btn('ow_bc:avatar', 'Changer la photo'), btn('ow_bc:banner', 'Changer la bannière')))
     .addSeparatorComponents(sep())
-    .addActionRowComponents(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('ow_bc:name').setLabel('Modifier le nom').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('ow_bc:avatar').setLabel("Modifier l'avatar").setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('ow_bc:banner').setLabel('Modifier la bannière').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('ow_bc:status').setLabel('Modifier le statut').setStyle(ButtonStyle.Secondary),
-    ));
-  return { components: [c], flags: V2, allowedMentions: NOMENT };
+    .addSectionComponents(side(`**Biographie**\n${bio ? bio.slice(0, 300) : '*à remplir*'}`, btn('ow_bc:bio', 'Modifier')))
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td('**Présence**'))
+    .addActionRowComponents(choice('ow_bc:presence', 'Choisis la présence', PRESENCE_LABEL, s.presence))
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td('**Activité**'))
+    .addActionRowComponents(choice('ow_bc:type', 'Choisis l’activité', TYPE_LABEL, s.custom ? null : s.type))
+    .addSectionComponents(side(`**Texte :** ${s.text || '*à remplir*'}`, btn('ow_bc:status', 'Modifier')))
+    .addSectionComponents(side(`**Rotation :** ${gc.rotation ? 'activée' : 'désactivée'}\n-# L’activité change toute seule toutes les 30 secondes.`, btn('ow_bc:rotation', gc.rotation ? 'Désactiver' : 'Activer')));
+  return { components: [c], flags: V2, allowedMentions: { parse: [] } };
 }
 
 const shortInput = (id, required, extra = {}) => {
@@ -692,17 +670,9 @@ function botConfigModal(kind, client) {
     case 'banner':
       return m('ow_bcm:banner', 'Profile builder').addLabelComponents(
         lbl('Nouvelle bannière').setFileUploadComponent(new FileUploadBuilder().setCustomId('file').setMinValues(1).setMaxValues(1).setRequired(true)));
-    case 'status': {
-      const s = globalcfg.get().status;
-      const opt = (v, l, cur) => new StringSelectMenuOptionBuilder().setValue(v).setLabel(l).setDefault(cur === v);
+    case 'status':
       return m('ow_bcm:status', 'Profil du bot').addLabelComponents(
-        lbl('Type de statut').setStringSelectMenuComponent(new StringSelectMenuBuilder().setCustomId('presence').setPlaceholder('Choisissez le statut')
-          .addOptions(...Object.entries(PRESENCE_LABEL).map(([v, l]) => opt(v, l, s.presence)))),
-        lbl("Type d'activité").setStringSelectMenuComponent(new StringSelectMenuBuilder().setCustomId('type').setPlaceholder("Choisissez l'activité")
-          .addOptions(...Object.entries(TYPE_LABEL).map(([v, l]) => opt(v, l, s.type)))),
-        lbl('Texte du statut').setTextInputComponent(shortInput('text', false, { max: 128, placeholder: 'Exemple : +help', value: s.text })),
-      );
-    }
+        lbl('Texte de l’activité').setTextInputComponent(shortInput('text', false, { max: 128, placeholder: 'Exemple : +help', value: globalcfg.get().status.text })));
   }
   return null;
 }
@@ -712,15 +682,10 @@ async function onBotConfig(interaction) {
   const action = interaction.customId.split(':')[1];
   const gc = globalcfg.get();
   const s = gc.status;
-  if (action === 'presence') {
-    const order = Object.keys(PRESENCE_LABEL);
-    s.presence = order[(order.indexOf(s.presence) + 1) % order.length];
-    globalcfg.save(); applyStatus(client);
-    return interaction.update(renderBotConfig(client));
-  }
-  if (action === 'type') {
-    const order = Object.keys(TYPE_LABEL);
-    s.type = order[(order.indexOf(s.type) + 1) % order.length]; s.custom = false;
+  if (action === 'presence' || action === 'type') {
+    const value = interaction.values?.[0];
+    if (action === 'presence' && PRESENCE_LABEL[value]) s.presence = value;
+    if (action === 'type' && TYPE_LABEL[value]) { s.type = value; s.custom = false; }
     globalcfg.save(); applyStatus(client);
     return interaction.update(renderBotConfig(client));
   }
@@ -747,8 +712,6 @@ async function onBotConfigModal(interaction) {
       if (kind === 'avatar') await client.user.setAvatar(file.url); else await client.user.setBanner(file.url);
     } else if (kind === 'status') {
       const s = globalcfg.get().status;
-      s.presence = f.getStringSelectValues('presence')[0] || s.presence;
-      s.type = f.getStringSelectValues('type')[0] || s.type;
       s.text = f.getTextInputValue('text').trim();
       s.custom = false;
       globalcfg.save(); applyStatus(client);
@@ -769,15 +732,15 @@ function renderServerList(client, query = '') {
   const guilds = query ? all.filter((g) => g.name.toLowerCase().includes(query.toLowerCase())) : all;
   const shown = guilds.slice(0, 25);
   const head = new SectionBuilder()
-    .addTextDisplayComponents(td(`## 📋 Liste des serveurs (${all.length})`))
-    .setButtonAccessory(new ButtonBuilder().setCustomId(`ow_sl:search:${query}`.slice(0, 100)).setEmoji('🔍').setStyle(ButtonStyle.Secondary));
-  const lines = shown.map((g) => `**${g.name}** (${g.memberCount}) · (\`${g.id}\`)`).join('\n') || 'Aucun serveur.';
+    .addTextDisplayComponents(td(`## Serveurs du bot (${all.length})${query ? `\n-# Recherche : ${clean(query, 60)}` : ''}`))
+    .setButtonAccessory(new ButtonBuilder().setCustomId(`ow_sl:search:${query}`.slice(0, 100)).setLabel('Rechercher').setStyle(ButtonStyle.Secondary));
+  const lines = shown.map((g) => `**${clean(g.name, 100)}** ${g.memberCount} membre${g.memberCount > 1 ? 's' : ''}`).join('\n') || '*aucun serveur*';
   const c = new ContainerBuilder()
     .addSectionComponents(head)
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(lines + (guilds.length > 25 ? `\n-# ${guilds.length - 25} autre(s) serveur(s) non affiché(s), utilise la recherche.` : '')));
+    .addTextDisplayComponents(td(lines + (guilds.length > 25 ? `\n-# Les 25 plus gros, sur ${guilds.length}. Le bouton « Rechercher » trouve les autres.` : '')));
   if (shown.length) {
-    const options = (id) => shown.map((g) => new StringSelectMenuOptionBuilder().setLabel(g.name.slice(0, 100)).setValue(g.id).setDescription(`${g.memberCount} membres`));
+    const options = (id) => shown.map((g) => new StringSelectMenuOptionBuilder().setLabel(g.name.slice(0, 100)).setValue(g.id).setDescription(`${g.memberCount} membre${g.memberCount > 1 ? 's' : ''}, ${g.id}`));
     c.addActionRowComponents(new ActionRowBuilder().addComponents(
       new StringSelectMenuBuilder().setCustomId('ow_sl:join').setPlaceholder('Rejoindre un serveur').addOptions(options())));
     c.addActionRowComponents(new ActionRowBuilder().addComponents(
@@ -785,9 +748,9 @@ function renderServerList(client, query = '') {
   }
   c.addSeparatorComponents(sep());
   c.addActionRowComponents(new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('ow_sl:refresh:').setLabel('Rafraîchir la liste des serveurs').setStyle(ButtonStyle.Secondary)));
+    new ButtonBuilder().setCustomId('ow_sl:refresh:').setLabel('Actualiser').setStyle(ButtonStyle.Secondary)));
   c.addActionRowComponents(new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(`Inviter ${client.user.username}`).setURL(inviteUrl(client))));
+    new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Inviter le bot').setURL(inviteUrl(client))));
   return { components: [c], flags: V2, allowedMentions: NOMENT };
 }
 
@@ -838,8 +801,9 @@ async function notifyNewGuild(guild) {
   if (!owner) return;
   let inviter = null;
   try {
-    const logs = await guild.fetchAuditLogs({ type: 28, limit: 1 });
-    inviter = logs.entries.first()?.executor || null;
+    // La ligne de CE bot : la dernière du journal peut concerner un autre bot.
+    const logs = await guild.fetchAuditLogs({ type: 28, limit: 10 });
+    inviter = logs.entries.find((e) => e.targetId === client.user.id)?.executor || null;
   } catch {}
   const members = guild.members.cache.size ? guild.members.cache : null;
   const bots = members ? members.filter((m) => m.user.bot).size : 0;
@@ -850,7 +814,7 @@ async function notifyNewGuild(guild) {
 
   const head = new SectionBuilder()
     .addTextDisplayComponents(td('## Nouveau serveur'))
-    .addTextDisplayComponents(td(`> \`${inviter?.username || 'Quelqu\'un'}\` vient de m'inviter sur un nouveau serveur`));
+    .addTextDisplayComponents(td(`${inviter ? `**${clean(inviter.username, 40)}**` : 'Quelqu’un'} vient de m’ajouter sur un serveur.`));
   if (icon) head.setThumbnailAccessory(new ThumbnailBuilder().setURL(icon));
   else head.setButtonAccessory(new ButtonBuilder().setCustomId('ow_noicon').setLabel("Pas d'icône").setStyle(ButtonStyle.Secondary).setDisabled(true));
 
@@ -858,12 +822,12 @@ async function notifyNewGuild(guild) {
     .addSectionComponents(head)
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td([
-      `• **Nom :** ${guild.name} (\`${guild.id}\`)`,
-      `• **Propriétaire :** ${guildOwner ? `<@${guildOwner.id}> (\`${guildOwner.id}\`)` : `\`${guild.ownerId}\``}`,
-      `• **Membres :** ${total} (\`${Math.max(total - bots, 0)}\` humains & \`${bots}\` bots)`,
+      `**Nom :** ${guild.name} (\`${guild.id}\`)`,
+      `**Propriétaire :** ${guildOwner ? `<@${guildOwner.id}> (\`${guildOwner.id}\`)` : `\`${guild.ownerId}\``}`,
+      `**Membres :** ${total} (${Math.max(total - bots, 0)} humains, ${bots} bots)`,
     ].join('\n')))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(`-# Je possède maintenant ${client.guilds.cache.size} serveurs & ${users} utilisateurs !`));
+    .addTextDisplayComponents(td(`-# Je suis maintenant sur ${client.guilds.cache.size} serveurs, ${users} membres en tout.`));
 
   const buttons = [];
   const url = await createInvite(guild);
@@ -907,7 +871,9 @@ async function run(message, cmd, args) {
 
 async function onInteraction(interaction) {
   const id = interaction.customId;
-  if (!isServerAdmin(interaction.member, interaction.user.id)) return interaction.reply(ephemeral("Tu n'as pas la permission d'utiliser ceci."));
+  // Les boutons reçus en MP à l’arrivée sur un serveur : hors serveur, personne n’est « administrateur ».
+  const dm = !interaction.guild && (owners.isOwner(interaction.user.id) || buyers.isBuyer(interaction.user.id));
+  if (!dm && !isServerAdmin(interaction.member, interaction.user.id)) return interaction.reply(ephemeral("Tu n'as pas la permission d'utiliser ceci."));
   try {
     if (id.startsWith('ow_bl:')) return interaction.update(blacklistPage(Number(id.split(':')[1]) || 0));
     if (id.startsWith('ow_bcm:')) return await onBotConfigModal(interaction);
@@ -924,7 +890,8 @@ async function onInteraction(interaction) {
     }
     if (id === 'ow_ht:type') {
       const gc = globalcfg.get();
-      gc.helpType = gc.helpType === 'menu' ? 'bouton' : 'menu';
+      // Un ancien panneau n’a qu’un bouton : il passe à l’autre choix.
+      gc.helpType = interaction.values?.[0] || (gc.helpType === 'menu' ? 'bouton' : 'menu');
       globalcfg.save();
       return interaction.update(renderHelpType());
     }

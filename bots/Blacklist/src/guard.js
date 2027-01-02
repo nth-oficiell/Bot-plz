@@ -10,9 +10,10 @@ async function guard(client, member, where) {
   const kick = conf.action === 'kick';
   if (conf.dm) await member.send(card({ title: `${kick ? 'Expulsion' : 'Bannissement'} de ${member.guild.name}`, body: conf.dmText || `**Raison :** ${String(entry.reason).slice(0, 500)}` })).catch(() => {});
   let result = kick ? 'Expulsé' : 'Banni';
+  const reason = String(entry.reason).slice(0, 500); // les anciennes entrées peuvent être trop longues pour Discord
   try {
-    if (kick) await member.kick(entry.reason);
-    else await member.ban({ reason: entry.reason, ...(conf.days ? { deleteMessageSeconds: Math.min(7, conf.days) * 86400 } : {}) });
+    if (kick) await member.kick(reason);
+    else await member.ban({ reason, ...(conf.days ? { deleteMessageSeconds: Math.min(7, conf.days) * 86400 } : {}) });
   } catch (e) {
     result = `Sanction impossible (${e.message})`;
     console.error('[blacklist] sanction impossible :', e.message);

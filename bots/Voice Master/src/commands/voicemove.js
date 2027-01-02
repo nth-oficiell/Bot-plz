@@ -24,8 +24,8 @@ module.exports = {
         const channel = mentioned[0] || (arg1 ? (message.guild.channels.cache.get(arg1) || await message.guild.channels.fetch(arg1).catch(() => null)) : null);
         const channel2 = mentioned[1] || (arg2 ? (message.guild.channels.cache.get(arg2) || await message.guild.channels.fetch(arg2).catch(() => null)) : null);
 
-        if (!channel || !channelType.includes(channel.type)) return message.channel.send(msg(fail("Veuillez mentionner un salon vocal valide")));
-        if (!channel2 || !channelType.includes(channel2.type)) return message.channel.send(msg(fail("Veuillez mentionner un autre salon vocal valide")));
+        if (!channel || !channelType.includes(channel.type)) return message.channel.send(msg(fail("Indique un salon vocal.")));
+        if (!channel2 || !channelType.includes(channel2.type)) return message.channel.send(msg(fail("Indique le salon vocal d’arrivée.")));
         if (channel.members.filter(m => !m.user?.bot).size === 0) return message.channel.send(msg(fail("Il n'y a aucun membre dans ce salon vocal")));
 
         const i = await run(channel, channel2);
@@ -35,8 +35,8 @@ module.exports = {
         const channel = interaction.options.getChannel('salon');
         const channel2 = interaction.options.getChannel('salon2');
 
-        if (!channel || !channelType.includes(channel.type)) return interaction.reply(msg(fail("Veuillez mentionner un salon vocal valide"), { ephemeral: true }));
-        if (!channel2 || !channelType.includes(channel2.type)) return interaction.reply(msg(fail("Veuillez mentionner un autre salon vocal valide"), { ephemeral: true }));
+        if (!channel || !channelType.includes(channel.type)) return interaction.reply(msg(fail("Indique un salon vocal."), { ephemeral: true }));
+        if (!channel2 || !channelType.includes(channel2.type)) return interaction.reply(msg(fail("Indique le salon vocal d’arrivée."), { ephemeral: true }));
         if (channel.members.filter(m => !m.user?.bot).size === 0) return interaction.reply(msg(fail("Il n'y a aucun membre dans ce salon vocal"), { ephemeral: true }));
 
         await interaction.deferReply({ flags: 64 });

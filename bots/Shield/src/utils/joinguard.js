@@ -82,7 +82,7 @@ async function onJoin(member) {
     const ageDays = (now - (member.user.createdTimestamp || now)) / 86400000;
     if (ageDays < cfg.minAgeDays) {
       // Le message privé part avant : une fois expulsé, le membre ne peut plus le recevoir.
-      await member.send?.({ content: `Ton compte Discord est trop récent pour rejoindre **${member.guild.name}** : il faut ${cfg.minAgeDays} jours. Reviens plus tard.` }).catch(() => {});
+      await member.send?.(require('./kit').note(`Ton compte Discord est trop récent pour rejoindre **${member.guild.name}** : il faut ${cfg.minAgeDays} jours. Reviens plus tard.`)).catch(() => {});
       if (!await act(member, cfg, `compte créé il y a moins de ${cfg.minAgeDays} jour(s)`)) return;
       await sendLog(member.guild, {
         title: 'Compte trop récent',

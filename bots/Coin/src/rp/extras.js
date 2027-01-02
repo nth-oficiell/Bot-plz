@@ -1,4 +1,4 @@
-const { view, send, whisper, button, row, rand, stamp, amountOf, listen, ButtonStyle } = require('./ui');
+const { view, send, whisper, button, row, rand, stamp, amountOf, listen, ButtonStyle, nf } = require('./ui');
 const { account, lock, save } = require('./store');
 
 const MIN = 60000;
@@ -29,7 +29,7 @@ function heist(key, title, minutes, chance, min, max) {
     if (Math.random() < chance) {
       const n = rand(min, max);
       a.wallet += n;
-      text = `Coup réussi : **+${n}** coins.`;
+      text = `Coup réussi : **+${nf(n)}** coins.`;
     } else {
       a.jail = Date.now() + 15 * MIN;
       text = `Tu te fais arrêter. Sortie ${stamp(a.jail)}.`;
@@ -49,11 +49,11 @@ function arnaque(ctx) {
   if (Math.random() < 0.4) {
     const n = rand(1, Math.floor(v.wallet * 0.15));
     v.wallet -= n; a.wallet += n;
-    text = `Il tombe dans le piège : **+${n}** coins.`;
+    text = `Il tombe dans le piège : **+${nf(n)}** coins.`;
   } else {
     const n = Math.min(a.wallet, 150);
     a.wallet -= n;
-    text = `Arnaque repérée : **-${n}** coins d'amende.`;
+    text = `Arnaque repérée : **-${nf(n)}** coins d'amende.`;
   }
   save(ctx.client);
   return send(ctx.message, 'Arnaque', text);
@@ -78,7 +78,7 @@ function slut(ctx) {
   const n = win ? rand(100, 400) : Math.min(a.wallet, rand(50, 200));
   a.wallet += win ? n : -n;
   save(ctx.client);
-  return send(ctx.message, 'Petit boulot risqué', win ? `Tu gagnes **${n}** coins.` : `Amende : **-${n}** coins.`);
+  return send(ctx.message, 'Petit boulot risqué', win ? `Tu gagnes **${nf(n)}** coins.` : `Amende : **-${nf(n)}** coins.`);
 }
 
 // Trois cartes, une gagnante : mise triplée.
@@ -89,14 +89,14 @@ function gift(ctx) {
   if (l.error) return err(ctx, l.error);
   const good = rand(0, 2);
   const cards = row(...[0, 1, 2].map(i => button(`gift_${i}`, `Carte ${i + 1}`)));
-  return ctx.message.reply(view('Trois cartes', `Mise : **${bet}** coins. Choisis une carte.`, [cards])).then(msg => {
+  return ctx.message.reply(view('Trois cartes', `Mise : **${nf(bet)}** coins. Choisis une carte.`, [cards])).then(msg => {
     let done = false;
     listen(msg, 30000, async (i, c) => {
       if (i.user.id !== ctx.me) return whisper(i, 'Refusé', "Ce n'est pas ta partie.");
       done = true; c.stop();
       const win = i.customId === `gift_${good}`;
       l.settle({ [ctx.me]: win ? bet * 3 : 0 });
-      await i.update(view('Trois cartes', win ? `Gagné : **+${bet * 2}** coins.` : `Perdu : la bonne carte était la ${good + 1}.`, []));
+      await i.update(view('Trois cartes', win ? `Gagné : **+${nf(bet * 2)}** coins.` : `Perdu : la bonne carte était la ${good + 1}.`, []));
     }, async () => {
       if (done) return;
       l.settle({ [ctx.me]: bet });
@@ -111,7 +111,7 @@ function drop(ctx) {
   if (n <= 0) return err(ctx, `\`${ctx.p}drop montant\``);
   const l = lock(ctx.client, ctx.gid, [ctx.me], n);
   if (l.error) return err(ctx, l.error);
-  return ctx.message.reply(view('Drop', `**${n}** coins à récupérer !`, [row(button('drop_take', 'Récupérer', ButtonStyle.Success))])).then(msg => {
+  return ctx.message.reply(view('Drop', `**${nf(n)}** coins à récupérer !`, [row(button('drop_take', 'Récupérer', ButtonStyle.Success))])).then(msg => {
     let done = false;
     listen(msg, 60000, async (i, c) => {
       if (done) return;
@@ -119,7 +119,7 @@ function drop(ctx) {
       l.settle({});
       account(ctx.client, ctx.gid, i.user.id).wallet += n;
       save(ctx.client);
-      await i.update(view('Drop', `<@${i.user.id}> rafle **${n}** coins.`, []));
+      await i.update(view('Drop', `<@${i.user.id}> rafle **${nf(n)}** coins.`, []));
     }, async () => {
       if (done) return;
       l.settle({ [ctx.me]: n });
@@ -142,7 +142,7 @@ function livret(ctx) {
     if (action === 'dep') { a.wallet -= n; a.livret += n; a.livretAt = Date.now(); } else { a.livret -= n; a.wallet += n; }
   }
   save(ctx.client);
-  return send(ctx.message, 'Livret', `Solde : **${a.livret}** coins (+2 % par jour)\n\`${ctx.p}livret dep|with montant|all\``);
+  return send(ctx.message, 'Livret', `Solde : **${nf(a.livret)}** coins (+2 % par jour)\n\`${ctx.p}livret dep|with montant|all\``);
 }
 
 function cooldown(ctx) {

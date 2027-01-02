@@ -57,7 +57,7 @@ function voiceState(name, description, apply, doneText, mutes) {
       if (!member.voice.channelId) return fail(i, "Ce membre n'est pas dans un salon vocal.");
       const reason = reasonOf(i);
       await apply(member, `${i.user.tag} : ${reason}`);
-      await member.user.send(`${doneText.dm} sur **${i.guild.name}**${doneText.reason ? `, raison : **${reason}**` : ''}.`).catch(() => {});
+      await member.user.send(require('../kit').note(`${doneText.dm} sur **${i.guild.name}**${doneText.reason ? `, raison : **${reason}**` : ''}.`)).catch(() => {});
       await say(i, `${member} ${doneText.chat}`);
       await logs.record(i.guild, { type: name, userId: member.id, moderatorId: i.user.id, reason });
     }
@@ -414,7 +414,7 @@ defs.pv = {
     const action = i.options.getString('action');
     const value = (i.options.getString('valeur') || '').trim();
     const channel = tempvoice.ownedChannel(i.guild, i.member);
-    if (!channel) return fail(i, 'Vous devez être dans votre propre salon vocal temporaire pour utiliser cette commande');
+    if (!channel) return fail(i, 'Va dans ton salon vocal temporaire pour utiliser cette commande.');
     const owner = i.member;
     const text = await tempvoice.perform(i.guild, channel, owner, action, value);
     if (action === 'close') return;

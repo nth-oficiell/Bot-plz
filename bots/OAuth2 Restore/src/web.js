@@ -85,7 +85,7 @@ async function logVerified(client, user) {
 
 async function handleCallback(cfg, appId, req, res, url, client) {
   if (url.searchParams.get('error')) {
-    return sendPage(res, 400, 'Autorisation refusee', "Tu n'as pas autorise le bot. Tu peux relancer /verify quand tu veux.");
+    return sendPage(res, 400, 'Autorisation refusée', "Tu n'as pas autorisé le bot. Tu peux relancer /verify quand tu veux.");
   }
   if (relayUrl(cfg)) {
     const state = decodeState(url.searchParams.get('state'));
@@ -103,7 +103,7 @@ async function handleCallback(cfg, appId, req, res, url, client) {
   }, appId);
   if (status !== 200 || !tok.access_token) {
     console.warn('[oauth2-restore] echange OAuth2 refuse :', tok.error || status);
-    return sendPage(res, 400, 'Erreur', "Autorisation refusee ou invalide. Verifiez clientSecret et l'URL de redirection dans config.js et dans le Developer Portal.");
+    return sendPage(res, 400, 'Erreur', "Autorisation refusée ou invalide. Le propriétaire du bot doit vérifier clientSecret et l'URL de redirection dans config.js et dans le Developer Portal.");
   }
   const userRes = await fetch(`${API}/users/@me`, {
     headers: { Authorization: `Bearer ${tok.access_token}` },
@@ -116,14 +116,14 @@ async function handleCallback(cfg, appId, req, res, url, client) {
   if (client && hasRole(client, cfg)) {
     try {
       const role = await giveVerifyRoleAll(client, cfg, user.id);
-      if (role.given > 0) roleNote = " Le role de verification t'a ete attribue.";
-      else if (role.already > 0) roleNote = ' Tu as deja le role de verification.';
+      if (role.given > 0) roleNote = " Le rôle de vérification t'a été donné.";
+      else if (role.already > 0) roleNote = ' Tu as déjà le rôle de vérification.';
       else if (role.failed > 0) console.warn('[oauth2-restore] role de verification non attribue :', JSON.stringify(role.results.map(r => ({ guildId: r.guildId, reason: r.reason }))));
     } catch (e) {
       console.warn('[oauth2-restore] role de verification :', e.message);
     }
   }
-  return sendPage(res, 200, 'Merci !', `Le compte ${user.username} est sauvegarde. Tu pourras etre rajoute automatiquement au serveur.${roleNote} Tu peux fermer cette page.`);
+  return sendPage(res, 200, 'Merci !', `Le compte ${user.username} est sauvegardé. Tu pourras être rajouté automatiquement au serveur.${roleNote} Tu peux fermer cette page.`);
 }
 
 function closeServer(server) {

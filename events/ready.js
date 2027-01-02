@@ -106,7 +106,7 @@ module.exports = {
           await u.send(v2([
             text('## Abonnement expiré'),
             sep(),
-            text(`Votre bot n°${s.id} (**${s.product}**) a expiré. Utilisez \`/renewbot\` pour le renouveler.`)
+            text(`Ton bot n°${s.id} (**${s.product}**) a expiré. Utilise \`/renewbot\` pour le renouveler.`)
           ]));
         } catch {}
       }
@@ -117,10 +117,10 @@ module.exports = {
         let remind = null;
         if (left <= 7 * day && left > day && !s.reminded3) {
           s.reminded3 = true;
-          remind = `Votre bot n°${s.id} (**${s.product}**) expire dans moins de 7 jours (<t:${Math.floor(s.expiresAt / 1000)}:R>). Pensez à le renouveler avec \`/renewbot\`.`;
+          remind = `Ton bot n°${s.id} (**${s.product}**) expire dans moins de 7 jours (<t:${Math.floor(s.expiresAt / 1000)}:R>). Pense à le renouveler avec \`/renewbot\`.`;
         } else if (left <= day && !s.reminded1) {
           s.reminded1 = true;
-          remind = `Votre bot n°${s.id} (**${s.product}**) expire dans moins de 24 heures (<t:${Math.floor(s.expiresAt / 1000)}:R>). Renouvelez-le avec \`/renewbot\` pour éviter l'arrêt.`;
+          remind = `Ton bot n°${s.id} (**${s.product}**) expire dans moins de 24 heures (<t:${Math.floor(s.expiresAt / 1000)}:R>). Renouvelle-le avec \`/renewbot\` pour éviter l'arrêt.`;
         }
         if (!remind) continue;
         save();

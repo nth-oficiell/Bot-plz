@@ -1,5 +1,5 @@
 const { StringSelectMenuBuilder } = require('discord.js');
-const { shop, view, send, whisper, button, row, rand, stamp, amountOf, listen, ButtonStyle } = require('./ui');
+const { shop, view, send, whisper, button, row, rand, stamp, amountOf, listen, ButtonStyle, nf } = require('./ui');
 const { account, save } = require('./store');
 
 const R = shop.team;
@@ -25,7 +25,7 @@ const fail = (ctx, body) => send(ctx.message, 'Erreur', body);
 const card = t => [
   `ID : \`${t.id}\` | Chef : <@${t.owner}>`,
   `Membres : ${t.members.map(id => `<@${id}>`).join(', ')}`,
-  `Coffre : **${t.coins}** coins | Réputation : **${t.rep}** | Cadenas : **${t.locks}**`,
+  `Coffre : **${nf(t.coins)}** coins | Réputation : **${t.rep}** | Cadenas : **${t.locks}**`,
   `Troupes : **${t.army}** | Blessés : **${t.wounded}** | Camp niveau **${t.level}**`
 ].join('\n');
 
@@ -39,7 +39,7 @@ function team(ctx) {
     if (mine) return fail(ctx, 'Tu as déjà une team.');
     if (name.length < 2 || name.length > 24 || /[<@`*_\n]/.test(name)) return fail(ctx, 'Nom invalide (2 à 24 caractères simples).');
     if (Object.values(all(client, gid)).some(t => t.name.toLowerCase() === name.toLowerCase())) return fail(ctx, 'Ce nom est pris.');
-    if (a.wallet < R.creation) return fail(ctx, `Il te faut **${R.creation}** coins.`);
+    if (a.wallet < R.creation) return fail(ctx, `Il te faut **${nf(R.creation)}** coins.`);
     let id;
     do id = String(rand(1000, 9999)); while (all(client, gid)[id]);
     a.wallet -= R.creation;
@@ -81,11 +81,11 @@ function team(ctx) {
     a.wallet -= n;
     mine.coins += n;
     save(client);
-    return send(ctx.message, 'Team', `Coffre : **${mine.coins}** coins.`);
+    return send(ctx.message, 'Team', `Coffre : **${nf(mine.coins)}** coins.`);
   }
   if (sub === 'rep') {
     if (mine.owner !== me) return fail(ctx, 'Seul le chef peut le faire.');
-    if (mine.coins < R.prixRep) return fail(ctx, `Il faut **${R.prixRep}** coins dans le coffre.`);
+    if (mine.coins < R.prixRep) return fail(ctx, `Il faut **${nf(R.prixRep)}** coins dans le coffre.`);
     mine.coins -= R.prixRep;
     mine.rep++;
     save(client);
@@ -127,10 +127,10 @@ async function tarmy(ctx) {
     let rows = [];
     if (t.job) rows = [row(button('refresh', `${names[t.job.type]} en cours (actualiser)`))];
     else if (t.owner === ctx.me) rows = [row(new StringSelectMenuBuilder().setCustomId('army').setPlaceholder("Gérer l'armée").addOptions(
-      { label: 'Former des troupes', value: 'form', description: `${R.troupes * t.level} troupes pour ${R.prixFormation * t.level} coins` },
-      { label: 'Améliorer le camp', value: 'upgrade', description: `Niveau ${t.level + 1} pour ${R.prixAmelioration * t.level} coins` },
+      { label: 'Former des troupes', value: 'form', description: `${R.troupes * t.level} troupes pour ${nf(R.prixFormation * t.level)} coins` },
+      { label: 'Améliorer le camp', value: 'upgrade', description: `Niveau ${t.level + 1} pour ${nf(R.prixAmelioration * t.level)} coins` },
       { label: 'Soigner les blessés', value: 'heal', description: `${t.wounded} troupes` }))];
-    return view(`Armée de ${t.name}`, `Troupes : **${t.army}**\nBlessés : **${t.wounded}**\nCamp : niveau **${t.level}**\nCoffre : **${t.coins}** coins` +
+    return view(`Armée de ${t.name}`, `Troupes : **${t.army}**\nBlessés : **${t.wounded}**\nCamp : niveau **${t.level}**\nCoffre : **${nf(t.coins)}** coins` +
       (t.job ? `\n${names[t.job.type]} : fin ${stamp(t.job.until)}` : ''), rows);
   };
   const msg = await ctx.message.reply(render());
@@ -142,7 +142,7 @@ async function tarmy(ctx) {
       const v = i.values[0];
       const price = v === 'form' ? R.prixFormation * t.level : v === 'upgrade' ? R.prixAmelioration * t.level : 0;
       if (v === 'heal' && !t.wounded) error = 'Aucun blessé.';
-      else if (t.coins < price) error = `Il manque **${price - t.coins}** coins dans le coffre.`;
+      else if (t.coins < price) error = `Il manque **${nf(price - t.coins)}** coins dans le coffre.`;
       else {
         t.coins -= price;
         const qty = v === 'form' ? R.troupes * t.level : v === 'heal' ? t.wounded : 0;

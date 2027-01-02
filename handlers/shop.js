@@ -40,7 +40,7 @@ module.exports = {
     if (maintenanceReply(i)) return;
     if (!S.products().length) return i.reply(v2e([text('Aucun bot disponible pour le moment.')]));
     const s = S.getS(i.user.id);
-    if (s.cart.length >= 25) return i.reply(v2e([text('Votre panier est plein.')]));
+    if (s.cart.length >= 25) return i.reply(v2e([text('Ton panier est plein.')]));
     return i.showModal(S.addModal());
   },
 
@@ -53,7 +53,7 @@ module.exports = {
     if (!(S.price(product, months) > 0)) return i.reply(v2e([text("Cette durée n'est pas vendue pour ce bot.")]));
     const s = S.getS(i.user.id);
     const ex = s.cart.find(x => x.product === product && x.months === months);
-    if (!ex && s.cart.length >= 25) return i.reply(v2e([text('Votre panier est plein.')]));
+    if (!ex && s.cart.length >= 25) return i.reply(v2e([text('Ton panier est plein.')]));
     if (ex) ex.qty += qty; else s.cart.push({ product, months, qty });
     s.touched = Date.now(); s.reminded = false;
     return i.update(v2(S.buildCart(s.cart, s.coupon)));
@@ -97,14 +97,14 @@ module.exports = {
   cart_coupon: (i, source = 'cart') => {
     const s = S.getS(i.user.id);
     const items = source === 'renew' ? (s.renew?.items || []) : s.cart;
-    if (!items.length) return i.reply(v2e([text('Ajoutez d\'abord un article avant d\'utiliser un code promo.')]));
+    if (!items.length) return i.reply(v2e([text('Ajoute d\'abord un article avant d\'utiliser un code promo.')]));
     return i.showModal(S.couponModal(source));
   },
 
   cart_coupon_modal: async (i, source = 'cart') => {
     const s = S.getS(i.user.id);
     const items = source === 'renew' ? (s.renew?.items || []) : s.cart;
-    if (!items.length) return i.reply(v2e([text('Ajoutez d\'abord un article avant d\'utiliser un code promo.')]));
+    if (!items.length) return i.reply(v2e([text('Ajoute d\'abord un article avant d\'utiliser un code promo.')]));
     const code = S.normalizeCode(i.fields.getTextInputValue('code'));
     const st = S.couponState(code);
     if (!st.ok) return i.reply(v2e([text('## Code promo invalide'), sep(), text(st.error)]));
@@ -170,15 +170,15 @@ module.exports = {
     const ok = await dm(i.client, i.user.id, v2([
       text('## Preuve de paiement'),
       sep(),
-      text(`**Commande :** \`${o.id}\`\n**Total :** \`${S.fmt(o.total)}\`\n\nEnvoyez ici, en message privé, une **capture d'écran** de la preuve de votre paiement. Elle sera transmise automatiquement à l'équipe pour validation.`)
+      text(`**Commande :** \`${o.id}\`\n**Total :** \`${S.fmt(o.total)}\`\n\nEnvoie ici, en message privé, une **capture d'écran** de la preuve de ton paiement. Elle sera transmise automatiquement à l'équipe pour validation.`)
     ]));
     return i.reply(v2e([text(ok
-      ? "Un message vient de vous être envoyé en message privé. Envoyez-y la capture d'écran de votre paiement."
-      : 'Impossible de vous écrire en message privé. Ouvrez vos messages privés puis cliquez à nouveau sur le bouton.')]));
+      ? "Un message vient de t’être envoyé en message privé. Envoies-y la capture d'écran de ton paiement."
+      : 'Impossible de t’écrire en message privé. Ouvre tes messages privés puis clique à nouveau sur le bouton.')]));
   },
 
   order_accept: async (i, id) => {
-    if (!isStaff(i)) return i.reply(v2e([text("Vous n'avez pas la permission.")]));
+    if (!isStaff(i)) return i.reply(v2e([text("Tu n'as pas la permission.")]));
     const o = findOrder(id);
     if (!o || o.status !== 'proof_sent') return i.reply(v2e([text('Commande déjà traitée.')]));
     const granted = S.grantOrder(o);
@@ -197,13 +197,13 @@ module.exports = {
     await dm(i.client, o.userId, v2([
       text('## Paiement accepté'),
       sep(),
-      text(`Votre paiement a été accepté (commande \`${o.id}\`).\n\n${lines}\n\n**Pour démarrer votre bot :** faites \`/changetoken\`, choisissez le bot non setup puis collez le token.\nRetrouvez vos bots avec \`/mybots\`.\n\n-# Conservez vos codes de récupération : ils servent à \`/recupbot\` si votre compte Discord est banni et expirent avec l'abonnement.`)
+      text(`Ton paiement a été accepté (commande \`${o.id}\`).\n\n${lines}\n\n**Pour démarrer ton bot :** fais \`/changetoken\`, choisis le bot non setup puis colle le token.\nRetrouve tes bots avec \`/mybots\`.\n\n-# Garde tes codes de récupération : ils servent à \`/recupbot\` si ton compte Discord est banni et expirent avec l'abonnement.`)
     ]));
     // Le reçu en PDF, puis les cadeaux (fidélité, parrainage) à chaque personne concernée.
     await dm(i.client, o.userId, { ...v2([text('## Ton reçu'), sep(), file(`recu-${o.id}.pdf`)]), files: [new AttachmentBuilder(rewards.receipt(o, granted), { name: `recu-${o.id}.pdf` })] });
     for (const e of extras) await dm(i.client, e.to, v2([text(e.text)]));
     if (granted.some(g => !g.renewed)) await dm(i.client, o.userId, v2([
-      text('## 🚀 Guide de démarrage'), sep(),
+      text('## Guide de démarrage'), sep(),
       text([
         '**1.** Va sur <https://discord.com/developers/applications> et clique sur **New Application**.',
         '**2.** Onglet **Bot** : clique sur **Reset Token**, puis copie le token. Ne le donne à personne.',
@@ -217,7 +217,7 @@ module.exports = {
   },
 
   order_refuse: async (i, id) => {
-    if (!isStaff(i)) return i.reply(v2e([text("Vous n'avez pas la permission.")]));
+    if (!isStaff(i)) return i.reply(v2e([text("Tu n'as pas la permission.")]));
     const o = findOrder(id);
     if (!o || o.status !== 'proof_sent') return i.reply(v2e([text('Commande déjà traitée.')]));
     o.status = 'refused';
@@ -226,7 +226,7 @@ module.exports = {
     await dm(i.client, o.userId, v2([
       text('## Paiement refusé'),
       sep(),
-      text(`Votre preuve de paiement pour la commande \`${o.id}\` a été refusée. Contactez le support ou refaites une commande.`)
+      text(`Ta preuve de paiement pour la commande \`${o.id}\` a été refusée. Contacte le support ou refais une commande.`)
     ]));
   },
 

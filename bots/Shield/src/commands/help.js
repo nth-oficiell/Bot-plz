@@ -1,5 +1,6 @@
 const { box, text, sep, header, payload, e } = require('../utils/ui');
 const { rank, RANKS } = require('../utils/perms');
+const { menu, quiet, note } = require('../utils/kit');
 const botconfig = require('../utils/botconfig');
 
 const sections = (PREFIX) => [
@@ -25,7 +26,7 @@ const sections = (PREFIX) => [
   ] },
   { icon: 'blacklist', title: 'Blacklist', desc: 'Écarter durablement un compte du serveur', cmds: [
     ['/blacklist', 'Blacklister un membre, il est banni'],
-    [`${PREFIX}unbl`, 'Retirer une blacklist que vous avez posée'],
+    [`${PREFIX}unbl`, 'Retirer une blacklist que tu as posée'],
     [`${PREFIX}blinfo`, "Détail d'une blacklist"],
     [`${PREFIX}bllist`, 'Toutes les blacklists du serveur'],
   ] },
@@ -38,27 +39,38 @@ const sections = (PREFIX) => [
   ] },
 ];
 
+// Un thème par écran ; le menu change de thème sur place.
+function page(member, client, uid, n = 0) {
+  const PREFIX = botconfig.prefix();
+  const SECTIONS = sections(PREFIX);
+  const k = SECTIONS[n] ? n : 0;
+  const theme = SECTIONS[k];
+  const total = require('./index').length;
+  const c = box();
+  header(c, `## ${e('help')}Centre d’aide\n${botconfig.botName()} protège ton serveur contre les raids, les nukes et les comptes indésirables.\n-# Préfixe ${PREFIX}, ${total} commandes, ton rang : ${RANKS[rank(member)]}`, client?.user?.displayAvatarURL?.({ size: 256 }));
+  sep(c);
+  text(c, `**${theme.title}**\n-# ${theme.desc}\n${theme.cmds.map(([name, d]) => `\`${name}\` ${d}`).join('\n')}`);
+  sep(c);
+  c.addActionRowComponents(menu(`help:page:${uid}`, 'Choisis un thème', SECTIONS.map((x, i) => [i, x.title, x.desc]), k));
+  text(c, `-# Chaque commande en / existe aussi avec le préfixe ${PREFIX}. Tes accès dépendent de ton rang et des groupes de /permission.`);
+  sep(c);
+  text(c, '-# © Glow Bots');
+  return payload(c);
+}
+
 module.exports = {
   name: 'help',
   description: "Affiche le centre d'aide",
   access: 'public',
   args: [],
-  async run(ctx) {
-    const PREFIX = botconfig.prefix();
-    const BOT_NAME = botconfig.botName();
-    const SECTIONS = sections(PREFIX);
-    const total = require('./index').length;
-    const c = box();
-    header(c, `## ${e('help')}Centre d'aide\n${BOT_NAME} protège votre serveur contre les raids, les nukes et les comptes indésirables.\n-# Préfixe ${PREFIX} · ${total} commandes · Votre rang : ${RANKS[rank(ctx.member)]}`, ctx.client?.user?.displayAvatarURL?.({ size: 256 }));
-    for (const s of SECTIONS) {
-      sep(c);
-      const lines = s.cmds.map(([n, d]) => `· **\`${n}\`**\n-# └ **${d}**`).join('\n');
-      text(c, `### ${e(s.icon)}${s.title}\n-# ${s.desc}\n${lines}`);
-    }
-    sep(c);
-    text(c, `-# Chaque commande en / existe aussi avec le préfixe ${PREFIX} · Vos accès dépendent de votre rang et des groupes de /permission.`);
-    sep(c);
-    text(c, '-# © Glow Bots');
-    return ctx.reply(payload(c));
+  page,
+  async run(ctx) { return ctx.reply(page(ctx.member, ctx.client, ctx.user.id)); },
+  handler: {
+    ns: 'help',
+    public: true,
+    async handle(i, [, uid]) {
+      if (i.user.id !== uid) return i.reply(quiet(note('Cette aide n’est pas à toi : lance la commande toi-même.')));
+      return i.update(page(i.member, i.client, uid, Number(i.values[0])));
+    },
   },
 };

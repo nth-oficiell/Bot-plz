@@ -6,7 +6,7 @@ const runner = require('../utils/runner');
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('recupbot')
-    .setDescription('Récupérer un bot sur ce compte avec votre code de récupération')
+    .setDescription('Récupérer un bot sur ce compte avec ton code de récupération')
     .addStringOption(o => o.setName('code').setDescription('Code reçu lors de l\'achat').setRequired(true)),
   execute: i => {
     const code = i.options.getString('code').trim().toUpperCase();
@@ -21,7 +21,7 @@ module.exports = {
     return i.reply(v2eph([
       text('## Bot récupéré'),
       sep(),
-      text(`Le bot **${s.name ?? 'Non setup'}** (n°${s.id}, ${s.product}) est maintenant sur ce compte. Retrouvez-le avec \`/mybots\`.\n\n**Nouveau code de récupération :** \`${s.code}\``)
+      text(`Le bot **${s.name ?? 'Non setup'}** (n°${s.id}, ${s.product}) est maintenant sur ce compte. Retrouve-le avec \`/mybots\`.\n\n**Nouveau code de récupération :** \`${s.code}\``)
     ]));
   }
 };

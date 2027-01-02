@@ -14,7 +14,7 @@ module.exports = {
       opt.setName('id').setDescription('ID de l\'utilisateur').setRequired(false)
     )
     .addStringOption(opt =>
-      opt.setName('raison').setDescription('Raison').setRequired(false)
+      opt.setName('raison').setDescription('Raison').setMaxLength(500).setRequired(false)
     ),
 
   async execute(interaction) {
@@ -23,7 +23,7 @@ module.exports = {
 
     let target = interaction.options.getUser('utilisateur');
     const idInput = interaction.options.getString('id');
-    const raison = interaction.options.getString('raison') || 'Aucune raison fournie.';
+    const raison = (interaction.options.getString('raison') || 'Aucune raison fournie.').slice(0, 500);
 
     if (!target && idInput) target = await interaction.client.users.fetch(idInput).catch(() => null);
     if (!target) return interaction.reply(error('Sélectionne un membre ou fournis un ID valide.', { ephemeral: true }));

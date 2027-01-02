@@ -140,13 +140,13 @@ function buildCart(items, coupon = null) {
   refreshConfig();
   const empty = items.length === 0;
   const lines = empty
-    ? '*Votre panier est vide !*'
+    ? '*Ton panier est vide.*'
     : items.map(i => `- **${i.product}** - ${durLabel(i.months)} : \`${fmt(lineTotal(i))}\`${i.qty > 1 ? ` *(x${i.qty})*` : ''}`).join('\n');
   const summary = empty ? null : text(priceSummary(items, coupon).text);
 
   const select = new StringSelectMenuBuilder()
     .setCustomId('cart_remove')
-    .setPlaceholder('Supprimer des articles')
+    .setPlaceholder('Quels articles retirer')
     .setDisabled(empty)
     .setMinValues(1)
     .setMaxValues(empty ? 1 : items.length)
@@ -158,18 +158,18 @@ function buildCart(items, coupon = null) {
 
   const busy = !!maintenanceInfo();
   const buttons = row(
-    new ButtonBuilder().setCustomId('cart_add').setEmoji(E.add).setStyle(ButtonStyle.Primary).setDisabled(busy),
-    new ButtonBuilder().setCustomId('cart_clear').setEmoji(E.trash).setStyle(ButtonStyle.Secondary).setDisabled(empty),
-    new ButtonBuilder().setCustomId('cart_minus').setEmoji(E.minus).setStyle(ButtonStyle.Danger).setDisabled(empty),
-    new ButtonBuilder().setCustomId('cart_checkout').setEmoji(E.cart).setStyle(ButtonStyle.Success).setDisabled(empty || busy)
+    new ButtonBuilder().setCustomId('cart_add').setLabel('Ajouter').setStyle(ButtonStyle.Secondary).setDisabled(busy),
+    new ButtonBuilder().setCustomId('cart_clear').setLabel('Vider').setStyle(ButtonStyle.Secondary).setDisabled(empty),
+    new ButtonBuilder().setCustomId('cart_minus').setLabel('Retirer un article').setStyle(ButtonStyle.Secondary).setDisabled(empty),
+    new ButtonBuilder().setCustomId('cart_checkout').setLabel('Commander').setStyle(ButtonStyle.Secondary).setDisabled(empty || busy)
   );
   const applied = !!resolveCoupon(coupon);
   const couponButtons = row(
-    new ButtonBuilder().setCustomId('cart_coupon:cart').setLabel('Code promo').setEmoji('🏷️').setStyle(ButtonStyle.Secondary).setDisabled(empty),
-    ...(applied ? [new ButtonBuilder().setCustomId('cart_coupon_clear:cart').setLabel('Retirer le code').setEmoji('✖️').setStyle(ButtonStyle.Secondary)] : [])
+    new ButtonBuilder().setCustomId('cart_coupon:cart').setLabel('Code promo').setStyle(ButtonStyle.Secondary).setDisabled(empty),
+    ...(applied ? [new ButtonBuilder().setCustomId('cart_coupon_clear:cart').setLabel('Retirer le code').setStyle(ButtonStyle.Secondary)] : [])
   );
   return [
-    text(`## ${E.title} Votre panier`),
+    text('## Ton panier'),
     sep(),
     text(lines),
     summary,
@@ -181,14 +181,14 @@ function buildCart(items, coupon = null) {
   ].filter(Boolean);
 }
 
-const sel = (id, opts) => new StringSelectMenuBuilder().setCustomId(id).setPlaceholder('Fais un choix').addOptions(opts);
+const sel = (id, opts) => new StringSelectMenuBuilder().setCustomId(id).setPlaceholder('Choisis dans la liste').addOptions(opts);
 
 function couponModal(source = 'cart') {
   return new ModalBuilder()
     .setCustomId(`cart_coupon_modal:${source}`)
     .setTitle('Code promo')
     .addLabelComponents(
-      new LabelBuilder().setLabel('Entrez votre code promo').setTextInputComponent(
+      new LabelBuilder().setLabel('Ton code promo').setTextInputComponent(
         new TextInputBuilder().setCustomId('code').setStyle(TextInputStyle.Short).setRequired(true).setMinLength(2).setMaxLength(32)
       )
     );
@@ -197,11 +197,11 @@ function couponModal(source = 'cart') {
 function addModal() {
   return new ModalBuilder()
     .setCustomId('cart_add_modal')
-    .setTitle('Ajouter un bot à votre panier')
+    .setTitle('Ajouter un bot au panier')
     .addLabelComponents(
-      new LabelBuilder().setLabel('Quel bot souhaitez-vous acheter ?').setStringSelectMenuComponent(sel('product', products().map(p => ({ label: p, value: p })))),
+      new LabelBuilder().setLabel('Quel bot veux-tu acheter ?').setStringSelectMenuComponent(sel('product', products().map(p => ({ label: p, value: p })))),
       new LabelBuilder().setLabel('Pour combien de temps ?').setStringSelectMenuComponent(sel('months', config.durations.map(d => ({ label: d.label, value: String(d.months) })))),
-      new LabelBuilder().setLabel('Combien de bots souhaitez-vous acheter ?').setStringSelectMenuComponent(
+      new LabelBuilder().setLabel('Combien de bots ?').setStringSelectMenuComponent(
         sel('qty', Array.from({ length: config.maxBotsPerOrder }, (_, k) => ({ label: String(k + 1), value: String(k + 1), default: k === 0 })))
       )
     );
@@ -210,9 +210,9 @@ function addModal() {
 function removeModal(items) {
   return new ModalBuilder()
     .setCustomId('cart_remove_modal')
-    .setTitle('Supprimer un bot de votre panier')
+    .setTitle('Retirer un bot du panier')
     .addLabelComponents(
-      new LabelBuilder().setLabel('Quel bot souhaitez-vous supprimer ?').setStringSelectMenuComponent(
+      new LabelBuilder().setLabel('Quel bot veux-tu retirer ?').setStringSelectMenuComponent(
         sel('item', items.map((i, k) => ({ label: `${i.product} - ${durLabel(i.months)}`.slice(0, 100), description: `x${i.qty}`, value: String(k) })))
       )
     );
@@ -225,11 +225,11 @@ function buildRecap(items, source, coupon = null, note = null) {
   const summary = priceSummary(items, coupon);
   const select = new StringSelectMenuBuilder()
     .setCustomId(`pay_method:${source}`)
-    .setPlaceholder('Sélectionnez un moyen de paiement')
+    .setPlaceholder('Comment veux-tu payer ?')
     .setDisabled(!!maintenanceInfo())
     .addOptions(config.paymentMethods.map(m => ({ label: m.label, value: m.id })));
   return [
-    text(`## ${E.title} Récapitulatif de votre panier`),
+    text(`## ${E.title} Récapitulatif de ton panier`),
     sep(),
     note ? text(`> ${E.off} ${note}`) : null,
     text(`**${n}** *article${n > 1 ? 's' : ''} pour un total de ${fmt(summary.final)}*\n\n${lines}\n\n${summary.text}`),
@@ -238,26 +238,26 @@ function buildRecap(items, source, coupon = null, note = null) {
     sep(),
     row(
       new ButtonBuilder().setCustomId(`pay_back:${source}`).setLabel('Retour').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId(`cart_coupon:${source}`).setLabel(summary.applied ? 'Changer le code promo' : 'Code promo').setEmoji('🏷️').setStyle(ButtonStyle.Secondary),
-      ...(summary.applied ? [new ButtonBuilder().setCustomId(`cart_coupon_clear:${source}`).setLabel('Retirer le code').setEmoji('✖️').setStyle(ButtonStyle.Secondary)] : [])
+      new ButtonBuilder().setCustomId(`cart_coupon:${source}`).setLabel(summary.applied ? 'Changer le code promo' : 'Code promo').setStyle(ButtonStyle.Secondary),
+      ...(summary.applied ? [new ButtonBuilder().setCustomId(`cart_coupon_clear:${source}`).setLabel('Retirer le code').setStyle(ButtonStyle.Secondary)] : [])
     )
   ].filter(Boolean);
 }
 
 function buildValidation(order, method) {
   return [
-    text(`## ${E.title} Validation de votre panier`),
+    text(`## ${E.title} Validation de ton panier`),
     sep(),
     text(
-      `Pour finaliser votre achat, [veuillez cliquer sur le lien](${method.link}). Vous serez redirigé vers une page de paiement sécurisée.\n\n` +
+      `Pour finaliser ton achat, [clique sur ce lien](${method.link}). Tu seras redirigé vers une page de paiement sécurisée.\n\n` +
       `**Référence de commande :** \`${order.id}\`\n` +
       (order.coupon ? `**Code promo :** \`${order.coupon}\` (-\`${fmt(order.discount || 0)}\`)\n` : '') +
       `**Total à payer :** \`${fmt(order.total)}\`\n\n` +
       `**Une fois le paiement effectué :**\n` +
-      `- Cliquez sur **J'ai payé**, puis envoyez la capture d'écran de la preuve de paiement en message privé au bot.\n` +
-      `- Dès que le paiement est accepté, vous recevez une confirmation en message privé.\n` +
-      `- Sinon, vous pourrez retrouver vos bots avec la commande \`/mybots\`.\n\n` +
-      `*Pour démarrer un bot personnalisable, [créez un token](${config.tokenGuideUrl}) et enregistrez-le avec* \`/changetoken\``
+      `- Clique sur **J'ai payé**, puis envoie la capture d'écran de la preuve de paiement en message privé au bot.\n` +
+      `- Dès que le paiement est accepté, tu reçois une confirmation en message privé.\n` +
+      `- Sinon, tu pourras retrouver tes bots avec la commande \`/mybots\`.\n\n` +
+      `*Pour démarrer un bot personnalisable, [crée un token](${config.tokenGuideUrl}) et enregistre-le avec* \`/changetoken\``
     ),
     sep(),
     row(
@@ -272,17 +272,17 @@ function buildValidation(order, method) {
 function buildRenewPick(userId) {
   const subs = data.subs.filter(s => s.ownerId === userId).sort((a, b) => a.id - b.id).slice(0, 25);
   const busy = !!maintenanceInfo();
-  if (!subs.length) return [text('## Renouveler vos bots'), sep(), text("*Vous n'avez aucun bot à renouveler.")];
+  if (!subs.length) return [text('## Renouveler tes bots'), sep(), text('*Tu n’as aucun bot à renouveler.*')];
   const select = new StringSelectMenuBuilder()
     .setCustomId('renew_pick')
-    .setPlaceholder('Choisissez le bot à renouveler')
+    .setPlaceholder('Quel bot renouveler ?')
     .setDisabled(busy)
     .addOptions(subs.map(s => ({
       label: `${s.id}) ${s.name ?? 'Non setup'}`.slice(0, 100),
       description: `${s.product}${s.suspended ? ' - suspendu' : ''}${s.expired ? ' - expiré' : ''}`,
       value: String(s.id)
     })));
-  return [text('## Renouveler vos bots'), sep(), text('Choisissez le bot à renouveler.'), maintenanceBanner(), row(select)].filter(Boolean);
+  return [text('## Renouveler tes bots'), sep(), text('Choisis le bot à renouveler.'), maintenanceBanner(), row(select)].filter(Boolean);
 }
 
 function buildRenewDur(sub, back = 'renew_back') {
@@ -293,7 +293,7 @@ function buildRenewDur(sub, back = 'renew_back') {
   if (!sold.length) return [
     text(`## Renouveler le bot n°${sub.id}`), sep(),
     text(gone ? `**${sub.product}** : ${runner.RETIRED}` : `**${sub.product}** n'a pas de prix de renouvellement pour le moment. Ouvre un ticket avec \`/ticket\` et on s'en occupe.`), sep(),
-    row(new ButtonBuilder().setCustomId(back).setEmoji(E.back).setStyle(ButtonStyle.Secondary))
+    row(new ButtonBuilder().setCustomId(back).setLabel('Retour').setStyle(ButtonStyle.Secondary))
   ];
   const select = new StringSelectMenuBuilder()
     .setCustomId(`renew_dur:${sub.id}`)
@@ -305,7 +305,7 @@ function buildRenewDur(sub, back = 'renew_back') {
     text(`**Produit :** ${sub.product}\n**Expire :** <t:${ts(sub.expiresAt)}:R>`),
     maintenanceBanner(),
     row(select), sep(),
-    row(new ButtonBuilder().setCustomId(back).setEmoji(E.back).setStyle(ButtonStyle.Secondary))
+    row(new ButtonBuilder().setCustomId(back).setLabel('Retour').setStyle(ButtonStyle.Secondary))
   ].filter(Boolean);
 }
 

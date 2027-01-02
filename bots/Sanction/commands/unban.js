@@ -11,7 +11,7 @@ module.exports = {
       opt.setName('id').setDescription('ID de l\'utilisateur banni').setRequired(true)
     )
     .addStringOption(opt =>
-      opt.setName('raison').setDescription('Raison du déban').setRequired(false)
+      opt.setName('raison').setDescription('Raison du déban').setMaxLength(500).setRequired(false)
     ),
 
   async execute(interaction) {
@@ -19,7 +19,7 @@ module.exports = {
     if (userPerm < 9) return interaction.reply(error('Permission insuffisante (Perm 9).', { ephemeral: true }));
 
     const idInput = interaction.options.getString('id').trim();
-    const raison = interaction.options.getString('raison') || 'Aucune raison fournie.';
+    const raison = (interaction.options.getString('raison') || 'Aucune raison fournie.').slice(0, 500);
 
     if (!/^\d{15,21}$/.test(idInput)) {
       return interaction.reply(error('ID invalide : fournis l\'ID numérique de l\'utilisateur (clic droit > Copier l\'identifiant).', { ephemeral: true }));

@@ -16,11 +16,11 @@ function helpPayload(opts = {}) {
     ['ping', 'Afficher la latence du bot']
   ];
   return ui.payload({
-    title: `${ui.TITLE} Ghost backup JS`,
+    title: `Ghost backup JS`,
     desc: 'Sauvegarde ton serveur et restaure-le quand tu veux.',
     thumb: ui.imageOf(user),
     body: [
-      commands.map(([name, desc]) => `· **\`/${name}\`**\n-# └ **${desc}**`).join('\n'),
+      commands.map(([name, desc]) => `\`/${name}\` ${desc}`).join('\n'),
       [
         '**Sauvegarde :** au choix, salons, paramètres, catégories, rôles, membres, bannis, émojis, stickers et messages (messages des salons et posts de forum).',
         '**Messages :** active l\'option « Message Content Intent » dans le Developer Portal du bot pour sauvegarder leur contenu.',
@@ -28,7 +28,7 @@ function helpPayload(opts = {}) {
       ].join('\n'),
       [
         '**Tes sauvegardes sont liées à ton compte :** crée-les sur un serveur, restaure-les sur n\'importe quel autre.',
-        '**Permission requise :** Gérer le serveur ou Administrateur.'
+        '**Permission requise :** Gérer le serveur. Pour restaurer : Administrateur.'
       ].join('\n')
     ],
     ...rest

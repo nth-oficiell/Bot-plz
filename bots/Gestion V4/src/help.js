@@ -1,7 +1,6 @@
-const {
-  ActionRowBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder
-} = require('discord.js');
 const { payload, COLORS, settings } = require('./core');
+const { fiche, menu } = require('./kit');
+const pages = require('./pages');
 
 const CATS = {
   general: { label: 'Général', desc: 'Informations et membres' },
@@ -33,49 +32,30 @@ const clipped = (s, n = 45) => {
 const usageOf = cmd => (cmd.usage ? ` ${cmd.usage}` : '');
 
 function categoryMenu(uid, active) {
-  const menu = new StringSelectMenuBuilder()
-    .setCustomId(`hlp_cat:${uid}`)
-    .setPlaceholder('Choisir une catégorie')
-    .addOptions(
-      new StringSelectMenuOptionBuilder()
-        .setLabel('Accueil')
-        .setValue('home')
-        .setDescription('Toutes les catégories')
-        .setDefault(!active || active === 'home'),
-      ...ORDER.map(key => new StringSelectMenuOptionBuilder()
-        .setLabel(CATS[key].label)
-        .setValue(key)
-        .setDescription(CATS[key].desc)
-        .setDefault(active === key))
-    );
-  return new ActionRowBuilder().addComponents(menu);
+  return menu(`hlp_cat:${uid}`, 'Choisis un thème', [
+    ['home', 'Accueil', 'Tous les thèmes'],
+    ...ORDER.map(key => [key, CATS[key].label, CATS[key].desc]),
+  ], active || 'home');
 }
 
 function renderHome(prefix, uid) {
-  const cats = ORDER.map(key => `• **${CATS[key].label}** (${byCat(key).length})\n└ ${CATS[key].desc}`).join('\n');
-  const body = `Choisis une catégorie dans le menu ci-dessous.\n\n${cats}\n\n-# • Préfixe actuel : \`${prefix}\``;
-  return payload({
-    title: 'Aide',
-    body,
-    color: COLORS.gray,
+  return fiche({
+    title: 'Aide', sub: 'Choisis un thème dans le menu.',
+    parts: [ORDER.map(key => `**${CATS[key].label} :** ${byCat(key).length} commandes`).join('\n'), `**Préfixe :** \`${prefix}\`\n\`${prefix}help <commande>\` Voir à quoi sert une commande`],
     rows: [categoryMenu(uid, 'home')],
-    footer: FOOTER
+    foot: FOOTER,
   });
 }
 
-function renderCategory(prefix, uid, key, guild) {
+// Une commande par ligne, 15 par page.
+function renderCategory(prefix, uid, key, guild, page = 0) {
   if (!CATS[key]) return renderHome(prefix, uid);
-  const list = byCat(key);
-  const blocks = list
-    .map(cmd => `• \`${prefix}${cmd.name}${usageOf(cmd)}\`\n└ ${clipped(cmd.description)}`)
-    .join('\n');
-  const body = `${blocks}\n\n-# • Préfixe actuel : \`${prefix}\``;
-  return payload({
-    title: CATS[key].label,
-    body,
-    color: COLORS.gray,
-    rows: [categoryMenu(uid, key)],
-    footer: FOOTER
+  const t = pages.tranche(byCat(key), page);
+  return fiche({
+    title: CATS[key].label, sub: CATS[key].desc,
+    parts: [[t.list.map(cmd => `\`${prefix}${cmd.name}${usageOf(cmd)}\` ${clipped(cmd.description, 70)}`).join('\n') || '*Aucune commande.*', pages.numero(t)].filter(Boolean).join('\n')],
+    rows: [pages.nav(p => `hlp_page:${uid}:${key}:${p}`, t), categoryMenu(uid, key)],
+    foot: `\`<x>\` obligatoire, \`[x]\` facultatif. Préfixe : \`${prefix}\`\n-# ${FOOTER}`,
   });
 }
 
@@ -83,28 +63,19 @@ function renderCommand(prefix, uid, name, guild) {
   const cmd = getPrefixModule().get(name);
   if (!cmd) return renderHome(prefix, uid);
   const category = CATS[cmd.category] ? cmd.category : 'general';
-  const body = [
-    cmd.description,
-    '',
-    `**Utilisation :** \`${prefix}${cmd.name}${usageOf(cmd)}\``,
-    `**Catégorie :** ${CATS[category].label}`,
-    '',
-    `-# • Préfixe actuel : \`${prefix}\``
-  ].join('\n');
-  return payload({
-    title: `${prefix}${cmd.name}`,
-    body,
-    color: COLORS.gray,
+  return fiche({
+    title: `${prefix}${cmd.name}`, sub: cmd.description,
+    parts: [`**Comment l’écrire :** \`${prefix}${cmd.name}${usageOf(cmd)}\`\n**Thème :** ${CATS[category].label}`],
     rows: [categoryMenu(uid, category)],
-    footer: FOOTER
+    foot: '`<x>` obligatoire, `[x]` facultatif',
   });
 }
 
 async function onInteraction(interaction) {
   const cid = interaction.customId || '';
   if (!cid.startsWith('hlp_')) return false;
-  const [head, uid] = cid.split(':');
-  if (head !== 'hlp_cat') return false;
+  const [head, uid, key, page] = cid.split(':');
+  if (head !== 'hlp_cat' && head !== 'hlp_page') return false;
   if (interaction.user.id !== uid) {
     await interaction.reply(payload({
       title: 'Accès refusé',
@@ -115,10 +86,10 @@ async function onInteraction(interaction) {
     return true;
   }
   const prefix = settings.getPrefix(interaction.guildId || interaction.guild?.id);
-  const choice = interaction.values?.[0];
+  const choice = head === 'hlp_page' ? key : interaction.values?.[0];
   const view = !choice || choice === 'home' || !CATS[choice]
     ? renderHome(prefix, uid)
-    : renderCategory(prefix, uid, choice, interaction.guild);
+    : renderCategory(prefix, uid, choice, interaction.guild, Number(page) || 0);
   await interaction.update(view);
   return true;
 }

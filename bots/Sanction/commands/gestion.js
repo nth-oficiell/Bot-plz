@@ -1,6 +1,6 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { getUserPerm, getDb } = require('../utils/db.js');
-const { buildGestionEmbed } = require('../utils/components.js');
+const { buildGestionEmbed, gestionOf } = require('../utils/components.js');
 const { error } = require('../utils/ui.js');
 
 module.exports = {
@@ -21,7 +21,7 @@ module.exports = {
   async execute(interaction) {
     const userPerm = getUserPerm(interaction.member);
     if (userPerm < 7) {
-      return interaction.reply(error('Vous n\'avez pas la permission requise (Perm 7).', { ephemeral: true }));
+      return interaction.reply(error('Tu n’as pas la permission demandée (Perm 7).', { ephemeral: true }));
     }
 
     let target = interaction.options.getUser('utilisateur');
@@ -36,7 +36,8 @@ module.exports = {
     }
 
     const db = getDb();
-    const result = buildGestionEmbed(target, db);
+    const member = await interaction.guild.members.fetch(target.id).catch(() => null);
+    const result = buildGestionEmbed(target, db, null, gestionOf(member, db));
 
     await interaction.reply({
       components: result.components,

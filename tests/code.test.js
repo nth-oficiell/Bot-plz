@@ -96,9 +96,10 @@ test('le socle de Tribunal et de Games est identique', () => {
   }
 });
 
-test('Shield a les mêmes briques de fiches que Games', () => {
-  const [a, b] = ['Games/src/kit.js', 'Shield/src/utils/kit.js'].map(f => fs.readFileSync(path.join(ROOT, 'bots', f)));
-  assert.ok(a.equals(b), 'kit.js : à recopier de Games vers Shield');
+test('les briques des fiches sont les mêmes partout', () => {
+  const lit = f => fs.readFileSync(path.join(ROOT, 'bots', f)), modele = lit('Games/src/kit.js');
+  for (const f of ['Shield/src/utils/kit.js', 'Gestion/src/kit.js', 'Gestion publique/src/kit.js', 'Gestion V4/src/kit.js']) assert.ok(modele.equals(lit(f)), `${f} : à recopier depuis Games`);
+  for (const f of ['ajout', 'publicdefault']) assert.ok(lit(`Gestion/src/${f}.js`).equals(lit(`Gestion V4/src/${f}.js`)), `${f}.js : à recopier de Gestion vers V4`);
 });
 
 test('le moteur des giveaways est le même dans les quatre bots', () => {
@@ -108,4 +109,31 @@ test('le moteur des giveaways est le même dans les quatre bots', () => {
       assert.ok(ref.equals(fs.readFileSync(path.join(ROOT, 'bots', bot, 'src', f))), `${bot}/src/${f} : à recopier`);
     }
   }
+});
+
+test('chaque message suit le même style : pas de couleur, pas de titre vide, aide sur une ligne', () => {
+  const { apply, RAW } = require('../utils/style');
+  const t = (content, id) => ({ type: 10, content, ...(id && { id }) }), sep = { type: 14 }, box = (...components) => [{ type: 17, components }], b = (style, label) => ({ type: 2, style, label, custom_id: label });
+  const passe = (...l) => apply(box(...l)).components[0].components;
+  // « Erreur » au-dessus d'une phrase ne dit rien : la phrase reste, et l'icône dit que c'est un refus.
+  assert.deepEqual(apply(box(t("## Erreur"), sep, t("Ce membre n'est pas muet."))), { components: box(t('Ce membre n’est pas muet.')), mal: true });
+  assert.deepEqual(passe(t('## Jokers\n<@1> a maintenant **2** jokers.')), [t('<@1> a maintenant **2** jokers.')]);
+  // Un titre qui apprend quelque chose, une liste ou un écran avec des boutons gardent le leur.
+  for (const l of [[t('## Dé à 6 faces'), t('Résultat : **4**')], [t('## Note'), t('Une phrase.'), { type: 1, components: [b(2, 'Ok')] }], [t('## Tes rappels'), t('- Un.\n- Deux.')]]) assert.deepEqual(passe(...l), l);
+  // Boutons gris, liens gardés.
+  assert.deepEqual(passe(t('## A'), { type: 1, components: [b(1, 'a'), b(3, 'b'), b(4, 'c'), { type: 2, style: 5, label: 'd', url: 'x' }] })[1].components.map(x => x.style), [2, 2, 2, 5]);
+  // « © Glow Bots » seulement sur l'aide, sans trait qui traîne.
+  assert.deepEqual(passe(t('## Logs'), sep, t('a\n- b'), sep, t('-# © Glow Bots')), [t('## Logs'), sep, t('a\n- b')]);
+  assert.deepEqual(passe(t('## Compteurs'), t('-# Toutes les 7 minutes · © Glow Bots')), [t('## Compteurs'), t('-# Toutes les 7 minutes')]);
+  assert.deepEqual(passe(t('## Aide'), t('-# © Glow Bots')), [t('## Aide'), t('-# © Glow Bots')]);
+  // L'aide : une commande par ligne.
+  assert.deepEqual(passe(t("## __Aide__"), t("· **`+ban <membre>`**\n-# └ **Bannir un membre**\n· **`/help`** — L'aide\n• **Général** (38)\n└ Infos\n· <@&1>")), [t('## Aide'), t('`+ban <membre>` Bannir un membre\n`/help` L’aide\n**Général** (38)\n-# Infos\n- <@&1>')]);
+  assert.deepEqual(passe(t('## Aide'), t("**1** absence(s) active(s)\n39/39 salon(s) caché(s) avec `l'option(s)`")), [t('## Aide'), t("**1** absence active\n39/39 salons cachés avec `l'option(s)`")]);
+  // Une seule page : ni flèches grisées, ni « Page 1 sur 1 ».
+  const fleches = off => ({ type: 1, components: [{ ...b(2, 'Précédent'), disabled: true }, { ...b(2, '1/1'), disabled: true }, { ...b(2, 'Suivant'), disabled: off }] });
+  assert.deepEqual(passe(t('## Mutes'), t('- a\n- b'), t('-# Page 1 sur 1'), sep, fleches(true)), [t('## Mutes'), t('- a\n- b')]);
+  assert.equal(passe(t('## Mutes'), sep, fleches(false)).length, 3);
+  // Le texte d'un client part tel quel.
+  const brut = box(t("## Erreur\nC'est écrit par un client.", RAW + 5), sep, t('-# © Glow Bots', RAW + 6));
+  assert.deepEqual(apply(brut).components, brut);
 });

@@ -113,7 +113,7 @@ function permissionsOf(message) {
 function makeInteraction(message, name, values, subcommand, needed) {
   let first = null;
   const toSend = (p) => {
-    const out = typeof p === 'string' ? { content: p } : { ...p };
+    const out = typeof p === 'string' ? require('./kit').note(p) : { ...p };
     if (out.flags !== undefined) out.flags &= ~MessageFlags.Ephemeral;
     delete out.ephemeral; delete out.fetchReply;
     out.allowedMentions = out.allowedMentions || { parse: [] };
@@ -166,9 +166,11 @@ function makeInteraction(message, name, values, subcommand, needed) {
   return i;
 }
 
-function sendUsage(message, text, lines) {
-  const body = `${text}\n\`\`\`\n${lines.join('\n')}\n\`\`\`\n-# \`<x>\` obligatoire · \`[x]\` facultatif`;
-  return message.channel.send({ ...payload({ title: 'Utilisation incorrecte', body, color: COLORS.red }), allowedMentions: { parse: [] } }).catch(() => {});
+// Ce qui ne va pas, la commande telle qu'il faut l'écrire, puis les choix possibles.
+function sendUsage(message, text, lines, opts = []) {
+  const choix = opts.filter((o) => o.choices?.length).map((o) => `-# ${o.name} : ${o.choices.map((c) => `\`${c.value}\``).join(', ')}`);
+  const body = [text, ...lines.map((l) => `\`${l}\``), ...choix, '-# Entre `< >` : obligatoire. Entre `[ ]` : facultatif.'].join('\n');
+  return message.channel.send({ ...payload({ title: 'Erreur', body, color: COLORS.red }), allowedMentions: { parse: [] } }).catch(() => {});
 }
 
 async function run(message, name, args, prefix) {
@@ -180,21 +182,18 @@ async function run(message, name, args, prefix) {
     const sub = options.find((o) => o.name === args[0]?.toLowerCase());
     if (!sub) {
       const lines = options.map((o) => `${prefix}${name} ${o.name} ${usage('', '', o.options || [])}`.trim());
-      return sendUsage(message, 'Sous-commande invalide ou manquante. Possibilités :', lines);
+      return sendUsage(message, 'Dis ce que tu veux faire :', lines);
     }
     subcommand = sub.name;
     opts = sub.options || [];
     tokens = args.slice(1);
   }
   const parsed = await parseArgs(message, opts, tokens, def.greedy);
-  if (parsed.small) return sendUsage(message, `Nombre trop petit : **${parsed.small}** (minimum ${parsed.min})`, [`${prefix}${name} ${subcommand ? `${subcommand} ` : ''}${usage('', '', opts)}`.trim()]);
+  if (parsed.small) return sendUsage(message, `**${parsed.small}** est trop petit : le minimum est ${parsed.min}.`, [`${prefix}${name} ${subcommand ? `${subcommand} ` : ''}${usage('', '', opts)}`.trim()]);
   if (parsed.missing) {
     const head = subcommand ? `${prefix}${name} ${subcommand}` : `${prefix}${name}`;
-    const lines = [`${head} ${usage('', '', opts)}`.trim()];
-    for (const o of opts) {
-      if (o.choices?.length) lines.push('', `${o.name} : ${o.choices.map((c) => c.value).join(' | ')}`);
-    }
-    return sendUsage(message, `Argument manquant : **${parsed.missing}**`, lines);
+    const dit = opts.find((o) => o.name === parsed.missing)?.description?.replace(/\.$/, '');
+    return sendUsage(message, `Il manque **${parsed.missing}**${dit ? ` : ${dit[0].toLowerCase()}${dit.slice(1)}.` : '.'}`, [`${head} ${usage('', '', opts)}`.trim()], opts);
   }
   const i = makeInteraction(message, name, parsed.values, subcommand, def.perms);
   const command = slashMod().make(name);

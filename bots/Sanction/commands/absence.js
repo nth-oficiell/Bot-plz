@@ -7,18 +7,18 @@ module.exports = {
     .setName('absence')
     .setDescription('Définir ta propre absence.')
     .addStringOption(opt =>
-      opt.setName('raison').setDescription('Raison de l\'absence').setRequired(true)
+      opt.setName('raison').setDescription('Raison de l\'absence').setMaxLength(500).setRequired(true)
     )
     .addStringOption(opt =>
-      opt.setName('duree').setDescription('Durée estimée').setRequired(false)
+      opt.setName('duree').setDescription('Durée estimée').setMaxLength(100).setRequired(false)
     ),
 
   async execute(interaction) {
     const userPerm = getUserPerm(interaction.member);
     if (userPerm < 1) return interaction.reply(error('Permission insuffisante.', { ephemeral: true }));
 
-    const raison = interaction.options.getString('raison');
-    const duree = interaction.options.getString('duree') || 'Non précisée';
+    const raison = interaction.options.getString('raison').slice(0, 500);
+    const duree = (interaction.options.getString('duree') || 'Non précisée').slice(0, 100);
 
     const db = getDb();
     if (!db.absences) db.absences = {};

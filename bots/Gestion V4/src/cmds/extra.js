@@ -7,7 +7,8 @@ const logs = require('../logs');
 const salonsroles = require('../salonsroles');
 const { V2, textBox } = require('../ui');
 
-const deny = ctx => ctx.fail("Tu n'as pas la permission d'utiliser cette commande.");
+const deny = ctx => ctx.fail("Tu n'as pas la permission d'utiliser cette commande.");const pages = require('../pages');
+
 const ts = (ms, style = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const TEXT = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
 const DAY = 24 * 60 * 60 * 1000;
@@ -15,12 +16,6 @@ const DAY = 24 * 60 * 60 * 1000;
 async function allMembers(guild) {
   if (guild.members.cache.size < guild.memberCount) await guild.members.fetch().catch(() => {});
   return [...guild.members.cache.values()];
-}
-
-function list(lines, max = 40) {
-  const out = lines.slice(0, max);
-  if (lines.length > max) out.push(`… et ${lines.length - max} autre(s).`);
-  return out.join('\n').slice(0, 3900);
 }
 
 async function memberArg(ctx, arg) {
@@ -78,9 +73,9 @@ module.exports = [
     name: 'admins', description: 'Lister les membres et bots administrateurs du serveur', category: 'general',
     execute: async ctx => {
       const admins = (await allMembers(ctx.guild)).filter(m => m.permissions.has(P.Administrator));
-      const humans = admins.filter(m => !m.user.bot).map(m => `- <@${m.id}>${m.id === ctx.guild.ownerId ? ' · propriétaire' : ''}`);
-      const bots = admins.filter(m => m.user.bot).map(m => `- <@${m.id}> · bot`);
-      return ctx.note(`Administrateurs (${admins.length})`, list([...humans, ...bots]) || 'Aucun administrateur.');
+      const humans = admins.filter(m => !m.user.bot).map(m => `<@${m.id}>${m.id === ctx.guild.ownerId ? ' (propriétaire)' : ''}`);
+      const bots = admins.filter(m => m.user.bot).map(m => `<@${m.id}> (bot)`);
+      return pages.liste(ctx, `Administrateurs (${admins.length})`, [...humans, ...bots], 'Aucun administrateur.');
     }
   },
   {
@@ -88,7 +83,7 @@ module.exports = [
     execute: async ctx => {
       const bots = (await allMembers(ctx.guild)).filter(m => m.user.bot);
       if (!bots.length) return ctx.note('Bots', 'Aucun bot sur ce serveur.');
-      return ctx.note(`Bots (${bots.length})`, list(bots.map(m => `- <@${m.id}> · ajouté ${ts(m.joinedTimestamp)}${m.permissions.has(P.Administrator) ? ' · **admin**' : ''}`)));
+      return pages.liste(ctx, `Bots (${bots.length})`, bots.map(m => `<@${m.id}> ajouté ${ts(m.joinedTimestamp)}${m.permissions.has(P.Administrator) ? ' (admin)' : ''}`));
     }
   },
   {
@@ -96,7 +91,7 @@ module.exports = [
     execute: async ctx => {
       const n = Math.min(Math.max(parseInt(ctx.args[0], 10) || 10, 1), 30);
       const members = (await allMembers(ctx.guild)).filter(m => m.joinedTimestamp).sort((a, b) => b.joinedTimestamp - a.joinedTimestamp).slice(0, n);
-      return ctx.note(`${members.length} derniers arrivés`, list(members.map(m => `- <@${m.id}> · arrivé ${ts(m.joinedTimestamp)} · compte créé ${ts(m.user.createdTimestamp)}`)) || 'Aucun membre.');
+      return pages.liste(ctx, `${members.length} derniers arrivés`, members.map(m => `<@${m.id}> arrivé ${ts(m.joinedTimestamp)}, compte créé ${ts(m.user.createdTimestamp)}`), 'Aucun membre.');
     }
   },
   {
@@ -106,7 +101,7 @@ module.exports = [
       const since = Date.now() - days * DAY;
       const found = (await allMembers(ctx.guild)).filter(m => !m.user.bot && m.user.createdTimestamp > since).sort((a, b) => b.user.createdTimestamp - a.user.createdTimestamp);
       if (!found.length) return ctx.note('Comptes récents', `Aucun membre n'a un compte de moins de ${days} jour(s).`);
-      return ctx.note(`Comptes de moins de ${days} jour(s) (${found.length})`, list(found.map(m => `- <@${m.id}> · créé ${ts(m.user.createdTimestamp)}`)));
+      return pages.liste(ctx, `Comptes de moins de ${days} jour(s) (${found.length})`, found.map(m => `<@${m.id}> créé ${ts(m.user.createdTimestamp)}`));
     }
   },
   {
@@ -152,7 +147,7 @@ module.exports = [
       const total = vcs.reduce((n, c) => n + c.members.size, 0);
       if (!total) return ctx.note('Vocal', 'Personne n\'est en vocal.');
       const lines = vcs.sort((a, b) => b.members.size - a.members.size).map(c => `- <#${c.id}> · **${c.members.size}**`);
-      return ctx.note(`En vocal : ${total} membre(s)`, list(lines, 25));
+      return pages.liste(ctx, `En vocal : ${total} membre(s)`, lines);
     }
   },
   {
@@ -164,7 +159,7 @@ module.exports = [
       if (!invites.size) return ctx.note('Invitations', 'Aucune invitation active.');
       const lines = [...invites.values()].sort((a, b) => (b.uses || 0) - (a.uses || 0))
         .map(i => `- \`${i.code}\` · ${i.inviter ? `<@${i.inviter.id}>` : 'inconnu'} · **${i.uses || 0}** utilisation(s)${i.expiresTimestamp ? ` · expire ${ts(i.expiresTimestamp)}` : ''}`);
-      return ctx.note(`Invitations (${invites.size})`, list(lines, 30));
+      return pages.liste(ctx, `Invitations (${invites.size})`, lines);
     }
   },
   {
@@ -174,7 +169,7 @@ module.exports = [
       const hooks = await ctx.guild.fetchWebhooks().catch(() => null);
       if (!hooks) return ctx.fail('Je n\'ai pas la permission de voir les webhooks.');
       if (!hooks.size) return ctx.note('Webhooks', 'Aucun webhook sur ce serveur.');
-      return ctx.note(`Webhooks (${hooks.size})`, list([...hooks.values()].map(w => `- **${w.name}** · <#${w.channelId}> · créé par ${w.owner ? `<@${w.owner.id}>` : 'inconnu'}`), 30));
+      return pages.liste(ctx, `Webhooks (${hooks.size})`, [...hooks.values()].map(w => `**${w.name}** dans <#${w.channelId}>, créé par ${w.owner ? `<@${w.owner.id}>` : 'inconnu'}`));
     }
   },
   {
@@ -186,7 +181,7 @@ module.exports = [
       if (!logsRes) return ctx.fail('Je n\'ai pas la permission de voir le journal d\'audit.');
       const KIND = { Create: 'Création', Delete: 'Suppression', Update: 'Modification' };
       const lines = [...logsRes.entries.values()].map(e => `- **${KIND[e.actionType] || 'Action'}** · ${e.targetType || 'Inconnu'} · ${e.executor ? `<@${e.executor.id}>` : 'inconnu'} · ${ts(e.createdTimestamp)}`);
-      return ctx.note(`Journal d'audit (${lines.length})`, list(lines, 20) || 'Aucune entrée.');
+      return pages.liste(ctx, `Journal d'audit (${lines.length})`, lines, 'Aucune entrée.');
     }
   },
 
@@ -387,7 +382,7 @@ module.exports = [
       }
       const notes = all[id] || [];
       if (!notes.length) return ctx.note('Notes de modération', `Aucune note sur <@${id}>.`);
-      return ctx.note(`Notes sur ${ctx.guild.members.cache.get(id)?.displayName || id} (${notes.length})`, list(notes.map((n, i) => `**${i + 1}.** ${n.text}\n-# par <@${n.by}> ${ts(n.at)}`), 25));
+      return pages.liste(ctx, `Notes sur ${ctx.guild.members.cache.get(id)?.displayName || id} (${notes.length})`, notes.map((n, i) => `**${i + 1}.** ${n.text}\n-# par <@${n.by}> ${ts(n.at)}`));
     }
   }
 ];

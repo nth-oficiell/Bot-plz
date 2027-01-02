@@ -49,7 +49,7 @@ module.exports = {
 
     if (sub === 'creer') {
       const code = S.normalizeCode(i.options.getString('code'));
-      if (!/^[A-Z0-9_-]{2,32}$/.test(code)) return i.reply(v2e([text('Code invalide : utilisez 2 à 32 caractères (lettres, chiffres, - ou _).')]));
+      if (!/^[A-Z0-9_-]{2,32}$/.test(code)) return i.reply(v2e([text('Code invalide : utilise 2 à 32 caractères (lettres, chiffres, - ou _).')]));
       if (data.coupons[code]) return i.reply(v2e([text('Ce code promo existe déjà.')]));
       const type = i.options.getString('type');
       const value = Math.round(i.options.getNumber('valeur') * 100) / 100;

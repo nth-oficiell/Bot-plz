@@ -1,4 +1,4 @@
-const { shop, rand } = require('./ui');
+const { shop, rand, nf } = require('./ui');
 
 function account(client, gid, id) {
   const a = (client.db.users[`${gid}-${id}`] ??= { wallet: Number(client.db.money?.[gid]?.start) || 0, bank: 0, daily: 0, work: 0 });
@@ -47,7 +47,7 @@ function recover(client) {
 }
 function lock(client, gid, ids, amount) {
   if (ids.some(id => playing.has(`${gid}-${id}`))) return { error: 'Une partie est déjà en cours pour un des joueurs.' };
-  if (ids.some(id => account(client, gid, id).wallet < amount)) return { error: `Chaque joueur doit avoir **${amount}** coins dans son portefeuille.` };
+  if (ids.some(id => account(client, gid, id).wallet < amount)) return { error: `Chaque joueur doit avoir **${nf(amount)}** coins dans son portefeuille.` };
   const key = `${Date.now()}-${rand(1000, 9999)}`;
   for (const id of ids) { account(client, gid, id).wallet -= amount; playing.add(`${gid}-${id}`); }
   (client.db.escrow ??= {})[key] = { gid, ids, amount };

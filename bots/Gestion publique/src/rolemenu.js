@@ -1,17 +1,19 @@
 const {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, SectionBuilder, ChannelSelectMenuBuilder, RoleSelectMenuBuilder,
+  ActionRowBuilder, ButtonBuilder, RoleSelectMenuBuilder,
   StringSelectMenuBuilder, StringSelectMenuOptionBuilder, ModalBuilder, LabelBuilder, ChannelType, MessageFlags, PermissionFlagsBits: P,
 } = require('discord.js');
 const store = require('./store');
 const owners = require('./owners');
 const buyers = require('./buyers');
 const T = require('./ticketdata');
+const { fiche, note, menu, btn, buttons, roles, channels, clean } = require('./kit');
 const { containerFrom } = require('./tickets');
 const { td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, brut, ContainerBuilder } = require('./ui');
 
 const KEY = 'rolemenu';
 const MAX_COST = 25;
 const NONE = { parse: [] };
+const EXPIRED = 'Ce panneau a expiré : relance `+rolemenu`.';
 const sessions = new Map(); // id du message -> { view, opt, isNew }
 const DANGEROUS = [P.Administrator, P.ManageGuild, P.ManageRoles, P.ManageChannels, P.ManageWebhooks, P.BanMembers, P.KickMembers, P.ModerateMembers, P.ManageMessages, P.MentionEveryone];
 
@@ -27,27 +29,19 @@ function data(guildId) {
 
 /* ----------------------------- Utilitaires ----------------------------- */
 const costOf = (items) => items.reduce((n, i) => n + ({ text: 1, sep: 1, section: 3, button: 2 }[i.t] || 1), 0);
-const btn = (id, label, style = ButtonStyle.Secondary, emoji) => {
-  const b = new ButtonBuilder().setCustomId(id).setStyle(style);
-  if (label) b.setLabel(label);
-  if (emoji) b.setEmoji(emoji);
-  return b;
-};
 const row = (...c) => new ActionRowBuilder().addComponents(...c);
-const section = (text, button) => new SectionBuilder().addTextDisplayComponents(td(text)).setButtonAccessory(button);
 const emojiKey = (e) => (e.match(/:(\d+)>$/)?.[1] || e).replace(/\uFE0F/g, '');
 
 // Un rôle donnable : sous le bot, non géré, sans permission sensible
 const usable = (role) => !!role && role.id !== role.guild.id && !role.managed && role.editable && !role.permissions.any(DANGEROUS);
 
-function roleSelect(id, guild, ids) {
-  const m = new RoleSelectMenuBuilder().setCustomId(id).setPlaceholder('Fais un choix').setMinValues(0).setMaxValues(25);
-  const valid = ids.filter((r) => guild.roles.cache.has(r));
-  if (valid.length) m.setDefaultRoles(valid);
-  return row(m);
-}
-
 /* ------------------------------- Panel public ------------------------------- */
+function roleButton(id, o) {
+  const b = new ButtonBuilder().setCustomId(id).setStyle(T.COLORS[o.color].style);
+  if (o.text || !o.emoji) b.setLabel(o.text || 'Rôle');
+  if (o.emoji) b.setEmoji(o.emoji);
+  return b;
+}
 function menuRows(m) {
   if (m.type === 'reaction') return [];
   if (m.type === 'select') {
@@ -64,7 +58,7 @@ function menuRows(m) {
   const rows = [];
   for (let i = 0; i < m.options.length; i += 5) {
     rows.push(brut(row(...m.options.slice(i, i + 5).map((o) =>
-      btn(`rm_use:${o.id}`, o.text || (o.emoji ? null : 'Rôle'), T.COLORS[o.color].style, o.emoji)))));
+      roleButton(`rm_use:${o.id}`, o)))));
   }
   return rows;
 }
@@ -73,30 +67,34 @@ function autoPayload(m) {
   const c = m.mode === 'container' && m.container.length
     ? containerFrom(m.container)
     : new ContainerBuilder().addTextDisplayComponents(
-      td(`Choisis un rôle\n${m.options.map((o) => `${o.emoji || '▫️'} • <@&${o.roleId}>`).join('\n')}`));
+      td(`## Choisis ton rôle\n${m.options.map((o) => `- ${o.emoji ? `${o.emoji} ` : ''}<@&${o.roleId}>`).join('\n')}`));
   return { components: [c, ...menuRows(m)], flags: V2, allowedMentions: NONE };
 }
 
 async function publish(i) {
   const d = data(i.guild.id);
   const m = d.draft;
-  const fail = (t) => i.editReply(t);
+  const fail = (t) => i.editReply(note(t));
   await i.deferReply({ flags: MessageFlags.Ephemeral });
-  if (!m.options.length) return fail('Ajoute au moins une option avant de valider.');
-  if (m.options.some((o) => !usable(i.guild.roles.cache.get(o.roleId)))) return fail('Un des rôles n\'est plus donnable (supprimé, au-dessus du bot ou avec une permission sensible).');
+  if (!m.options.length) return fail('Ajoute au moins un rôle avant d’envoyer.');
+  if (m.options.some((o) => !usable(i.guild.roles.cache.get(o.roleId)))) return fail('Un des rôles ne peut plus être donné (supprimé, au-dessus du mien ou avec une permission sensible).');
   if (m.type === 'reaction') {
     const keys = m.options.map((o) => o.emoji && emojiKey(o.emoji));
-    if (keys.some((k) => !k) || new Set(keys).size !== keys.length) return fail('En mode Réaction, chaque option doit avoir un emoji différent.');
-    if (keys.length > 20) return fail('Maximum 20 réactions par message.');
+    if (keys.some((k) => !k) || new Set(keys).size !== keys.length) return fail('Avec des réactions, chaque rôle doit avoir un emoji différent.');
+    if (keys.length > 20) return fail('20 réactions au maximum par message.');
   }
   const channel = i.guild.channels.cache.get(m.channelId || i.channelId);
-  if (!channel?.isTextBased()) return fail('Salon invalide.');
+  if (!channel?.isTextBased()) return fail('Choisis un salon où je peux écrire.');
+  // 40 composants au plus par message : le container fait maison et les boutons des rôles les partagent.
+  const used = m.mode === 'container' ? 1 + costOf(m.container) : 2;
+  const more = m.type === 'select' ? 2 : m.type === 'buttons' ? Math.ceil(m.options.length / 5) + m.options.length : 0;
+  if (m.mode !== 'message' && used + more > 40) return fail('Trop de choses pour un seul message : réduis le container ou choisis « Menu ».');
   try {
     let sent;
     if (m.mode === 'message') {
       const msg = await channel.messages.fetch(m.messageId).catch(() => null);
-      if (!msg) return fail('Message introuvable dans le salon choisi.');
-      if (msg.author.id !== i.client.user.id && m.type !== 'reaction') return fail('Je ne peux ajouter des boutons qu\'à mes propres messages.');
+      if (!msg) return fail('Ton message n’est pas dans le salon choisi : vérifie son ID.');
+      if (msg.author.id !== i.client.user.id && m.type !== 'reaction') return fail('Je ne peux ajouter des boutons qu’à mes propres messages.');
       if (msg.author.id === i.client.user.id) {
         const keep = msg.components.map((c) => c.toJSON()).filter((c) => !/"custom_id":"rm_/.test(JSON.stringify(c)));
         sent = await msg.edit({ components: [...keep, ...menuRows(m)], allowedMentions: NONE });
@@ -105,80 +103,115 @@ async function publish(i) {
     if (m.type === 'reaction') for (const o of m.options) await sent.react(o.emoji);
     d.menus[sent.id] = structuredClone(m);
     store.save();
-    return i.editReply('Rolemenu créé');
+    return i.editReply(note(`Message envoyé dans <#${channel.id}>.`));
   } catch (e) {
-    return fail(`Impossible d'envoyer le rolemenu : ${e.message}`);
+    return fail(`Je n’ai pas pu envoyer le message : ${e.message}`);
   }
+}
+
+const roleName = (guild, o) => o.text || guild.roles.cache.get(o.roleId)?.name || 'Rôle';
+const roleIds = (guild, ids) => ids.filter((r) => guild.roles.cache.has(r));
+function roleLines(options) {
+  if (!options.length) return '*aucun*';
+  if (options.length > 5) return `${options.length} rôles réglés`;
+  return options.map((o) => `- ${o.emoji ? `${o.emoji} ` : ''}<@&${o.roleId}>${o.text ? ` : ${clean(o.text, 80)}` : ''}`).join('\n');
+}
+// kit.menu ne connaît pas les emojis : ceux des rôles sont ajoutés après.
+function optionMenu(id, guild, options) {
+  const r = menu(id, 'Modifier un rôle', options.map((o) => [o.id, roleName(guild, o)]));
+  r.components[0].options.forEach((x, n) => { if (options[n].emoji) x.setEmoji(options[n].emoji); });
+  return r;
 }
 
 /* --------------------------------- Builder --------------------------------- */
 function renderMain(guild, uid) {
   const m = data(guild.id).draft;
   const id = (a) => `rmb_${a}:${uid}`;
-  const pick = (a, label, on) => btn(id(a), label, on ? ButtonStyle.Primary : ButtonStyle.Secondary);
-  const channel = new ChannelSelectMenuBuilder().setCustomId(id('channel')).setPlaceholder('Salon du rolemenu')
-    .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setMinValues(0).setMaxValues(1);
-  if (m.channelId && guild.channels.cache.has(m.channelId)) channel.setDefaultChannels(m.channelId);
-  const opts = new StringSelectMenuBuilder().setCustomId(id('opts')).setPlaceholder('Modifier une option').setDisabled(!m.options.length);
-  opts.addOptions(m.options.length
-    ? m.options.map((o) => {
-      const x = new StringSelectMenuOptionBuilder().setValue(o.id).setLabel((o.text || guild.roles.cache.get(o.roleId)?.name || 'Rôle').slice(0, 100));
-      if (o.emoji) x.setEmoji(o.emoji);
-      return x;
-    })
-    : [new StringSelectMenuOptionBuilder().setValue('none').setLabel('Aucune option')]);
-  const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## ⚙️ Paramètres du rolemenu'))
-    .addSectionComponents(section('**Multiples rôles**', btn(id('multi'), null, m.multiple ? ButtonStyle.Success : ButtonStyle.Danger, m.multiple ? '✅' : '❌')))
-    .addTextDisplayComponents(td('**Message**'))
-    .addActionRowComponents(row(channel))
-    .addActionRowComponents(row(pick('msg', 'Choisir le message du panel', m.mode === 'message')))
-    .addActionRowComponents(row(pick('auto', 'Envoyer un message automatique', m.mode === 'auto')))
-    .addActionRowComponents(row(pick('cont', `Container personnalisé (${costOf(m.container)}/${MAX_COST})`, m.mode === 'container')))
-    .addTextDisplayComponents(td('**Type**'))
-    .addActionRowComponents(row(pick('type_buttons', 'Boutons', m.type === 'buttons'), pick('type_select', 'Sélecteur', m.type === 'select'), pick('type_reaction', 'Réaction', m.type === 'reaction')))
-    .addTextDisplayComponents(td('**Style**'))
-    .addActionRowComponents(row(pick('style_toggle', 'Donner/Retirer', m.style === 'toggle'), pick('style_give', 'Donner', m.style === 'give'), pick('style_take', 'Retirer', m.style === 'take')))
-    .addTextDisplayComponents(td('**Rôles requis**'))
-    .addActionRowComponents(roleSelect(id('req'), guild, m.required))
-    .addTextDisplayComponents(td('**Rôles interdits**'))
-    .addActionRowComponents(roleSelect(id('forb'), guild, m.forbidden))
-    .addTextDisplayComponents(td('**Options**'))
-    .addActionRowComponents(row(opts))
-    .addActionRowComponents(row(btn(id('validate'), 'Valider', ButtonStyle.Success, '✅'), btn(id('addopt'), 'Ajouter une option', ButtonStyle.Primary, '➕').setDisabled(m.options.length >= 25)))
-    .addActionRowComponents(row(btn(id('reset'), 'Tout réinitialiser', ButtonStyle.Secondary, '♻️')));
-  return { components: [c], flags: V2, allowedMentions: NONE };
+  const n = m.options.length;
+  return fiche({
+    title: 'Rôles par menu',
+    parts: [
+      {
+        text: '**Panneau**\n-# Ce que les membres voient',
+        side: m.mode === 'auto' ? null : btn(id(m.mode === 'message' ? 'msg' : 'cont'), 'Modifier'),
+        rows: [
+          channels(id('channel'), 'Salon où envoyer le panneau', guild.channels.cache.has(m.channelId) ? m.channelId : null, { types: [ChannelType.GuildText, ChannelType.GuildAnnouncement] }),
+          menu(id('mode'), 'Message du panneau', [
+            ['auto', 'Message tout fait', 'La liste des rôles, déjà écrite'],
+            ['message', 'Un message à moi', 'Un message du salon choisi, donné par son ID'],
+            ['container', `Container fait maison (${costOf(m.container)}/${MAX_COST})`, 'Tu le composes bloc par bloc'],
+          ], m.mode),
+          menu(id('type'), 'Apparence', [
+            ['buttons', 'Boutons', 'Un bouton par rôle'],
+            ['select', 'Menu', 'Une liste à dérouler'],
+            ['reaction', 'Réactions', 'Une réaction par rôle, chaque rôle a son emoji'],
+          ], m.type),
+        ],
+      },
+      {
+        text: `**Règles**\n**Plusieurs rôles à la fois :** ${m.multiple ? 'oui' : 'non'}\n-# Les menus, dans l’ordre : ce que fait un clic, les rôles demandés, les rôles interdits`,
+        side: btn(id('multi'), m.multiple ? 'Désactiver' : 'Activer'),
+        rows: [
+          menu(id('style'), 'Ce que fait un clic', [
+            ['toggle', 'Donner ou retirer', 'Un clic donne le rôle, un autre le retire'],
+            ['give', 'Donner seulement'],
+            ['take', 'Retirer seulement'],
+          ], m.style),
+          roles(id('req'), 'Rôles demandés (aucun : tout le monde)', roleIds(guild, m.required), { max: 25 }),
+          roles(id('forb'), 'Rôles interdits', roleIds(guild, m.forbidden), { max: 25 }),
+        ],
+      },
+      {
+        text: `**Rôles proposés (${n})**\n${roleLines(m.options)}`,
+        side: btn(id('addopt'), 'Ajouter un rôle', n >= 25),
+        rows: n ? [optionMenu(id('opts'), guild, m.options)] : [],
+      },
+    ],
+    rows: [buttons(btn(id('validate'), 'Envoyer'), btn(id('reset'), 'Tout remettre à zéro'))],
+  });
 }
 
 function renderOption(uid, sess) {
   const o = sess.opt;
   const id = (a) => `rmb_${a}:${uid}`;
-  const line = (label, value, action) => section(`**${label}**\n${value}`, btn(id(action), null, ButtonStyle.Secondary, '✏️'));
-  const c = new ContainerBuilder()
-    .addSectionComponents(section('## ⚙️ Paramètres d\'option', btn(id('oreset'), null, ButtonStyle.Secondary, '♻️')))
-    .addSectionComponents(line('Rôle cible', o.roleId ? `<@&${o.roleId}>` : 'Aucun', 'orole'))
-    .addSectionComponents(line('Texte *(bouton & sélecteur)*', o.text || 'Aucun', 'otext'))
-    .addSectionComponents(line('Description *(sélecteur seulement)*', o.description || 'Aucune description', 'odesc'))
-    .addSectionComponents(line('Emoji', o.emoji || 'Aucun', 'oemoji'))
-    .addSectionComponents(line('Couleur *(bouton seulement)*', T.COLORS[o.color].label, 'ocolor'))
-    .addActionRowComponents(row(btn(id('osave'), 'Valider l\'option', ButtonStyle.Success, '✅').setDisabled(!o.roleId)))
-    .addActionRowComponents(row(btn(id('odel'), 'Supprimer l\'option', ButtonStyle.Secondary, '❌').setDisabled(sess.isNew), btn(id('oback'), 'Retour', ButtonStyle.Secondary, '↩️')));
-  return { components: [c], flags: V2, allowedMentions: NONE };
+  const value = (label, text, action, hint) => ({ text: `**${label} :** ${text}${hint ? `\n-# ${hint}` : ''}`, side: btn(id(action), 'Modifier') });
+  return fiche({
+    title: 'Rôle proposé',
+    side: btn(id('oback'), 'Retour'),
+    parts: [
+      value('Rôle', o.roleId ? `<@&${o.roleId}>` : '*à choisir*', 'orole'),
+      value('Texte', o.text ? clean(o.text, 80) : '*aucun*', 'otext', 'Sur le bouton ou dans le menu'),
+      value('Description', o.description ? clean(o.description, 100) : '*aucune*', 'odesc', 'Affichée seulement avec un menu'),
+      value('Emoji', o.emoji || '*aucun*', 'oemoji'),
+      {
+        text: '**Couleur du bouton**\n-# Avec des boutons seulement',
+        rows: [menu(id('ocolor'), 'Couleur du bouton', Object.entries(T.COLORS).map(([k, v]) => [k, v.label]), o.color)],
+      },
+    ],
+    rows: [buttons(btn(id('osave'), 'Enregistrer ce rôle', !o.roleId), btn(id('odel'), 'Retirer ce rôle', sess.isNew))],
+    foot: 'Rien n’est gardé tant que tu n’as pas enregistré.',
+  });
 }
 
 function renderContainer(guild, uid) {
   const items = data(guild.id).draft.container;
   const id = (a) => `rmb_${a}:${uid}`;
   const preview = containerFrom(items).addSeparatorComponents(sep()).addTextDisplayComponents(td(`-# ${costOf(items)}/${MAX_COST} composants utilisés`));
-  const add = (value, label, emoji) => new StringSelectMenuOptionBuilder().setValue(value).setLabel(label).setEmoji(emoji);
-  const menu = new StringSelectMenuBuilder().setCustomId(id('csel')).setPlaceholder('Sélectionnez une option').addOptions(
-    add('section', 'Ajouter une section', '🧱'), add('button', 'Ajouter un bouton (lien)', '🔗'),
-    add('sep', 'Ajouter un séparateur', '➖'), add('text', 'Ajouter un texte', '💬'));
   return {
-    components: [preview, row(menu), row(
-      btn(id('cundo'), 'Retirer le dernier', ButtonStyle.Danger).setDisabled(!items.length),
-      btn(id('cclear'), null, ButtonStyle.Secondary, '🗑️').setDisabled(!items.length),
-      btn(id('cback'), 'Retour au panel', ButtonStyle.Primary, '↩️'))],
+    components: [
+      preview,
+      menu(id('csel'), 'Ajouter un bloc', [
+        ['text', 'Ajouter un texte'],
+        ['section', 'Ajouter une section', 'Un texte avec un bouton lien à droite'],
+        ['button', 'Ajouter un bouton (lien)'],
+        ['sep', 'Ajouter un séparateur'],
+        ['refresh', 'Actualiser le menu', 'Après une fenêtre fermée sans valider'],
+      ]),
+      buttons(
+        btn(id('cundo'), 'Retirer le dernier', !items.length),
+        btn(id('cclear'), 'Tout retirer', !items.length),
+        btn(id('cback'), 'Retour')),
+    ],
     flags: V2,
     allowedMentions: NONE,
   };
@@ -191,16 +224,15 @@ async function open(message) {
   if (sent) sessions.set(sent.id, { view: 'main' });
 }
 
-const TITLE = 'Rolemenu Builder';
+const TITLE = 'Rôles par menu';
 const form = (name, label, input) => modal(`rmb_m_${name}`, TITLE, [[label, input]]);
 const modals = {
   msg: () => form('msg', 'ID du message', short('v', true, { max: 25, placeholder: 'Exemple : 1232287527998849125' })),
   orole: () => new ModalBuilder().setCustomId('rmb_m_orole').setTitle(TITLE).addLabelComponents(
-    new LabelBuilder().setLabel('Rôle cible').setRoleSelectMenuComponent(new RoleSelectMenuBuilder().setCustomId('v').setPlaceholder('Sélectionne un rôle cible').setRequired(true))),
+    new LabelBuilder().setLabel('Rôle').setRoleSelectMenuComponent(new RoleSelectMenuBuilder().setCustomId('v').setPlaceholder('Choisis le rôle à proposer').setRequired(true))),
   otext: (o) => form('otext', 'Texte (vide pour retirer)', short('v', false, { max: 80, value: o.text })),
   odesc: (o) => form('odesc', 'Description (vide pour retirer)', short('v', false, { max: 100, value: o.description })),
   oemoji: (o) => form('oemoji', 'Emoji (vide pour retirer)', short('v', false, { max: 60, placeholder: 'Exemple : 💬', value: o.emoji })),
-  ocolor: () => form('ocolor', 'Couleur du bouton', radio('v', Object.entries(T.COLORS).map(([k, v]) => [k, v.label, `Bouton ${v.label.toLowerCase()}`]))),
   ctext: () => form('ctext', 'Texte', paragraph('text', true, { max: 2000 })),
   csection: () => modal('rmb_m_csection', 'Ajouter une section', [['Texte', paragraph('text', true, { max: 1000 })], ['Texte du bouton', short('label', true, { max: 80 })], ['Lien', short('url', true, { max: 512 })]]),
   cbutton: () => modal('rmb_m_cbutton', 'Ajouter un bouton', [['Texte du bouton', short('label', true, { max: 80 })], ['Lien', short('url', true, { max: 512 })]]),
@@ -212,9 +244,9 @@ const modals = {
 async function onBuilder(i) {
   const [head, uid] = i.customId.split(':');
   const a = head.slice(4);
-  if (i.user.id !== uid) return i.reply(ephemeral('Ce menu ne t\'appartient pas.'));
+  if (i.user.id !== uid) return i.reply(ephemeral('Ce menu ne t’appartient pas.'));
   const s = sessions.get(i.message?.id);
-  if (!s) return i.reply(ephemeral('Session expirée, relance +rolemenu.'));
+  if (!s) return i.reply(ephemeral(EXPIRED));
   const guild = i.guild;
   const d = data(guild.id);
   const m = d.draft;
@@ -226,7 +258,7 @@ async function onBuilder(i) {
       for (const o of [...d.draft.options, s.opt]) if (o) o.emoji = null;
       store.save();
       await i.update(render(guild, uid, s));
-      return i.followUp(ephemeral('Discord a refusé un emoji : les emojis des options ont été retirés, remets-les.'));
+      return i.followUp(ephemeral('Discord a refusé un emoji : ceux des rôles ont été retirés, remets-les.'));
     }
   };
   const err = (t) => i.reply(ephemeral(t));
@@ -242,17 +274,17 @@ async function onBuilder(i) {
       m.container.push(item);
       return refresh();
     };
-    if (a.startsWith('m_o') && !s.opt) return err('Session expirée.');
+    if (a.startsWith('m_o') && !s.opt) return err(EXPIRED);
     switch (a) {
       case 'm_msg':
-        if (!/^\d{17,20}$/.test(v())) return err('ID invalide.');
+        if (!/^\d{17,20}$/.test(v())) return err('Cet ID de message n’est pas valide.');
         m.messageId = v(); m.mode = 'message'; return refresh();
       case 'm_orole': {
         const role = guild.roles.cache.get(f.getSelectedRoles('v').first()?.id);
         if (!usable(role)) return err('Rôle refusé : il doit être sous le rôle du bot, non géré par une intégration et sans permission sensible.');
         const boss = uid === guild.ownerId || owners.isOwner(uid) || buyers.isBuyer(uid);
         if (!boss && role.position >= i.member.roles.highest.position) return err('Ce rôle est au-dessus ou égal à ton rôle le plus haut.');
-        if (m.options.some((o) => o.roleId === role.id && o.id !== s.opt.id)) return err('Ce rôle est déjà dans le menu.');
+        if (m.options.some((o) => o.roleId === role.id && o.id !== s.opt.id)) return err('Ce rôle est déjà proposé.');
         s.opt.roleId = role.id; return refresh();
       }
       case 'm_otext': s.opt.text = v(); return refresh();
@@ -260,7 +292,6 @@ async function onBuilder(i) {
       case 'm_oemoji':
         if (v() && !T.fixEmoji(v())) return err('Emoji invalide.');
         s.opt.emoji = v() ? T.fixEmoji(v()) : null; return refresh();
-      case 'm_ocolor': s.opt.color = f.getRadioGroup('v'); return refresh();
       case 'm_ctext': return addItem({ t: 'text', content: v('text') });
       case 'm_csep': return addItem({ t: 'sep', large: f.getRadioGroup('size') === 'large', divider: f.getRadioGroup('line') !== 'invisible' });
       case 'm_csection': case 'm_cbutton': {
@@ -277,31 +308,35 @@ async function onBuilder(i) {
     if (a === 'channel') m.channelId = x[0] || null;
     else if (a === 'req') m.required = x;
     else if (a === 'forb') m.forbidden = x;
-    else if (a === 'csel') return show(modals[`c${x[0]}`]());
-    else if (a === 'opts') {
+    else if (a === 'type') m.type = x[0];
+    else if (a === 'style') m.style = x[0];
+    else if (a === 'ocolor') { if (!s.opt) return err(EXPIRED); s.opt.color = x[0]; }
+    else if (a === 'mode') {
+      if (x[0] === 'message') return show(modals.msg());
+      m.mode = x[0];
+      if (x[0] === 'container') s.view = 'container';
+    } else if (a === 'opts') {
       const o = m.options.find((y) => y.id === x[0]);
-      if (!o) return err('Option introuvable.');
+      if (!o) return err('Ce rôle n’est plus dans la liste.');
       s.opt = { ...o }; s.isNew = false; s.view = 'option';
+    } else if (a === 'csel') {
+      if (x[0] !== 'refresh') return show(modals[`c${x[0]}`]());
     }
     return refresh();
   }
 
-  if (a.startsWith('type_')) m.type = a.slice(5);
-  else if (a.startsWith('style_')) m.style = a.slice(6);
-  else if (a === 'msg') return show(modals.msg());
-  else if (['orole', 'otext', 'odesc', 'oemoji', 'ocolor'].includes(a)) return s.opt ? show(modals[a](s.opt)) : err('Session expirée.');
+  if (a === 'msg') return show(modals.msg());
+  else if (['orole', 'otext', 'odesc', 'oemoji'].includes(a)) return s.opt ? show(modals[a](s.opt)) : err(EXPIRED);
   else if (a === 'validate') return publish(i);
   else if (a === 'multi') m.multiple = !m.multiple;
-  else if (a === 'auto') m.mode = 'auto';
   else if (a === 'cont') { m.mode = 'container'; s.view = 'container'; }
   else if (a === 'cundo') m.container.pop();
   else if (a === 'cclear') m.container = [];
   else if (a === 'cback' || a === 'oback') s.view = 'main';
   else if (a === 'reset') d.draft = blank();
-  else if (a === 'addopt' || a === 'oreset') {
-    const keepId = a === 'oreset' ? s.opt?.id : null;
-    s.opt = { id: keepId || Date.now().toString(36), roleId: null, text: '', description: '', emoji: null, color: 'grey' };
-    if (a === 'addopt') s.isNew = true;
+  else if (a === 'addopt') {
+    s.opt = { id: Date.now().toString(36), roleId: null, text: '', description: '', emoji: null, color: 'grey' };
+    s.isNew = true;
     s.view = 'option';
   } else if (a === 'osave' && s.opt?.roleId) {
     const n = m.options.findIndex((o) => o.id === s.opt.id);
@@ -318,12 +353,12 @@ async function onBuilder(i) {
 // action : 'toggle' | 'give' | 'take'. Retourne le texte à afficher au membre.
 async function apply(member, menu, picked, action) {
   const has = (r) => member.roles.cache.has(r);
-  if (menu.required.length && !menu.required.some(has)) return 'Il te manque un rôle requis pour utiliser ce menu.';
-  if (menu.forbidden.some(has)) return 'Un de tes rôles t\'interdit d\'utiliser ce menu.';
+  if (menu.required.length && !menu.required.some(has)) return 'Il te faut un des rôles demandés pour utiliser ce menu.';
+  if (menu.forbidden.some(has)) return 'Un de tes rôles t’empêche d’utiliser ce menu.';
   const add = new Set();
   const remove = new Set();
   for (const o of picked) {
-    if (!usable(member.guild.roles.cache.get(o.roleId))) return 'Ce rôle ne peut plus être géré, préviens un administrateur.';
+    if (!usable(member.guild.roles.cache.get(o.roleId))) return 'Je ne peux plus gérer ce rôle : préviens un administrateur.';
     if (action === 'take' || (action === 'toggle' && has(o.roleId))) { if (has(o.roleId)) remove.add(o.roleId); }
     else if (!has(o.roleId)) add.add(o.roleId);
   }
@@ -332,21 +367,21 @@ async function apply(member, menu, picked, action) {
   if (add.size) await member.roles.add([...add], 'Rolemenu');
   const list = (set) => [...set].map((r) => `<@&${r}>`).join(', ');
   const out = [];
-  if (add.size) out.push(`Vous avez reçu le rôle ${list(add)}`);
-  if (remove.size) out.push(`Vous avez perdu le rôle ${list(remove)}`);
+  if (add.size) out.push(`Tu as reçu le rôle ${list(add)}`);
+  if (remove.size) out.push(`Tu n’as plus le rôle ${list(remove)}`);
   return out.join('\n') || 'Aucun changement.';
 }
 
 async function onInteraction(i) {
   if (i.customId.startsWith('rmb_')) return onBuilder(i);
   const menu = data(i.guild.id).menus[i.message.id];
-  if (!menu) return i.reply(ephemeral('Ce rolemenu n\'est plus actif.'));
+  if (!menu) return i.reply(ephemeral('Ce menu de rôles n’est plus actif.'));
   await i.deferReply({ flags: MessageFlags.Ephemeral });
   const ids = i.isButton() ? [i.customId.split(':')[1]] : i.values;
   const picked = menu.options.filter((o) => ids.includes(o.id));
   const text = await apply(i.member, menu, picked, menu.style).catch(() => 'Impossible de modifier tes rôles.');
   if (!i.isButton()) i.message.edit({ components: i.message.components, allowedMentions: NONE }).catch(() => {});
-  return i.editReply({ content: text, allowedMentions: NONE });
+  return i.editReply(note(text));
 }
 
 async function onReaction(reaction, user, added) {

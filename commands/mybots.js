@@ -6,7 +6,7 @@ const P = require('../utils/panels');
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('mybots')
-    .setDescription('Afficher la liste de vos abonnements')
+    .setDescription('Afficher la liste de tes abonnements')
     .addUserOption(o => o.setName('user').setDescription("Membre dont voir les bots (owners uniquement)").setRequired(false)),
   execute: i => {
     const target = i.options.getUser('user');

@@ -112,7 +112,7 @@ async function publicCallback(cfg, actualPort) {
     const url = normalizePublicUrl(raw, cfg);
     return url
       ? { url }
-      : { error: 'publicUrl invalide : utilise une URL http:// ou https:// complete, par exemple http://1.2.3.4:20280/callback.' };
+      : { error: 'publicUrl invalide : utilise une URL http:// ou https:// complète, par exemple http://1.2.3.4:20280/callback.' };
   }
   const configured = Math.floor(Number(actualPort)) || Math.floor(Number(cfg.port)) || 20280;
   const port = configured > 0 && configured <= 65535 ? configured : 20280;
@@ -129,23 +129,23 @@ async function publicCallback(cfg, actualPort) {
 function ready(cfg, appId) {
   const id = clientId(cfg, appId);
   if (cfg.clientId && appId && cfg.clientId !== appId) {
-    return `Le clientId configuré (${cfg.clientId}) n'est pas celui du bot (${appId}). Discord exige la même application pour le bot et pour OAuth2 : laissez clientId vide dans config.js, l'ID du bot est utilisé automatiquement.`;
+    return `Le clientId configuré (${cfg.clientId}) n'est pas celui du bot (${appId}). Discord exige la même application pour le bot et pour OAuth2 : laisse clientId vide dans config.js, l'ID du bot est utilisé automatiquement.`;
   }
   if (!id) return "Application du bot introuvable : impossible de construire le lien OAuth2.";
-  if (!cfg.clientSecret) return "clientSecret manquant : ajoutez le secret OAuth2 de l'application du bot dans config.js.";
+  if (!cfg.clientSecret) return "clientSecret manquant : ajoute le secret OAuth2 de l'application du bot dans config.js.";
   const relay = relayUrl(cfg);
   const target = relay || String(cfg.redirectUri || '').trim();
-  if (!target) return "URL de redirection manquante : laissez redirectUri vide pour utiliser le relais HTTPS par defaut, ou renseignez redirectUri dans config.js.";
+  if (!target) return "URL de redirection manquante : laisse redirectUri vide pour utiliser le relais HTTPS par défaut, ou renseigne redirectUri dans config.js.";
   let u;
   try { u = new URL(target); } catch { return relay ? 'relayUrl invalide : URL impossible a lire.' : 'redirectUri invalide : URL impossible a lire.'; }
   const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
   if (relay && u.protocol !== 'https:' && !local) {
-    return "relayUrl en http:// refuse par Discord : utilisez une URL https:// (par defaut https://nth-oficiell.github.io/glow-oauth/oauth.html).";
+    return "relayUrl en http:// refusé par Discord : utilise une URL https:// (par défaut https://nth-oficiell.github.io/glow-oauth/oauth.html).";
   }
   if (!relay && u.protocol === 'http:' && !local) {
-    return "redirectUri en http:// refuse par Discord : laissez redirectUri vide pour utiliser le relais HTTPS par defaut, ou utilisez https:// (reverse proxy ou tlsCert et tlsKey).";
+    return "redirectUri en http:// refusé par Discord : laisse redirectUri vide pour utiliser le relais HTTPS par défaut, ou utilise https:// (reverse proxy ou tlsCert et tlsKey).";
   }
-  if (!/^https?:$/.test(u.protocol)) return 'URL de redirection invalide : utilisez une URL https://.';
+  if (!/^https?:$/.test(u.protocol)) return 'URL de redirection invalide : utilise une URL https://.';
   return null;
 }
 
@@ -179,7 +179,7 @@ async function getValidToken(cfg, row, appId) {
       refresh_token: row.refresh_token,
     }, appId);
     if (status !== 200 || !tok.access_token) {
-      const error = [tok.error, tok.error_description].filter(Boolean).join(' : ') || 'jeton OAuth2 expire';
+      const error = [tok.error, tok.error_description].filter(Boolean).join(' : ') || 'jeton OAuth2 expiré';
       return { ok: false, status, error };
     }
     const store = require('./store');
@@ -215,14 +215,14 @@ async function addMember(cfg, guildId, userId, accessToken, attempt = 0) {
 function explainError(code, error) {
   const text = String(error || '');
   if (/invalid_client/i.test(text)) return "clientSecret invalide pour l'application du bot";
-  if (/invalid_grant/i.test(text)) return "autorisation expiree ou annulee : relance /verify";
+  if (/invalid_grant/i.test(text)) return "autorisation expirée ou annulée : le membre doit refaire /verify";
   const c = Number(code) || 0;
-  if (c === 50025) return 'jeton OAuth2 invalide ou application differente du bot : relance /verify';
-  if (c === 50013) return 'permission Creer une invitation manquante pour le bot';
+  if (c === 50025) return 'jeton OAuth2 invalide ou application différente du bot : le membre doit refaire /verify';
+  if (c === 50013) return 'permission Créer une invitation manquante pour le bot';
   if (c === 10007) return 'membre introuvable';
   if (c === 10013) return 'utilisateur inconnu';
   if (c === 10004) return 'serveur introuvable';
-  if (c === 429) return 'limite de requetes Discord atteinte, reessayez plus tard';
+  if (c === 429) return 'limite de requêtes Discord atteinte, réessaie plus tard';
   return text || `erreur Discord (${c})`;
 }
 

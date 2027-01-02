@@ -1,7 +1,7 @@
 // Recrutement du staff : le panneau a un bouton « Postuler » qui ouvre un formulaire avec les questions choisies.
 // La candidature arrive dans un salon, où le staff accepte (rôle donné) ou refuse ; la personne est prévenue en MP.
 // +recrutement : réglages (ouvrir ou fermer, salon, rôle, questions).
-const { ActionRowBuilder, ButtonStyle, ChannelSelectMenuBuilder, ChannelType, PermissionFlagsBits, RoleSelectMenuBuilder, StringSelectMenuBuilder } = require('discord.js');
+const { ActionRowBuilder, ButtonStyle, ChannelSelectMenuBuilder, ChannelType, PermissionFlagsBits, RoleSelectMenuBuilder } = require('discord.js');
 const { card, V2, modal, short, paragraph } = require('./ui');
 const store = require('./store');
 const P = require('./panneaux');
@@ -14,27 +14,25 @@ const isOpen = gid => store.peek(gid, KEY)?.open !== false;
 
 async function settings(guild) {
   const c = conf(guild.id);
+  const open = `**Candidatures :** ${c.open ? 'ouvertes' : 'fermées'}`;
+  const salon = `**Salon des candidatures :** ${c.channel ? `<#${c.channel}>` : '*à choisir*'}`;
+  const role = `**Rôle donné si acceptée :** ${c.role ? `<@&${c.role}>` : '*aucun*'}`;
   return {
-    lines: [
-      `**Candidatures :** ${c.open ? 'ouvertes' : 'fermées'}\n**Salon des candidatures :** ${c.channel ? `<#${c.channel}>` : 'aucun, choisis-en un'}\n**Rôle donné si acceptée :** ${c.role ? `<@&${c.role}>` : 'aucun'}\n**En attente :** ${Object.values(c.cases).filter(k => !k.state).length}`,
-      `**Questions :**\n${c.questions.map((q, n) => `${n + 1}. ${q}`).join('\n')}`,
-    ],
-    rows: [
-      new StringSelectMenuBuilder().setCustomId('rec_open').setPlaceholder('Candidatures ouvertes ou fermées').addOptions(
-        { label: 'Candidatures ouvertes', value: 'yes', default: c.open }, { label: 'Candidatures fermées', value: 'no', default: !c.open }),
-      new ChannelSelectMenuBuilder().setCustomId('rec_chan').setPlaceholder('Salon où arrivent les candidatures').setChannelTypes(ChannelType.GuildText).setMinValues(1).setMaxValues(1),
-      new RoleSelectMenuBuilder().setCustomId('rec_role').setPlaceholder('Rôle donné si la candidature est acceptée').setMinValues(0).setMaxValues(1),
-    ],
-    actions: [['ask', 'Modifier les questions', `Jusqu’à ${MAX} questions`]],
+    lines: [open, salon, role, `**Questions :** ${c.questions.length}`, `**En attente :** ${Object.values(c.cases).filter(k => !k.state).length}`],
+    parts: [['reglages', 'Réglages', 'Ouvrir ou fermer, salon, rôle, questions', [
+      { text: open, side: btn('rec_open', c.open ? 'Fermer' : 'Ouvrir') },
+      { text: salon, rows: [P.row(new ChannelSelectMenuBuilder().setCustomId('rec_chan').setPlaceholder('Choisis où arrivent les candidatures').setChannelTypes(ChannelType.GuildText).setMinValues(1).setMaxValues(1))] },
+      { text: role, rows: [P.row(new RoleSelectMenuBuilder().setCustomId('rec_role').setPlaceholder('Choisis le rôle donné').setMinValues(0).setMaxValues(1))] },
+      { text: `**Questions**\n${c.questions.map((q, n) => `${n + 1}. ${q}`).join('\n')}`, side: btn('rec_ask', 'Modifier') },
+    ]]],
   };
 }
 const command = i => P.open(i, 'recrutement');
-async function action(i, what) {
-  if (what !== 'ask') return;
+const askForm = i => {
   const { questions } = conf(i.guildId);
   return i.showModal(modal('rec_ask', 'Questions du formulaire', Array.from({ length: MAX }, (_, n) =>
     [`Question ${n + 1}${n ? ' (vide pour l’enlever)' : ''}`, short(`q${n}`, !n, { max: 45, value: questions[n] })])));
-}
+};
 
 function staffCard(client, uid, k, done) {
   return card(null, [
@@ -51,12 +49,13 @@ async function onInteraction(i) {
 
   if (['rec_open', 'rec_chan', 'rec_role', 'rec_ask'].includes(id)) {
     if (!P.isAdmin(i)) return i.reply(secret(P.NEED));
+    if (id === 'rec_ask' && i.isButton?.()) return askForm(i);
     if (id === 'rec_role') {
       const why = i.values[0] && P.roleError(i, i.guild.roles.cache.get(i.values[0]));
       if (why) return i.reply(secret(why));
       c.role = i.values[0] || null;
     }
-    if (id === 'rec_open') c.open = i.values[0] === 'yes';
+    if (id === 'rec_open') c.open = i.values?.length ? i.values[0] === 'yes' : !c.open;
     if (id === 'rec_chan') c.channel = i.values[0];
     if (id === 'rec_ask') c.questions = Array.from({ length: MAX }, (_, n) => i.fields.getTextInputValue(`q${n}`).trim()).filter(Boolean);
     if (!c.questions.length) c.questions = [...QUESTIONS];
@@ -103,4 +102,4 @@ async function onInteraction(i) {
   }
 }
 
-module.exports = { command, settings, action, onInteraction, isOpen, conf };
+module.exports = { command, settings, onInteraction, isOpen, conf };

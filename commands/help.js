@@ -17,10 +17,10 @@ module.exports = {
       .map(([label, list]) => [label, list.filter(n => names.includes(n))])
       .filter(([, list]) => list.length);
     return i.reply(v2e([
-      text(`## ${config.emojis.title} Commandes`),
+      text('## Commandes'),
       sep(),
       // Un bloc par catégorie : l'appli mobile n'affiche plus le formatage d'un bloc trop chargé.
-      ...groups.map(([label, list]) => text(`__**${label}**__\n${list.map(n => `\`/${n}\``).join(' ')}`)),
+      ...groups.map(([label, list]) => text(`**${label}**\n${list.map(n => `\`/${n}\``).join(' ')}`)),
     ]));
   },
 };

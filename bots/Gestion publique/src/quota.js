@@ -2,10 +2,10 @@
 // intégration des nouveaux staff, messages d'annonce, MP, fils perso et +progression.
 // Tout se règle dans +quota. Le temps est compté minute par minute (tick de 60 s).
 const {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, ChannelType, MessageFlags,
-  PermissionFlagsBits, RoleSelectMenuBuilder, StringSelectMenuBuilder,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, MessageFlags, PermissionFlagsBits, StringSelectMenuBuilder,
 } = require('discord.js');
 const { card, brut, V2, modal, short, paragraph } = require('./ui');
+const { fiche, menu, roles: pickRoles, channels: pickChannels } = require('./kit');
 const store = require('./store');
 
 const KEY = 'quota';
@@ -373,87 +373,73 @@ const SECTIONS = [
   ['salons', 'Salons et mentions', 'Annonces, résultats, fils perso, rôles mentionnés'],
   ['msgs', 'Messages', 'Modifier les textes des annonces et des MP'],
 ];
-const nav = cur => new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('qt_nav').setPlaceholder('Aller à une section')
+const nav = cur => new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('qt_nav').setPlaceholder('Choisis ce que tu veux régler')
   .addOptions(SECTIONS.map(([v, l, d]) => ({ label: l, description: d, value: v, default: v === cur }))));
-const b = (id, label, style = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
-const tog = (id, on, label) => b(id, `${label} : ${on ? 'oui' : 'non'}`, on ? ButtonStyle.Success : ButtonStyle.Secondary);
+const b = (id, label) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(ButtonStyle.Secondary);
 const row = (...x) => new ActionRowBuilder().addComponents(...x);
-const roles = ids => (ids.length ? ids.map(r => `<@&${r}>`).join(' ') : 'aucun');
-const chan = id => (id ? `<#${id}>` : 'aucun');
+const roles = ids => (ids.length ? ids.map(r => `<@&${r}>`).join(' ') : '*aucun*');
+const chan = id => (id ? `<#${id}>` : '*aucun*');
+const toggle = (k, on) => b(`qt_t_${k}`, on ? 'Désactiver' : 'Activer');
+// Les oui/non d'une page, dans un seul menu.
+const SWITCHES = {
+  session: [['rankup', 'Rank-up automatique', 'Un grade gagné quand l’objectif rank-up est atteint'], ['demote', 'Rétrogradation', 'Un grade perdu quand le quota est raté'], ['dmResults', 'MP de résultat', 'Chacun reçoit son résultat']],
+  count: [['countDeaf', 'Compter les sourds', 'Le temps compte même casque coupé'], ['countAlone', 'Compter les seuls', 'Le temps compte même seul dans le salon']],
+  integ: [['integ', 'Intégration', 'Un objectif pour les nouveaux staff'], ['integRemove', 'Retirer si échec', 'Les rôles staff sont retirés']],
+};
+const switches = (c, sec) => ({ text: '**Ce qui est allumé**', rows: [menu(`qt_sw_${sec}`, 'Rien n’est allumé', SWITCHES[sec], SWITCHES[sec].map(x => x[0]).filter(k => c[k]), { min: 0, max: SWITCHES[sec].length })] });
 
 function panel(guild, sec = 'home', note) {
   const c = conf(guild.id);
   const g = sortedGrades(guild, c);
-  const foot = note ? `-# ${note}` : null;
+  const grades = g.length ? g.map(r => `<@&${r.id}>`).join(' → ') : '*aucun*';
+  const foot = note || undefined;
+  // Un rôle ou un salon supprimé ne peut pas être pré-choisi : Discord refuserait la fiche.
+  const known = ids => ids.filter(id => guild.roles.cache.has(id)), there = ids => ids.filter(id => guild.channels.cache.has(id));
+  const page = (title, parts, rows = [nav(sec)], side) => fiche({ title, side, parts, rows, foot }).components[0];
   const P = {
-    home: () => card(c.on ? GREEN : BLUE, [
-      '## Quota vocal du staff',
-      `**État :** ${c.on ? 'activé' : 'désactivé'}`,
-      `> **Session :** de ${hour(c.start)} à ${hour(c.end)} (${c.tz})\n> **Obligatoire :** ${fmt(c.mandatory)}${c.demote ? ', sinon rétrogradation' : ''}\n> **Rank-up :** ${c.rankup ? fmt(c.rankupMin) : 'désactivé'}\n> **Jokers :** ${c.joker ? `1 toutes les ${fmt(c.jokerEvery)}, ${c.jokerMax} au plus` : 'désactivés'}\n> **Intégration :** ${c.integ ? `${fmt(c.integMin)} en ${c.integHours}h` : 'désactivée'}`,
-      `> **Staff :** ${roles(c.staffRoles)}\n> **Grades :** ${g.length ? g.map(r => `<@&${r.id}>`).join(' → ') : 'aucun'}\n> **Annonces :** ${chan(c.announce)}  **Résultats :** ${chan(c.logs)}  **Fils perso :** ${chan(c.threads)}`,
-      !c.staffRoles.length && !c.grades.length ? '-# Commence par « Rôles et grades » : sans rôle staff, personne n’est suivi.' : null,
-      foot,
-    ], [row(b('qt_on', c.on ? 'Désactiver le quota' : 'Activer le quota', c.on ? ButtonStyle.Danger : ButtonStyle.Success), b('qt_preview', 'Voir ma progression')), nav('home')]),
-    roles: () => card(BLUE, [
-      '## Rôles et grades',
-      `**Rôles staff suivis :** ${roles(c.staffRoles)}`,
-      `**Grades (du plus bas au plus haut) :** ${g.length ? g.map(r => `<@&${r.id}>`).join(' → ') : 'aucun'}`,
-      '-# Les grades sont rangés par leur place dans la liste des rôles du serveur. Un rank-up donne le grade au-dessus, une rétrogradation celui en dessous.',
-      `**Au plus bas grade, en cas d’échec :** ${c.bottom === 'remove' ? 'retirer les rôles staff' : 'ne rien faire'}`,
-      foot,
-    ], [
-      row(new RoleSelectMenuBuilder().setCustomId('qt_staff').setPlaceholder('Rôles staff suivis').setMinValues(0).setMaxValues(10)),
-      row(new RoleSelectMenuBuilder().setCustomId('qt_grades').setPlaceholder('Grades (rank-up / rétrogradation)').setMinValues(0).setMaxValues(15)),
-      row(b('qt_bottom', c.bottom === 'remove' ? 'Plus bas grade : retirer les rôles' : 'Plus bas grade : ne rien faire')),
-      nav('roles')]),
-    session: () => card(BLUE, [
-      '## Session et objectifs',
-      `> **Horaires :** de ${hour(c.start)} à ${hour(c.end)}, fuseau ${c.tz}\n> **Objectif obligatoire :** ${fmt(c.mandatory)}\n> **Objectif rank-up :** ${fmt(c.rankupMin)}`,
-      'La vérification se fait à la fin de la session. Les compteurs repartent de zéro à chaque nouvelle session.',
-      foot,
-    ], [row(b('qt_edit_session', 'Modifier horaires et objectifs', ButtonStyle.Primary)), row(tog('qt_t_rankup', c.rankup, 'Rank-up auto'), tog('qt_t_demote', c.demote, 'Rétrogradation'), tog('qt_t_dmResults', c.dmResults, 'MP de résultat')), nav('session')]),
-    count: () => card(BLUE, [
-      '## Ce qui compte',
-      'Le temps compte en vocal dans un salon du serveur, jamais dans le salon AFK.',
-      `**Salons ignorés :** ${c.ignored.length ? c.ignored.map(x => `<#${x}>`).join(' ') : 'aucun'}`,
-      foot,
-    ], [row(tog('qt_t_countDeaf', c.countDeaf, 'Compter si sourd'), tog('qt_t_countAlone', c.countAlone, 'Compter si seul')),
-      row(new ChannelSelectMenuBuilder().setCustomId('qt_ignored').setPlaceholder('Salons ou catégories ignorés').setChannelTypes(ChannelType.GuildVoice, ChannelType.GuildStageVoice, ChannelType.GuildCategory).setMinValues(0).setMaxValues(20)),
-      nav('count')]),
-    joker: () => card(BLUE, [
-      '## Jokers',
-      `Un joker protège d’une rétrogradation. Il est utilisé tout seul quand le quota n’est pas validé.\n> **Gagné :** 1 toutes les ${fmt(c.jokerEvery)} de vocal en session\n> **Maximum :** ${c.jokerMax}`,
-      `-# \`${require('./owner').guildPrefix(guild.id)}joker @membre 2\` donne des jokers, un nombre négatif en retire.`,
-      foot,
-    ], [row(tog('qt_t_joker', c.joker, 'Jokers'), b('qt_edit_joker', 'Modifier', ButtonStyle.Primary)), nav('joker')]),
-    integ: () => card(BLUE, [
-      '## Intégration',
-      `Quand un membre reçoit un rôle staff pour la première fois, il reçoit le MP d’intégration et doit faire son objectif dans le délai.\n> **Objectif :** ${fmt(c.integMin)} en ${c.integHours}h\n> **En cas d’échec :** ${c.integRemove ? 'rôles staff retirés' : 'rien'}`,
-      `**En intégration :** ${Object.entries(c.integs).filter(([, x]) => !x.done).map(([u, x]) => `<@${u}> (${fmt(x.mins)})`).join(', ') || 'personne'}`,
-      foot,
-    ], [row(tog('qt_t_integ', c.integ, 'Intégration'), tog('qt_t_integRemove', c.integRemove, 'Retirer si échec'), b('qt_edit_integ', 'Modifier', ButtonStyle.Primary)), nav('integ')]),
-    salons: () => card(BLUE, [
-      '## Salons et mentions',
-      `> **Annonces (début et fin) :** ${chan(c.announce)}\n> **Résultats :** ${chan(c.logs)}\n> **Fils perso :** ${chan(c.threads)}\n> **Mentions :** ${[c.pingEveryone ? '@everyone' : null, ...c.ping.map(r => `<@&${r}>`)].filter(Boolean).join(' ') || 'aucune'}`,
-      '-# Fils perso : chaque staff a un fil privé dans ce salon, avec sa progression mise à jour toutes les 5 minutes.',
-      foot,
-    ], [
-      row(new ChannelSelectMenuBuilder().setCustomId('qt_c_announce').setPlaceholder('Salon des annonces').setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setMinValues(0).setMaxValues(1)),
-      row(new ChannelSelectMenuBuilder().setCustomId('qt_c_logs').setPlaceholder('Salon des résultats').setChannelTypes(ChannelType.GuildText).setMinValues(0).setMaxValues(1)),
-      row(new ChannelSelectMenuBuilder().setCustomId('qt_c_threads').setPlaceholder('Salon des fils perso').setChannelTypes(ChannelType.GuildText).setMinValues(0).setMaxValues(1)),
-      row(new RoleSelectMenuBuilder().setCustomId('qt_ping').setPlaceholder('Rôles mentionnés dans les annonces').setMinValues(0).setMaxValues(5)),
-      row(tog('qt_t_pingEveryone', c.pingEveryone, 'Mentionner @everyone'), b('qt_nav_home', 'Retour')),
+    home: () => page('Quota vocal du staff', [
+      [`**Session :** de ${hour(c.start)} à ${hour(c.end)} (${c.tz})`, `**Obligatoire :** ${fmt(c.mandatory)}${c.demote ? ', sinon rétrogradation' : ''}`, `**Rank-up :** ${c.rankup ? fmt(c.rankupMin) : 'désactivé'}`,
+        `**Jokers :** ${c.joker ? `1 toutes les ${fmt(c.jokerEvery)}, ${c.jokerMax} au plus` : 'désactivés'}`, `**Intégration :** ${c.integ ? `${fmt(c.integMin)} en ${c.integHours}h` : 'désactivée'}`].join('\n'),
+      [`**Staff :** ${roles(c.staffRoles)}`, `**Grades :** ${grades}`, `**Annonces :** ${chan(c.announce)}`, `**Résultats :** ${chan(c.logs)}`, `**Fils perso :** ${chan(c.threads)}`,
+        !c.staffRoles.length && !c.grades.length ? '*Commence par « Rôles et grades » : sans rôle staff, personne n’est suivi.*' : null].filter(Boolean).join('\n'),
+      { text: `**État :** ${c.on ? 'activé' : 'désactivé'}`, side: b('qt_on', c.on ? 'Désactiver' : 'Activer') },
+    ], [nav('home'), row(b('qt_preview', 'Voir ma progression'))]),
+    roles: () => page('Rôles et grades', [
+      { text: `**Rôles staff suivis :** ${roles(c.staffRoles)}`, rows: [pickRoles('qt_staff', 'Choisis les rôles staff suivis', known(c.staffRoles), { max: 10 })] },
+      { text: `**Grades, du plus bas au plus haut :** ${grades}\n-# Rangés comme dans la liste des rôles du serveur.`, rows: [pickRoles('qt_grades', 'Choisis les grades', known(c.grades), { max: 15 })] },
+      { text: `**Au plus bas grade, en cas d’échec :** ${c.bottom === 'remove' ? 'retirer les rôles staff' : 'ne rien faire'}`, side: b('qt_bottom', 'Changer') },
     ]),
-    msgs: () => card(BLUE, [
-      '## Messages',
-      Object.entries(MSG).map(([k, m]) => `**${m.label}** : ${c.msgs[k] ? 'modifié' : 'texte de base'}`).join('\n'),
-      '-# Variables : {obligatoire} {rankup} {debut} {fin} {objectif} {delai} {fin_delai} {temps} {membre} {minutes} {action} {grade} {prefix} {serveur}',
-      foot,
-    ], [
-      row(new StringSelectMenuBuilder().setCustomId('qt_msg').setPlaceholder('Modifier un message').addOptions(Object.entries(MSG).map(([k, m]) => ({ label: m.label, value: k })))),
-      row(new StringSelectMenuBuilder().setCustomId('qt_msgview').setPlaceholder('Voir un message').addOptions(Object.entries(MSG).map(([k, m]) => ({ label: m.label, value: k })))),
-      row(new StringSelectMenuBuilder().setCustomId('qt_msgreset').setPlaceholder('Remettre le texte de base').addOptions(Object.entries(MSG).map(([k, m]) => ({ label: m.label, value: k })))),
-      nav('msgs')]),
+    session: () => page('Session et objectifs', [
+      { text: `**Horaires :** de ${hour(c.start)} à ${hour(c.end)}, fuseau ${c.tz}\n**Objectif obligatoire :** ${fmt(c.mandatory)}\n**Objectif rank-up :** ${fmt(c.rankupMin)}`, side: b('qt_edit_session', 'Modifier') },
+      switches(c, 'session'),
+    ]),
+    count: () => page('Ce qui compte', [
+      { text: `**Salons ignorés :** ${c.ignored.length ? c.ignored.map(x => `<#${x}>`).join(' ') : '*aucun*'}\n-# Le salon AFK ne compte jamais.`, rows: [pickChannels('qt_ignored', 'Choisis les salons ou catégories ignorés', there(c.ignored), { max: 20, types: [ChannelType.GuildVoice, ChannelType.GuildStageVoice, ChannelType.GuildCategory] })] },
+      switches(c, 'count'),
+    ]),
+    joker: () => page('Jokers', [
+      { text: `**Jokers :** ${c.joker ? 'activés' : 'désactivés'}\n-# Un joker évite une rétrogradation, il sert tout seul.`, side: toggle('joker', c.joker) },
+      { text: `**Gagné :** 1 toutes les ${fmt(c.jokerEvery)} de vocal en session\n**Maximum :** ${c.jokerMax}`, side: b('qt_edit_joker', 'Modifier') },
+      `-# \`${require('./owner').guildPrefix(guild.id)}joker @membre 2\` donne des jokers, un nombre négatif en retire.`,
+    ]),
+    integ: () => page('Intégration', [
+      { text: `**Objectif :** ${fmt(c.integMin)} en ${c.integHours}h\n-# Pour un membre qui reçoit un rôle staff la première fois.`, side: b('qt_edit_integ', 'Modifier') },
+      switches(c, 'integ'),
+      `**En intégration :** ${Object.entries(c.integs).filter(([, x]) => !x.done).map(([u, x]) => `<@${u}> (${fmt(x.mins)})`).join(', ') || 'personne'}`,
+    ]),
+    salons: () => page('Salons et mentions', [
+      { text: `**Annonces :** ${chan(c.announce)}`, rows: [pickChannels('qt_c_announce', 'Choisis le salon des annonces', there([c.announce]), { types: [ChannelType.GuildText, ChannelType.GuildAnnouncement] })] },
+      { text: `**Résultats :** ${chan(c.logs)}`, rows: [pickChannels('qt_c_logs', 'Choisis le salon des résultats', there([c.logs]), { types: [ChannelType.GuildText] })] },
+      { text: `**Fils perso :** ${chan(c.threads)}\n-# Un fil privé par staff, avec sa progression.`, rows: [pickChannels('qt_c_threads', 'Choisis le salon des fils perso', there([c.threads]), { types: [ChannelType.GuildText] })] },
+      { text: `**Rôles mentionnés :** ${roles(c.ping)}`, rows: [pickRoles('qt_ping', 'Choisis les rôles mentionnés dans les annonces', known(c.ping), { max: 5 })] },
+      { text: `**Mention de tout le serveur :** ${c.pingEveryone ? 'activée' : 'désactivée'}`, side: toggle('pingEveryone', c.pingEveryone) },
+    ], [], b('qt_nav_home', 'Retour')),
+    msgs: () => {
+      const pick = (id, placeholder) => menu(id, placeholder, Object.entries(MSG).map(([k, m]) => [k, m.label]));
+      return page('Messages', [
+        `${Object.entries(MSG).map(([k, m]) => `**${m.label} :** ${c.msgs[k] ? 'modifié' : 'texte de base'}`).join('\n')}\n-# Variables : {obligatoire} {rankup} {debut} {fin} {objectif} {delai} {fin_delai} {temps} {membre} {minutes} {action} {grade} {prefix} {serveur}`,
+      ], [pick('qt_msg', 'Modifier un message'), pick('qt_msgview', 'Voir un message'), pick('qt_msgreset', 'Remettre le texte de base'), nav('msgs')]);
+    },
   };
   return (P[sec] || P.home)();
 }
@@ -464,7 +450,7 @@ async function command(i) {
 }
 
 const SECTION_OF = { qt_staff: 'roles', qt_grades: 'roles', qt_bottom: 'roles', qt_ignored: 'count', qt_ping: 'salons' };
-const TOGGLES = { rankup: 'session', demote: 'session', dmResults: 'session', countDeaf: 'count', countAlone: 'count', joker: 'joker', integ: 'integ', integRemove: 'integ', pingEveryone: 'salons' };
+const TOGGLES = { joker: 'joker', pingEveryone: 'salons' };
 
 async function onInteraction(i) {
   if (!admin(i)) return i.reply(NEED);
@@ -483,6 +469,7 @@ async function onInteraction(i) {
   if (id === 'qt_ignored') { c.ignored = [...i.values]; return save('count', 'Salons ignorés enregistrés.'); }
   if (id === 'qt_ping') { c.ping = [...i.values]; return save('salons', 'Mentions enregistrées.'); }
   if (id.startsWith('qt_c_')) { c[id.slice(5)] = i.values[0] || null; return save('salons', 'Salon enregistré.'); }
+  if (id.startsWith('qt_sw_')) { const sec = id.slice(6); for (const [k] of SWITCHES[sec]) c[k] = i.values.includes(k); return save(sec); }
   if (id.startsWith('qt_t_')) { const k = id.slice(5); if (k in TOGGLES) { c[k] = !c[k]; return save(TOGGLES[k]); } }
 
   if (id === 'qt_edit_session') return i.showModal(modal('qt_m_session', 'Session et objectifs', [

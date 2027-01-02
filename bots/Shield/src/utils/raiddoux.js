@@ -24,6 +24,8 @@ function set(guildId, patch) {
 }
 
 async function hold(member, r) {
+  // Déjà exclu plus longtemps : on ne raccourcit pas sa sanction, et on ne la lèvera pas à la fin.
+  if (member.communicationDisabledUntilTimestamp > r.active.until) return;
   await member.timeout(Math.min(Math.max(60_000, r.active.until - Date.now()), 28 * 86400_000), 'Mode raid doux').catch(() => {});
   if (!r.active.held.includes(member.id)) r.active.held.push(member.id);
 }

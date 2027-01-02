@@ -43,7 +43,7 @@ module.exports = {
     i.client.users.fetch(s.ownerId).then(u => u.send(v2([
       text('## Bot suspendu'),
       sep(),
-      text(`Votre bot n°${s.id} (**${s.product}**) a été suspendu par l'équipe.\n**Raison :** ${s.suspendedReason}\n\nContactez le support pour plus d'informations.`)
+      text(`Ton bot n°${s.id} (**${s.product}**) a été suspendu par l'équipe.\n**Raison :** ${s.suspendedReason}\n\nContacte le support pour plus d'informations.`)
     ]))).catch(() => {});
   }
 };

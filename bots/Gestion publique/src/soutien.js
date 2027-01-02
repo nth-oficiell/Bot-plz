@@ -1,9 +1,7 @@
-const {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, SectionBuilder, RoleSelectMenuBuilder,
-  StringSelectMenuBuilder, StringSelectMenuOptionBuilder, ActivityType,
-} = require('discord.js');
+const { ActivityType } = require('discord.js');
 const store = require('./store');
-const { td, sep, V2, ephemeral, short, modal, ContainerBuilder } = require('./ui');
+const { fiche, menu, btn, buttons, roles } = require('./kit');
+const { ephemeral, short, modal } = require('./ui');
 
 const KEY = 'soutien';
 const DEFAULTS = { statusEnabled: false, tagEnabled: false, statusRole: null, tagRole: null, messages: [] };
@@ -17,44 +15,34 @@ const settings = (guildId) => {
 function render(guild, userId) {
   const s = settings(guild.id);
   const id = (action) => `sou_${action}:${userId}`;
-  const toggle = (action, on) => new ButtonBuilder().setCustomId(id(action)).setEmoji(on ? '✅' : '❌')
-    .setStyle(on ? ButtonStyle.Success : ButtonStyle.Danger);
-  const roleSelect = (action, roleId) => {
-    const m = new RoleSelectMenuBuilder().setCustomId(id(action)).setPlaceholder('Fais un choix').setMinValues(0).setMaxValues(1);
-    if (roleId && guild.roles.cache.has(roleId)) m.setDefaultRoles(roleId);
-    return new ActionRowBuilder().addComponents(m);
-  };
+  const state = (on, roleId) => `**État :** ${on ? 'activé' : 'désactivé'}\n**Rôle donné :** ${guild.roles.cache.has(roleId) ? `<@&${roleId}>` : '*à choisir*'}`;
+  const toggle = (action, on) => btn(id(action), on ? 'Désactiver' : 'Activer');
+  const rolePick = (action, roleId) => roles(id(action), 'Rôle à donner', guild.roles.cache.has(roleId) ? roleId : null);
+  const list = s.messages.length ? s.messages.map((m) => `- \`${m.replace(/`/g, "'")}\``).join('\n') : '*aucun*';
 
-  const list = s.messages.length ? s.messages.map((m) => `- \`${m.replace(/`/g, "'")}\``).join('\n') : 'Aucun message défini';
-
-  const msgMenu = new StringSelectMenuBuilder().setCustomId(id('rm')).setPlaceholder('Messages acceptés configurés')
-    .setDisabled(!s.messages.length);
-  if (s.messages.length) {
-    msgMenu.addOptions(s.messages.map((m, i) =>
-      new StringSelectMenuOptionBuilder().setLabel(m.slice(0, 100)).setValue(String(i)).setDescription('Retirer ce message')));
-  } else {
-    msgMenu.addOptions(new StringSelectMenuOptionBuilder().setLabel('Aucun message').setValue('none'));
-  }
-
-  const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## ⚙️ Paramètres du rôle soutien'))
-    .addSeparatorComponents(sep())
-    .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('**Statut du soutien**')).setButtonAccessory(toggle('tstatus', s.statusEnabled)))
-    .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('**Statut du tagrole**')).setButtonAccessory(toggle('ttag', s.tagEnabled)))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('**Rôle de status**'))
-    .addActionRowComponents(roleSelect('rstatus', s.statusRole))
-    .addTextDisplayComponents(td('**Rôle de tag**'))
-    .addActionRowComponents(roleSelect('rtag', s.tagRole))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(`**Messages acceptés (${s.messages.length}/${MAX_MESSAGES})**\n${list}`))
-    .addActionRowComponents(new ActionRowBuilder().addComponents(msgMenu))
-    .addActionRowComponents(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(id('add')).setLabel('Ajouter un message accepté').setStyle(ButtonStyle.Secondary).setDisabled(s.messages.length >= MAX_MESSAGES),
-      new ButtonBuilder().setCustomId(id('clear')).setLabel('Tout supprimer').setStyle(ButtonStyle.Secondary).setDisabled(!s.messages.length),
-    ));
-
-  return { components: [c], flags: V2 };
+  return fiche({
+    title: 'Rôle de soutien',
+    parts: [
+      {
+        text: `**Statut**\n-# Le rôle va aux membres dont le statut contient un des textes acceptés.\n${state(s.statusEnabled, s.statusRole)}`,
+        side: toggle('tstatus', s.statusEnabled),
+        rows: [rolePick('rstatus', s.statusRole)],
+      },
+      {
+        text: `**Textes acceptés (${s.messages.length}/${MAX_MESSAGES})**\n${list}`,
+        side: btn(id('add'), 'Ajouter', s.messages.length >= MAX_MESSAGES),
+        rows: s.messages.length ? [
+          menu(id('rm'), 'Retirer un texte accepté', s.messages.map((m, i) => [i, m])),
+          buttons(btn(id('clear'), 'Tout retirer')),
+        ] : [],
+      },
+      {
+        text: `**Tag du serveur**\n-# Le rôle va aux membres qui portent le tag du serveur.\n${state(s.tagEnabled, s.tagRole)}`,
+        side: toggle('ttag', s.tagEnabled),
+        rows: [rolePick('rtag', s.tagRole)],
+      },
+    ],
+  });
 }
 
 async function setRole(member, roleId, want, reason) {
@@ -173,7 +161,7 @@ async function open(message) {
 async function onInteraction(interaction) {
   const [head, ownerId] = interaction.customId.split(':');
   const action = head.slice(4);
-  if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
+  if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t’appartient pas.'));
   const guild = interaction.guild;
   const s = settings(guild.id);
   const refresh = () => interaction.update(render(guild, ownerId));
@@ -182,8 +170,8 @@ async function onInteraction(interaction) {
     switch (action) {
       case 'tstatus': s.statusEnabled = !s.statusEnabled; break;
       case 'ttag': s.tagEnabled = !s.tagEnabled; break;
-      case 'add': return interaction.showModal(modal(`sou_madd:${ownerId}`, 'Ajouter un message accepté soutien', [
-        ['Message', short('text', true, { max: 100, placeholder: 'Exemple : .gg/snoway' })],
+      case 'add': return interaction.showModal(modal(`sou_madd:${ownerId}`, 'Ajouter un texte accepté', [
+        ['Texte à mettre dans le statut', short('text', true, { max: 100, placeholder: 'Exemple : .gg/snoway' })],
       ]));
       case 'clear': s.messages = []; break;
       default: return;
@@ -197,8 +185,8 @@ async function onInteraction(interaction) {
   if (interaction.isRoleSelectMenu()) {
     const role = interaction.roles.first() || null;
     if (role) {
-      if (role.id === guild.id || role.managed) return interaction.reply(ephemeral('Ce rôle ne peut pas être attribué par le bot.'));
-      if (!role.editable) return interaction.reply(ephemeral('Ce rôle est au-dessus de mon rôle le plus haut : je ne peux pas l\'attribuer.'));
+      if (role.id === guild.id || role.managed) return interaction.reply(ephemeral('Je ne peux pas donner ce rôle.'));
+      if (!role.editable) return interaction.reply(ephemeral('Ce rôle est au-dessus du mien : je ne peux pas le donner.'));
     }
     if (action === 'rstatus') s.statusRole = role?.id || null;
     else if (action === 'rtag') s.tagRole = role?.id || null;
@@ -220,9 +208,9 @@ async function onInteraction(interaction) {
 
   if (interaction.isModalSubmit() && action === 'madd') {
     const text = interaction.fields.getTextInputValue('text').trim();
-    if (!text) return interaction.reply(ephemeral('Message vide.'));
-    if (s.messages.some((m) => m.toLowerCase() === text.toLowerCase())) return interaction.reply(ephemeral('Ce message est déjà dans la liste.'));
-    if (s.messages.length >= MAX_MESSAGES) return interaction.reply(ephemeral(`Limite de ${MAX_MESSAGES} messages atteinte.`));
+    if (!text) return interaction.reply(ephemeral('Écris un texte.'));
+    if (s.messages.some((m) => m.toLowerCase() === text.toLowerCase())) return interaction.reply(ephemeral('Ce texte est déjà dans la liste.'));
+    if (s.messages.length >= MAX_MESSAGES) return interaction.reply(ephemeral(`${MAX_MESSAGES} textes au maximum.`));
     s.messages.push(text);
     store.save();
     await refresh();

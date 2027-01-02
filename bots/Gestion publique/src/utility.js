@@ -56,7 +56,7 @@ async function run(message, cmd, args) {
         if (!emojis.size) return say(message, 'Aucun émoji sur le serveur.');
         return channel.send(box(`Supprimer les **${emojis.size}** émojis du serveur ? Cette action est définitive.`,
           new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setCustomId(`ut_clear:${author.id}`).setLabel('Confirmer').setStyle(ButtonStyle.Danger),
+            new ButtonBuilder().setCustomId(`ut_clear:${author.id}`).setLabel('Supprimer les émojis').setStyle(ButtonStyle.Danger),
             new ButtonBuilder().setCustomId(`ut_cancel:${author.id}`).setLabel('Annuler').setStyle(ButtonStyle.Secondary))));
       }
 
@@ -140,7 +140,7 @@ async function run(message, cmd, args) {
         if (!target?.isTextBased() || !target.permissionsFor(member).has([P.ViewChannel, P.ReadMessageHistory])) return say(message, 'Salon introuvable ou inaccessible.');
         const first = (await target.messages.fetch({ after: '0', limit: 1 })).first();
         if (!first) return say(message, 'Aucun message dans ce salon.');
-        return say(message, `**Premier message de <#${id}>**\nPar <@${first.author.id}> <t:${Math.floor(first.createdTimestamp / 1000)}:f>\n${first.url}`);
+        return say(message, `**Premier message de <#${id}>**\n**Auteur :** <@${first.author.id}>\n**Lien :** ${first.url}\n-# Envoyé le <t:${Math.floor(first.createdTimestamp / 1000)}:f>`);
       }
     }
   } catch (e) {

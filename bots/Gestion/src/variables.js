@@ -1,9 +1,8 @@
-const { StringSelectMenuBuilder, ActionRowBuilder } = require('discord.js');
-const { td, V2, ContainerBuilder } = require('./ui');
+const { fiche, menu } = require('./kit');
 
 // Aucune couleur sur les containers
 const CATEGORIES = {
-  user: ['utilisateur', '🎯', '(user.mention) nous a rejoint, compte créé (user.createdAt)', [
+  user: ['utilisateur', '(user.mention) nous a rejoint, compte créé (user.createdAt)', [
     ['(user.mention)', 'Mentionne le membre concerné'],
     ['(user.name)', 'Le nom du membre concerné'],
     ['(user.displayname)', 'Le pseudo du membre sur le serveur'],
@@ -15,7 +14,7 @@ const CATEGORIES = {
     ['(user.banner)', 'La bannière du membre concerné si existante'],
     ['(random.NUMBER)', 'Renvoie un nombre aléatoire entre 1 et un nombre spécifié'],
   ]],
-  guild: ['serveur', '📜', '(guild.name) compte (guild.members) membres', [
+  guild: ['serveur', '(guild.name) compte (guild.members) membres', [
     ['(guild.name)', 'Le nom du serveur'],
     ['(guild.id)', "L'ID du serveur"],
     ['(guild.icon)', "L'icône du serveur (messages uniquement)"],
@@ -31,7 +30,7 @@ const CATEGORIES = {
     ['(guild.channels)', 'Le nombre total de salons'],
     ['(guild.roles)', 'Le nombre total de rôles'],
   ]],
-  voice: ['vocal', '🔊', 'Il y a (guild.voice) membres en vocal sur (guild.name) !', [
+  voice: ['vocal', 'Il y a (guild.voice) membres en vocal sur (guild.name) !', [
     ['(guild.voice)', 'Le nombre de membres en vocal'],
     ['(guild.stream)', "Le nombre de membres en partage d'écran"],
     ['(guild.deaf)', 'Le nombre de membres en sourdine'],
@@ -39,12 +38,12 @@ const CATEGORIES = {
     ['(guild.cam)', 'Le nombre de membres avec la caméra allumée'],
     ['(guild.unmute)', 'Le nombre de membres en vocal avec le micro ouvert'],
   ]],
-  channel: ['salon', '🏷️', 'Bienvenue dans (channel.mention)', [
+  channel: ['salon', 'Bienvenue dans (channel.mention)', [
     ['(channel.mention)', 'Mentionne le salon du message'],
     ['(channel.name)', 'Le nom du salon'],
     ['(channel.id)', "L'ID du salon"],
   ]],
-  bot: ['bot', '🤖', 'Je suis sur (bot.guilds) serveurs !', [
+  bot: ['bot', 'Je suis sur (bot.guilds) serveurs !', [
     ['(bot.users)', "Nombre total d'utilisateurs connus par le bot"],
     ['(bot.guilds)', 'Nombre total de serveurs du bot'],
     ['(bot.channels)', 'Nombre total de salons connus par le bot'],
@@ -54,16 +53,14 @@ const CATEGORIES = {
 };
 
 function render(key = 'user', extraFlags = 0) {
-  const [label, , example, vars] = CATEGORIES[key] || CATEGORIES.user;
-  const c = new ContainerBuilder().addTextDisplayComponents(
-    td(`### 📋 Variables de type ${label}\nExemple simple : \`${example}\``),
-    td(vars.map(([name, desc]) => `**${name}**\n${desc}`).join('\n')),
-    td('**⚠️ Les variables fonctionnent uniquement dans les commandes les autorisant (joinsettings, compteur). Les compteurs n\'acceptent pas les variables utilisateur et salon.**'),
-  );
-  const menu = new StringSelectMenuBuilder().setCustomId('var_cat').setPlaceholder('Sélectionne une catégorie')
-    .addOptions(Object.entries(CATEGORIES).map(([value, [name, emoji]]) =>
-      ({ label: `Affiche les variables de type ${name}`, value, emoji })));
-  return { components: [c, new ActionRowBuilder().addComponents(menu)], flags: V2 | extraFlags, allowedMentions: { parse: [] } };
+  const cle = CATEGORIES[key] ? key : 'user';
+  const [label, example, vars] = CATEGORIES[cle];
+  const p = fiche({
+    title: 'Variables', sub: `Variables de type ${label}. Exemple : \`${example}\``,
+    parts: [vars.map(([name, desc]) => `\`${name}\` ${desc}`).join('\n'), `-# Elles marchent dans les messages de bienvenue et les compteurs. Les compteurs n’acceptent pas les variables d’utilisateur et de salon.`],
+    rows: [menu('var_cat', 'Quel type de variables voir', Object.entries(CATEGORIES).map(([value, [name]]) => [value, `Variables de type ${name}`]), cle)],
+  });
+  return { ...p, flags: p.flags | extraFlags };
 }
 
 const onInteraction = (i) => i.update(render(i.values[0]));

@@ -24,7 +24,7 @@ async function build(client, sub, guildId) {
     return { ok: false, payload: container({
       title: 'Serveur de vérification indisponible',
       color: RED,
-      body: `**Cause :** ${server.error}\n\n**Configuration lue :**\n- \`port\` : ${portInfo}\n- \`redirectUri\` : ${cfg.redirectUri || 'vide (relais par défaut)'}\n- \`publicUrl\` : ${cfg.publicUrl || 'vide (IP publique détectée)'}\n- mode : ${mode}\n\nVérifie que le port est libre (aucun autre programme ni ancien manager ne l'utilise : les bots OAuth2 Restore de ce manager partagent automatiquement le même port). Si un processus est indique dans la cause, arrête-le ou redémarre l'hébergeur. Vérifie aussi que \`publicUrl\`, s'il est renseigné, pointe vers le port du bot. Puis relance \`/verify\`. Utilise \`/tuto\` pour la configuration complète.`
+      body: `**Cause :** ${server.error}\n\n**Configuration lue :**\n- \`port\` : ${portInfo}\n- \`redirectUri\` : ${cfg.redirectUri || 'vide (relais par défaut)'}\n- \`publicUrl\` : ${cfg.publicUrl || 'vide (IP publique détectée)'}\n- mode : ${mode}\n\nVérifie que le port est libre (aucun autre programme ni ancien manager ne l'utilise : les bots OAuth2 Restore de ce manager partagent automatiquement le même port). Si un processus est indiqué dans la cause, arrête-le ou redémarre l'hébergeur. Vérifie aussi que \`publicUrl\`, s'il est renseigné, pointe vers le port du bot. Puis relance \`/verify\`. Utilise \`/tuto\` pour la configuration complète.`
     }) };
   }
   const link = await web.issueAuthUrl(cfg, appId, server.port);

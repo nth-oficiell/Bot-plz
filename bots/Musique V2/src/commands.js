@@ -1,8 +1,10 @@
-const { PermissionFlagsBits, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { PermissionFlagsBits, MessageFlags, ActionRowBuilder, StringSelectMenuBuilder } = require('discord.js');
 const lavalink = require('./lavalink');
 const music = require('./music');
 const { fetchLyrics } = require('./lyrics');
 const { RED, card, error, linkRow, imageOf, fit } = require('./v2');
+
+const { playerCard, queueCard, resultsMenu } = require('./player');
 
 const SUPPORT_URL = 'https://discord.gg/glowbots';
 
@@ -22,9 +24,9 @@ const FILTER_LABELS = {
 function parseTime(value) {
   const v = String(value ?? '').trim();
   if (/^\d+$/.test(v)) return Number(v);
-  const m = /^(\d+):([0-5]?\d)$/.exec(v);
+  const m = /^(?:(\d+):)?(\d+):([0-5]?\d)$/.exec(v);
   if (!m) return null;
-  return Number(m[1]) * 60 + Number(m[2]);
+  return Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
 }
 
 // Liste affichée par /help (l'ordre est celui de l'affichage).
@@ -119,20 +121,36 @@ async function commandIds(i, client) {
   return ids;
 }
 
-async function help(i, client) {
+// Un thème par écran : la liste entière ne se lit pas d’un coup.
+const THEMES = [
+  ['Écouter', ['play', 'search', 'pause', 'resume', 'skip', 'back', 'stop', 'seek', 'jump']],
+  ['La file', ['queue', 'nowplaying', 'history', 'loop', 'radio', 'shuffle', 'remove', 'clear']],
+  ['Son et extras', ['volume', 'lyrics', 'filter', 'save', 'controller']],
+  ['Le bot', ['help', 'ping', 'support', 'mybot']],
+];
+
+async function helpPage(i, client, n = 0) {
   const ids = await commandIds(i, client);
-  const lines = HELP.map((c) => {
+  const k = THEMES[n] ? Number(n) : 0;
+  const lines = HELP.filter((c) => THEMES[k][1].includes(c.name)).map((c) => {
     const id = ids.get(c.name);
     const mention = id ? `</${c.name}:${id}>` : `\`/${c.name}\``;
-    return `· ${mention}${c.usage ? ` \`${c.usage}\`` : ''}\n-# └ **${c.desc}**`;
+    return `${mention}${c.usage ? ` \`${c.usage}\`` : ''} ${c.desc}`;
   });
-  const p = card({
-    title: 'Musique',
+  return card({
+    title: 'Aide de la musique',
     desc: 'Écoute de la musique dans ton salon vocal.',
     thumb: imageOf(client.user),
-    body: [fit(lines), '-# `<x>` obligatoire · `[x]` facultatif'],
+    body: [`**${THEMES[k][0]}**\n${lines.join('\n')}`, '-# `<x>` obligatoire, `[x]` facultatif'],
+    rows: [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder()
+      .setCustomId('musique:help')
+      .setPlaceholder('Choisis un thème')
+      .addOptions(THEMES.map(([label], v) => ({ label, value: String(v), default: v === k }))))],
   });
-  return safe(send(i, p, true));
+}
+
+async function help(i, client) {
+  return safe(send(i, await helpPage(i, client), true));
 }
 
 // ---- /play --------------------------------------------------------------------
@@ -200,11 +218,8 @@ async function search(i) {
     return fail(i, 'Recherche impossible', e.message);
   }
 
-  const row = new ActionRowBuilder().addComponents(
-    tracks.map((t, n) => new ButtonBuilder().setCustomId(`musiqueSearch:${n}`).setLabel(String(n + 1)).setStyle(ButtonStyle.Secondary)),
-  );
   const lines = tracks.map((t, n) => `**${n + 1}.** ${music.trackLine(t)}`);
-  const p = card({ title: 'Résultats de recherche', body: fit(lines, 3300), rows: [row] });
+  const p = card({ title: 'Résultats de recherche', body: fit(lines, 3300), rows: [resultsMenu(tracks.map((t) => lavalink.toDisplay(t)))] });
   await safe(i.editReply({ components: p.components, flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral, allowedMentions: p.allowedMentions }));
 
   const msg = await i.fetchReply().catch(() => null);
@@ -215,7 +230,7 @@ async function search(i) {
   } catch {
     return safe(i.editReply({ components: card({ title: 'Résultats de recherche', body: 'Temps écoulé, relance `/search`.', footer: null }).components }));
   }
-  const track = tracks[Number(picked.customId.split(':')[1])];
+  const track = tracks[Number(picked.values[0])];
   await safe(picked.deferUpdate());
   if (!track) return;
 
@@ -334,34 +349,14 @@ const handlers = {
 
   async queue(i) {
     const s = music.getState(i.guildId);
-    if (!s || (!s.current && !s.queue.length)) return fail(i, 'File d\'attente', 'La file est vide.');
-    const blocks = [];
-    if (s.current) blocks.push(`**En cours**\n${music.trackLine(s.current)}`);
-    if (s.queue.length) {
-      const shown = s.queue.slice(0, 15);
-      const lines = shown.map((t, n) => {
-        const dur = t.isLive ? ' · live' : (t.duration ? ` · ${music.fmtDuration(t.duration)}` : '');
-        return `**${n + 1}.** ${t.title}${dur}`;
-      });
-      if (s.queue.length > shown.length) lines.push(`-# … et ${s.queue.length - shown.length} autres`);
-      blocks.push(`**À suivre (${s.queue.length})**\n${fit(lines, 2600)}`);
-    }
-    const total = s.queue.reduce((acc, t) => acc + (t.duration || 0), 0);
-    blocks.push([
-      total ? `**Durée de la file :** ${music.fmtLong(total)}` : null,
-      `**Boucle :** ${LOOP_LABELS[s.loop]} · **Volume :** ${s.volume}%`,
-    ].filter(Boolean).join('\n'));
-    return reply(i, 'File d\'attente', blocks, { thumb: music.trackArt(s.current) });
+    if (!s || (!s.current && !s.queue.length)) return fail(i, 'File d’attente', 'La file est vide.');
+    return safe(send(i, queueCard(s)));
   },
 
   async nowplaying(i) {
     const s = music.getState(i.guildId);
     if (!s || !s.current) return fail(i, null, "Aucune musique n'est en cours.");
-    const blocks = [music.trackLine(s.current)];
-    if (s.volume !== 100 || s.loop !== 'off') {
-      blocks.push(`**Volume :** ${s.volume}% · **Boucle :** ${LOOP_LABELS[s.loop]} · **File :** ${s.queue.length}`);
-    }
-    return reply(i, 'Musique en cours', blocks, { thumb: music.trackArt(s.current) });
+    return safe(send(i, playerCard(s)));
   },
 
   async history(i) {
@@ -512,4 +507,4 @@ async function run(name, i, client) {
   }
 }
 
-module.exports = { HELP, LOOP_LABELS, handlers, run };
+module.exports = { HELP, LOOP_LABELS, handlers, run, helpPage, parseTime };

@@ -5,7 +5,7 @@ const deny = ctx => ctx.fail("Tu n'as pas la permission d'utiliser cette command
 
 function setter(name, type, label) {
   return {
-    name, description: `Définir le ${label}`, category: 'logs', usage: '<#salon>',
+    name, description: `Choisir le salon pour ${label}`, category: 'logs', usage: '<#salon>',
     execute: async ctx => {
       if (!ctx.can([P.ManageGuild])) return deny(ctx);
       const arg = ctx.args[0];
@@ -13,26 +13,24 @@ function setter(name, type, label) {
       const channel = resolveChannel(ctx.guild, arg, [ChannelType.GuildText, ChannelType.GuildAnnouncement]);
       if (!channel) return ctx.fail('Merci de mentionner un salon valide.');
       logs.setChannelId(ctx.guild.id, type, channel.id);
-      await ctx.ok(label[0].toUpperCase() + label.slice(1), `**${label}** défini sur <#${channel.id}>.`);
+      await ctx.ok('Logs', `${label[0].toUpperCase()}${label.slice(1)} iront dans <#${channel.id}>.`);
       await channel.send(payload({
-        title: `${label} mis à jour`,
-        body: `Ce salon est désormais utilisé pour __toutes__ les **${label}** du serveur.\n**Exécuteur :** <@${ctx.author.id}>`,
-        color: COLORS.gray,
-        footer: '© Glow Bots'
+        body: `Ce salon reçoit maintenant **${label}**.\n-# Choisi par <@${ctx.author.id}>`,
+        color: COLORS.gray
       })).catch(() => {});
     }
   };
 }
 
 module.exports = [
-  setter('modlog', 'modlog', 'logs modération'),
-  setter('messagelog', 'messagelog', 'logs messages'),
-  setter('raidlog', 'raidlog', 'logs raid'),
-  setter('boostlog', 'boostlog', 'logs boost'),
-  setter('ticketlog', 'ticketlog', 'logs tickets'),
-  setter('embedlog', 'embedlog', 'logs embeds'),
-  setter('setalerte', 'alerteperm', "salon d'alerte"),
-  setter('setsuggest', 'suggestions', 'salon suggestions'),
+  setter('modlog', 'modlog', 'les logs de modération'),
+  setter('messagelog', 'messagelog', 'les logs des messages'),
+  setter('raidlog', 'raidlog', 'les logs des raids'),
+  setter('boostlog', 'boostlog', 'les logs des boosts'),
+  setter('ticketlog', 'ticketlog', 'les logs des tickets'),
+  setter('embedlog', 'embedlog', 'les logs des embeds'),
+  setter('setalerte', 'alerteperm', 'les alertes'),
+  setter('setsuggest', 'suggestions', 'les suggestions'),
   {
     name: 'presetlogs', description: 'Créer automatiquement la catégorie et tous les salons de logs', category: 'logs',
     execute: async ctx => {

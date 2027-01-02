@@ -1,6 +1,6 @@
 const {
   ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags,
-  SectionBuilder, ThumbnailBuilder
+  SectionBuilder, ThumbnailBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle
 } = require('discord.js');
 
 const ACCENT = 0x6366F1;
@@ -40,4 +40,14 @@ function payload({ title, desc, thumb, body, rows = [], color = ACCENT, ephemera
   };
 }
 
-module.exports = { ACCENT, GREEN, RED, imageOf, payload };
+// Une longue liste, dix par page. `id(page)` : le customId du bouton qui mène à cette page.
+function pages(lines, page, id) {
+  const n = Math.max(1, Math.ceil(lines.length / 10)), p = Math.min(Math.max(0, Number(page) || 0), n - 1);
+  const btn = (label, to, off) => new ButtonBuilder().setCustomId(id(to)).setLabel(label).setStyle(ButtonStyle.Secondary).setDisabled(off);
+  return {
+    text: lines.slice(p * 10, p * 10 + 10).join('\n') + (n > 1 ? `\n-# Page ${p + 1} sur ${n}` : ''),
+    rows: n > 1 ? [new ActionRowBuilder().addComponents(btn('Précédent', p - 1, p === 0), btn('Suivant', p + 1, p === n - 1))] : []
+  };
+}
+
+module.exports = { ACCENT, GREEN, RED, imageOf, payload, pages };

@@ -32,26 +32,22 @@ async function targets(guild, user) {
 async function settings(guild, user) {
   const c = conf(guild.id), target = targetOf(guild), others = await targets(guild, user);
   const waiting = Object.values(c.cases).filter(k => !k.state).length;
+  const salon = `**Salon des demandes :** ${c.channel ? `<#${c.channel}>` : '*à choisir*'}`;
+  const bans = `**Bans concernés :** ${target.id === guild.id ? 'ce serveur' : target.name}`;
+  const mp = `**MP au moment du ban :** ${c.on ? 'activé' : 'désactivé'}`;
   return {
-    lines: [
-      'Un membre banni conteste son ban, avec le panneau ou avec le bouton reçu en MP. Sa demande arrive dans le salon choisi, et le staff accepte (le ban est levé) ou refuse.',
-      `**Salon des demandes :** ${c.channel ? `<#${c.channel}>` : 'aucun, choisis-en un'}\n**Bans concernés :** ${target.id === guild.id ? 'ce serveur' : target.name}\n**MP au moment du ban :** ${c.on ? 'activé' : 'désactivé'}\n**Demandes en attente :** ${waiting}`,
-      '-# Un membre banni ne voit plus ce serveur : mets le panneau sur un serveur de déban et choisis ici le serveur concerné, ou active le MP.',
-    ],
-    rows: [
-      new ChannelSelectMenuBuilder().setCustomId('ap_chan').setPlaceholder('Salon où arrivent les demandes').setChannelTypes(ChannelType.GuildText).setMinValues(1).setMaxValues(1),
-      ...(others.length ? [new StringSelectMenuBuilder().setCustomId('ap_target').setPlaceholder('Serveur dont les bans sont levés').addOptions(
-        { label: 'Ce serveur', value: 'here', default: target.id === guild.id },
-        ...others.map(g => ({ label: g.name.slice(0, 100), value: g.id, default: g.id === target.id })))] : []),
-    ],
-    actions: [['dm', c.on ? 'Désactiver le MP au moment du ban' : 'Activer le MP au moment du ban', 'Le banni reçoit un bouton pour contester']],
+    lines: [salon, bans, mp, `**Demandes en attente :** ${waiting}`],
+    parts: [['reglages', 'Réglages', 'Salon des demandes, bans concernés, MP', [
+      { text: salon, rows: [P.row(new ChannelSelectMenuBuilder().setCustomId('ap_chan').setPlaceholder('Choisis où arrivent les demandes').setChannelTypes(ChannelType.GuildText).setMinValues(1).setMaxValues(1))] },
+      {
+        text: `${bans}\n-# Un membre banni ne voit plus ce serveur : mets le panneau sur un serveur de déban, ou active le MP.`,
+        rows: others.length ? [P.row(new StringSelectMenuBuilder().setCustomId('ap_target').setPlaceholder('Choisis le serveur dont les bans sont levés').addOptions(
+          { label: 'Ce serveur', value: 'here', default: target.id === guild.id },
+          ...others.map(g => ({ label: g.name.slice(0, 100), value: g.id, default: g.id === target.id }))))] : [],
+      },
+      { text: `${mp}\n-# Le banni reçoit un bouton pour contester.`, side: btn('ap_dm', c.on ? 'Désactiver' : 'Activer') },
+    ]]],
   };
-}
-async function action(i, what) {
-  if (what !== 'dm') return;
-  const c = conf(i.guildId);
-  c.on = !c.on; store.save();
-  return P.back(i, 'deban', c.on ? 'MP activé.' : 'MP désactivé.');
 }
 const command = i => P.open(i, 'deban');
 
@@ -105,9 +101,10 @@ function staffCard(client, gid, uid, done) {
 async function onInteraction(i) {
   const [id, gid, uid] = i.customId.split(':');
 
-  if (id === 'ap_chan' || id === 'ap_target') {
+  if (id === 'ap_chan' || id === 'ap_target' || id === 'ap_dm') {
     if (!P.isAdmin(i)) return i.reply(secret(P.NEED));
     const c = conf(i.guildId);
+    if (id === 'ap_dm') { c.on = !c.on; store.save(); return P.back(i, 'deban', c.on ? 'MP activé.' : 'MP désactivé.'); }
     if (id === 'ap_chan') c.channel = i.values?.[0] || null;
     else if (i.values[0] === 'here') c.target = null;
     else {
@@ -180,4 +177,4 @@ async function onInteraction(i) {
   }
 }
 
-module.exports = { command, notify, onBanAdd, onInteraction, settings, action, targetOf, conf };
+module.exports = { command, notify, onBanAdd, onInteraction, settings, targetOf, conf };

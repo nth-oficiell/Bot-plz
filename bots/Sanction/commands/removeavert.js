@@ -30,7 +30,9 @@ module.exports = {
       return interaction.reply(error(`<@${target.id}> n'a aucun avertissement.`, { ephemeral: true }));
     }
 
-    const options = averts.slice(0, 25).map((a, i) => ({
+    // Discord limite un menu à 25 choix : les plus récentes, avec leur vrai numéro.
+    const first = Math.max(0, averts.length - 25);
+    const options = averts.slice(first).map((a, n) => [a, first + n]).map(([a, i]) => ({
       label: `${i + 1}. Avert - ${a.date}`,
       description: (a.reason || 'Aucune raison').slice(0, 50),
       value: a.id !== undefined ? String(a.id) : `i${i}`,

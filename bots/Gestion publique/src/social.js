@@ -1,7 +1,7 @@
 // Mariages (+marier, +divorcer, +couple) et rappels (+rappel 10m texte, +rappels).
 const store = require('./store');
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
-const { card, td, V2, ContainerBuilder } = require('./ui');
+const { card, brut, V2 } = require('./ui');
 
 function box(color, parts, rows = []) {
   return { components: [card(color, parts, rows)], flags: V2, allowedMentions: { parse: [] } };
@@ -18,7 +18,7 @@ async function marier(i) {
   if (!u || u.bot || u.id === i.user.id) return i.reply(bad('Choisis un autre membre (pas un bot).'));
   if (d.pairs[i.user.id]) return i.reply(bad(`Tu es déjà marié·e avec <@${d.pairs[i.user.id].with}>.`));
   if (d.pairs[u.id]) return i.reply(bad(`<@${u.id}> est déjà marié·e.`));
-  const row = () => new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('wed_yes').setLabel('Oui ').setStyle(ButtonStyle.Success), new ButtonBuilder().setCustomId('wed_no').setLabel('Non').setStyle(ButtonStyle.Secondary));
+  const row = () => new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('wed_yes').setLabel('Oui').setStyle(ButtonStyle.Success), new ButtonBuilder().setCustomId('wed_no').setLabel('Non').setStyle(ButtonStyle.Secondary));
   const msg = await post(i, { ...box(0xec4899, ['## Demande en mariage', `<@${i.user.id}> demande <@${u.id}> en mariage !`, '-# Réponse dans les 2 minutes.'], [row()]), allowedMentions: { users: [u.id] } });
   const col = msg.createMessageComponentCollector({ time: 120_000 });
   col.on('collect', async b => {
@@ -63,7 +63,7 @@ async function fire(client, gid, r) {
   store.set(gid, KEY, list(gid).filter(x => x.id !== r.id));
   const ch = await client.channels.fetch(r.channel).catch(() => null);
   const p = { ...box(0xf59e0b, ['## Rappel', `<@${r.user}>`, r.text, '-', `-# Demandé ${`<t:${Math.floor(r.at / 1000)}:R>`}`]), allowedMentions: { users: [r.user] } };
-  if (ch?.isTextBased?.()) await ch.send(p).catch(() => {});
+  if (ch?.isTextBased?.()) await brut(() => ch.send(p)).catch(() => {});
 }
 function arm(client, gid, r) {
   const t = setTimeout(() => (r.when - Date.now() > 1000 ? arm(client, gid, r) : fire(client, gid, r)), Math.min(Math.max(0, r.when - Date.now()), 2 ** 31 - 1));

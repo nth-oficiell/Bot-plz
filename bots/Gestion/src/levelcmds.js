@@ -5,6 +5,8 @@ const { parseId, resolveRole, resolveChannel, UserError, makeContext, friendlyEr
 const { parseDuration, roleAbove } = require('./slash-core');
 const levels = require('./levels');
 const warnsanctions = require('./warnsanctions');
+const { fiche, note, quiet, clean } = require('./kit');
+const pages = require('./pages');
 
 const deny = ctx => ctx.fail("Tu n'as pas la permission d'utiliser cette commande.");
 const manage = ctx => ctx.can([P.ManageGuild]);
@@ -27,24 +29,41 @@ async function memberOf(ctx, arg, fallbackSelf = true) {
   return m;
 }
 
+const envoie = (ctx, p) => ctx.channel.send(p).catch(e => { console.error('[niveaux]', e); return null; });
+
+// Les listes à pages : [titre, lignes, texte quand il n'y a rien].
+function liste(guild, uid, kind) {
+  const c = levels.config(guild.id);
+  if (kind === 'gains') return ['Récompenses de niveau', c.rewards.slice().sort((a, b) => a.level - b.level).map(r => `**Niveau ${r.level} :** <@&${r.roleId}>`), '*aucune*'];
+  if (kind === 'noxp') return ['Sans XP', [...c.noXpChannels.map(id => `<#${id}>`), ...c.noXpRoles.map(id => `<@&${id}>`)], '*aucun salon ni rôle*'];
+  const me = levels.rankOf(guild.id, uid);
+  return [`Classement de ${clean(guild.name, 80)}`, levels.ranking(guild.id).map((e, i) => `**${i + 1}.** <@${e.id}>, niveau ${levels.levelFromXp(e.xp).level} (${fmt(e.xp)} XP)`),
+    'Personne n’a encore d’XP sur ce serveur.', me && `**Ta place :** ${me}`];
+}
+function listePage(guild, uid, kind, page = 0) {
+  const [title, lignes, vide, avant] = liste(guild, uid, kind), t = pages.tranche(lignes, page);
+  return fiche({ title, sub: avant || undefined, parts: [[t.list.join('\n') || vide, pages.numero(t)].filter(Boolean).join('\n')], rows: [pages.nav(p => `lvp:${uid}:${kind}:${p}`, t)] });
+}
+async function onInteraction(i) {
+  const [, uid, kind, page] = i.customId.split(':');
+  if (i.user.id !== uid) return i.reply(quiet(note('Ce menu ne t’appartient pas.')));
+  return i.update(listePage(i.guild, uid, kind, page));
+}
+
 function overview(ctx) {
   const c = levels.config(ctx.guild.id);
   const p = ctx.prefix;
-  const where = c.channelId === 'off' ? 'Désactivées' : c.channelId ? `<#${c.channelId}>` : 'Dans le salon du message';
-  const rewards = c.rewards.length ? c.rewards.map(r => `Niveau ${r.level} → <@&${r.roleId}>`).join('\n') : 'Aucune';
-  const noxp = [...c.noXpChannels.map(id => `<#${id}>`), ...c.noXpRoles.map(id => `<@&${id}>`)];
-  return ctx.note('Système de niveaux', [
-    `**État :** ${c.enabled ? 'Activé' : 'Désactivé'}`,
-    `**XP par message :** ${c.xpMin} à ${c.xpMax} (une fois toutes les ${c.cooldown} s)`,
-    `**Annonces :** ${where}`,
-    `**Message :** ${c.message}`,
-    `**Garder les anciens rôles :** ${c.stack ? 'Oui' : 'Non, seulement le plus haut'}`,
-    `**Sans XP :** ${noxp.length ? noxp.join(', ') : 'Aucun'}`,
-    '',
-    `**Récompenses :**\n${rewards}`,
-    '',
-    `-# \`${p}levels on/off\` · \`${p}levelchannel\` · \`${p}levelmessage\` · \`${p}levelreward\` · \`${p}levelstack\` · \`${p}noxp\` · \`${p}xprate\``,
-  ].join('\n'));
+  const where = c.channelId === 'off' ? 'désactivées' : c.channelId ? `<#${c.channelId}>` : 'dans le salon du message';
+  const gains = liste(ctx.guild, ctx.author.id, 'gains')[1], noxp = liste(ctx.guild, ctx.author.id, 'noxp')[1];
+  return envoie(ctx, fiche({
+    title: 'Niveaux', sub: c.enabled ? 'Activés : les membres gagnent de l’XP en écrivant.' : 'Désactivés.',
+    parts: [
+      `**Gain d’XP**\n**Par message :** ${c.xpMin} à ${c.xpMax}\n**Délai entre deux gains :** ${c.cooldown} s\n**Sans XP :** ${noxp.length ? `${noxp.slice(0, 10).join(' ')}${noxp.length > 10 ? ` et ${noxp.length - 10} de plus` : ''}` : '*aucun*'}`,
+      `**Annonces**\n**Salon :** ${where}\n**Message :** ${clean(c.message, 500)}`,
+      `**Récompenses**\n${gains.slice(0, 10).join('\n') || '*aucune*'}${gains.length > 10 ? `\n-# ${gains.length - 10} de plus avec \`${p}levelreward list\`` : ''}\n**Anciens rôles :** ${c.stack ? 'gardés' : 'seul le plus haut reste'}`,
+      `-# \`${p}levels on/off\`, \`${p}levelchannel\`, \`${p}levelmessage\`, \`${p}levelreward\`, \`${p}levelstack\`, \`${p}noxp\`, \`${p}xprate\``,
+    ],
+  }));
 }
 
 const LIST = [
@@ -55,34 +74,19 @@ const LIST = [
       const d = levels.userData(ctx.guild.id, member.id);
       const l = levels.levelFromXp(d.xp);
       const pos = levels.rankOf(ctx.guild.id, member.id);
-      const off = levels.config(ctx.guild.id).enabled ? '' : '\n-# Le système de niveaux est désactivé sur ce serveur.';
-      return ctx.send({
-        title: `Niveau de ${member.displayName}`,
-        body: [
-          `**Niveau :** ${l.level}`,
-          `**Classement :** ${pos ? `#${pos}` : 'Pas encore classé'}`,
-          `**XP :** ${fmt(l.current)} / ${fmt(l.needed)} (total ${fmt(d.xp)})`,
-          `${bar(l.current, l.needed)} ${Math.floor((l.current / l.needed) * 100)} %`,
-          `**Messages comptés :** ${fmt(d.messages)}`,
-        ].join('\n') + off,
-      });
+      return envoie(ctx, fiche({
+        title: `Niveau de ${clean(member.displayName, 80)}`, side: member.displayAvatarURL?.({ size: 256 }),
+        parts: [
+          `**Niveau :** ${l.level}\n**Classement :** ${pos ? `${pos}` : '*pas encore classé*'}\n**Messages comptés :** ${fmt(d.messages)}`,
+          `**XP :** ${fmt(l.current)} sur ${fmt(l.needed)}\n${bar(l.current, l.needed)} ${Math.floor((l.current / l.needed) * 100)} %\n-# ${fmt(d.xp)} XP au total`,
+          !levels.config(ctx.guild.id).enabled && '-# Les niveaux sont désactivés sur ce serveur.',
+        ],
+      }));
     }
   },
   {
     name: 'leaderboard', description: 'Afficher le classement des niveaux du serveur', category: 'levels', usage: '[page]',
-    execute: ctx => {
-      const all = levels.ranking(ctx.guild.id);
-      if (!all.length) return ctx.note('Classement', 'Personne n\'a encore d\'XP sur ce serveur.');
-      const pages = Math.ceil(all.length / 10);
-      const page = Math.min(Math.max(parseInt(ctx.args[0], 10) || 1, 1), pages);
-      const lines = all.slice((page - 1) * 10, page * 10).map((e, i) => {
-        const n = (page - 1) * 10 + i + 1;
-        const medal = n === 1 ? '🥇' : n === 2 ? '🥈' : n === 3 ? '🥉' : `**${n}.**`;
-        return `${medal} <@${e.id}> · niveau **${levels.levelFromXp(e.xp).level}** · ${fmt(e.xp)} XP`;
-      });
-      const me = levels.rankOf(ctx.guild.id, ctx.author.id);
-      return ctx.note(`Classement de ${ctx.guild.name}`, `${lines.join('\n')}\n\n-# Page ${page}/${pages}${me ? ` · Ta place : #${me}` : ''}`);
-    }
+    execute: ctx => envoie(ctx, listePage(ctx.guild, ctx.author.id, 'top', (parseInt(ctx.args[0], 10) || 1) - 1))
   },
   {
     name: 'levels', description: 'Voir la config des niveaux, ou les activer / désactiver', category: 'levels', perms: [P.ManageGuild], usage: '[on|off]',
@@ -126,7 +130,7 @@ const LIST = [
       const action = String(ctx.args[0] || 'list').toLowerCase();
       const c = levels.config(ctx.guild.id);
       if (action === 'list') {
-        return ctx.note('Récompenses de niveau', c.rewards.length ? c.rewards.map(r => `Niveau **${r.level}** → <@&${r.roleId}>`).join('\n') : 'Aucune récompense.');
+        return envoie(ctx, listePage(ctx.guild, ctx.author.id, 'gains'));
       }
       if (action === 'clear') { levels.setConfig(ctx.guild.id, { rewards: [] }); return ctx.ok('Récompenses de niveau', 'Toutes les récompenses ont été retirées.'); }
       const level = parseInt(ctx.args[1], 10);
@@ -163,8 +167,7 @@ const LIST = [
       const action = String(ctx.args[0] || 'list').toLowerCase();
       const c = levels.config(ctx.guild.id);
       if (action === 'list') {
-        const all = [...c.noXpChannels.map(id => `<#${id}>`), ...c.noXpRoles.map(id => `<@&${id}>`)];
-        return ctx.note('Sans XP', all.length ? all.join('\n') : 'Aucun salon ni rôle.');
+        return envoie(ctx, listePage(ctx.guild, ctx.author.id, 'noxp'));
       }
       if (action === 'clear') { levels.setConfig(ctx.guild.id, { noXpChannels: [], noXpRoles: [] }); return ctx.ok('Sans XP', 'Liste vidée.'); }
       if (!['add', 'remove'].includes(action)) return ctx.fail(`Utilisation : \`${ctx.prefix}noxp <add|remove|list|clear> [#salon|@role]\``);
@@ -236,8 +239,12 @@ const LIST = [
       const sub = (ctx.args[0] || '').toLowerCase();
       const show = (title = 'Sanctions automatiques') => {
         const c = warnsanctions.config(gid);
-        const rules = c.rules.length ? c.rules.map(r => `**${r.count} avertissement${r.count > 1 ? 's' : ''}** → ${warnsanctions.ruleLabel(r)}`).join('\n') : '*Aucun palier.*';
-        return ctx.note(title, `**État :** ${c.enabled ? 'activé' : 'désactivé'}\n\n${rules}\n\n-# \`+warnsanction add 3 mute 1h\` · \`+warnsanction add 5 kick\` · \`+warnsanction remove 3\` · \`+warnsanction on/off\``);
+        const p = ctx.prefix;
+        const rules = c.rules.map(r => `**${r.count} avertissement${r.count > 1 ? 's' : ''} :** ${warnsanctions.ruleLabel(r)}`).join('\n') || '*aucun palier*';
+        return envoie(ctx, fiche({
+          title, sub: c.enabled ? 'Activées.' : 'Désactivées.',
+          parts: [`**Paliers**\n${rules}`, `-# \`${p}warnsanction add 3 mute 1h\`, \`${p}warnsanction add 5 kick\`, \`${p}warnsanction remove 3\`, \`${p}warnsanction on/off\``],
+        }));
       };
       if (!sub || sub === 'list') return show();
       if (sub === 'on' || sub === 'off') { warnsanctions.setConfig(gid, { enabled: sub === 'on' }); return show(sub === 'on' ? 'Sanctions automatiques activées' : 'Sanctions automatiques désactivées'); }
@@ -291,4 +298,4 @@ async function run(message, name, args, prefix) {
 const helpLines = (category) => LIST.filter(c => (category === 'levels' ? c.category === 'levels' : c.category !== 'levels'))
   .map(c => ({ name: `+${c.name}${c.usage ? ` ${c.usage}` : ''}`, desc: c.description }));
 
-module.exports = { COMMANDS, handles, run, helpLines, LIST };
+module.exports = { COMMANDS, handles, run, helpLines, LIST, onInteraction };

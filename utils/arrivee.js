@@ -60,6 +60,7 @@ function welcome(client, sub, dir) {
       const ownerId = String(sub.ownerId || '');
       if (!ID.test(ownerId) || !guild.members?.me) return;
       const user = await client.users.fetch(ownerId);
+      if (await guild.__ajout === false) return; // Gestion V4 est repartie : elle l’a déjà dit
       const missing = missingOf(guild, sub.product);
       const prefix = botowners.prefixOf(dir);
       const help = client.commands?.has('help') ? '`/help`' : prefix ? `\`${prefix}help\`` : '';

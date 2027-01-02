@@ -2,7 +2,6 @@ const owners = require('./owners');
 const botconfig = require('./botconfig');
 
 const { card, V2 } = require('./ui');
-const NO_MENTIONS = { parse: [] };
 
 function reply(message, content) {
   return message.channel.send({ components: [card(null, [content])], flags: V2, allowedMentions: NO_MENTIONS }).catch((e) => console.error('[+owner]', e));
@@ -42,7 +41,7 @@ async function handle(message, args) {
       `**Owners du bot (${all.length})**`,
       lines.join('\n') || '*Aucun owner.*',
       '',
-      `-# \`${prefix}owner add @membre\` · \`${prefix}owner remove @membre\` · \`${prefix}owner clear\``
+      `-# \`${prefix}owner add @membre\`, \`${prefix}owner remove @membre\`, \`${prefix}owner clear\``
     ].join('\n'));
   }
 

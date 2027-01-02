@@ -14,36 +14,31 @@ module.exports = {
       .setRequired(false)),
 
   async execute(i) {
-    const cfg = botconfig.get();
-    if (cfg.ownerId && i.user.id !== cfg.ownerId) {
-      return i.reply(ui.payload({
-        title: 'Accès refusé', color: ui.RED,
-        body: 'Seul le propriétaire de ce manager peut voir tous les bots donnés.',
-        ephemeral: true
-      }));
-    }
-    const member = i.options.getUser('membre');
-    const subs = store.list()
-      .filter(s => !member || s.ownerId === member.id)
-      .sort((a, b) => b.id - a.id);
-    if (!subs.length) {
-      return i.reply(ui.payload({
-        title: 'Bots donnés',
-        body: member ? `Aucun bot donné à <@${member.id}>.` : "Aucun bot donné pour le moment. Utilise `/donner` pour en donner un.",
-        ephemeral: true
-      }));
-    }
-    const lines = subs.slice(0, 25).map(s => {
-      const running = runner.isRunning(s.id);
-      const expired = Number(s.expiresAt) && Number(s.expiresAt) <= Date.now();
-      const state = expired ? 'expiré' : running ? 'en ligne' : s.token ? 'arrêté' : 'sans token';
-      return `**#${s.id}** · ${s.product} · <@${s.ownerId}>\n-# ${s.name ?? 'Non setup'} · ${state} · expire <t:${Math.floor((Number(s.expiresAt) || Date.now()) / 1000)}:R>`;
-    });
-    if (subs.length > 25) lines.push(`-# … et ${subs.length - 25} autre(s)`);
-    return i.reply(ui.payload({
-      title: `Bots donnés (${subs.length})`,
-      body: lines.join('\n'),
-      ephemeral: true
-    }));
-  }
+    return show(i, i.options.getUser('membre')?.id, 0);
+  },
+
+  // Boutons « Précédent » et « Suivant ».
+  page: (i, member, page) => show(i, member, page, true)
 };
+
+function show(i, member, page, edit = false) {
+  const cfg = botconfig.get();
+  const send = opts => (edit ? i.update(ui.payload({ ...opts, edit })) : i.reply(ui.payload({ ...opts, ephemeral: true })));
+  if (cfg.ownerId && i.user.id !== cfg.ownerId) {
+    return send({ title: 'Accès refusé', body: 'Seul le propriétaire de ce manager peut voir tous les bots donnés.' });
+  }
+  const subs = store.list()
+    .filter(s => !member || s.ownerId === member)
+    .sort((a, b) => b.id - a.id);
+  if (!subs.length) {
+    return send({ title: 'Bots donnés', body: member ? `Aucun bot donné à <@${member}>.` : "Aucun bot donné pour le moment. Utilise `/donner` pour en donner un." });
+  }
+  const lines = subs.map(s => {
+    const running = runner.isRunning(s.id);
+    const expired = Number(s.expiresAt) && Number(s.expiresAt) <= Date.now();
+    const state = expired ? 'expiré' : running ? 'en ligne' : s.token ? 'arrêté' : 'sans token';
+    return `**#${s.id} ${s.product}** : <@${s.ownerId}>\n-# ${s.name ?? 'sans nom'}, ${state}, expire <t:${Math.floor((Number(s.expiresAt) || Date.now()) / 1000)}:R>`;
+  });
+  const t = ui.pages(lines, page, p => `mgr_page:bots:${member || ''}:${p}`);
+  return send({ title: `Bots donnés (${subs.length})`, body: t.text, rows: t.rows });
+}

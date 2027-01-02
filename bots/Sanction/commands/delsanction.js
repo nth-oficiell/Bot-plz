@@ -30,7 +30,9 @@ module.exports = {
       return interaction.reply(error(`<@${target.id}> n'a aucune sanction.`, { ephemeral: true }));
     }
 
-    const options = sanctions.slice(0, 25).map((s, i) => ({
+    // Discord limite un menu à 25 choix : les plus récentes, avec leur vrai numéro.
+    const first = Math.max(0, sanctions.length - 25);
+    const options = sanctions.slice(first).map((s, n) => [s, first + n]).map(([s, i]) => ({
       label: `${i + 1}. ${s.type} - ${s.date}`,
       description: (s.reason || 'Aucune raison').slice(0, 50),
       value: s.id !== undefined ? String(s.id) : `i${i}`,

@@ -14,7 +14,7 @@ module.exports = {
     return i.reply(v2eph([
       text('## Centre de support'),
       sep(),
-      text(`Choisissez le salon où envoyer le panneau.${hasCat ? '' : "\n\nLa catégorie des tickets n'est pas définie : utilisez aussi `/setcategorie`."}`),
+      text(`Choisis le salon où envoyer le panneau.${hasCat ? '' : "\n\nLa catégorie des tickets n'est pas définie : utilise aussi `/setcategorie`."}`),
       row(new ChannelSelectMenuBuilder().setCustomId('ticket_panel_channel').setPlaceholder('Choisir le salon').setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setMinValues(1).setMaxValues(1))
     ]));
   }

@@ -281,7 +281,7 @@ module.exports = [
       if (!action) return ctx.fail(`Utilisation : \`${ctx.prefix}pv <action> [valeur]\`. Actions : ${tempvoice.PV_COMMANDS.map(([k]) => k).join(', ')}.`);
       const value = ctx.args.slice(1).join(' ').trim();
       const channel = tempvoice.ownedChannel(ctx.guild, ctx.member);
-      if (!channel) return ctx.fail('Vous devez être dans votre propre salon vocal temporaire pour utiliser cette commande.');
+      if (!channel) return ctx.fail('Tu dois être dans ton propre salon vocal temporaire pour utiliser cette commande.');
       try {
         const text = await tempvoice.perform(ctx.guild, channel, ctx.member, action, value);
         if (action === 'close') return;

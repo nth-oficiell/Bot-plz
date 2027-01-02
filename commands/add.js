@@ -38,7 +38,7 @@ module.exports = {
       await user.send(v2([
         text('## Nouveau bot'),
         sep(),
-        text(`Un bot **${type}** (n°${sub.id}) vous a été ajouté, il expire <t:${ts(sub.expiresAt)}:R>.\nUtilisez \`/mybots\` pour le gérer puis \`/changetoken\` pour le démarrer.`)
+        text(`Un bot **${type}** (n°${sub.id}) t’a été ajouté, il expire <t:${ts(sub.expiresAt)}:R>.\nUtilise \`/mybots\` pour le gérer puis \`/changetoken\` pour le démarrer.`)
       ]));
     } catch {}
 

@@ -10,6 +10,8 @@ appli Windows en Rust. Règles du projet : `.specify/memory/constitution.md` (à
   `utils/botowners.js` : owners de tous les bots ; `utils/oo.js` : `+oo` des bots Gestion (les owners du manager voient tous les salons) ; `utils/arrivee.js` : MP au propriétaire à l'arrivée sur un
   serveur ; `utils/explain.js` : erreurs en clair (`globalThis.__glowWhy` dans les bots) ; `utils/ia.js` : IA facultative (`globalThis.__glowAI`) ; `utils/webpanel.js` + `web/` : panel web ;
   `utils/decor.js` + `utils/icones.json` : emojis perso ajoutés à chaque message envoyé (règles texte -> icône ; `docs/containers.md`, partie 7) ;
+  `utils/style.js` : style commun de tous les messages, appliqué à l'envoi (boutons gris, pas de titre « Erreur », aide sur une ligne ; règles : `docs/containers.md`, partie 8) ;
+  `utils/secur.js` : ancien `+secur` de Gestion repris par Shield ;
   `utils/maj.js` : annonce « UPDATE: 1.0.5 » dans le salon des clients après chaque `/sync` ou redémarrage avec du nouveau.
 - `bots/<Nom>/` : un dossier par bot. Gestion : `src/ui.js` (`card`), `src/container.js`
   (routage des boutons par customId), catalogues slash = commandes préfixe.

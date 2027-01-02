@@ -8,7 +8,7 @@ const { card, V2, modal, short } = require('./ui');
 const store = require('./store');
 const P = require('./panneaux');
 
-const { secret, row } = P;
+const { secret, row, btn } = P;
 const KEY = 'roleperso', MINUTE = 60_000;
 const conf = gid => store.get(gid, KEY, { min: 2, friends: 5, anchor: null, allow: [], users: {}, boosts: {} });
 const minimum = gid => store.peek(gid, KEY)?.min || 2;
@@ -223,6 +223,11 @@ async function onInteraction(i) {
   if (id.startsWith('rp_s_')) {
     if (!P.isAdmin(i)) return i.reply(secret(P.NEED));
     const k = id.slice(5);
+    if (k === 'scan') {
+      await i.deferUpdate();
+      const n = await scan(i.guild, true);
+      return i.editReply({ components: [await P.page(i.guild, 'roleperso', i.user, n ? `Boosts recomptés pour ${n} membre${n > 1 ? 's' : ''}.` : 'Aucun message de boost trouvé dans le salon système.', 'boosts')], flags: V2, allowedMentions: P.NONE });
+    }
     if (k === 'min' || k === 'friends') c[k] = Number(i.values[0]);
     if (k === 'anchor') c.anchor = i.values[0] || null;
     if (k === 'allow') {
@@ -297,29 +302,32 @@ async function onInteraction(i) {
 async function settings(guild) {
   const c = conf(guild.id), made = Object.entries(c.users).filter(([, u]) => guild.roles.cache.has(u.role));
   const muted = !guild.systemChannel || guild.systemChannelFlags?.has(SystemChannelFlagsBitField.Flags.SuppressPremiumSubscriptions);
+  const todo = [
+    muted ? '*À régler : les messages de boost sont coupés, je ne peux pas compter. Active-les dans les paramètres du serveur, partie « Messages système ».*' : null,
+    guild.members.me?.permissions.has(F.ManageRoles) ? null : '*À régler : il me manque la permission « Gérer les rôles ».*',
+  ].filter(Boolean);
+  const place = `**Placement :** ${c.anchor && guild.roles.cache.has(c.anchor) ? `sous <@&${c.anchor}>` : 'sous le premier rôle du staff'}`;
+  const allow = `**Autorisés à la main :** ${c.allow.length ? c.allow.map(id => `<@${id}>`).join(', ') : '*aucun*'}`;
+  const pick = (id, placeholder, values, current, label) => row(new StringSelectMenuBuilder().setCustomId(id).setPlaceholder(placeholder)
+    .addOptions(values.map(n => ({ label: label(n), value: String(n), default: n === current }))));
   return {
-    lines: [
-      `**Boosts demandés :** ${c.min}\n**Amis par rôle :** ${c.friends}\n**Placement :** ${c.anchor && guild.roles.cache.has(c.anchor) ? `sous <@&${c.anchor}>` : 'sous le premier rôle du staff'}\n**Autorisés à la main :** ${c.allow.length ? c.allow.map(id => `<@${id}>`).join(', ') : 'personne'}\n**Rôles créés :** ${made.length}`,
-      `**Dégradés :** ${gradients(guild) ? 'disponibles' : 'pas encore, il faut 3 boosts et les activer dans les paramètres du serveur'}\n**Émoji à côté du nom :** ${icons(guild) ? 'disponible' : 'pas encore, il faut le niveau 2 de boost (en attendant, il se met dans le nom du rôle)'}`,
-      muted ? '**À régler :** les messages de boost sont coupés sur ce serveur, donc je ne peux pas compter. Active-les dans les paramètres du serveur, partie « Messages système ».' : '-# Discord ne donne pas le nombre de boosts de chacun : je compte les messages de boost. S’il en manque un, autorise le membre à la main.',
-      guild.members.me?.permissions.has(F.ManageRoles) ? null : '**À régler :** il me manque la permission « Gérer les rôles ».',
+    lines: [`**Boosts demandés :** ${c.min}`, `**Amis par rôle :** ${c.friends}`, place, `**Rôles créés :** ${made.length}`, ...todo],
+    parts: [
+      ['boosts', 'Boosts et partage', 'Boosts demandés, amis, recompter', [
+        { text: `**Boosts demandés :** ${c.min}`, rows: [pick('rp_s_min', 'Choisis le nombre de boosts', [1, 2, 3, 4, 5], c.min, n => `${n} boost${n > 1 ? 's' : ''}`)] },
+        { text: `**Amis par rôle :** ${c.friends}`, rows: [pick('rp_s_friends', 'Choisis le nombre d’amis', [0, 1, 2, 3, 5, 10, 15, 25], c.friends, n => (n ? `${n} ami${n > 1 ? 's' : ''} par rôle` : 'Pas de partage'))] },
+        { text: '**Compte des boosts**\n-# Discord ne le donne pas : je compte les messages de boost.', side: btn('rp_s_scan', 'Recompter') },
+        `**Dégradés :** ${gradients(guild) ? 'disponibles' : '*il faut 3 boosts et les activer dans le serveur*'}\n**Émoji à côté du nom :** ${icons(guild) ? 'disponible' : '*il faut le niveau 2 de boost, en attendant il va dans le nom*'}`,
+      ]],
+      ['acces', 'Placement et autorisations', 'Où vont les rôles, qui est autorisé sans booster', [
+        { text: place, rows: [row(new RoleSelectMenuBuilder().setCustomId('rp_s_anchor').setPlaceholder('Choisis un rôle : les rôles perso iront dessous').setMinValues(0).setMaxValues(1))] },
+        { text: allow, rows: [row(new UserSelectMenuBuilder().setCustomId('rp_s_allow').setPlaceholder('Choisis les membres autorisés').setMinValues(0).setMaxValues(25).setDefaultUsers(...c.allow))] },
+        ...todo,
+      ]],
     ],
-    rows: [
-      new StringSelectMenuBuilder().setCustomId('rp_s_min').setPlaceholder('Boosts demandés').addOptions([1, 2, 3, 4, 5].map(n => ({ label: `${n} boost${n > 1 ? 's' : ''} demandé${n > 1 ? 's' : ''}`, value: String(n), default: n === c.min }))),
-      new StringSelectMenuBuilder().setCustomId('rp_s_friends').setPlaceholder('Amis par rôle').addOptions([0, 1, 2, 3, 5, 10, 15, 25].map(n => ({ label: n ? `${n} ami${n > 1 ? 's' : ''} par rôle` : 'Pas de partage', value: String(n), default: n === c.friends }))),
-      new RoleSelectMenuBuilder().setCustomId('rp_s_anchor').setPlaceholder('Placer les rôles juste sous… (facultatif)').setMinValues(0).setMaxValues(1),
-      new UserSelectMenuBuilder().setCustomId('rp_s_allow').setPlaceholder('Autoriser des membres à la main').setMinValues(0).setMaxValues(25).setDefaultUsers(...c.allow),
-    ],
-    actions: [['scan', 'Recompter les boosts', 'Relit les messages de boost du salon système']],
   };
 }
 const command = i => P.open(i, 'roleperso');
-async function action(i, what) {
-  if (what !== 'scan') return;
-  await i.deferUpdate();
-  const n = await scan(i.guild, true);
-  return i.editReply({ components: [await P.page(i.guild, 'roleperso', i.user, n ? `Boosts recomptés pour ${n} membre${n > 1 ? 's' : ''}.` : 'Aucun message de boost trouvé dans le salon système.')], flags: V2, allowedMentions: P.NONE });
-}
 
 // ---------- Suivi ----------
 // Plus de boost : le rôle part, les choix restent pour la prochaine fois.
@@ -353,4 +361,4 @@ async function start(client) {
   }
 }
 
-module.exports = { command, settings, action, onInteraction, onMessage, onMemberUpdate, onLeave, start, minimum, preview, conf, _test: { conf, color, nameError, count, can, scan, look } };
+module.exports = { command, settings, onInteraction, onMessage, onMemberUpdate, onLeave, start, minimum, preview, conf, _test: { conf, color, nameError, count, can, scan, look } };

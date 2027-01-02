@@ -9,7 +9,7 @@ function build(client, prefix) {
         thumb: imageOf(client.user),
         body: [
             fit(commandLines(list, prefix)),
-            '-# `<x>` obligatoire · `[x]` facultatif'
+            '-# `<x>` obligatoire, `[x]` facultatif'
         ],
         footer: `Préfixe actuel : ${prefix}  ·  © Glow Bots`
     });

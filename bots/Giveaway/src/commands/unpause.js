@@ -17,7 +17,7 @@ module.exports = {
     guildOwnerOnly: false,
     botOwnerOnly: false,
     async execute(client, message, args) {
-        if (!args[0]) return message.channel.send(error("Veuillez indiquer l'ID du giveaway à reprendre."));
+        if (!args[0]) return message.channel.send(error('Indique l’ID du giveaway à reprendre.'));
         const id = args[0];
         const gw = giveaway.find(id, message.guild?.id);
         if (!gw) return message.channel.send(error(errorMessage(new Error("Giveaway introuvable."), id)));

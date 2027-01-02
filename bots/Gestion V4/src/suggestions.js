@@ -1,6 +1,8 @@
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
+const { MessageFlags } = require('discord.js');
 const store = require('./store');
-const { payload, COLORS, UserError } = require('./core');
+const { UserError } = require('./core');
+const { fiche, note, quiet, btn, buttons, clean } = require('./kit');
+const { brut } = require('./ui');
 
 const KEY = 'suggestions';
 
@@ -26,40 +28,37 @@ function counts(item) {
 }
 
 function statusLine(item) {
-  if (item.status === 'accepted') return `\n\nAcceptée · <@${item.decidedBy}>${item.decisionReason ? ` — ${item.decisionReason}` : ''}`;
-  if (item.status === 'refused') return `\n\nRefusée · <@${item.decidedBy}>${item.decisionReason ? ` — ${item.decisionReason}` : ''}`;
-  return '\n\nEn attente';
+  if (item.status === 'pending') return '**État :** en attente';
+  const reason = item.decisionReason ? `\n**Raison :** ${clean(item.decisionReason, 500)}` : '';
+  return `**État :** ${item.status === 'accepted' ? 'acceptée' : 'refusée'}${reason}\n-# Par <@${item.decidedBy}>${item.decidedAt ? ` <t:${Math.floor(item.decidedAt / 1000)}:f>` : ''}`;
 }
 
 function renderItem(guild, item) {
   const { up, down } = counts(item);
   const pending = item.status === 'pending';
-  const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`sgt_up:${guild.id}:${item.id}`).setLabel(`Pour ${up}`).setStyle(ButtonStyle.Success).setDisabled(!pending),
-    new ButtonBuilder().setCustomId(`sgt_down:${guild.id}:${item.id}`).setLabel(`Contre ${down}`).setStyle(ButtonStyle.Danger).setDisabled(!pending)
-  );
-  return payload({
-    title: `Suggestion #${item.id}`,
-    body: `${item.content}${statusLine(item)}`,
-    color: item.status === 'accepted' ? COLORS.green : item.status === 'refused' ? COLORS.red : COLORS.blue,
-    rows: [row],
-    footer: `Proposée par ${item.userTag || item.userId} • © Glow Bots`
+  const out = fiche({
+    title: `Suggestion ${item.id}`,
+    parts: [`${item.content}\n-# Proposée par <@${item.userId}>`, statusLine(item)],
+    rows: [buttons(btn(`sgt_up:${guild.id}:${item.id}`, `Pour ${up}`, !pending), btn(`sgt_down:${guild.id}:${item.id}`, `Contre ${down}`, !pending))],
   });
+  brut(out.components[0].components[2]); // le texte du membre, tel quel
+  return out;
 }
 
 async function create(guild, author, content) {
   const cfg = config(guild.id);
-  if (!cfg.enabled || !cfg.channelId) throw new UserError("Les suggestions ne sont pas configurées. Un administrateur doit lancer `+suggestionconfig #salon`.");
+  if (!cfg.enabled || !cfg.channelId) throw new UserError('Les suggestions ne sont pas réglées : un administrateur doit taper `+suggestionconfig #salon`.');
   const ch = guild.channels.cache.get(cfg.channelId) || await guild.channels.fetch(cfg.channelId).catch(() => null);
   if (!ch?.isTextBased()) throw new UserError('Le salon des suggestions est introuvable.');
   const id = cfg.counter + 1;
+  setConfig(guild.id, { counter: id }); // pris avant l’envoi : deux suggestions à la fois n’ont pas le même numéro
   const item = { id, userId: author.id, userTag: author.tag, content: content.slice(0, 1500), status: 'pending', at: Date.now(), votes: {}, messageId: null, channelId: ch.id };
   const msg = await ch.send(renderItem(guild, item));
   item.messageId = msg.id;
-  cfg.counter = id;
-  cfg.items.push(item);
-  if (cfg.items.length > 200) cfg.items.splice(0, cfg.items.length - 200);
-  save(guild.id, cfg);
+  const now = config(guild.id);
+  now.items.push(item);
+  if (now.items.length > 200) now.items.splice(0, now.items.length - 200);
+  save(guild.id, now);
   return { item, channel: ch };
 }
 
@@ -85,11 +84,11 @@ async function onInteraction(interaction) {
   const cid = interaction.customId || '';
   const m = cid.match(/^sgt_(up|down):(\d{17,20}):(\d+)$/);
   if (!m) return;
-  if (!interaction.guild || interaction.guildId !== m[2]) return interaction.reply(payload({ title: 'Suggestion', body: 'Autre serveur.', color: COLORS.red, ephemeral: true }));
+  if (!interaction.guild || interaction.guildId !== m[2]) return interaction.reply(quiet(note('Cette suggestion vient d’un autre serveur.')));
   const cfg = config(interaction.guild.id);
   const item = cfg.items.find(x => x.id === Number(m[3]));
-  if (!item) return interaction.reply(payload({ title: 'Suggestion', body: 'Suggestion introuvable.', color: COLORS.red, ephemeral: true }));
-  if (item.status !== 'pending') return interaction.reply(payload({ title: 'Suggestion', body: 'Suggestion déjà traitée.', color: COLORS.blue, ephemeral: true }));
+  if (!item) return interaction.reply(quiet(note('Cette suggestion n’existe plus.')));
+  if (item.status !== 'pending') return interaction.reply(quiet(note('Cette suggestion est déjà traitée.')));
   const dir = m[1] === 'up' ? 1 : -1;
   item.votes ??= {};
   if (item.votes[interaction.user.id] === dir) delete item.votes[interaction.user.id];

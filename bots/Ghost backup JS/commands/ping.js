@@ -24,7 +24,7 @@ module.exports = {
   async execute(i) {
     const ping = Math.max(0, Number(i.client?.ws?.ping) || 0);
     return i.reply(ui.payload({
-      title: `${ui.GEAR} Pong`,
+      title: `Pong`,
       body: `**Latence :** \`${ping} ms\`\n**En ligne depuis :** \`${fmtUptime(i.client?.uptime)}\``,
       ephemeral: true
     }));

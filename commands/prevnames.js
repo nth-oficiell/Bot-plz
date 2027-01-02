@@ -7,7 +7,7 @@ module.exports = {
   data: new SlashCommandBuilder()
     .setName('prevnames')
     .setDescription("Affiche l'historique des pseudos d'un utilisateur")
-    .addUserOption(o => o.setName('utilisateur').setDescription('Utilisateur (vous par défaut)')),
+    .addUserOption(o => o.setName('utilisateur').setDescription('Utilisateur (toi par défaut)')),
   execute: i => {
     const user = i.options.getUser('utilisateur') ?? i.user;
     track(user);

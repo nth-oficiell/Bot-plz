@@ -1,17 +1,11 @@
 const {
-  ButtonBuilder, ButtonStyle, ActionRowBuilder, SectionBuilder, StringSelectMenuBuilder,
-  ChannelSelectMenuBuilder, ChannelType, MessageFlags, ModalBuilder, LabelBuilder, PermissionFlagsBits,
+  ChannelSelectMenuBuilder, ChannelType, ModalBuilder, LabelBuilder, PermissionFlagsBits,
 } = require('discord.js');
 const store = require('./store');
-const { td, sep, V2, short, ContainerBuilder } = require('./ui');
+const { fiche, btn, buttons, menu, clean, cut } = require('./kit');
+const { short } = require('./ui');
 const { payload } = require('./core');
 const box = (body, title = 'Compteurs') => payload({ title, body, ephemeral: true, footer: '© Glow Bots' });
-const COUNTER_VARS = [
-  '(guild.name)', '(guild.id)', '(guild.members)', '(guild.bots)', '(guild.human)', '(guild.online)', '(guild.offline)',
-  '(guild.boost)', '(guild.channels)', '(guild.roles)', '(guild.voice)', '(guild.stream)', '(guild.cam)', '(guild.mute)',
-  '(guild.deaf)', '(guild.unmute)', '(guild.members-ID_ROLE)', '(bot.guilds)', '(bot.users)', '(bot.channels)', '(bot.roles)', '(bot.emojis)',
-  '(random.N)',
-];
 
 const KEY = 'compteurs';
 const MAX = 10;
@@ -111,56 +105,56 @@ function start(client) {
   timer.unref?.();
 }
 
+// ---------- Panneau (+compteur) ----------
+const preview = (text) => `« ${clean(text, 100)} »`;
+const NONE = { parse: [] };
+const view = (p) => ({ ...p, allowedMentions: NONE });
+
 function render(guild) {
   const items = list(guild.id);
-  const c = new ContainerBuilder()
-    .addSectionComponents(new SectionBuilder()
-      .addTextDisplayComponents(td('## Paramètres des compteurs'))
-      .setButtonAccessory(new ButtonBuilder().setCustomId('cpt_vars').setLabel('Variables').setStyle(ButtonStyle.Secondary)))
-    .addTextDisplayComponents(td('> Clique sur Variables pour voir la liste des variables disponibles'))
-    .addSeparatorComponents(sep());
-
-  if (items.length) {
-    c.addTextDisplayComponents(td(items.map((i) => `**${i.text}** : <#${i.channelId}>`).join('\n')));
-  }
-  const menu = new StringSelectMenuBuilder().setCustomId('cpt_pick')
-    .setPlaceholder(!items.length ? "Aucun compteur n'a été créé" : 'Supprimer un compteur');
-  if (items.length) {
-    menu.addOptions(items.map((i) => ({
-      label: i.text.slice(0, 100),
-      description: `#${guild.channels.cache.get(i.channelId)?.name || 'salon supprimé'}`.slice(0, 100),
-      value: i.channelId,
-    })));
-  } else {
-    menu.addOptions({ label: 'Aucun', value: 'none' }).setDisabled(true);
-  }
-
-  c.addActionRowComponents(new ActionRowBuilder().addComponents(menu))
-    .addSeparatorComponents(sep())
-    .addActionRowComponents(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('cpt_new').setLabel('Créer un nouveau compteur').setStyle(ButtonStyle.Secondary).setDisabled(items.length >= MAX),
-    ))
-    .addActionRowComponents(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('cpt_refresh').setLabel('Rafraîchir les compteurs').setStyle(ButtonStyle.Primary).setDisabled(!items.length),
-    ))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# Les données des compteurs sont rafraîchies toutes les 7 minutes · © Glow Bots'));
-
-  return { components: [c], flags: V2, allowedMentions: { parse: [] } };
+  const lines = items.length ? items.map((i) => `<#${i.channelId}> ${preview(i.text)}`).join('\n') : '*aucun compteur*';
+  return view(fiche({
+    title: 'Compteurs', side: btn('cpt_vars', 'Variables'),
+    parts: [
+      { text: lines, rows: [items.length ? menu('cpt_pick', 'Choisis le compteur à modifier', items.map((i) =>
+        [i.channelId, cut(i.text, 100), `#${guild.channels.cache.get(i.channelId)?.name || 'salon supprimé'}`])) : null] },
+    ],
+    rows: [buttons(btn('cpt_new', 'Créer', items.length >= MAX), btn('cpt_refresh', 'Mettre à jour', !items.length))],
+    foot: 'Les salons sont mis à jour tout seuls toutes les 7 minutes.',
+  }));
 }
 
-function builderModal() {
+// La page d'un compteur choisi dans le menu.
+function counterPage(counter) {
+  return view(fiche({
+    title: 'Compteur', side: btn('cpt_back', 'Retour'),
+    parts: [`**Salon :** <#${counter.channelId}>\n**Texte :** ${preview(counter.text)}`],
+    rows: [buttons(btn(`cpt_edit:${counter.channelId}`, 'Modifier'), btn(`cpt_del:${counter.channelId}`, 'Supprimer'))],
+  }));
+}
+
+const VARIABLES = [
+  ['Membres', '`(guild.members)` tous, `(guild.human)` humains, `(guild.bots)` bots\n`(guild.online)` en ligne, `(guild.offline)` hors ligne, `(guild.members-ID)` d’un rôle'],
+  ['Vocal', '`(guild.voice)` en vocal, `(guild.stream)` en partage d’écran, `(guild.cam)` caméra\n`(guild.mute)` micro coupé, `(guild.unmute)` micro ouvert, `(guild.deaf)` casque coupé'],
+  ['Serveur', '`(guild.name)` nom, `(guild.id)` identifiant, `(guild.createdAt)` création\n`(guild.boost)` boosts, `(guild.channels)` salons, `(guild.roles)` rôles'],
+  ['Bot et hasard', '`(bot.guilds)` serveurs, `(bot.users)` membres, `(bot.channels)` salons\n`(bot.roles)` rôles, `(bot.emojis)` émojis, `(random.100)` de 1 à 100'],
+];
+const varsPage = () => view(fiche({ title: 'Variables des compteurs', side: btn('cpt_back', 'Retour'), parts: VARIABLES.map(([t, text]) => `**${t}**\n${text}`) }));
+
+function builderModal(counter) {
   const select = new ChannelSelectMenuBuilder().setCustomId('salon').setChannelTypes(...TYPES).setRequired(true);
-  const input = short('texte', true, { max: 100, placeholder: 'Exemple : Membres : (guild.members)' });
+  if (counter) select.setDefaultChannels(counter.channelId);
+  const input = short('texte', true, { max: 100, value: counter?.text, placeholder: 'Exemple : Membres : (guild.members)' });
   return new ModalBuilder()
-    .setCustomId('cpt_modal')
-    .setTitle('Counter Builder')
+    .setCustomId(counter ? `cpt_modal:${counter.channelId}` : 'cpt_modal')
+    .setTitle(counter ? 'Modifier le compteur' : 'Nouveau compteur')
     .addLabelComponents(
       new LabelBuilder().setLabel('Salon').setChannelSelectMenuComponent(select),
       new LabelBuilder().setLabel('Texte').setTextInputComponent(input),
     );
 }
 
+const channelExists = (guild, counter) => guild.channels.cache.has(counter.channelId);
 const open = (message) => message.channel.send(render(message.guild));
 
 function allowed(i) {
@@ -171,15 +165,16 @@ function allowed(i) {
 
 async function onInteraction(i) {
   if (!allowed(i)) return i.reply(box("Tu n'as pas la permission de gérer les compteurs.", 'Accès refusé'));
-  const action = i.customId;
+  const [action, arg] = i.customId.split(':');
   const items = list(i.guildId);
+  const counter = items.find((c) => c.channelId === (action === 'cpt_pick' ? i.values[0] : arg));
 
-  if (action === 'cpt_vars') return i.reply(payload({ title: 'Variables des compteurs', body: COUNTER_VARS.map((v) => `• \`${v}\``).join('\n'), ephemeral: true, footer: '© Glow Bots' }));
+  if (action === 'cpt_vars') return i.update(varsPage());
   if (action === 'cpt_new') return i.showModal(builderModal());
-
-  if (action === 'cpt_pick') {
-    const counter = items.find((c) => c.channelId === i.values[0]);
-    if (!counter) return i.update(render(i.guild));
+  if (action === 'cpt_back') return i.update(render(i.guild));
+  if (action === 'cpt_pick') return i.update(counter ? counterPage(counter) : render(i.guild));
+  if (action === 'cpt_edit') return counter && channelExists(i.guild, counter) ? i.showModal(builderModal(counter)) : i.update(render(i.guild));
+  if (action === 'cpt_del') {
     save(i.guildId, items.filter((c) => c !== counter));
     return i.update(render(i.guild));
   }
@@ -194,13 +189,14 @@ async function onInteraction(i) {
     const channel = i.fields.getSelectedChannels('salon').first();
     const text = i.fields.getTextInputValue('texte').trim();
     if (!channel || !text) return i.reply(box('Salon ou texte invalide.'));
-    const others = items.filter((c) => c.channelId !== channel.id);
+    // Un compteur déplacé sur un autre salon quitte l'ancien.
+    const others = items.filter((c) => c.channelId !== channel.id && c.channelId !== arg);
     if (others.length >= MAX) return i.reply(box(`Limite de ${MAX} compteurs atteinte.`));
-    const counter = { channelId: channel.id, text };
+    const next = { channelId: channel.id, text };
     await i.deferUpdate();
-    save(i.guildId, [...others, counter]);
+    save(i.guildId, [...others, next]);
     await loadMembers(i.guild);
-    const error = await apply(i.guild, counter);
+    const error = await apply(i.guild, next);
     save(i.guildId, list(i.guildId));
     await i.editReply(render(i.guild));
     if (error) await i.followUp(box(`Compteur enregistré, mais salon non renommé : ${error}.`));

@@ -103,8 +103,13 @@ function load() {
     } else {
       db = { list: [] };
     }
-  } catch {
+  } catch (e) {
     db = { list: [] };
+    // La prochaine sauvegarde écraserait le fichier : on en garde une copie.
+    if (e.code !== 'ENOENT') {
+      console.error('[giveaway] giveaways illisibles, copie gardée :', e.message);
+      try { fs.renameSync(FILE, `${FILE}.abime-${Date.now()}`); } catch {}
+    }
   }
   return db;
 }

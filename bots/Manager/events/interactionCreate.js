@@ -25,6 +25,12 @@ module.exports = {
       const id = interaction.customId || '';
       if (!id.startsWith('mgr_')) return;
 
+      if (id.startsWith('mgr_page:')) {
+        const [, cmd, target, page] = id.split(':');
+        if (cmd === 'bots' || cmd === 'mesbots') await require(`../commands/${cmd}`).page(interaction, target, page);
+        return;
+      }
+
       if (interaction.isStringSelectMenu() && id === 'mgr_token_select') {
         const sub = store.find(interaction.values?.[0]);
         if (!sub || sub.ownerId !== interaction.user.id) {

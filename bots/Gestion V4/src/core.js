@@ -159,6 +159,11 @@ async function resolveMember(ctx, arg, { hierarchy = true } = {}) {
     if (me && member.roles.highest.position >= me.roles.highest.position) {
       throw new UserError('Ce membre a un rôle supérieur ou égal au bot : je ne peux pas agir sur lui.');
     }
+    // Un modérateur n’agit pas au-dessus de lui ; le propriétaire et les owners du bot, si.
+    const top = ctx.member?.roles?.highest;
+    if (top && member.roles.highest.position >= top.position && !require('./permissions').isOwnerLike(guild, ctx.author.id)) {
+      throw new UserError('Ce membre a un rôle supérieur ou égal au tien.');
+    }
   }
   return member;
 }

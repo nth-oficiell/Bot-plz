@@ -98,7 +98,7 @@ defs.love = {
   category: 'fun',
   options: b => b
     .addUserOption(o => o.setName('membre2').setDescription('Second membre').setRequired(true))
-    .addUserOption(o => o.setName('membre1').setDescription('Premier membre (vous par défaut)')),
+    .addUserOption(o => o.setName('membre1').setDescription('Premier membre (toi par défaut)')),
   execute: i => {
     const a = i.options.getUser('membre1') || i.user;
     const b = i.options.getUser('membre2');

@@ -3,6 +3,7 @@ const {
   RoleSelectMenuBuilder, UserSelectMenuBuilder, MentionableSelectMenuBuilder, ChannelType, PermissionFlagsBits: P, MessageFlags,
 } = require('discord.js');
 const store = require('./store');
+const { clean } = require('./kit');
 const botconfig = require('./botconfig');
 const owners = require('./owners');
 const buyers = require('./buyers');
@@ -119,7 +120,7 @@ async function createFor(member) {
   save();
   const moved = await member.voice.setChannel(channel, 'Vocal temporaire').then(() => true).catch((e) => { console.error('[tempvoice] déplacement :', e.message, '(le bot a-t-il « Déplacer des membres » ?)'); return false; });
   if (!moved) return destroy(guild, channel.id);
-  if (fresh.panel) await channel.send(renderPanel(channel, member)).catch((e) => console.error('[tempvoice] panel :', e.message));
+  if (fresh.panel) await channel.send(renderPanel(channel, member)).catch((e) => console.error('[tempvoice] panneau :', e.message));
 }
 
 async function destroy(guild, channelId) {
@@ -164,7 +165,7 @@ async function sweep(client) {
   save();
 }
 
-// ---------- Actions (panel et commandes +pv) ----------
+// ---------- Actions (panneau et commandes +pv) ----------
 const targetsOf = (guild, text) => permissions.parseTargets(guild, text);
 function memberInChannel(guild, channel, text) {
   const t = targetsOf(guild, text).find((x) => x.type === 'user');
@@ -230,7 +231,7 @@ async function perform(guild, channel, owner, action, arg = '') {
       if (!t) throw new Error('Mentionne un membre (ou donne un ID).');
       await channel.permissionOverwrites.edit(t.id, { ViewChannel: true, Connect: true });
       const target = await guild.members.fetch(t.id).catch(() => null);
-      if (target) await target.send(`${owner.displayName} t'invite dans son salon vocal **${channel.name}** sur **${guild.name}** : ${channel.url}`).catch(() => {});
+      if (target) await target.send(require('./kit').note(`${owner.displayName} t'invite dans son salon vocal **${channel.name}** sur **${guild.name}** : ${channel.url}`)).catch(() => {});
       return `<@${t.id}> a été invité dans le salon`;
     }
     case 'limit': {
@@ -269,29 +270,38 @@ function ownedChannel(guild, member) {
   return channel;
 }
 
-// ---------- Panel de contrôle (dans le salon créé) ----------
-const btn = (id, label, style = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
+// ---------- Panneau de contrôle (dans le salon créé) ----------
+const btn = (id, label) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(ButtonStyle.Secondary);
 const row = (...b) => new ActionRowBuilder().addComponents(...b);
 
-function renderPanel(channel, owner) {
-  const id = (a) => `tv_p_${a}:${channel.id}`;
+const ACTIONS = [
+  ['private', 'Verrouiller', 'Plus personne ne peut entrer'], ['open', 'Déverrouiller', 'Tout le monde peut entrer'],
+  ['invisible', 'Masquer', 'Le salon ne se voit plus'], ['visible', 'Afficher', 'Le salon se voit à nouveau'],
+  ['rename', 'Renommer', 'Changer le nom du salon'], ['limit', 'Limite de places', 'De 0 (sans limite) à 99'],
+  ['add', 'Autoriser', 'Un membre ou un rôle peut entrer'], ['del', 'Retirer un accès', 'Enlever un membre ou un rôle'],
+  ['invite', 'Inviter', 'Envoyer une invitation en message privé'], ['kick', 'Expulser', 'Sortir un membre du salon'],
+  ['mute', 'Couper un micro', 'Pour un membre'], ['unmute', 'Rendre un micro', 'Pour un membre'],
+  ['deaf', 'Couper un casque', 'Pour un membre'], ['undeaf', 'Rendre un casque', 'Pour un membre'],
+  ['muteall', 'Couper tous les micros'], ['unmuteall', 'Rendre tous les micros'],
+  ['deafall', 'Couper tous les casques'], ['undeafall', 'Rendre tous les casques'],
+  ['kickall', 'Expulser tout le monde'], ['transfer', 'Donner le salon', 'Changer de propriétaire'],
+  ['close', 'Supprimer le salon'],
+];
+// Ce que l'action change : le cache de Discord n'est pas encore à jour quand la fiche est refaite.
+const APRES = { private: { locked: true }, open: { locked: false }, invisible: { hidden: true }, visible: { hidden: false } };
+
+function renderPanel(channel, owner, apres = {}) {
+  const guild = channel.guild, deny = channel.permissionOverwrites?.cache.get(guild?.id)?.deny;
+  const { locked = !!deny?.has(P.Connect), hidden = !!deny?.has(P.ViewChannel) } = apres;
+  const off = guild ? state(guild.id).disabled : [];
+  const options = ACTIONS.filter(([a]) => !off.includes(KEY_OF[a]));
   const c = new ContainerBuilder()
-    .addSectionComponents(new SectionBuilder()
-      .addTextDisplayComponents(td('## 🎙️ Panel de Contrôle Vocal Temporaire'))
-      .setButtonAccessory(new ButtonBuilder().setCustomId(id('close')).setEmoji('🗑️').setStyle(ButtonStyle.Secondary)))
-    .addTextDisplayComponents(td('*Cliquez sur les boutons pour contrôler votre salon vocal temporaire.*'))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('**Visibilité & Verrouillage**'))
-    .addActionRowComponents(row(btn(id('private'), 'Verrouiller'), btn(id('open'), 'Déverrouiller'), btn(id('invisible'), 'Masquer'), btn(id('visible'), 'Afficher'), btn(id('rename'), 'Renommer')))
-    .addTextDisplayComponents(td('**Membres & Permissions**'))
-    .addActionRowComponents(row(btn(id('add'), 'Ajouter'), btn(id('del'), 'Retirer'), btn(id('limit'), 'Limite'), btn(id('kick'), 'Expulser')))
-    .addTextDisplayComponents(td('**Modération Individuelle**'))
-    .addActionRowComponents(row(btn(id('mute'), 'Mute'), btn(id('unmute'), 'Unmute'), btn(id('deaf'), 'Deaf'), btn(id('undeaf'), 'Undeaf')))
-    .addTextDisplayComponents(td('**Modération Globale**'))
-    .addActionRowComponents(row(btn(id('kickall'), 'Kickall'), btn(id('muteall'), 'Muteall'), btn(id('unmuteall'), 'Unmuteall'), btn(id('deafall'), 'Deafall'), btn(id('undeafall'), 'Undeafall')))
-    .addTextDisplayComponents(td('**Gestion & Propriété**'))
-    .addActionRowComponents(row(btn(id('transfer'), 'Transférer la propriété'), btn(id('invite'), 'Inviter un membre')))
-    .addTextDisplayComponents(td(`-# Salon temporaire de <@${owner.id}>`));
+    .addTextDisplayComponents(td('## Salon vocal'))
+    .addTextDisplayComponents(td(`**Propriétaire :** <@${owner.id}>\n**État :** ${locked ? 'verrouillé' : 'ouvert'}, ${hidden ? 'invisible' : 'visible'}, ${channel.userLimit ? `${channel.userLimit} places` : 'sans limite'}`));
+  if (options.length) {
+    c.addSeparatorComponents(sep()).addActionRowComponents(row(new StringSelectMenuBuilder().setCustomId(`tv_p_menu:${channel.id}`).setPlaceholder('Que veux-tu faire ?')
+      .addOptions(options.map(([value, label, description]) => ({ value, label, ...(description ? { description } : {}) })))));
+  }
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
@@ -299,33 +309,48 @@ const NEEDS_USER = new Set(['kick', 'mute', 'unmute', 'deaf', 'undeaf', 'transfe
 const NEEDS_MENTIONABLE = new Set(['add', 'del']);
 const DIRECT = new Set(['private', 'open', 'invisible', 'visible', 'kickall', 'muteall', 'unmuteall', 'deafall', 'undeafall', 'close']);
 const PROMPT = {
-  kick: 'Sélectionnez un membre à expulser', mute: 'Sélectionnez un membre à mute', unmute: 'Sélectionnez un membre à unmute',
-  deaf: 'Sélectionnez un membre à mettre en sourdine casque', undeaf: 'Sélectionnez un membre à qui retirer la sourdine casque',
-  transfer: 'Sélectionnez le nouveau propriétaire', invite: 'Sélectionnez un membre à inviter',
-  add: 'Sélectionnez un membre ou un rôle à autoriser', del: 'Sélectionnez un membre ou un rôle à retirer',
+  kick: 'Choisis le membre à expulser', mute: 'Choisis le micro à couper', unmute: 'Choisis le micro à rendre',
+  deaf: 'Choisis le casque à couper', undeaf: 'Choisis le casque à rendre',
+  transfer: 'Choisis le nouveau propriétaire', invite: 'Choisis qui inviter',
+  add: 'Choisis qui autoriser', del: 'Choisis qui retirer',
 };
 
 async function onPanelInteraction(interaction, kind, action, channelId) {
   const guild = interaction.guild;
+  const fromMenu = kind === 'p' && action === 'menu';
+  if (fromMenu) action = interaction.values[0];
   const st = state(guild.id);
   const channel = guild.channels.cache.get(channelId);
   const info = st.channels[channelId];
   if (!channel || !info) return interaction.reply(ephBox("Ce salon temporaire n'existe plus."));
   if (info.ownerId !== interaction.user.id && !isOwnerLike(guild, interaction.user.id)) {
-    return interaction.reply(ephBox('Seul le propriétaire du salon peut utiliser ce panel.'));
+    return interaction.reply(ephBox('Seul le propriétaire du salon peut utiliser ce panneau.'));
   }
   const owner = guild.members.cache.get(info.ownerId) || await guild.members.fetch(info.ownerId).catch(() => null) || interaction.member;
-  const disabled = st.disabled.includes(KEY_OF[action]);
-  if (disabled && kind === 'p') return interaction.reply(ephBox('Cette commande est désactivée sur ce serveur.'));
+  const panneau = (apres) => renderPanel(channel, guild.members.cache.get(st.channels[channelId]?.ownerId) || owner, apres);
+  // Depuis le menu, la fiche est refaite : sinon le choix resterait coché et ne pourrait pas être repris.
+  const answer = async (p, apres) => {
+    if (!fromMenu) return interaction.deferred ? interaction.editReply(p) : interaction.reply(p);
+    if (interaction.deferred) await interaction.editReply(panneau(apres));
+    else await interaction.update(panneau(apres));
+    return interaction.followUp(p);
+  };
+  if (kind === 'p' && st.disabled.includes(KEY_OF[action])) return answer(ephBox('Cette commande est désactivée sur ce serveur.'));
 
   if (kind === 'p') {
-    if (action === 'rename') return interaction.showModal(modal(`tv_m_rename:${channelId}`, 'Renommer le salon', [['Nouveau nom', short('v', true, { max: 100, value: channel.name })]]));
-    if (action === 'limit') return interaction.showModal(modal(`tv_m_limit:${channelId}`, 'Limite d\'utilisateurs', [['Nombre (0 = illimité)', short('v', true, { max: 2, value: channel.userLimit || 0 })]]));
+    const ask = action === 'rename' ? modal(`tv_m_rename:${channelId}`, 'Renommer le salon', [['Nouveau nom', short('v', true, { max: 100, value: channel.name })]])
+      : action === 'limit' ? modal(`tv_m_limit:${channelId}`, 'Limite de places', [['Nombre (0 = illimité)', short('v', true, { max: 2, value: channel.userLimit || 0 })]]) : null;
+    if (ask) {
+      await interaction.showModal(ask);
+      // Formulaire fermé sans valider : le menu doit pouvoir resservir.
+      if (fromMenu) await interaction.message?.edit(panneau()).catch(() => {});
+      return;
+    }
     if (NEEDS_USER.has(action) || NEEDS_MENTIONABLE.has(action)) {
       const menu = NEEDS_USER.has(action)
         ? new UserSelectMenuBuilder().setCustomId(`tv_u_${action}:${channelId}`).setPlaceholder(PROMPT[action]).setMinValues(1).setMaxValues(1)
         : new MentionableSelectMenuBuilder().setCustomId(`tv_u_${action}:${channelId}`).setPlaceholder(PROMPT[action]).setMinValues(1).setMaxValues(5);
-      return interaction.reply({ components: [row(menu)], flags: V2 | EPH });
+      return answer({ components: [row(menu)], flags: V2 | EPH });
     }
   }
   try {
@@ -334,11 +359,16 @@ async function onPanelInteraction(interaction, kind, action, channelId) {
     if (kind === 'u' && NEEDS_MENTIONABLE.has(action)) {
       mentionArg = [...interaction.values].map((v) => (interaction.roles?.has(v) ? `<@&${v}>` : `<@${v}>`)).join(' ');
     }
+    // Couper dix micros prend plus de 3 secondes : on accuse réception avant d’agir.
+    if (kind === 'u' || fromMenu) await interaction.deferUpdate();
+    else await interaction.deferReply({ flags: EPH });
     const text = await perform(guild, channel, owner, action, mentionArg);
-    if (kind === 'u') return interaction.update({ components: [ctr(text)], allowedMentions: NO_MENTIONS });
-    return interaction.reply(ephBox(text));
+    if (kind === 'u') return interaction.editReply({ components: [ctr(text)], allowedMentions: NO_MENTIONS });
+    // Le salon supprimé emporte sa fiche : rien à refaire.
+    return action === 'close' && fromMenu ? interaction.followUp(ephBox(text)) : answer(ephBox(text), APRES[action]);
   } catch (e) {
-    return kind === 'u' ? interaction.update({ components: [ctr(e.message)], allowedMentions: NO_MENTIONS }) : interaction.reply(ephBox(e.message));
+    const why = globalThis.__glowWhy?.(e) || e.message;
+    return kind === 'u' ? interaction.editReply({ components: [ctr(why)], allowedMentions: NO_MENTIONS }) : answer(ephBox(why));
   }
 }
 
@@ -349,81 +379,85 @@ async function onPanelModal(interaction, action, channelId) {
   const info = st.channels[channelId];
   if (!channel || !info) return interaction.reply(ephBox("Ce salon temporaire n'existe plus."));
   if (info.ownerId !== interaction.user.id && !isOwnerLike(guild, interaction.user.id)) {
-    return interaction.reply(ephBox('Seul le propriétaire du salon peut utiliser ce panel.'));
+    return interaction.reply(ephBox('Seul le propriétaire du salon peut utiliser ce panneau.'));
   }
   const owner = guild.members.cache.get(info.ownerId) || interaction.member;
+  // Discord fait patienter un troisième renommage en dix minutes : on accuse réception avant.
+  const fiche = interaction.isFromMessage?.();
+  if (fiche) await interaction.deferUpdate();
+  else await interaction.deferReply({ flags: EPH });
+  let text;
   try {
-    const text = await perform(guild, channel, owner, action, interaction.fields.getTextInputValue('v'));
-    return interaction.reply(ephBox(text));
+    text = await perform(guild, channel, owner, action, interaction.fields.getTextInputValue('v'));
   } catch (e) {
-    return interaction.reply(ephBox(e.message));
+    text = globalThis.__glowWhy?.(e) || e.message;
   }
+  if (!fiche) return interaction.editReply(ephBox(text));
+  await interaction.editReply(renderPanel(channel, owner));
+  return interaction.followUp(ephBox(text));
 }
 
 // ---------- Panneau de configuration (+tempvoice) ----------
-const mark = (v) => (v ? '✅' : '❌');
-const channelText = (guild, id, fallback) => (id && guild.channels.cache.get(id) ? `<#${id}>` : fallback);
+const channelText = (guild, id) => (id && guild.channels.cache.get(id) ? `<#${id}>` : '*à choisir*');
+const SWITCHES = [
+  ['anywhere', 'Commandes partout', 'Les commandes +pv marchent dans tous les salons'],
+  ['panel', 'Panneau dans le salon', 'Une fiche de contrôle dans chaque salon créé'],
+  ['creatorMove', 'Le créateur peut déplacer', 'Il peut déplacer les membres de son salon'],
+  ['hidden', 'Salon invisible au départ', 'Seul le créateur le voit'],
+];
 
 function renderSettings(guild, userId, page = 'main') {
   const st = state(guild.id);
-  const id = (a, extra = '') => `tv_s_${a}:${userId}${extra ? `:${extra}` : ''}`;
+  const id = (a) => `tv_s_${a}:${userId}`;
   const c = new ContainerBuilder();
-  const back = () => row(btn(id('main'), 'Retour').setEmoji('↩️'));
+  const head = (title, sub) => {
+    c.addSectionComponents(new SectionBuilder().addTextDisplayComponents(td(`## ${title}${sub ? `\n${sub}` : ''}`)).setButtonAccessory(btn(id('main'), 'Retour')));
+  };
+  const part = (text, ...rows) => {
+    c.addSeparatorComponents(sep()).addTextDisplayComponents(td(text));
+    if (rows.length) c.addActionRowComponents(...rows);
+  };
+  const side = (text, action, label) => c.addSectionComponents(new SectionBuilder().addTextDisplayComponents(td(text)).setButtonAccessory(btn(id(action), label)));
+  // Un salon ou un rôle supprimé en choix par défaut ferait refuser le message.
+  const channelMenu = (action, placeholder, current, types) => {
+    const m = new ChannelSelectMenuBuilder().setCustomId(id(action)).setPlaceholder(placeholder).setChannelTypes(...types).setMinValues(0).setMaxValues(1);
+    if (current && guild.channels.cache.has(current)) m.setDefaultChannels(current);
+    return row(m);
+  };
+  const roleMenu = (action, placeholder, ids) => {
+    const m = new RoleSelectMenuBuilder().setCustomId(id(action)).setPlaceholder(placeholder).setMinValues(0).setMaxValues(25);
+    const valid = ids.filter((r) => guild.roles.cache.has(r));
+    if (valid.length) m.setDefaultRoles(valid);
+    return row(m);
+  };
 
-  if (page === 'backup') {
-    c.addSectionComponents(new SectionBuilder()
-      .addTextDisplayComponents(td('## 🎙️ Paramètres des vocaux temporaires'), td('**Catégorie de secours**\nCréation auto si la catégorie principale est pleine'))
-      .setButtonAccessory(new ButtonBuilder().setCustomId(id('main')).setEmoji('🏠').setStyle(ButtonStyle.Secondary)));
-    c.addActionRowComponents(row(btn(id('newcat'), 'Créer une catégorie')));
-    const m = new ChannelSelectMenuBuilder().setCustomId(id('bcat')).setPlaceholder('Fais un choix').setChannelTypes(ChannelType.GuildCategory).setMinValues(0).setMaxValues(1);
-    if (st.backupCategoryId && guild.channels.cache.has(st.backupCategoryId)) m.setDefaultChannels(st.backupCategoryId);
-    c.addActionRowComponents(row(m));
-  } else if (page === 'roles') {
-    c.addTextDisplayComponents(td('## 🎙️ Gestion des rôles vocaux temporaires'), td('Définissez les rôles requis et interdits pour rejoindre un vocal temporaire'));
-    const mk = (cid, ph, ids) => {
-      const m = new RoleSelectMenuBuilder().setCustomId(cid).setPlaceholder(ph).setMinValues(0).setMaxValues(25);
-      const valid = ids.filter((r) => guild.roles.cache.has(r));
-      if (valid.length) m.setDefaultRoles(valid);
-      return row(m);
-    };
-    c.addTextDisplayComponents(td('**Rôles requis**')).addActionRowComponents(mk(id('req'), 'Fais un choix', st.required));
-    c.addTextDisplayComponents(td('**Rôles interdits**')).addActionRowComponents(mk(id('forb'), 'Fais un choix', st.forbidden));
-    c.addActionRowComponents(row(btn(id('main'), 'Retour').setEmoji('↩️'), btn(id('clearroles'), 'Tout supprimer').setEmoji('🗑️')));
+  if (page === 'roles') {
+    head('Rôles des vocaux temporaires');
+    part('**Rôles obligatoires**\n-# Il en faut un pour créer un salon. Aucun choisi : tout le monde peut.', roleMenu('req', 'Choisis les rôles obligatoires', st.required));
+    part('**Rôles interdits**\n-# Un membre qui en a un ne peut pas créer de salon.', roleMenu('forb', 'Choisis les rôles interdits', st.forbidden));
+    c.addActionRowComponents(row(btn(id('clearroles'), 'Tout retirer')));
   } else if (page === 'cmds') {
-    c.addTextDisplayComponents(td('## 🎙️ Commandes des vocaux temporaires'), td('Choisis une commande pour l\'activer ou la désactiver.'));
-    c.addSeparatorComponents(sep());
-    c.addTextDisplayComponents(td(PV_COMMANDS.map(([k, usage]) => `\`${usage}\` ${mark(!st.disabled.includes(k))}`).join('\n')));
-    const select = new StringSelectMenuBuilder().setCustomId(id('cmdsel')).setPlaceholder('Fais un choix').addOptions(
-      PV_COMMANDS.map(([k]) => ({ label: `pv ${k}`, value: k, emoji: mark(!st.disabled.includes(k)) })),
-    );
-    c.addActionRowComponents(row(select));
-    c.addActionRowComponents(back());
+    head('Commandes +pv');
+    part('**Commandes allumées**', row(new StringSelectMenuBuilder().setCustomId(id('cmdon')).setPlaceholder('Choisis les commandes autorisées')
+      .setMinValues(0).setMaxValues(PV_COMMANDS.length)
+      .addOptions(PV_COMMANDS.map(([k, usage]) => ({ value: k, label: `pv ${k}`, description: usage, default: !st.disabled.includes(k) })))));
   } else {
-    c.addSectionComponents(new SectionBuilder()
-      .addTextDisplayComponents(td('## 🎙️ Paramètres des vocaux temporaires'))
-      .setButtonAccessory(new ButtonBuilder().setCustomId(id('backup')).setEmoji('🛠️').setStyle(ButtonStyle.Secondary)));
-    c.addTextDisplayComponents(td('**Catégorie**'));
-    c.addActionRowComponents(row(btn(id('auto'), 'Auto-Configuration')));
-    const cat = new ChannelSelectMenuBuilder().setCustomId(id('cat')).setPlaceholder('Salons vocaux').setChannelTypes(ChannelType.GuildCategory).setMinValues(0).setMaxValues(1);
-    if (st.categoryId && guild.channels.cache.has(st.categoryId)) cat.setDefaultChannels(st.categoryId);
-    c.addActionRowComponents(row(cat));
-    c.addTextDisplayComponents(td('**Salon source**'));
-    const src = new ChannelSelectMenuBuilder().setCustomId(id('src')).setPlaceholder('Fais un choix').setChannelTypes(...VOICE_TYPES).setMinValues(0).setMaxValues(1);
-    if (st.sourceId && guild.channels.cache.has(st.sourceId)) src.setDefaultChannels(st.sourceId);
-    c.addActionRowComponents(row(src));
-    const pencil = (a) => new ButtonBuilder().setCustomId(id(a)).setEmoji('✏️').setStyle(ButtonStyle.Secondary);
-    c.addSectionComponents(new SectionBuilder().addTextDisplayComponents(td(`**Nom des salons créés**\n${st.name}`)).setButtonAccessory(pencil('name')));
-    c.addSectionComponents(new SectionBuilder().addTextDisplayComponents(td(`**Limite d'utilisateurs**\n${st.limit || '∞'}`)).setButtonAccessory(pencil('limit')));
+    c.addTextDisplayComponents(td('## Vocaux temporaires'));
     c.addSeparatorComponents(sep());
-    const toggle = (key, label) => c.addSectionComponents(new SectionBuilder()
-      .addTextDisplayComponents(td(`**${label}**`))
-      .setButtonAccessory(new ButtonBuilder().setCustomId(id('tgl', key)).setEmoji(mark(st[key])).setStyle(ButtonStyle.Secondary)));
-    toggle('anywhere', "Commandes dans n'importe quel salon");
-    toggle('panel', 'Panel interactif dans les salons créés');
-    toggle('creatorMove', 'Le créateur peut déplacer les membres');
-    toggle('hidden', 'Le salon est invisible par défaut');
+    side(`**Salon à rejoindre**\n${channelText(guild, st.sourceId)}\n-# Celui qui y entre reçoit son propre salon.`, 'auto', 'Tout créer pour moi');
+    c.addActionRowComponents(channelMenu('src', 'Choisis le salon vocal à rejoindre', st.sourceId, VOICE_TYPES));
+    part(`**Catégorie**\n${channelText(guild, st.categoryId)}`, channelMenu('cat', 'Choisis la catégorie des salons créés', st.categoryId, [ChannelType.GuildCategory]));
+    side(`**Catégorie de secours**\n${channelText(guild, st.backupCategoryId)}\n-# Utilisée quand la première est pleine.`, 'newcat', 'Créer');
+    c.addActionRowComponents(channelMenu('bcat', 'Choisis la catégorie de secours', st.backupCategoryId, [ChannelType.GuildCategory]));
     c.addSeparatorComponents(sep());
-    c.addActionRowComponents(row(btn(id('roles'), 'Modules de rôles').setEmoji('📡'), btn(id('reset'), 'Réinitialiser les salons').setEmoji('♻️'), new ButtonBuilder().setCustomId(id('cmds')).setEmoji('⏳').setStyle(ButtonStyle.Secondary)));
+    side(`**Nom des salons créés**\n${clean(st.name, 90)}`, 'name', 'Modifier');
+    side(`**Limite de places**\n${st.limit || 'sans limite'}`, 'limit', 'Modifier');
+    part('**Ce qui est allumé**', row(new StringSelectMenuBuilder().setCustomId(id('on')).setPlaceholder('Rien n’est allumé')
+      .setMinValues(0).setMaxValues(SWITCHES.length)
+      .addOptions(SWITCHES.map(([value, label, description]) => ({ value, label, description, default: st[value] })))));
+    c.addSeparatorComponents(sep());
+    c.addActionRowComponents(row(btn(id('roles'), 'Rôles'), btn(id('cmds'), 'Commandes'), btn(id('reset'), 'Remettre à zéro')));
+    c.addTextDisplayComponents(td('-# « Remettre à zéro » supprime les salons temporaires ouverts.'));
   }
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
@@ -468,17 +502,10 @@ async function onSettingsInteraction(interaction, action, userId, extra) {
   }
   if (interaction.isButton()) {
     switch (action) {
-      case 'main': return refresh('main');
-      case 'backup': return refresh('backup');
       case 'roles': return refresh('roles');
       case 'cmds': return refresh('cmds');
       case 'name': return interaction.showModal(modal(`tv_m_name:${userId}`, 'Nom des salons créés', [['Nom ((user.name), (user.tag), (user.id))', short('v', true, { max: 90, value: st.name })]]));
-      case 'limit': return interaction.showModal(modal(`tv_m_slimit:${userId}`, "Limite d'utilisateurs", [['Nombre (0 = illimité)', short('v', true, { max: 2, value: st.limit })]]));
-      case 'tgl':
-        if (!['anywhere', 'panel', 'creatorMove', 'hidden'].includes(extra)) return;
-        st[extra] = !st[extra];
-        save();
-        return refresh('main');
+      case 'limit': return interaction.showModal(modal(`tv_m_slimit:${userId}`, 'Limite de places', [['Nombre (0 = illimité)', short('v', true, { max: 2, value: st.limit })]]));
       case 'auto':
         await interaction.deferUpdate();
         try { await autoConfig(guild); } catch (e) { return interaction.followUp(ephBox(`Auto-configuration impossible : ${e.message}`)); }
@@ -487,7 +514,7 @@ async function onSettingsInteraction(interaction, action, userId, extra) {
         await interaction.deferUpdate();
         const cat = await guild.channels.create({ name: 'Vocaux temporaires 2', type: ChannelType.GuildCategory, reason: 'Vocaux temporaires : catégorie de secours' }).catch(() => null);
         if (cat) { st.backupCategoryId = cat.id; save(); }
-        return interaction.editReply(renderSettings(guild, userId, 'backup'));
+        return interaction.editReply(renderSettings(guild, userId, 'main'));
       }
       case 'reset': {
         await interaction.deferReply({ flags: EPH });
@@ -498,14 +525,14 @@ async function onSettingsInteraction(interaction, action, userId, extra) {
         st.required = []; st.forbidden = [];
         save();
         return refresh('roles');
-      default: return;
+      default: return refresh('main');
     }
   }
   if (interaction.isChannelSelectMenu()) {
     const ch = interaction.channels.first() || null;
     if (action === 'cat') st.categoryId = ch?.id || null;
     else if (action === 'src') st.sourceId = ch?.id || null;
-    else if (action === 'bcat') { st.backupCategoryId = ch?.id || null; save(); return refresh('backup'); }
+    else if (action === 'bcat') st.backupCategoryId = ch?.id || null;
     else return;
     save();
     return refresh('main');
@@ -518,11 +545,13 @@ async function onSettingsInteraction(interaction, action, userId, extra) {
     save();
     return refresh('roles');
   }
-  if (interaction.isStringSelectMenu() && action === 'cmdsel') {
-    const key = interaction.values[0];
-    st.disabled = st.disabled.includes(key) ? st.disabled.filter((k) => k !== key) : [...st.disabled, key];
+  if (interaction.isStringSelectMenu()) {
+    const on = interaction.values;
+    if (action === 'on') for (const [k] of SWITCHES) st[k] = on.includes(k);
+    else if (action === 'cmdon') st.disabled = PV_COMMANDS.map(([k]) => k).filter((k) => !on.includes(k));
+    else return refresh('main');
     save();
-    return refresh('cmds');
+    return refresh(action === 'on' ? 'main' : 'cmds');
   }
 }
 

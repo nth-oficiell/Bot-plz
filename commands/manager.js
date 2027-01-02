@@ -1,9 +1,9 @@
 const fs = require('fs');
 const path = require('path');
-const { SlashCommandBuilder } = require('discord.js');
+const { SlashCommandBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const config = require('../config');
 const { data, save } = require('../utils/db');
-const { text, sep, fit, v2 } = require('../utils/ui');
+const { text, sep, row, v2, v2eph } = require('../utils/ui');
 const runner = require('../utils/runner');
 
 const botsDir = path.join(__dirname, '..', config.botsFolder || 'bots');
@@ -24,6 +24,29 @@ function managers() {
 }
 
 const allowedLabel = list => (Array.isArray(list) && list.length ? list.join(', ') : 'aucun');
+
+// La liste des Manager vendus, dix par page.
+function listPage(page = 0) {
+  const list = managers().sort((a, b) => a.id - b.id);
+  if (!list.length) {
+    return [
+      text('## Bots Manager'),
+      sep(),
+      text("Aucun bot Manager pour le moment. Ajoute le produit `Manager` à un membre avec `/add bot` ou vends-le avec `/buybot`.")
+    ];
+  }
+  const pages = Math.ceil(list.length / 10), p = Math.min(Math.max(0, Number(page) || 0), pages - 1);
+  const lines = list.slice(p * 10, p * 10 + 10).map(s => `**#${s.id} ${s.name ?? 'Non setup'}** : <@${s.ownerId}> \`${s.ownerId}\`\n-# Bots autorisés : ${allowedLabel(s.allowedProducts).slice(0, 200)}${s.token ? '' : ', sans token'}${s.expired ? ', expiré' : ''}`);
+  const nav = (label, to, off) => new ButtonBuilder().setCustomId(`mgr_list:${to}`).setLabel(label).setStyle(ButtonStyle.Secondary).setDisabled(off);
+  return [
+    text(`## Bots Manager (${list.length})`),
+    sep(),
+    text(lines.join('\n') + (pages > 1 ? `\n-# Page ${p + 1} sur ${pages}` : '')),
+    pages > 1 ? row(nav('Précédent', p - 1, p === 0), nav('Suivant', p + 1, p === pages - 1)) : null,
+    sep(),
+    text('-# Modifier les accès : `/manager definir`')
+  ].filter(Boolean);
+}
 
 const botOption = o => o
   .setName('bot')
@@ -64,30 +87,15 @@ module.exports = {
     return i.respond(list);
   },
 
+  mgr_list: (i, page) => (config.ownerIds.includes(i.user.id) ? i.update(v2(listPage(page))) : i.reply(v2eph([text('Réservé aux owners.')]))),
+
   execute: async i => {
     if (!config.ownerIds.includes(i.user.id)) {
       return i.reply(v2([text('Cette commande est réservée aux owners.')]));
     }
     const sub = i.options.getSubcommand(true);
 
-    if (sub === 'liste') {
-      const list = managers().sort((a, b) => a.id - b.id);
-      if (!list.length) {
-        return i.reply(v2([
-          text('## Bots Manager'),
-          sep(),
-          text("Aucun bot Manager pour le moment. Ajoutez le produit `Manager` à un membre avec `/add bot` ou vendez-le avec `/buybot`.")
-        ]));
-      }
-      const lines = list.map(s => `- **#${s.id}** ${s.name ?? 'Non setup'} · <@${s.ownerId}> (${s.ownerId})\n-# Bots autorisés : ${allowedLabel(s.allowedProducts)}${s.token ? '' : ' · sans token'}${s.expired ? ' · expiré' : ''}`);
-      return i.reply(v2([
-        text(`## Bots Manager (${list.length})`),
-        sep(),
-        text(fit(lines)),
-        sep(),
-        text("Modifier les accès : `/manager definir bot:<n°> produits:<Gestion, Shield | tous | aucun>`")
-      ]));
-    }
+    if (sub === 'liste') return i.reply(v2(listPage()));
 
     const id = i.options.getInteger('bot', true);
     const target = managers().find(s => s.id === id);

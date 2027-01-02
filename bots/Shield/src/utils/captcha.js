@@ -85,6 +85,8 @@ async function handle(i, [action]) {
     return say(`Ce n’est pas le bon code. Encore ${left} essai${left > 1 ? 's' : ''}.`);
   }
   pending.delete(key);
+  // Le rôle a pu recevoir des permissions de modération depuis l’installation.
+  if (i.guild.roles.cache?.get(cfg.role)?.permissions.any(POWERS)) return say('Le rôle de vérification donne maintenant des permissions de modération, je ne le distribue pas. Préviens le staff.');
   try { await i.member.roles.add(cfg.role, 'Vérification réussie'); } catch { return say('Le code est bon, mais je n’arrive pas à donner le rôle. Préviens le staff.'); }
   return say('C’est bon, bienvenue !');
 }

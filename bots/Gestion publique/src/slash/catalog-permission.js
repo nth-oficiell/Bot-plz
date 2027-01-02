@@ -353,14 +353,14 @@ defs.resetperm = {
     const also = (what, ids) => { const n = globalThis.__glowPermBots?.reset({ client: i.client, guild: i.guild, userId: i.user.id, what, ids }) || 0; return n ? `\nEt sur tes autres bots : **${n}** commande${n > 1 ? 's' : ''}` : ''; };
 
     if (word === 'all') {
-      st.grants = {}; st.levels = {}; st.specific = {}; st.public = { enabled: true, channels: {} };
+      st.grants = {}; st.levels = {}; st.specific = {}; st.public = { enabled: false, channels: {}, defaultOff: true };
       perms.save();
       return say(i, `Toutes les permissions du serveur ont été réinitialisées${also('all')}`);
     }
     if (word === 'public') {
-      st.public = { enabled: true, channels: {} };
+      st.public = { enabled: false, channels: {}, defaultOff: true };
       perms.save();
-      return say(i, 'La configuration des commandes publiques a été réinitialisée');
+      return say(i, `Les commandes publiques sont revenues au réglage de départ : désactivées partout.\n-# \`${prefix(i)}public on\` les active`);
     }
     if (word === 'role') {
       for (const n of Object.keys(st.grants)) st.grants[n] = st.grants[n].filter(id => !i.guild.roles.cache.has(id));
@@ -468,7 +468,7 @@ defs.configperm = {
     const levels = Object.entries(snap.grants || {}).map(([n, ids]) => `${levelName(Number(n))} : ${ids.length} accès`).join('\n') || 'Aucun niveau attribué';
     return respond(i, {
       title: `Configuration ${name}`,
-      body: `${levels}\n**Commandes avec niveau :** ${Object.keys(snap.levels || {}).length}\n**Commandes avec accès spécifiques :** ${Object.keys(snap.specific || {}).length}\n**Commandes publiques :** ${snap.public?.enabled === false ? 'désactivées' : 'activées'}`,
+      body: `${levels}\n**Commandes avec niveau :** ${Object.keys(snap.levels || {}).length}\n**Commandes avec accès spécifiques :** ${Object.keys(snap.specific || {}).length}\n**Commandes publiques :** ${snap.public?.defaultOff && snap.public.enabled !== false ? 'activées' : 'désactivées'}`,
       ephemeral: false
     });
   }

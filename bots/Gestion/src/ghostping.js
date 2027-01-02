@@ -1,5 +1,5 @@
 const store = require('./store');
-const { td, sep, V2, ContainerBuilder } = require('./ui');
+const { fiche } = require('./kit');
 
 const KEY = 'ghostping';
 const DELETE_AFTER_MS = 5000;
@@ -18,15 +18,15 @@ function resolveChannel(message, arg) {
 
 function renderList(guild) {
   const list = channels(guild.id).filter((id) => guild.channels.cache.has(id));
-  const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## ⛔ Salons Ghostping'))
-    .addTextDisplayComponents(td(list.length ? list.map((id) => `• <#${id}>`).join('\n') : 'Aucun salon répertorié'))
-    .addTextDisplayComponents(td(`**Total : ${list.length}**`));
-  return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
+  return fiche({
+    title: 'Salons ghostping', sub: 'Un nouveau membre y est mentionné quelques secondes.',
+    parts: [list.length ? list.slice(0, 50).map((id) => `<#${id}>`).join('\n') : '*aucun salon*', list.length > 50 && `-# ${list.length - 50} de plus.`],
+    foot: require('./owner').withPrefix('`+ghostping add #salon` pour en ajouter un, `+ghostping remove #salon` pour l’enlever.', guild.id),
+  });
 }
 
 async function onCommand(message, args) {
-  const reply = (content) => message.channel.send({ content: require('./owner').withPrefix(content, message.guild.id), allowedMentions: NO_MENTIONS }).catch((e) => console.error(e));
+  const reply = (content) => message.channel.send(require('./kit').note(require('./owner').withPrefix(content, message.guild.id))).catch((e) => console.error(e));
   const sub = (args[0] || 'list').toLowerCase();
   const list = channels(message.guild.id);
 

@@ -1,14 +1,14 @@
 const fs = require('fs');
 const path = require('path');
 const {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, RoleSelectMenuBuilder, StringSelectMenuBuilder,
-  GatewayIntentBits, Partials, SectionBuilder, ChannelType, PermissionFlagsBits: P, MessageFlags,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, GatewayIntentBits, Partials, ChannelType, PermissionFlagsBits: P,
 } = require('discord.js');
 const owners = require('./owners');
 const buyers = require('./buyers');
 const permctx = require('./permctx');
 const T = require('./ticketdata');
-const { td, sep, V2, ephemeral, paragraph, modal, ContainerBuilder } = require('./ui');
+const { td, V2, ephemeral, paragraph, modal, ContainerBuilder } = require('./ui');
+const { fiche, menu, roles, channels, clean } = require('./kit');
 
 const FILE = path.join(__dirname, '..', 'data', 'modmail.json');
 const DEFAULTS = {
@@ -35,13 +35,8 @@ const box = (text, color, rows = []) => {
   return { components: [c], flags: V2, allowedMentions: NONE };
 };
 const row = (...c) => new ActionRowBuilder().addComponents(...c);
-const btn = (id, style, { label, emoji } = {}) => {
-  const b = new ButtonBuilder().setCustomId(id).setStyle(style);
-  if (label) b.setLabel(label);
-  if (emoji) b.setEmoji(emoji);
-  return b;
-};
-const closeRow = (userId) => row(btn(`mm_close:${userId}`, ButtonStyle.Danger, { label: 'Fermer', emoji: '🔒' }));
+const btn = (id, style, { label }) => new ButtonBuilder().setCustomId(id).setStyle(style).setLabel(label);
+const closeRow = (userId) => row(btn(`mm_close:${userId}`, ButtonStyle.Danger, { label: 'Fermer le modmail' }));
 const findByChannel = (id) => Object.entries(get().tickets).find(([, t]) => t.channelId === id);
 const isBotBoss = (id) => owners.isOwner(id) || buyers.isBuyer(id);
 const isStaff = (member) => !!member && (member.permissions.has(P.Administrator) || isBotBoss(member.id)
@@ -59,65 +54,60 @@ function canConfig(guild, member, userId) {
   return !!target && adminIn(target, userId, member);
 }
 
-const head = (text, button) => new SectionBuilder().addTextDisplayComponents(td(text)).setButtonAccessory(button);
+const SWITCHES = [
+  ['enabled', 'Modmail ouvert', 'Les membres peuvent écrire au staff en privé'],
+  ['anon', 'Réponses anonymes', 'Le membre ne voit pas qui lui répond'],
+  ['closeOnLeave', 'Fermer au départ', 'Le modmail se ferme si le membre quitte le serveur'],
+  ['autoDelete', 'Supprimer le salon', 'Le salon est supprimé à la fermeture'],
+  ['noCmd', 'Réponse directe', 'Écrire dans le salon suffit pour répondre'],
+];
+const ROLES = [
+  ['access', 'Rôles qui répondent', 'Ils voient les salons modmail.'], ['mention', 'Rôles prévenus', 'Mentionnés à chaque nouveau modmail.'],
+  ['required', 'Rôles obligatoires', 'Il en faut un pour écrire au staff.'], ['banned', 'Rôles interdits', 'Ils ne peuvent pas écrire au staff.'],
+];
 
 function panel(guild, uid, view = 'main', member = null) {
   const d = get();
   const source = guild.client.guilds.cache.get(d.guildId);
-  const c = new ContainerBuilder();
   const id = (a) => `mm_${a}:${uid}`;
   const back = btn(id('view:main'), ButtonStyle.Secondary, { label: 'Retour' });
-  const done = () => ({ components: [c], flags: V2, allowedMentions: NONE });
+  const done = (p) => ({ ...fiche(p), allowedMentions: NONE });
+  const name = source ? clean(source.name, 80) : '*à choisir*';
 
   if (view === 'source') {
     const guilds = [...guild.client.guilds.cache.values()]
       .filter((g) => adminIn(g, uid, member)).slice(0, 25);
-    c.addSectionComponents(head('### Sélection du serveur source', back));
-    c.addTextDisplayComponents(td('Choisissez le serveur où les salons modmail seront créés'));
-    c.addActionRowComponents(row(new StringSelectMenuBuilder().setCustomId(id('source'))
-      .addOptions(guilds.map((g) => ({ label: g.name.slice(0, 100), value: g.id, default: g.id === d.guildId })))));
-    return done();
+    return done({ title: 'Serveur du modmail', side: back, parts: [{ text: 'Les salons modmail seront créés sur ce serveur.',
+      rows: [menu(id('source'), 'Choisis le serveur', guilds.map((g) => [g.id, g.name]), d.guildId)] }] });
   }
 
   const here = d.guildId === guild.id;
   if (view === 'roles' && here) {
-    c.addSectionComponents(head('### ⚙️ Configuration des rôles', back));
-    for (const [key, label] of [['access', 'Rôles ayant accès'], ['mention', 'Rôles mentionnés'], ['required', 'Rôles requis'], ['banned', 'Rôles interdits']]) {
-      const ids = d.roles[key].filter((r) => guild.roles.cache.has(r));
-      const menu = new RoleSelectMenuBuilder().setCustomId(id(`role:${key}`)).setMinValues(0).setMaxValues(10);
-      if (ids.length) menu.setDefaultRoles(ids);
-      c.addSeparatorComponents(sep()).addTextDisplayComponents(td(`**${label}**\n${ids.map((r) => `<@&${r}>`).join(' ') || 'Aucun rôle configuré'}`));
-      c.addActionRowComponents(row(menu));
-    }
-    c.addSeparatorComponents(sep()).addActionRowComponents(row(btn(id('clear'), ButtonStyle.Danger, { label: 'Tout supprimer', emoji: '🗑️' })));
-    return done();
+    return done({
+      title: 'Rôles du modmail', side: back,
+      parts: ROLES.map(([key, label, hint]) => ({ text: `**${label}**\n-# ${hint}`, rows: [roles(id(`role:${key}`), `Choisis : ${label.toLowerCase()}`, d.roles[key].filter((r) => guild.roles.cache.has(r)), { max: 10 })] })),
+      rows: [row(btn(id('clear'), ButtonStyle.Secondary, { label: 'Retirer tous les rôles' }))],
+    });
   }
 
-  const title = '### 📨 Paramètres du Modmail';
-  if (here) c.addSectionComponents(head(title, btn(id('view:roles'), ButtonStyle.Secondary, { emoji: '🛠️' })));
-  else c.addTextDisplayComponents(td(title));
   const { intents, partials = [] } = guild.client.options;
-  if (!intents.has(GatewayIntentBits.DirectMessages) || !partials.includes(Partials.Channel)) {
-    c.addTextDisplayComponents(td("⚠️ **Le bot ne reçoit pas les MP** : l'intent `DirectMessages` ou le partial `Channel` n'est pas chargé au démarrage."));
-  }
-  c.addSeparatorComponents(sep());
-  c.addSectionComponents(head(`**Serveur source**\n${source ? `${source.name} (${source.id})` : 'Non configuré'}`, btn(id('view:source'), ButtonStyle.Secondary, { emoji: '✏️' })));
-  if (!here) {
-    c.addTextDisplayComponents(td('-# Choisissez le serveur source, puis lancez la commande sur ce serveur pour le configurer.'));
-    return done();
-  }
-  for (const [key, action, label, type] of [['categoryId', 'category', 'Catégorie des tickets', ChannelType.GuildCategory], ['logId', 'logs', 'Salon des logs', ChannelType.GuildText]]) {
-    const menu = new ChannelSelectMenuBuilder().setCustomId(id(action)).setChannelTypes(type);
-    if (guild.channels.cache.has(d[key])) menu.setDefaultChannels(d[key]);
-    c.addTextDisplayComponents(td(`**${label}**`)).addActionRowComponents(row(menu));
-  }
-  c.addSeparatorComponents(sep());
-  for (const [key, label] of [['enabled', 'Statut du Modmail'], ['anon', 'Modérateurs anonymes'], ['closeOnLeave', 'Fermer si le membre quitte le serveur'],
-    ['autoDelete', 'Suppression automatique des salons fermés'], ['noCmd', 'Réponse sans commande']]) {
-    c.addSectionComponents(head(`**${label}**`, btn(id(`toggle:${key}`), ButtonStyle.Secondary, { emoji: d[key] ? '✅' : '❌' })));
-  }
-  c.addSeparatorComponents(sep()).addActionRowComponents(row(btn(id('reset'), ButtonStyle.Secondary, { label: 'Réinitialiser les paramètres', emoji: '♻️' })));
-  return done();
+  const deaf = !intents.has(GatewayIntentBits.DirectMessages) || !partials.includes(Partials.Channel);
+  const change = btn(id('view:source'), ButtonStyle.Secondary, { label: source ? 'Changer' : 'Choisir' });
+  const parts = [
+    deaf && '**Je ne reçois pas les messages privés :** redémarre le bot, et préviens le support si ça continue.',
+    { text: `**Serveur :** ${name}`, side: change },
+  ];
+  if (!here) return done({ title: 'Modmail', parts: [...parts, 'Choisis le serveur, puis lance la commande modmail sur ce serveur pour le régler.'] });
+  const salon = (key) => (guild.channels.cache.has(d[key]) ? `<#${d[key]}>` : '*à choisir*');
+  return done({
+    title: 'Modmail',
+    parts: [...parts,
+      { text: `**Catégorie des salons :** ${salon('categoryId')}`, rows: [channels(id('category'), 'Choisis la catégorie', guild.channels.cache.has(d.categoryId) ? d.categoryId : null, { types: [ChannelType.GuildCategory] })] },
+      { text: `**Salon des logs :** ${salon('logId')}`, rows: [channels(id('logs'), 'Choisis le salon des logs', guild.channels.cache.has(d.logId) ? d.logId : null, { types: [ChannelType.GuildText] })] },
+      { text: '**Ce qui est allumé**', rows: [menu(id('on'), 'Rien n’est allumé', SWITCHES, SWITCHES.map(([k]) => k).filter((k) => d[k]), { min: 0, max: SWITCHES.length })] },
+    ],
+    rows: [row(btn(id('view:roles'), ButtonStyle.Secondary, { label: 'Rôles' }), btn(id('reset'), ButtonStyle.Secondary, { label: 'Remettre à zéro' }))],
+  });
 }
 
 async function open(message) {
@@ -147,10 +137,10 @@ async function createTicket(user) {
   const d = get();
   const guild = user.client.guilds.cache.get(d.guildId);
   if (!d.enabled || !guild) return 'Le modmail est désactivé.';
-  if (d.tickets[user.id] || opening.has(user.id)) return 'Vous avez déjà un modmail ouvert.';
+  if (d.tickets[user.id] || opening.has(user.id)) return 'Tu as déjà un modmail ouvert.';
   const member = await guild.members.fetch(user.id).catch(() => null);
-  if (d.roles.banned.some((r) => member?.roles.cache.has(r))) return "Vous n'avez pas la permission d'ouvrir un modmail.";
-  if (d.roles.required.length && !d.roles.required.some((r) => member?.roles.cache.has(r))) return "Vous n'avez pas les rôles requis.";
+  if (d.roles.banned.some((r) => member?.roles.cache.has(r))) return "Tu n'as pas la permission d'ouvrir un modmail.";
+  if (d.roles.required.length && !d.roles.required.some((r) => member?.roles.cache.has(r))) return "Tu n'as pas les rôles demandés.";
   opening.add(user.id);
   try {
     const allow = [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles, P.EmbedLinks];
@@ -168,15 +158,15 @@ async function createTicket(user) {
     save();
     const prefix = require('./owner').guildPrefix(guild.id);
     const roles = d.roles.mention.filter((r) => guild.roles.cache.has(r));
-    const payload = box(`### 📨 Nouveau modmail ouvert\nPostez un message dans ce salon pour répondre au ticket${d.noCmd ? '' : ` avec \`${prefix}reply <message>\``}\nUtilisez \`${prefix}<message>\` pour ignorer un message\nUtilisez la commande \`${prefix}closemail <raison>\` pour le fermer\n**Utilisateur**\n<@${user.id}> (${user.id})\n**Créé le**\n<t:${Math.floor(Date.now() / 1000)}:F>`, BLUE, [closeRow(user.id)]);
+    const payload = box(`### Nouveau modmail\n**Membre :** <@${user.id}>\n**Répondre :** ${d.noCmd ? 'écris dans ce salon' : `\`${prefix}reply <message>\``}\n**Fermer :** \`${prefix}closemail <raison>\`\n-# Un message qui commence par \`${prefix}\` n’est pas envoyé au membre. Identifiant : ${user.id}, ouvert <t:${Math.floor(Date.now() / 1000)}:f>`, BLUE, [closeRow(user.id)]);
     if (roles.length) payload.components.unshift(td(roles.map((r) => `<@&${r}>`).join(' ')));
     payload.allowedMentions = { roles };
     await channel.send(payload);
-    await log(user.client, `**Modmail ouvert :** <#${channel.id}>\n**Utilisateur**\n<@${user.id}> (${user.id})`, GREEN);
+    await log(user.client, `**Modmail ouvert :** <#${channel.id}>\n**Membre :** <@${user.id}> (${user.id})`, GREEN);
     return null;
   } catch (e) {
     console.error('[modmail]', e);
-    return 'Impossible de créer le modmail, contactez un administrateur.';
+    return 'Je n’ai pas pu ouvrir le modmail, préviens un administrateur.';
   } finally { opening.delete(user.id); }
 }
 
@@ -188,7 +178,7 @@ async function close(client, userId, closer, reason) {
   save();
   reason = reason?.trim().slice(0, 1000) || 'Aucune raison spécifiée';
   const user = await client.users.fetch(userId).catch(() => null);
-  await user?.send(box(`**Votre modmail a été fermé**\n${reason}`, RED)).catch(() => {});
+  await user?.send(box(`**Ton modmail a été fermé**\n${reason}`, RED)).catch(() => {});
   const channel = client.channels.cache.get(t.channelId);
   let files;
   if (channel) {
@@ -196,7 +186,7 @@ async function close(client, userId, closer, reason) {
     const tr = await T.buildTranscript(channel);
     files = [{ attachment: tr.buffer, name: tr.name }];
   }
-  await log(client, `**Un modmail a été fermé :** ${reason}\n**Utilisateur**\n<@${userId}> (${userId})\n**Fermé par**\n<@${closer.id}>`, RED, files);
+  await log(client, `**Modmail fermé :** ${reason}\n**Membre :** <@${userId}> (${userId})\n**Fermé par :** <@${closer.id}>`, RED, files);
   if (!channel) return;
   if (d.autoDelete) return channel.delete().catch(() => {});
   await channel.setName(`fermé-${user?.username || userId}`.slice(0, 100)).catch(() => {});
@@ -224,8 +214,8 @@ async function onDM(message) {
   const asked = pending.has(uid);
   pending.set(uid, message);
   if (asked) return;
-  await message.channel.send(box('Cliquez sur le bouton ci-dessous pour envoyer votre message au support.\n**Les abus seront sanctionnés**', BLUE,
-    [row(btn('mm_send', ButtonStyle.Secondary, { emoji: '✅' }), btn('mm_cancel', ButtonStyle.Secondary, { emoji: '❌' }))]));
+  await message.channel.send(box('Envoyer ce message au support ?\n-# Les abus sont sanctionnés.', BLUE,
+    [row(btn('mm_send', ButtonStyle.Secondary, { label: 'Envoyer au support' }), btn('mm_cancel', ButtonStyle.Secondary, { label: 'Annuler' }))]));
 }
 
 async function staffReply(message, text) {
@@ -266,13 +256,13 @@ async function onInteraction(i) {
   }
   if (action === 'send') {
     const first = pending.get(i.user.id);
-    if (!first) return i.update(box('Demande expirée, renvoyez votre message.', RED));
+    if (!first) return i.update(box('Trop tard pour celui-là : renvoie ton message.', RED));
     pending.delete(i.user.id);
     await i.deferUpdate();
     const error = await createTicket(i.user);
     if (error) return i.editReply(box(error, RED));
     await relay(i.client.channels.cache.get(d.tickets[i.user.id].channelId), first, i.user.username, BLUE);
-    return i.editReply(box('Votre message a bien été envoyé au staff, vous pouvez désormais parler normalement et vos messages seront retransmis au support\n**Pour fermer le modmail, utilisez le bouton ci-dessous ou tapez "closemail <raison>"**', BLUE, [closeRow(i.user.id)]));
+    return i.editReply(box('Ton message est arrivé au staff. Écris ici, tout lui est transmis.\n-# Pour fermer : le bouton ci-dessous, ou écris `closemail`.', BLUE, [closeRow(i.user.id)]));
   }
   if (action === 'close' || action === 'reason') {
     if (i.user.id !== a && !isStaff(i.member)) return i.reply(ephemeral("Tu n'as pas la permission de fermer ce modmail."));
@@ -294,9 +284,10 @@ async function onInteraction(i) {
     if (g.id !== d.guildId) Object.assign(d, structuredClone(DEFAULTS), { guildId: g.id, tickets: d.tickets });
   } else if (i.guild.id !== d.guildId) {
     return i.update(panel(i.guild, uid, 'main', i.member));
-  } else if (action === 'category') d.categoryId = i.values[0];
-  else if (action === 'logs') d.logId = i.values[0];
-  else if (action === 'toggle') d[a] = !d[a];
+  } else if (action === 'category') d.categoryId = i.values[0] || null;
+  else if (action === 'logs') d.logId = i.values[0] || null;
+  else if (action === 'on') for (const [k] of SWITCHES) d[k] = i.values.includes(k);
+  else if (action === 'toggle') d[a] = !d[a]; // bouton d’un ancien panneau
   else if (action === 'role') { d.roles[a] = i.values; view = 'roles'; }
   else if (action === 'clear') { d.roles = structuredClone(DEFAULTS.roles); view = 'roles'; }
   else if (action === 'reset') Object.assign(d, structuredClone(DEFAULTS), { guildId: d.guildId, tickets: d.tickets });

@@ -1,6 +1,7 @@
 // Owners en plus de chaque bot (/owner et <préfixe>owner) : même fichier que le bot Gestion, data/owners.json dans la copie du bot.
 const fs = require('fs');
 const path = require('path');
+const { fit } = require('./ui');
 const { SlashCommandBuilder, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, MessageFlags } = require('discord.js');
 
 const fileOf = dir => path.join(dir, 'data', 'owners.json');
@@ -27,47 +28,45 @@ function ensureManagerOwners(dir) {
 const isPrimary = (sub, id) => Boolean(sub?.ownerId) && String(id) === String(sub.ownerId);
 const isOwner = (sub, dir, id) => isPrimary(sub, id) || managerOwners().includes(String(id)) || list(dir).includes(String(id));
 
-// Même présentation que le reste des bots : un container sans couleur, un titre, un trait, le texte.
-const card = (title, body, _color) => ({
-  flags: MessageFlags.IsComponentsV2,
-  allowedMentions: { parse: [] },
-  components: [new ContainerBuilder()
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${title}`))
-    .addSeparatorComponents(new SeparatorBuilder())
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(body))],
-});
+// Un container sans couleur : une phrase pour une réponse courte, un titre et un trait pour la liste.
+const card = (body, title) => {
+  const c = new ContainerBuilder();
+  if (title) c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${title}`)).addSeparatorComponents(new SeparatorBuilder());
+  c.addTextDisplayComponents(new TextDisplayBuilder().setContent(body));
+  return { flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] }, components: [c] };
+};
 
 // Le cœur des deux versions : renvoie le message à afficher.
 function run(sub, dir, userId, action, targetId, p) {
-  const use = `\`${p}owner list\` · \`${p}owner add @membre\` · \`${p}owner remove @membre\` · \`${p}owner clear\``;
-  if (!isOwner(sub, dir, userId)) return card('Owners du bot', `Cette commande est réservée aux owners du bot.\n-# ${use}`, 0xED4245);
+  if (!isOwner(sub, dir, userId)) return card('Cette commande est réservée aux owners du bot.');
   const extra = list(dir);
   if (!action || action === 'list' || action === 'liste') {
     const all = [...new Set([sub.ownerId, ...extra].filter(Boolean).map(String))];
-    return card(`Owners du bot (${all.length})`, `${all.map(id => `- <@${id}> (\`${id}\`)${isPrimary(sub, id) ? ', owner principal' : managerOwners().includes(id) ? ', owner du manager' : ''}`).join('\n') || 'Aucun owner.'}\n\n-# ${use}`);
+    const lines = all.map(id => `<@${id}> \`${id}\`${isPrimary(sub, id) ? ', owner principal' : managerOwners().includes(id) ? ', owner du manager' : ''}`);
+    return card(`${fit(lines) || '*Aucun owner.*'}\n-# \`${p}owner add @membre\` pour ajouter, \`remove @membre\` pour retirer, \`clear\` pour vider`, `Owners du bot (${all.length})`);
   }
   if (action === 'add' || action === 'ajouter') {
-    if (!targetId) return card('Owners du bot', `Membre introuvable.\n-# Utilisation : \`${p}owner add @membre\``, 0xED4245);
-    if (isOwner(sub, dir, targetId)) return card('Owners du bot', `<@${targetId}> est déjà owner du bot.`, 0xFEE75C);
+    if (!targetId) return card(`Membre introuvable. Utilise \`${p}owner add @membre\`.`);
+    if (isOwner(sub, dir, targetId)) return card(`<@${targetId}> est déjà owner du bot.`);
     write(dir, [...extra, String(targetId)]);
-    return card('Owner ajouté', `<@${targetId}> est maintenant owner du bot : il a accès à toutes les commandes.`, 0x57F287);
+    return card(`<@${targetId}> est maintenant owner du bot : il a accès à toutes les commandes.`);
   }
   if (action === 'remove' || action === 'retirer' || action === 'del') {
-    if (!targetId) return card('Owners du bot', `Membre introuvable.\n-# Utilisation : \`${p}owner remove @membre\``, 0xED4245);
-    if (isPrimary(sub, targetId)) return card('Owners du bot', 'Impossible de retirer l’owner principal du bot.', 0xED4245);
-    if (managerOwners().includes(String(targetId))) return card('Owners du bot', 'C’est un owner du manager : il reste owner de tous les bots.', 0xED4245);
-    if (!extra.includes(String(targetId))) return card('Owners du bot', `<@${targetId}> n’est pas owner du bot.`, 0xFEE75C);
+    if (!targetId) return card(`Membre introuvable. Utilise \`${p}owner remove @membre\`.`);
+    if (isPrimary(sub, targetId)) return card('Impossible de retirer l’owner principal du bot.');
+    if (managerOwners().includes(String(targetId))) return card('C’est un owner du manager : il reste owner de tous les bots.');
+    if (!extra.includes(String(targetId))) return card(`<@${targetId}> n’est pas owner du bot.`);
     write(dir, extra.filter(id => id !== String(targetId)));
-    return card('Owner retiré', `<@${targetId}> n’est plus owner du bot.`, 0x57F287);
+    return card(`<@${targetId}> n’est plus owner du bot.`);
   }
   if (action === 'clear' || action === 'vider') {
     const keep = managerOwners();
-    if (!extra.filter(id => !keep.includes(id)).length) return card('Owners du bot', 'Aucun owner ajouté à retirer. L’owner principal reste owner.', 0xFEE75C);
-    write(dir, extra.filter(id => keep.includes(id)));
     const n = extra.filter(id => !keep.includes(id)).length;
-    return card('Owners retirés', `${n} owner${n > 1 ? 's' : ''} retiré${n > 1 ? 's' : ''}. L’owner principal et les owners du manager restent owners.`, 0x57F287);
+    if (!n) return card('Aucun owner ajouté à retirer. L’owner principal reste owner.');
+    write(dir, extra.filter(id => keep.includes(id)));
+    return card(`${n} owner${n > 1 ? 's retirés' : ' retiré'}. L’owner principal et les owners du manager restent owners.`);
   }
-  return card('Owners du bot', `Sous-commande inconnue.\n-# ${use}`, 0xED4245);
+  return card(`Commande inconnue. Utilise \`${p}owner list\`, \`add\`, \`remove\` ou \`clear\`.`);
 }
 
 // La commande /owner, ajoutée aux bots qui n'en ont pas.
@@ -116,17 +115,17 @@ function attachMentionPrefix(client, sub, dir) {
     const file = path.join(dir, 'config.js');
     let cfg = {};
     try { delete require.cache[require.resolve(file)]; cfg = require(file) || {}; } catch {}
-    const say = (t, title = 'Préfixe', color) => message.channel.send(card(title, t, color)).catch(() => {});
-    if (!('prefix' in cfg)) return say('Ce bot n’a pas de préfixe : il marche avec les commandes `/`.', 'Préfixe', 0xFEE75C);
+    const say = t => message.channel.send(card(t)).catch(() => {});
+    if (!('prefix' in cfg)) return say('Ce bot n’a pas de préfixe : il marche avec les commandes `/`.');
     if (!m[1]) return say(`Le préfixe du bot est \`${cfg.prefix}\`.\n-# Pour le changer : <@${client.user.id}> prefix <nouveau>`);
-    if (!isOwner(sub, dir, message.author.id)) return say('Seuls les owners du bot peuvent changer son préfixe.', 'Préfixe', 0xED4245);
+    if (!isOwner(sub, dir, message.author.id)) return say('Seuls les owners du bot peuvent changer son préfixe.');
     const next = m[1];
-    if (next.length > 5 || /[`@#<>]/.test(next)) return say('Le préfixe doit faire 5 caractères au plus, sans espace ni ` @ # < >.', 'Préfixe', 0xED4245);
+    if (next.length > 5 || /[`@#<>]/.test(next)) return say('Le préfixe doit faire 5 caractères au plus, sans espace ni ` @ # < >.');
     const tmp = `${file}.tmp-${process.pid}`;
     fs.writeFileSync(tmp, `// Fichier genere automatiquement par le bot manager.\nmodule.exports = ${JSON.stringify({ ...cfg, prefix: next }, null, 2)};\n`);
     fs.renameSync(tmp, file);
     delete require.cache[require.resolve(file)];
-    return say(`Le nouveau préfixe est \`${next}\`. Exemple : \`${next}help\`.\n-# Un préfixe propre à un serveur, réglé sur le panel, reste prioritaire sur ce serveur.`, 'Préfixe changé', 0x57F287);
+    return say(`Le nouveau préfixe est \`${next}\`. Exemple : \`${next}help\`.\n-# Un préfixe propre à un serveur, réglé sur le panel, reste prioritaire sur ce serveur.`);
   });
 }
 

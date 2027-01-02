@@ -1,5 +1,5 @@
 // Lance une commande (slash, préfixe) ou répond à un bouton, un menu ou une recherche.
-const { ActionRowBuilder, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle } = require('discord.js');
+const { ActionRowBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle } = require('discord.js');
 const cmds = require('./cmds');
 const ui = require('./ui');
 const botconfig = require('./botconfig');
@@ -87,6 +87,7 @@ async function interaction(i) {
   if (st.by && st.by !== i.user.id) return i.reply(ui.note('Seule la personne qui a lancé la commande peut utiliser ces boutons.'));
   const no = refused(c, i);
   if (no) return i.reply(ui.note(no));
+  if (act === 's.try') return tryOut(i, i.values[0]);
   if (act === 'find') {
     return i.showModal(new ModalBuilder().setCustomId(`sxm:${st.k}:${st.p}:${st.by}`).setTitle('Rechercher un membre')
       .addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('q').setLabel('Pseudo ou identifiant').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(64))));
@@ -102,6 +103,25 @@ async function interaction(i) {
     await i.editReply(made);
     return why ? await i.followUp(ui.note(why)) : undefined;
   } catch (e) { console.error('[stats]', c.name, e.message); }
+}
+
+// « Essayer une commande » dans l’aide : son écran, pour soi seulement, avec les choix de départ.
+async function tryOut(i, name) {
+  const c = cmds.C[name];
+  if (!c) return;
+  // Les réglages du serveur (commande coupée, salon, rôle) valent aussi pour un essai ; le refus est déjà répondu.
+  if (i.client.commandGate && !(await i.client.commandGate(i, name))) return;
+  const st = { by: i.user.id };
+  const err = refused(c, i) || cmds.fill(c, st, i.user.id, i.channelId);
+  if (err) return i.reply(ui.note(err));
+  await i.deferReply({ flags: MessageFlags.Ephemeral });
+  try {
+    const no = c.before && await c.before(i.guild, st, null);
+    return await i.editReply(no ? ui.note(no) : await build(c, i.guild, st));
+  } catch (e) {
+    console.error('[stats] essai', name, e.message);
+    return i.editReply(ui.note(globalThis.__glowWhy?.(e) || 'Une erreur est survenue. Réessaie dans un instant.')).catch(() => {});
+  }
 }
 
 // Recherche dans le classement complet : ouvre la page du membre trouvé.

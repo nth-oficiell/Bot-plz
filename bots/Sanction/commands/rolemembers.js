@@ -1,6 +1,8 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { getUserPerm } = require('../utils/db.js');
-const { card, error } = require('../utils/ui.js');
+const { buildRoleMembersEmbed } = require('../utils/components.js');
+const { membersOf } = require('../utils/members.js');
+const { error } = require('../utils/ui.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -17,24 +19,8 @@ module.exports = {
     const role = interaction.options.getRole('role');
     await interaction.deferReply();
 
-    try {
-      await interaction.guild.members.fetch();
-    } catch {
-      await interaction.editReply(error('Impossible de charger les membres du serveur.'));
-      return;
-    }
-    const members = role.members;
-    const memberList = [...members.values()].map(m => `- <@${m.id}> (\`${m.user.username}\`)`);
-
-    const shown = memberList.slice(0, 20);
-    if (memberList.length > shown.length) {
-      shown.push(`... et **${memberList.length - shown.length}** autre(s) membre(s).`);
-    }
-
-    await interaction.editReply(card({
-      title: 'Membres avec le rôle',
-      body: members.size === 0 ? 'Aucun membre ne possède ce rôle.' : shown.join('\n'),
-      desc: `<@&${role.id}> · **${members.size}** membre(s)`,
-    }));
+    const members = await membersOf(interaction.guild, role.id);
+    if (!members) return interaction.editReply(error('Impossible de charger les membres du serveur.'));
+    await interaction.editReply(buildRoleMembersEmbed(role.id, members, 1));
   }
 };

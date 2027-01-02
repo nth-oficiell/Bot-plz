@@ -1,10 +1,9 @@
 const owners = require('./owners');
 const botconfig = require('./botconfig');
 
-const NO_MENTIONS = { parse: [] };
 
 function reply(message, content) {
-  return message.channel.send({ content, allowedMentions: NO_MENTIONS }).catch((e) => console.error('[+owner]', e));
+  return message.channel.send(require('./kit').note(content)).catch((e) => console.error('[+owner]', e));
 }
 
 async function resolveUser(message, token) {
@@ -41,7 +40,7 @@ async function handle(message, args) {
       `**Owners du bot (${all.length})**`,
       lines.join('\n') || '*Aucun owner.*',
       '',
-      `-# \`${prefix}owner add @membre\` · \`${prefix}owner remove @membre\` · \`${prefix}owner clear\``
+      `-# \`${prefix}owner add @membre\`, \`${prefix}owner remove @membre\`, \`${prefix}owner clear\``
     ].join('\n'));
   }
 

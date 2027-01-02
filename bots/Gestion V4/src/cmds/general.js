@@ -4,6 +4,15 @@ const {
 } = require('../core');
 
 const help = require('../help');
+const { fiche, clean } = require('../kit');
+const pages = require('../pages');
+
+const show = (ctx, p) => ctx.channel.send(fiche(p));
+// Une date, avec son ancienneté en gris dessous.
+const date = (label, ms) => `**${label} :** <t:${Math.floor(ms / 1000)}:D>\n-# <t:${Math.floor(ms / 1000)}:R>`;
+const oui = v => (v ? 'Oui' : 'Non');
+const photo = url => url?.({ size: 256 }) || undefined;
+const partie = (nom, lignes) => `**${nom}**\n${lignes.filter(Boolean).join('\n')}`;
 
 async function targetMember(ctx, arg) {
   if (!arg) return ctx.member;
@@ -38,17 +47,15 @@ module.exports = [
   {
     name: 'botinfo', description: 'Afficher les informations du bot', category: 'general',
     execute: ctx => {
-      const prefix = require('../prefix');
-      return ctx.note('Informations du bot', [
-        `**Nom :** ${ctx.client.user.tag}`,
-        `**ID :** \`${ctx.client.user.id}\``,
-        `**Serveurs :** ${ctx.client.guilds.cache.size}`,
-        `**Commandes :** ${prefix.names().length}`,
-        `**Préfixe :** \`${ctx.prefix}\``,
-        `**Uptime :** ${fmtDuration(ctx.client.uptime)}`,
-        `**Latence :** \`${ctx.client.ws.ping} ms\``,
-        `**discord.js :** \`v${version}\``
-      ].join('\n'));
+      const prefix = require('../prefix'), me = ctx.client.user;
+      return show(ctx, {
+        title: clean(me.username, 80), side: photo(me.displayAvatarURL?.bind(me)),
+        parts: [
+          partie('Général', [`**Préfixe :** \`${ctx.prefix}\``, `**En ligne depuis :** ${fmtDuration(ctx.client.uptime)}`, `**Latence :** ${ctx.client.ws.ping} ms`]),
+          partie('Serveurs et commandes', [`**Serveurs :** ${ctx.client.guilds.cache.size}`, `**Commandes :** ${prefix.names().length}`]),
+          partie('Technique', [`**discord.js :** v${version}`, `-# Identifiant : ${me.id}`]),
+        ],
+      });
     }
   },
   {
@@ -56,17 +63,18 @@ module.exports = [
     execute: ctx => {
       const g = ctx.guild;
       const ch = g.channels.cache;
-      return ctx.note('Informations du serveur', [
-        `**Nom :** ${g.name}`,
-        `**ID :** \`${g.id}\``,
-        `**Propriétaire :** <@${g.ownerId}>`,
-        `**Membres :** ${g.memberCount}`,
-        `**Salons :** ${ch.size} (${ch.filter(c => c.isTextBased()).size} textuels, ${ch.filter(c => c.isVoiceBased()).size} vocaux)`,
-        `**Rôles :** ${g.roles.cache.size}`,
-        `**Émojis :** ${g.emojis.cache.size}`,
-        `**Boosts :** ${g.premiumSubscriptionCount || 0} (niveau ${g.premiumTier})`,
-        `**Créé le :** <t:${Math.floor(g.createdTimestamp / 1000)}:D> (<t:${Math.floor(g.createdTimestamp / 1000)}:R>)`
-      ].join('\n'));
+      return show(ctx, {
+        title: clean(g.name, 100), side: photo(g.iconURL?.bind(g)),
+        parts: [
+          partie('Général', [`**Propriétaire :** <@${g.ownerId}>`, date('Créé le', g.createdTimestamp), `-# Identifiant : ${g.id}`]),
+          partie('Membres', [`**Membres :** ${g.memberCount}`, `**Boosts :** ${g.premiumSubscriptionCount || 0} (niveau ${g.premiumTier})`]),
+          partie('Salons et rôles', [
+            `**Salons :** ${ch.size} (${ch.filter(c => c.isTextBased()).size} textuels, ${ch.filter(c => c.isVoiceBased()).size} vocaux)`,
+            `**Rôles :** ${g.roles.cache.size}`,
+            `**Émojis :** ${g.emojis.cache.size}`,
+          ]),
+        ],
+      });
     }
   },
   {
@@ -75,17 +83,16 @@ module.exports = [
       const member = await targetMember(ctx, ctx.args[0]);
       if (!member) return ctx.fail('Membre introuvable.');
       const user = member.user;
-      const roles = member.roles.cache.filter(r => r.id !== ctx.guild.id).sort((a, b) => b.position - a.position).map(r => `<@&${r.id}>`).slice(0, 15).join(', ') || 'Aucun';
-      const lines = [
-        `**Utilisateur :** ${user.tag} (<@${user.id}>)`,
-        `**ID :** \`${user.id}\``,
-        `**Compte créé :** <t:${Math.floor(user.createdTimestamp / 1000)}:D> (<t:${Math.floor(user.createdTimestamp / 1000)}:R>)`,
-        `**Bot :** ${user.bot ? 'Oui' : 'Non'}`,
-        `**Pseudo serveur :** ${member.displayName}`
-      ];
-      if (member.joinedTimestamp) lines.push(`**A rejoint :** <t:${Math.floor(member.joinedTimestamp / 1000)}:D> (<t:${Math.floor(member.joinedTimestamp / 1000)}:R>)`);
-      lines.push(`**Rôles (${Math.max(0, member.roles.cache.size - 1)}) :** ${roles}`);
-      return ctx.note('Informations du membre', lines.join('\n'));
+      const roles = [...member.roles.cache.values()].filter(r => r.id !== ctx.guild.id).sort((a, b) => b.position - a.position);
+      const plus = roles.length > 15 ? ` et ${roles.length - 15} de plus` : '';
+      return show(ctx, {
+        title: clean(member.displayName, 80), side: photo((member.displayAvatarURL ? member : user).displayAvatarURL?.bind(member.displayAvatarURL ? member : user)),
+        parts: [
+          partie('Général', [`**Compte :** <@${user.id}> (${clean(user.tag, 60)})`, user.bot && '**Bot :** Oui', date('Compte créé le', user.createdTimestamp), `-# Identifiant : ${user.id}`]),
+          partie('Sur le serveur', [member.joinedTimestamp && date('Arrivé le', member.joinedTimestamp)]),
+          partie(`Rôles (${roles.length})`, [roles.length ? `${roles.slice(0, 15).map(r => `<@&${r.id}>`).join(' ')}${plus}` : '*aucun*']),
+        ],
+      });
     }
   },
   {
@@ -113,17 +120,14 @@ module.exports = [
     execute: ctx => {
       const role = resolveRole(ctx.guild, ctx.args[0]);
       if (!role) return ctx.fail('Rôle introuvable. Exemple : `+roleinfo @Membre`.');
-      return ctx.note('Informations du rôle', [
-        `**Nom :** ${role.name} (<@&${role.id}>)`,
-        `**ID :** \`${role.id}\``,
-        `**Couleur :** \`${role.hexColor}\``,
-        `**Membres :** ${role.members.size}`,
-        `**Position :** ${role.position}`,
-        `**Affiché séparément :** ${role.hoist ? 'Oui' : 'Non'}`,
-        `**Mentionnable :** ${role.mentionable ? 'Oui' : 'Non'}`,
-        `**Géré par Discord :** ${role.managed ? 'Oui' : 'Non'}`,
-        `**Créé le :** <t:${Math.floor(role.createdTimestamp / 1000)}:D>`
-      ].join('\n'));
+      return show(ctx, {
+        title: clean(role.name, 100),
+        parts: [
+          partie('Général', [`**Rôle :** <@&${role.id}>`, `**Couleur :** \`${role.hexColor}\``, date('Créé le', role.createdTimestamp), `-# Identifiant : ${role.id}`]),
+          partie('Membres', [`**Membres :** ${role.members.size}`, `**Position :** ${role.position}`]),
+          partie('Réglages', [`**Affiché à part :** ${oui(role.hoist)}`, `**Mentionnable :** ${oui(role.mentionable)}`, `**Géré par Discord :** ${oui(role.managed)}`]),
+        ],
+      });
     }
   },
   {
@@ -149,8 +153,8 @@ module.exports = [
   {
     name: 'roles', description: 'Lister les rôles du serveur', category: 'general',
     execute: ctx => {
-      const list = ctx.guild.roles.cache.sort((a, b) => b.position - a.position).map(r => `<@&${r.id}> · \`${r.id}\``).slice(0, 45);
-      return ctx.note(`Rôles (${ctx.guild.roles.cache.size})`, list.join('\n') || 'Aucun rôle.');
+      const all = [...ctx.guild.roles.cache.values()].filter(r => r.id !== ctx.guild.id).sort((a, b) => b.position - a.position);
+      return pages.liste(ctx, `Rôles (${all.length})`, all.map(r => `<@&${r.id}> \`${r.id}\``));
     }
   },
   {
@@ -183,7 +187,7 @@ module.exports = [
     name: 'botinvite', description: 'Obtenir le lien d\'invitation du bot', category: 'general',
     execute: ctx => {
       const url = `https://discord.com/oauth2/authorize?client_id=${ctx.client.user.id}&permissions=8&scope=bot+applications.commands`;
-      return ctx.note('Inviter le bot', `[Cliquez ici pour inviter le bot](${url})\n\n\`${url}\``);
+      return ctx.note('Inviter le bot', `[Clique ici pour inviter le bot](${url})\n\n\`${url}\``);
     }
   },
   {
@@ -200,7 +204,7 @@ module.exports = [
         members = [...ctx.guild.members.cache.filter(m => `${m.user.username} ${m.displayName} ${m.id}`.toLowerCase().includes(ql)).values()].slice(0, 20);
       }
       if (!members.length) return ctx.note('Recherche de membres', `Aucun membre trouvé pour \`${q.slice(0, 50)}\`.`);
-      return ctx.note(`Membres trouvés (${members.length})`, members.slice(0, 20).map(m => `- <@${m.id}> · \`${m.user.tag}\` · ${m.displayName}`).join('\n'));
+      return ctx.note(`Membres trouvés (${members.length})`, members.slice(0, 20).map(m => `<@${m.id}> \`${m.user.tag}\``).join('\n'));
     }
   },
   {
@@ -211,11 +215,11 @@ module.exports = [
       const lines = [];
       for (const cat of cats) {
         const kids = all.filter(c => c.parentId === cat.id);
-        lines.push(`**${cat.name}**\n${kids.length ? kids.map(c => `- <#${c.id}>`).join(' ') : '*Aucun salon*'}`);
+        lines.push(`**${cat.name}**`, ...(kids.length ? kids.map(c => `<#${c.id}>`) : ['*Aucun salon*']));
       }
       const orphans = all.filter(c => !c.parentId && c.type !== ChannelType.GuildCategory);
-      if (orphans.length) lines.push(`**Sans catégorie**\n${orphans.map(c => `- <#${c.id}>`).join(' ')}`);
-      return ctx.note(`Salons (${all.length})`, lines.join('\n\n').slice(0, 3900) || '*Aucun salon.*');
+      if (orphans.length) lines.push('**Sans catégorie**', ...orphans.map(c => `<#${c.id}>`));
+      return pages.liste(ctx, `Salons (${all.length})`, lines, '*Aucun salon.*');
     }
   },
   {
@@ -271,9 +275,7 @@ module.exports = [
     execute: ctx => {
       const boosters = [...ctx.guild.members.cache.values()].filter(m => m.premiumSinceTimestamp).sort((a, b) => (a.premiumSinceTimestamp || 0) - (b.premiumSinceTimestamp || 0));
       if (!boosters.length) return ctx.note('Boosters', "Ce serveur n'a aucun booster actif.");
-      const lines = boosters.slice(0, 40).map(m => `- <@${m.id}> · depuis <t:${Math.floor(m.premiumSinceTimestamp / 1000)}:R>`);
-      if (boosters.length > 40) lines.push(`… et ${boosters.length - 40} autre(s).`);
-      return ctx.note(`Boosters (${boosters.length})`, lines.join('\n'));
+      return pages.liste(ctx, `Boosters (${boosters.length})`, boosters.map(m => `<@${m.id}> depuis <t:${Math.floor(m.premiumSinceTimestamp / 1000)}:R>`));
     }
   },
   {
@@ -306,9 +308,7 @@ module.exports = [
       if (ctx.guild.members.cache.size < ctx.guild.memberCount) await ctx.guild.members.fetch().catch(() => {});
       const members = [...role.members.values()].sort((a, b) => a.displayName.localeCompare(b.displayName));
       if (!members.length) return ctx.note(`Membres avec ${role.name}`, 'Aucun membre ne possède ce rôle.');
-      const lines = members.slice(0, 50).map(m => `- <@${m.id}> · \`${m.user.tag}\``);
-      if (members.length > 50) lines.push(`… et ${members.length - 50} autre(s).`);
-      return ctx.note(`Membres avec ${role.name} (${members.length})`, lines.join('\n').slice(0, 3900));
+      return pages.liste(ctx, `Membres avec ${role.name} (${members.length})`, members.map(m => `<@${m.id}> \`${m.user.tag}\``));
     }
   },
   {

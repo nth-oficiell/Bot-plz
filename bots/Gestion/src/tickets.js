@@ -1,10 +1,11 @@
 const {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, SectionBuilder, ChannelSelectMenuBuilder, RoleSelectMenuBuilder,
-  StringSelectMenuBuilder, StringSelectMenuOptionBuilder, ChannelType, MessageFlags, PermissionFlagsBits,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, SectionBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder,
+  ChannelType, MessageFlags, PermissionFlagsBits,
 } = require('discord.js');
 const T = require('./ticketdata');
 const owners = require('./owners');
 const buyers = require('./buyers');
+const { fiche, note, menu, btn, buttons, roles, channels, clean } = require('./kit');
 const { td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, brut, ContainerBuilder } = require('./ui');
 
 const NO_MENTIONS = { parse: [] };
@@ -52,200 +53,226 @@ function openRows(d) {
 function panelPayload(d) {
   const c = d.panel.mode === 'container' && d.panel.container.length
     ? containerFrom(d.panel.container)
-    : new ContainerBuilder().addTextDisplayComponents(td('## 📨 Tickets\nUtiliser ce menu pour créer un ticket & contacter le personnel'));
+    : new ContainerBuilder().addTextDisplayComponents(td('## Tickets\nChoisis ci-dessous pour ouvrir un ticket et parler à l’équipe.'));
   // Le selecteur / les boutons sont dans le container : ils s'affichent toujours avec le panel
   for (const row of openRows(d)) c.addActionRowComponents(row);
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
+// L’ancien panneau : un message à nous est supprimé, un message choisi par le propriétaire garde son contenu et perd ses boutons.
+async function removePanel(guild, p) {
+  const { channelId, messageId, own } = p.sent;
+  const old = await guild.channels.cache.get(channelId)?.messages.fetch(messageId).catch(() => null);
+  if (!old) return;
+  if (!own && messageId !== p.messageId) return void old.delete().catch(() => {});
+  const keep = old.components.map((c) => c.toJSON()).filter((c) => !JSON.stringify(c).includes('"tk_open'));
+  await old.edit({ components: keep, allowedMentions: NO_MENTIONS }).catch(() => {});
+}
+
 async function publish(interaction, d) {
   const guild = interaction.guild;
-  const fail = (m) => interaction.reply(ephemeral(m));
+  // L’envoi peut dépasser les 3 secondes accordées par Discord.
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const fail = (m) => interaction.editReply(note(m));
   const p = d.panel;
-  if (!d.options.length) return fail('Ajoute au moins une option avant de valider.');
-  if (d.options.length > 25) return fail('Maximum 25 options.');
+  if (!d.options.length) return fail('Ajoute au moins un type de ticket avant d’envoyer.');
+  if (d.options.length > 25) return fail('25 types de ticket au maximum.');
   const channel = guild.channels.cache.get(p.channelId || interaction.channelId);
-  if (!channel?.isTextBased()) return fail('Salon du panel invalide.');
+  if (!channel?.isTextBased()) return fail('Choisis un salon où je peux écrire.');
   if (p.mode !== 'message') {
     // Limite Discord : 40 composants par message (container + contenu + lignes + boutons / sélecteur)
     const own = p.mode === 'container' ? costOf(p.container) : 1;
     const rows = p.type === 'select' ? 2 : Math.ceil(d.options.length / 5) + d.options.length;
-    if (1 + own + rows > 40) return fail('Trop de composants pour un seul message : réduis le container ou passe en type « Sélecteur ».');
+    if (1 + own + rows > 40) return fail('Trop de choses pour un seul message : réduis le container ou choisis « Avec un menu ».');
   }
 
   try {
     let sent;
     if (p.mode === 'message') {
-      if (!p.messageId) return fail('Choisis d\'abord le message du panel (bouton « Choisir le message du panel »).');
+      if (!p.messageId) return fail('Choisis d’abord ton message avec « Modifier ».');
       const msg = await channel.messages.fetch(p.messageId).catch(() => null);
-      if (!msg) return fail('Message introuvable dans ce salon.');
+      if (!msg) return fail('Ton message n’est pas dans ce salon : vérifie son ID.');
       if (msg.author.id !== interaction.client.user.id) return fail('Je ne peux modifier que mes propres messages.');
       const keep = msg.components.map((c) => c.toJSON()).filter((c) => !JSON.stringify(c).includes('"tk_open'));
       sent = await msg.edit({ components: [...keep, ...openRows(d).map((r) => r.toJSON())], flags: msg.flags.has(MessageFlags.IsComponentsV2) ? V2 : undefined, allowedMentions: NO_MENTIONS });
     } else {
       sent = await channel.send(panelPayload(d));
     }
-    if (p.sent && p.sent.messageId !== sent.id) {
-      const old = await guild.channels.cache.get(p.sent.channelId)?.messages.fetch(p.sent.messageId).catch(() => null);
-      if (old && p.mode !== 'message') old.delete().catch(() => {});
-    }
-    p.sent = { channelId: channel.id, messageId: sent.id };
+    if (p.sent && p.sent.messageId !== sent.id) await removePanel(guild, p);
+    p.sent = { channelId: channel.id, messageId: sent.id, ...(p.mode === 'message' ? { own: true } : {}) };
     T.save();
   } catch (e) {
-    return fail(`Impossible d'envoyer le panel : ${e.message}`);
+    return fail(`Je n’ai pas pu envoyer le panneau : ${e.message}`);
   }
-  return interaction.reply(ephemeral('Menu de ticket créé'));
+  return interaction.editReply(note(`Panneau envoyé dans <#${channel.id}>.`));
 }
 
 /* ----------------------------------- Rendu ----------------------------------- */
 
-const roleSelect = (customId, placeholder, guild, ids) => {
-  const m = new RoleSelectMenuBuilder().setCustomId(customId).setPlaceholder(placeholder).setMinValues(0).setMaxValues(25);
-  const valid = (ids || []).filter((r) => guild.roles.cache.has(r));
-  if (valid.length) m.setDefaultRoles(valid);
-  return new ActionRowBuilder().addComponents(m);
-};
-const channelSelect = (customId, placeholder, types, guild, id) => {
-  const m = new ChannelSelectMenuBuilder().setCustomId(customId).setPlaceholder(placeholder).setChannelTypes(types).setMinValues(0).setMaxValues(1);
-  if (id && guild.channels.cache.has(id)) m.setDefaultChannels(id);
-  return new ActionRowBuilder().addComponents(m);
-};
-const btn = (customId, label, style, emoji) => {
-  const b = new ButtonBuilder().setCustomId(customId).setStyle(style);
-  if (label) b.setLabel(label);
-  if (emoji) b.setEmoji(emoji);
-  return b;
-};
-const editSection = (text, customId, emoji = '✏️', style = ButtonStyle.Secondary) =>
-  new SectionBuilder().addTextDisplayComponents(td(text)).setButtonAccessory(btn(customId, null, style, emoji));
+const TEXTS = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
+// Publique : moins de types et de motifs (T.LIMITS).
+const MAX_OPTIONS = T.LIMITS?.options || 25;
+const MAX_MOTIFS = T.LIMITS?.motifs || 24;
+const validRoles = (guild, ids) => (ids || []).filter((r) => guild.roles.cache.has(r));
+const channelPick = (guild, id, placeholder, value, types) => channels(id, placeholder, guild.channels.cache.has(value) ? value : null, { types });
+const rolePick = (guild, id, placeholder, ids) => roles(id, placeholder, validRoles(guild, ids), { max: 25 });
+
+function typeLines(options) {
+  if (!options.length) return '*aucun*';
+  if (options.length > 5) return `${options.length} types réglés`;
+  return options.map((o) => `- ${o.emoji ? `${o.emoji} ` : ''}**${clean(o.text, 80)}**${o.description ? ` : ${clean(o.description, 100)}` : ''}`).join('\n');
+}
 
 function renderMain(guild, uid) {
   const d = T.get(guild.id);
   const p = d.panel;
   const id = (a) => `tkb_${a}:${uid}`;
-  const modeLabel = { auto: 'Message automatique', message: 'Message existant', container: 'Container personnalisé' }[p.mode];
-  const mode = (a, label, active) => btn(id(a), label, active ? ButtonStyle.Primary : ButtonStyle.Secondary);
-  const choice = (a, label, active) => btn(id(a), label, active ? ButtonStyle.Primary : ButtonStyle.Secondary);
-
-  const optMenu = new StringSelectMenuBuilder().setCustomId(id('opts')).setPlaceholder('Gérer les options').setDisabled(!d.options.length);
-  if (d.options.length) {
-    optMenu.addOptions(d.options.map((o) => withEmoji(new StringSelectMenuOptionBuilder().setLabel(o.text.slice(0, 100)).setValue(o.id), o.emoji)));
-  } else optMenu.addOptions(new StringSelectMenuOptionBuilder().setLabel('Aucune option').setValue('none'));
-
-  const c = new ContainerBuilder()
-    .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('## 📨 Paramètres des tickets'))
-      .setButtonAccessory(btn(id('settings'), null, ButtonStyle.Secondary, '🛠️')))
-    .addTextDisplayComponents(td(`**Message (${modeLabel})**`))
-    .addActionRowComponents(channelSelect(id('channel'), 'Salon où envoyer le panel', [ChannelType.GuildText, ChannelType.GuildAnnouncement], guild, p.channelId))
-    .addActionRowComponents(new ActionRowBuilder().addComponents(
-      mode('mode_msg', 'Choisir le message du panel', p.mode === 'message'),
-      mode('mode_auto', 'Envoyer un message automatique', p.mode === 'auto'),
-      mode('mode_cont', `Container personnalisé (${costOf(p.container)}/${MAX_COST})`, p.mode === 'container'),
-    ))
-    .addTextDisplayComponents(td('**Type**'))
-    .addActionRowComponents(new ActionRowBuilder().addComponents(
-      choice('type_buttons', 'Boutons', p.type === 'buttons'), choice('type_select', 'Sélecteur', p.type === 'select')))
-    .addTextDisplayComponents(td('**Claim**'))
-    .addActionRowComponents(new ActionRowBuilder().addComponents(
-      choice('claim_off', 'Désactivé', p.claimMode === 'off'),
-      choice('claim_mute', 'Bloquer la parole des modérateurs', p.claimMode === 'mute'),
-      choice('claim_hide', 'Masquer le salon aux modérateurs', p.claimMode === 'hide')))
-    .addTextDisplayComponents(td('**Rôles requis**'))
-    .addActionRowComponents(roleSelect(id('req'), 'Fais un choix', guild, p.requiredRoles))
-    .addTextDisplayComponents(td('**Rôles interdits**'))
-    .addActionRowComponents(roleSelect(id('forb'), 'Fais un choix', guild, p.forbiddenRoles))
-    .addTextDisplayComponents(td('**Options**'))
-    .addActionRowComponents(new ActionRowBuilder().addComponents(optMenu))
-    .addActionRowComponents(new ActionRowBuilder().addComponents(
-      btn(id('validate'), 'Valider', ButtonStyle.Success, '✅'),
-      btn(id('addopt'), 'Ajouter une option', ButtonStyle.Primary, '➕').setDisabled(d.options.length >= 25),
-      btn(id('reset'), 'Réinitialisez mes choix', ButtonStyle.Danger, '❌')));
-  return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
+  const n = d.options.length;
+  return fiche({
+    title: 'Tickets',
+    side: btn(id('settings'), 'Fonctionnement'),
+    parts: [
+      {
+        text: '**Panneau**\n-# Ce que les membres voient pour ouvrir un ticket',
+        side: p.mode === 'auto' ? null : btn(id(p.mode === 'message' ? 'mode_msg' : 'mode_cont'), 'Modifier'),
+        rows: [
+          channelPick(guild, id('channel'), 'Salon où envoyer le panneau', p.channelId, TEXTS),
+          menu(id('mode'), 'Message du panneau', [
+            ['auto', 'Message tout fait', 'Un titre et une phrase déjà écrits'],
+            ['message', 'Un message à moi', 'Un message déjà envoyé par le bot : les boutons vont dessous'],
+            ['container', `Container fait maison (${costOf(p.container)}/${MAX_COST})`, 'Tu le composes bloc par bloc'],
+          ], p.mode),
+          menu(id('type'), 'Comment on ouvre un ticket', [
+            ['buttons', 'Avec des boutons', 'Un bouton par type de ticket'],
+            ['select', 'Avec un menu', 'Une liste à dérouler'],
+          ], p.type),
+        ],
+      },
+      {
+        text: '**Prise en charge**\n-# Quand un modérateur prend un ticket. Les administrateurs voient et écrivent toujours.',
+        rows: [menu(id('claim'), 'Prise en charge', [
+          ['off', 'Désactivée', 'Les droits du ticket ne changent pas'],
+          ['mute', 'Seul le modérateur qui prend le ticket peut écrire', 'Les autres modérateurs lisent sans écrire'],
+          ['hide', 'Le ticket est caché aux autres modérateurs', 'Seul celui qui l’a pris le voit encore'],
+        ], p.claimMode)],
+      },
+      {
+        text: '**Qui peut ouvrir un ticket**\n-# Les menus, dans l’ordre : rôles demandés (aucun : tout le monde), rôles interdits',
+        rows: [
+          rolePick(guild, id('req'), 'Rôles demandés (aucun : tout le monde)', p.requiredRoles),
+          rolePick(guild, id('forb'), 'Rôles interdits', p.forbiddenRoles),
+        ],
+      },
+      {
+        text: `**Types de ticket (${n})**\n${typeLines(d.options)}`,
+        side: btn(id('addopt'), 'Ajouter un type', n >= MAX_OPTIONS),
+        rows: n ? [menu(id('opts'), 'Modifier un type de ticket', d.options.map((o) => [o.id, o.text, o.description]))] : [],
+      },
+    ],
+    rows: [buttons(btn(id('validate'), 'Envoyer le panneau'), btn(id('reset'), 'Remettre le panneau à zéro'))],
+  });
 }
 
 const TOGGLES = [
-  ['autoclaim', 'Autoclaim', 'Le premier modérateur qui écrit dans un ticket le claim automatiquement'],
-  ['closeOnLeave', 'Fermer au départ d\'un membre'],
-  ['claimButton', 'Bouton Claim'],
-  ['closeButton', 'Bouton Close'],
-  ['transcriptDm', 'Transcript MP'],
-  ['rating', 'Notation (⭐)'],
-  ['allowLinks', 'Autoriser les liens'],
-  ['allowSpam', 'Autoriser le spam'],
-  ['autoDelete', 'Suppression automatique des tickets fermés', 'Si activé : le ticket est supprimé dès sa fermeture (sinon : accès retiré + boutons rouvrir et supprimer)'],
+  ['autoclaim', 'Prise en charge automatique', 'Le premier modérateur qui écrit prend le ticket'],
+  ['closeOnLeave', 'Fermer si le membre part', 'Son ticket se ferme quand il quitte le serveur'],
+  ['claimButton', 'Bouton pour prendre en charge', 'Dans chaque nouveau ticket'],
+  ['closeButton', 'Bouton pour fermer', 'Dans chaque nouveau ticket'],
+  ['transcriptDm', 'Copie de la discussion en MP', 'Envoyée à l’auteur à la fermeture'],
+  ['rating', 'Note à la fin', 'L’auteur note l’aide reçue, de 1 à 5'],
+  ['allowLinks', 'Liens autorisés', 'Sinon le lien d’un membre est effacé'],
+  ['allowSpam', 'Messages répétés autorisés', 'Sinon, au-delà de 5 messages en 5 secondes, ils sont effacés'],
+  ['autoDelete', 'Supprimer le salon dès la fermeture', 'Sinon il reste, avec « Rouvrir » et « Supprimer »'],
 ];
 
 function renderSettings(guild, uid) {
   const d = T.get(guild.id);
   const id = (a) => `tkb_${a}:${uid}`;
-  const c = new ContainerBuilder()
-    .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('## 📨 Paramètres des tickets'))
-      .setButtonAccessory(btn(id('home'), null, ButtonStyle.Secondary, '🏠')));
-  for (const [key, label, desc] of TOGGLES) {
-    const on = d.settings[key];
-    c.addSectionComponents(new SectionBuilder().addTextDisplayComponents(td(`**${label}**${desc ? `\n-# ${desc}` : ''}`))
-      .setButtonAccessory(btn(id(`t_${key}`), null, on ? ButtonStyle.Success : ButtonStyle.Danger, on ? '✅' : '❌')));
-  }
-  c.addSectionComponents(editSection(`**Placeholder du panel**\n-# ${d.settings.placeholder}`, id('placeholder')));
-  c.addActionRowComponents(channelSelect(id('defcat'), 'Catégorie par défaut des tickets', [ChannelType.GuildCategory], guild, d.settings.defaultCategory));
-  return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
+  return fiche({
+    title: 'Fonctionnement',
+    side: btn(id('home'), 'Retour'),
+    parts: [
+      {
+        text: '**Ce qui est allumé**\n-# Coche ce que tu veux, décoche le reste.',
+        rows: [menu(id('toggles'), 'Ce qui est allumé', TOGGLES, TOGGLES.map(([k]) => k).filter((k) => d.settings[k]), { min: 0, max: TOGGLES.length })],
+      },
+      { text: `**Texte du menu :** ${clean(d.settings.placeholder, 100)}\n-# Affiché sur le menu d’ouverture`, side: btn(id('placeholder'), 'Modifier') },
+      {
+        text: '**Catégorie des tickets**\n-# Pour les types qui n’ont pas la leur',
+        rows: [channelPick(guild, id('defcat'), 'Catégorie des tickets', d.settings.defaultCategory, [ChannelType.GuildCategory])],
+      },
+    ],
+  });
 }
 
-const clip = (s, n = 90) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
-
+// Deux écrans (apparence, salon créé) : tout sur un seul dépasserait les 40 composants.
 function renderOption(guild, uid, sess) {
   const o = sess.draft;
   const id = (a) => `tkb_${a}:${uid}`;
-  const colorMenu = new StringSelectMenuBuilder().setCustomId(id('ocolor')).setPlaceholder('Fais un choix').addOptions(
-    Object.entries(T.COLORS).map(([value, v]) => new StringSelectMenuOptionBuilder().setLabel(v.label).setValue(value).setDefault(o.color === value)));
-  const motifMenu = new StringSelectMenuBuilder().setCustomId(id('omotifs')).setPlaceholder('Gérer les motifs');
-  motifMenu.addOptions(new StringSelectMenuOptionBuilder().setLabel('Ajouter un motif').setValue('add').setEmoji('➕'));
-  o.motifs.slice(0, 24).forEach((m, i) => motifMenu.addOptions(new StringSelectMenuOptionBuilder().setLabel(`Retirer : ${m}`.slice(0, 100)).setValue(`rm:${i}`)));
-
-  const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## ⚙️ Paramètres d\'option'))
-    .addActionRowComponents(channelSelect(id('ocat'), `Catégorie : ${o.category && guild.channels.cache.get(o.category)?.name || 'aucune (catégorie par défaut)'}`, [ChannelType.GuildCategory], guild, o.category))
-    .addSectionComponents(editSection(`**Emoji**\n${o.emoji || 'Aucun'}`, id('oemoji')))
-    .addSectionComponents(editSection(`**Texte**\n${o.text}`, id('otext')))
-    .addSectionComponents(editSection(`**Description** *(Sélecteur seulement)*\n${o.description || 'Aucune description'}`, id('odesc')))
-    .addTextDisplayComponents(td(`**Couleur (actuel: ${T.COLORS[o.color].label})**`))
-    .addActionRowComponents(new ActionRowBuilder().addComponents(colorMenu))
-    .addSectionComponents(new SectionBuilder().addTextDisplayComponents(td('**Salon de logs**'))
-      .setButtonAccessory(btn(id('ologdel'), 'Supprimer le salon de logs', ButtonStyle.Secondary, '📡').setDisabled(!o.logChannel)))
-    .addActionRowComponents(channelSelect(id('olog'), 'Fais un choix', [ChannelType.GuildText, ChannelType.GuildAnnouncement], guild, o.logChannel))
-    .addActionRowComponents(roleSelect(id('omention'), 'Rôles mentionnés', guild, o.mentionRoles))
-    .addSectionComponents(editSection(`**Nom du salon**\n${clip(o.name)}`, id('oname')))
-    .addSectionComponents(editSection(`**Message d'ouverture de ticket**\n${clip(o.openMessage.replace(/\n/g, ' '), 150)}`, id('omsg')))
-    .addActionRowComponents(roleSelect(id('oaccess'), 'Rôles ayant accès', guild, o.accessRoles))
-    .addActionRowComponents(new ActionRowBuilder().addComponents(motifMenu))
-    .addActionRowComponents(new ActionRowBuilder().addComponents(
-      btn(id('osave'), 'Valider l\'option', ButtonStyle.Success, '✅'),
-      btn(id('odel'), 'Supprimer l\'option', ButtonStyle.Danger, '❌').setDisabled(sess.isNew),
-      btn(id('oback'), 'Retour', ButtonStyle.Primary, '↩️')));
-  return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
+  const tab = sess.tab === 'room' ? 'room' : 'look';
+  const value = (label, text, action, hint) => ({ text: `**${label} :** ${text}${hint ? `\n-# ${hint}` : ''}`, side: btn(id(action), 'Modifier') });
+  const look = () => [
+    value('Emoji', o.emoji || '*aucun*', 'oemoji'),
+    value('Texte', clean(o.text, 80), 'otext'),
+    value('Description', o.description ? clean(o.description, 100) : '*aucune*', 'odesc', 'Affichée seulement avec un menu'),
+    {
+      text: '**Couleur du bouton**\n-# Avec des boutons seulement',
+      rows: [menu(id('ocolor'), 'Couleur du bouton', Object.entries(T.COLORS).map(([k, v]) => [k, v.label]), o.color)],
+    },
+  ];
+  const room = () => [
+    value('Nom du salon', clean(o.name, 90), 'oname', '(memberName) est remplacé par le pseudo'),
+    {
+      text: '**Où et pour qui**\n-# Dans l’ordre : la catégorie, les rôles qui ont accès, les rôles mentionnés à l’ouverture',
+      rows: [
+        channelPick(guild, id('ocat'), 'Catégorie (vide : celle des tickets)', o.category, [ChannelType.GuildCategory]),
+        rolePick(guild, id('oaccess'), 'Rôles qui ont accès au ticket', o.accessRoles),
+        rolePick(guild, id('omention'), 'Rôles mentionnés à l’ouverture', o.mentionRoles),
+      ],
+    },
+    { text: `**Message d’ouverture**\n${clean(o.openMessage, 300)}`, side: btn(id('omsg'), 'Modifier') },
+    {
+      text: `**Motifs (${o.motifs.length})**\n${o.motifs.length ? clean(o.motifs.join(', '), 500) : '*aucun*'}\n-# Le membre en choisit un avant d’ouvrir`,
+      side: btn(id('omotifadd'), 'Ajouter', o.motifs.length >= MAX_MOTIFS),
+      rows: o.motifs.length ? [menu(id('omotifs'), 'Retirer un motif', o.motifs.slice(0, MAX_MOTIFS).map((m, i) => [`rm:${i}`, m]))] : [],
+    },
+    { text: '**Salon de logs**', rows: [channelPick(guild, id('olog'), 'Salon des logs de ce type', o.logChannel, TEXTS)] },
+  ];
+  return fiche({
+    title: 'Type de ticket',
+    side: btn(id('oback'), 'Retour'),
+    parts: [
+      menu(id('otab'), 'Partie à régler', [
+        ['look', 'Apparence', 'Emoji, texte, description et couleur'],
+        ['room', 'Salon créé', 'Nom, rôles, message, motifs et logs'],
+      ], tab),
+      ...(tab === 'room' ? room() : look()),
+    ],
+    rows: [buttons(btn(id('osave'), 'Enregistrer le type'), btn(id('odel'), 'Supprimer ce type', sess.isNew))],
+    foot: 'Rien n’est gardé tant que tu n’as pas enregistré.',
+  });
 }
 
 function renderContainer(guild, uid) {
-  const d = T.get(guild.id);
-  const items = d.panel.container;
+  const items = T.get(guild.id).panel.container;
   const id = (a) => `tkb_${a}:${uid}`;
   const preview = containerFrom(items)
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td(`-# ${costOf(items)}/${MAX_COST} composants utilisés`));
-  const menu = new StringSelectMenuBuilder().setCustomId(id('csel')).setPlaceholder('Sélectionnez une option').addOptions(
-    new StringSelectMenuOptionBuilder().setLabel('» Actualiser le sélecteur').setValue('refresh').setEmoji('🔄'),
-    new StringSelectMenuOptionBuilder().setLabel('Ajouter une section').setValue('section').setEmoji('🧱'),
-    new StringSelectMenuOptionBuilder().setLabel('Ajouter un bouton (lien)').setValue('button').setEmoji('🔗'),
-    new StringSelectMenuOptionBuilder().setLabel('Ajouter un séparateur').setValue('sep').setEmoji('➖'),
-    new StringSelectMenuOptionBuilder().setLabel('Ajouter un texte').setValue('text').setEmoji('💬'));
   return {
     components: [
       preview,
-      new ActionRowBuilder().addComponents(menu),
-      new ActionRowBuilder().addComponents(
-        btn(id('cundo'), 'Retirer le dernier composant', ButtonStyle.Danger).setDisabled(!items.length),
-        btn(id('cclear'), null, ButtonStyle.Secondary, '🗑️').setDisabled(!items.length),
-        btn(id('cback'), 'Retour au panel', ButtonStyle.Primary, '↩️')),
+      menu(id('csel'), 'Ajouter un bloc', [
+        ['text', 'Ajouter un texte'],
+        ['section', 'Ajouter une section', 'Un texte avec un bouton lien à droite'],
+        ['button', 'Ajouter un bouton (lien)'],
+        ['sep', 'Ajouter un séparateur'],
+        ['refresh', 'Actualiser le menu', 'Après une fenêtre fermée sans valider'],
+      ]),
+      buttons(
+        btn(id('cundo'), 'Retirer le dernier', !items.length),
+        btn(id('cclear'), 'Tout retirer', !items.length),
+        btn(id('cback'), 'Retour')),
     ],
     flags: V2,
     allowedMentions: NO_MENTIONS,
@@ -266,10 +293,10 @@ async function open(message) {
 
 /* ------------------------------- Interactions ------------------------------- */
 
-const TL = 'Ticket Builder';
+const TL = 'Tickets';
 const modals = {
   msgid: () => modal('tkb_m_msgid', TL, [['ID du message', short('id', true, { max: 25, placeholder: 'Exemple : 123456789012345678' })]]),
-  placeholder: (d) => modal('tkb_m_placeholder', TL, [['Placeholder du panel', short('text', true, { max: 100, value: d.settings.placeholder })]]),
+  placeholder: (d) => modal('tkb_m_placeholder', TL, [['Texte du menu', short('text', true, { max: 100, value: d.settings.placeholder })]]),
   oemoji: (o) => modal('tkb_m_oemoji', TL, [['Emoji (vide pour retirer)', short('emoji', false, { max: 60, placeholder: '🎫', value: o.emoji })]]),
   otext: (o) => modal('tkb_m_otext', TL, [['Texte', short('text', true, { max: 80, value: o.text })]]),
   odesc: (o) => modal('tkb_m_odesc', TL, [['Description (vide pour retirer)', short('text', false, { max: 100, value: o.description })]]),
@@ -292,9 +319,9 @@ const modals = {
 async function onInteraction(interaction) {
   const [head, uid] = interaction.customId.split(':');
   const action = head.slice(4); // retire "tkb_"
-  if (interaction.user.id !== uid) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
+  if (interaction.user.id !== uid) return interaction.reply(ephemeral('Ce menu ne t’appartient pas.'));
   if (!owners.isOwner(interaction.user.id) && !buyers.isBuyer(interaction.user.id) && !interaction.member.permissions.has(PermissionFlagsBits.Administrator) && !T.ADMIN(interaction.member)) {
-    return interaction.reply(ephemeral('Permission insuffisante.'));
+    return interaction.reply(ephemeral('Tu n’as pas la permission de régler les tickets.'));
   }
   const guild = interaction.guild;
   const d = T.get(guild.id);
@@ -302,12 +329,12 @@ async function onInteraction(interaction) {
   const sess = sessions.get(interaction.message?.id) || { view: 'main' };
   if (interaction.message) sessions.set(interaction.message.id, sess);
   // Après un redémarrage du bot, le brouillon d'option est perdu : on revient au panneau principal
-  const DRAFT_ACTIONS = /^(oemoji|otext|odesc|oname|omsg|ologdel|ocat|ocolor|olog|omention|oaccess|omotifs|osave|m_oemoji|m_otext|m_odesc|m_oname|m_omsg|m_omotif)$/;
+  const DRAFT_ACTIONS = /^(oemoji|otext|odesc|oname|omsg|omotifadd|otab|ocat|ocolor|olog|omention|oaccess|omotifs|osave|m_oemoji|m_otext|m_odesc|m_oname|m_omsg|m_omotif)$/;
   if (!sess.draft && DRAFT_ACTIONS.test(action)) {
     sess.view = 'main';
     const payload = render(guild, uid, sess);
     return interaction.isModalSubmit() || interaction.isMessageComponent()
-      ? interaction.update(payload).catch(() => interaction.reply(ephemeral('Session expirée, rouvre le menu.')))
+      ? interaction.update(payload).catch(() => interaction.reply(ephemeral('Ce panneau a expiré, rouvre les tickets.')))
       : null;
   }
   const refresh = () => interaction.update(render(guild, uid, sess));
@@ -319,29 +346,23 @@ async function onInteraction(interaction) {
 
   /* Boutons */
   if (interaction.isButton()) {
-    if (action.startsWith('t_')) { const k = action.slice(2); d.settings[k] = !d.settings[k]; return done(); }
     switch (action) {
       case 'settings': sess.view = 'settings'; return refresh();
       case 'home': sess.view = 'main'; return refresh();
       case 'placeholder': return show(modals.placeholder(d));
       case 'mode_msg': return show(modals.msgid());
-      case 'mode_auto': p.mode = 'auto'; return done();
       case 'mode_cont': p.mode = 'container'; sess.view = 'container'; return done();
-      case 'type_buttons': p.type = 'buttons'; return done();
-      case 'type_select': p.type = 'select'; return done();
-      case 'claim_off': p.claimMode = 'off'; return done();
-      case 'claim_mute': p.claimMode = 'mute'; return done();
-      case 'claim_hide': p.claimMode = 'hide'; return done();
       case 'validate': return publish(interaction, d);
       case 'reset':
         d.panel = { ...T.get(guild.id).panel, channelId: null, mode: 'auto', messageId: null, type: 'select', claimMode: 'off', requiredRoles: [], forbiddenRoles: [], container: [] };
         return done();
-      case 'addopt': sess.draft = T.newOption(); sess.isNew = true; sess.view = 'option'; return refresh();
+      case 'addopt': sess.draft = T.newOption(); sess.isNew = true; sess.tab = 'look'; sess.view = 'option'; return refresh();
       case 'oback': sess.view = 'main'; return refresh();
       case 'osave': {
         const o = sess.draft;
-        if (!o) return err('Session expirée, rouvre le menu.');
+        if (!o) return err('Ce panneau a expiré, rouvre les tickets.');
         const i = d.options.findIndex((x) => x.id === o.id);
+        if (i < 0 && d.options.length >= MAX_OPTIONS) return err(`${MAX_OPTIONS} types de ticket au maximum.`);
         if (i >= 0) d.options[i] = o; else d.options.push(o);
         sess.view = 'main';
         return done();
@@ -355,12 +376,13 @@ async function onInteraction(interaction) {
       case 'odesc': return show(modals.odesc(sess.draft));
       case 'oname': return show(modals.oname(sess.draft));
       case 'omsg': return show(modals.omsg(sess.draft));
-      case 'ologdel': sess.draft.logChannel = null; return refresh();
+      case 'omotifadd': return show(modals.omotif());
       case 'cundo': p.container.pop(); return done();
       case 'cclear': p.container = []; return done();
       case 'cback': sess.view = 'main'; return refresh();
     }
-    return;
+    // Un bouton d’un ancien panneau : on réaffiche la fiche.
+    return refresh();
   }
 
   /* Menus deroulants */
@@ -368,13 +390,24 @@ async function onInteraction(interaction) {
     const v = vals();
     switch (action) {
       case 'channel': p.channelId = v[0] || null; return done();
+      case 'mode':
+        if (v[0] === 'message') return show(modals.msgid());
+        p.mode = v[0];
+        if (v[0] === 'container') sess.view = 'container';
+        return done();
+      case 'claim': p.claimMode = v[0]; return done();
+      case 'type': p.type = v[0]; return done();
+      case 'toggles':
+        for (const [k] of TOGGLES) d.settings[k] = v.includes(k);
+        return done();
+      case 'otab': sess.tab = v[0]; return refresh();
       case 'req': p.requiredRoles = v; return done();
       case 'forb': p.forbiddenRoles = v; return done();
       case 'defcat': d.settings.defaultCategory = v[0] || null; return done();
       case 'opts': {
         const o = d.options.find((x) => x.id === v[0]);
-        if (!o) return err('Option introuvable.');
-        sess.draft = structuredClone(o); sess.isNew = false; sess.view = 'option';
+        if (!o) return err('Ce type de ticket n’existe plus.');
+        sess.draft = structuredClone(o); sess.isNew = false; sess.tab = 'look'; sess.view = 'option';
         return refresh();
       }
       case 'ocat': sess.draft.category = v[0] || null; return refresh();
@@ -423,7 +456,7 @@ async function onInteraction(interaction) {
       case 'm_omsg': sess.draft.openMessage = txt('text'); return refresh();
       case 'm_omotif': {
         const m = txt('text');
-        if (sess.draft.motifs.length >= 24) return err('Maximum 24 motifs.');
+        if (sess.draft.motifs.length >= MAX_MOTIFS) return err(`${MAX_MOTIFS} motifs au maximum.`);
         if (!sess.draft.motifs.includes(m)) sess.draft.motifs.push(m);
         return refresh();
       }

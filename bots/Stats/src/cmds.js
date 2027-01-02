@@ -56,7 +56,7 @@ def('stats', {
     const m = await member(g, st.m);
     if (!m) return ui.note('Ce membre ne fait plus partie du serveur.');
     const tabs = [['g', 'Général'], ['m', 'Messages'], ['v', 'Vocal'], ['r', 'Classements']];
-    return ui.picture(await render.user(m, st.page), [buttons(tabs.map(([v, l]) => btn(id('stats', st, `b.page.${v}`), l, { on: st.page === v })))]);
+    return ui.picture(await render.user(m, st.page), [select(id('stats', st, 's.page'), 'Ce que montre l’image', tabs, st.page)]);
   },
 });
 def('profile', {
@@ -71,10 +71,10 @@ def('profile', {
     return screen({
       title: memberName(m), sub: `Profil sur ${g.name}`, thumb: avatar(m),
       blocks: [
-        `**Compte créé le** ${ui.date(m.user.createdTimestamp)}\n**Arrivée sur le serveur le** ${m.joinedTimestamp ? ui.date(m.joinedTimestamp) : 'inconnu'}${seniority !== null ? `\n**Ancienneté** ${plural(seniority, 'jour')}` : ''}`,
-        `### Cumuls\nMessages : **${nf(a[0])}**\nVocal : **${dur(a[1])}**\nStream : **${dur(a[2])}**`,
-        `### Classements\nMessages : **${rankOf(tot, uid, 0) ? `#${rankOf(tot, uid, 0)}` : '-'}** sur ${nf(n)}\nVocal : **${rankOf(tot, uid, 1) ? `#${rankOf(tot, uid, 1)}` : '-'}** sur ${nf(n)}`,
-        `### Records\nMeilleur jour en messages : ${bm ? `**${nf(bm[1])}** le ${ui.dayLabel(bm[0])}` : '-'}\nMeilleur jour en vocal : ${bv ? `**${dur(bv[1])}** le ${ui.dayLabel(bv[0])}` : '-'}\nPlus longue session vocale : ${rec.voice ? `**${dur(rec.voice[0])}**` : '-'}\nPlus longue série : **${plural(sk.best, 'jour')}**`,
+        `**Compte créé le :** ${ui.date(m.user.createdTimestamp)}\n**Arrivée sur le serveur :** ${m.joinedTimestamp ? ui.date(m.joinedTimestamp) : '*inconnue*'}${seniority !== null ? `\n**Ancienneté :** ${plural(seniority, 'jour')}` : ''}`,
+        `### Cumuls\n**Messages :** ${nf(a[0])}\n**Vocal :** ${dur(a[1])}\n**Stream :** ${dur(a[2])}`,
+        `### Classements\n**Messages :** ${rankOf(tot, uid, 0) ? `#${rankOf(tot, uid, 0)} sur ${nf(n)}` : '*pas classé*'}\n**Vocal :** ${rankOf(tot, uid, 1) ? `#${rankOf(tot, uid, 1)} sur ${nf(n)}` : '*pas classé*'}`,
+        `### Records\nMeilleur jour en messages : ${bm ? `**${nf(bm[1])}** le ${ui.dayLabel(bm[0])}` : '*aucun*'}\nMeilleur jour en vocal : ${bv ? `**${dur(bv[1])}** le ${ui.dayLabel(bv[0])}` : '*aucun*'}\nPlus longue session vocale : ${rec.voice ? `**${dur(rec.voice[0])}**` : '*aucun*'}\nPlus longue série : **${plural(sk.best, 'jour')}**`,
         `### Régularité\nActif **${act}** jours sur les 30 derniers (${Math.round((act / 30) * 100)} %)\nSérie en cours : **${plural(sk.cur, 'jour')}**`,
       ],
       foot: `Données depuis le ${t.since(gid) ? ui.dayLabel(t.since(gid)) : 'aujourd’hui'}`,
@@ -137,8 +137,8 @@ def('records', {
     return screen({
       title: memberName(m), sub: 'Records', thumb: avatar(m),
       blocks: [
-        `### Records personnels\nPlus de messages en un jour : ${bm ? `**${nf(bm[1])}** le ${ui.dayLabel(bm[0])}` : '-'}\nPlus de vocal en un jour : ${bv ? `**${dur(bv[1])}** le ${ui.dayLabel(bv[0])}` : '-'}\nPlus longue session vocale : ${rec.voice ? `**${dur(rec.voice[0])}** le ${ui.dayLabel(rec.voice[1])}` : '-'}\nPlus longue série : **${plural(sk.best, 'jour')}**\nMeilleur rang du jour : ${bestRank ? `**#${bestRank[1]}** le ${ui.dayLabel(bestRank[0])}` : '-'}`,
-        `### Records du serveur\nJournée la plus active : ${dayM?.[1] ? `**${plural(dayM[1], 'message')}** le ${ui.dayLabel(dayM[0])}` : '-'}\nPlus de vocal en un jour : ${dayV?.[1] ? `**${dur(dayV[1])}** le ${ui.dayLabel(dayV[0])}` : '-'}\nPlus de membres en vocal en même temps : ${sr.vmax ? `**${nf(sr.vmax[0])}** le ${ui.dayLabel(sr.vmax[1])}` : '-'}\nPlus de messages d’un membre en un jour : ${topUser?.[2] ? `${at(topUser[1])}, **${nf(topUser[2])}** le ${ui.dayLabel(topUser[0])}` : '-'}`,
+        `### Records personnels\nPlus de messages en un jour : ${bm ? `**${nf(bm[1])}** le ${ui.dayLabel(bm[0])}` : '*aucun*'}\nPlus de vocal en un jour : ${bv ? `**${dur(bv[1])}** le ${ui.dayLabel(bv[0])}` : '*aucun*'}\nPlus longue session vocale : ${rec.voice ? `**${dur(rec.voice[0])}** le ${ui.dayLabel(rec.voice[1])}` : '*aucun*'}\nPlus longue série : **${plural(sk.best, 'jour')}**\nMeilleur rang du jour : ${bestRank ? `**#${bestRank[1]}** le ${ui.dayLabel(bestRank[0])}` : '*aucun*'}`,
+        `### Records du serveur\nJournée la plus active : ${dayM?.[1] ? `**${plural(dayM[1], 'message')}** le ${ui.dayLabel(dayM[0])}` : '*aucun*'}\nPlus de vocal en un jour : ${dayV?.[1] ? `**${dur(dayV[1])}** le ${ui.dayLabel(dayV[0])}` : '*aucun*'}\nPlus de membres en vocal en même temps : ${sr.vmax ? `**${nf(sr.vmax[0])}** le ${ui.dayLabel(sr.vmax[1])}` : '*aucun*'}\nPlus de messages d’un membre en un jour : ${topUser?.[2] ? `${at(topUser[1])}, **${nf(topUser[2])}** le ${ui.dayLabel(topUser[0])}` : '*aucun*'}`,
       ],
       foot: `Records calculés sur les ${t.KEEP_DAYS} derniers jours`,
     });
@@ -152,7 +152,7 @@ def('progression', {
     const gid = g.id, uid = m.id, n = P(st.p), now = t.users(gid, n), before = t.users(gid, n, n);
     const a = now[uid] || [0, 0, 0], b = before[uid] || [0, 0, 0], da = t.activeDays(gid, uid, n), db = t.activeDays(gid, uid, n, n);
     const r = (all, i) => rankOf(all, uid, i);
-    const rk = i => { const x = r(now, i), y = r(before, i); return `${x ? `#${x}` : '-'}${x && y ? ` (${move(x, y)} place${Math.abs(y - x) > 1 ? 's' : ''})` : ''}`; };
+    const rk = i => { const x = r(now, i), y = r(before, i); return `${x ? `#${x}` : '*pas classé*'}${x && y ? ` (${move(x, y)} place${Math.abs(y - x) > 1 ? 's' : ''})` : ''}`; };
     return screen({
       title: memberName(m), sub: `Progression sur ${PL(st.p)}, comparée aux ${n} jours d’avant`, thumb: avatar(m),
       blocks: [
@@ -175,8 +175,8 @@ def('recap', {
     return screen({
       title: memberName(m), sub: 'Ta semaine en résumé', thumb: avatar(m),
       blocks: [
-        `Messages : **${nf(a[0])}** (${pct(a[0], b[0])} par rapport à la semaine d’avant)\nVocal : **${dur(a[1])}** (${pct(a[1], b[1])})\nJours actifs : **${t.activeDays(gid, uid, 7)}** sur 7\nRang messages : **${rankOf(now, uid, 0) ? `#${rankOf(now, uid, 0)}` : '-'}**, rang vocal : **${rankOf(now, uid, 1) ? `#${rankOf(now, uid, 1)}` : '-'}**`,
-        `Meilleur jour : ${best && (best[1] || best[2]) ? `**${ui.dayLabel(best[0])}**, ${plural(best[1], 'message')} et ${dur(best[2])} de vocal` : '-'}\nSalon favori : ${fav ? `<#${fav[0]}> (${plural(fav[1][0], 'message')})` : '-'}\nSalon vocal favori : ${favV ? `<#${favV[0]}> (${dur(favV[1][1])})` : '-'}\nPartenaire de la semaine : ${pt && score(pt[1]) ? at(pt[0]) : '-'}`,
+        `**Messages :** ${nf(a[0])} (${pct(a[0], b[0])} par rapport à la semaine d’avant)\n**Vocal :** ${dur(a[1])} (${pct(a[1], b[1])})\n**Jours actifs :** ${t.activeDays(gid, uid, 7)} sur 7\n**Rang messages :** ${rankOf(now, uid, 0) ? `#${rankOf(now, uid, 0)}` : '*pas classé*'}\n**Rang vocal :** ${rankOf(now, uid, 1) ? `#${rankOf(now, uid, 1)}` : '*pas classé*'}`,
+        `**Meilleur jour :** ${best && (best[1] || best[2]) ? `${ui.dayLabel(best[0])}, ${plural(best[1], 'message')} et ${dur(best[2])} de vocal` : '*aucun*'}\n**Salon favori :** ${fav ? `<#${fav[0]}> (${plural(fav[1][0], 'message')})` : '*aucun*'}\n**Salon vocal favori :** ${favV ? `<#${favV[0]}> (${dur(favV[1][1])})` : '*aucun*'}\n**Partenaire de la semaine :** ${pt && score(pt[1]) ? at(pt[0]) : '*aucun*'}`,
       ],
     });
   },
@@ -203,8 +203,8 @@ def('wrapped', {
     return screen({
       title: `${memberName(m)}, ton année ${year}`, sub: `Sur ${g.name}`, thumb: avatar(m),
       blocks: [
-        `Messages : **${nf(sum[0])}**\nVocal : **${dur(sum[1])}**\nStream : **${dur(sum[2])}**\nJours actifs : **${nf(sum[3])}**\nRang de l’année : messages **${rankOf(all, uid, 0) ? `#${rankOf(all, uid, 0)}` : '-'}**, vocal **${rankOf(all, uid, 1) ? `#${rankOf(all, uid, 1)}` : '-'}**`,
-        `Meilleur mois : ${best && best[1] ? `**${monthName(best[0])}**, ${plural(best[2][0], 'message')} et ${dur(best[2][1])} de vocal` : '-'}`,
+        `Messages : **${nf(sum[0])}**\nVocal : **${dur(sum[1])}**\nStream : **${dur(sum[2])}**\nJours actifs : **${nf(sum[3])}**\nRang de l’année : messages **${rankOf(all, uid, 0) ? `#${rankOf(all, uid, 0)}` : '*pas classé*'}**, vocal **${rankOf(all, uid, 1) ? `#${rankOf(all, uid, 1)}` : '*pas classé*'}**`,
+        `Meilleur mois : ${best && best[1] ? `**${monthName(best[0])}**, ${plural(best[2][0], 'message')} et ${dur(best[2][1])} de vocal` : '*aucun*'}`,
         `### Salons préférés\n${[...tm, ...tv].join('\n') || 'Aucune donnée.'}`,
         `### Les personnes avec qui tu as le plus parlé\n${pts.map(([o], k) => `**${k + 1}.** ${at(o)}`).join('\n') || 'Aucune donnée.'}`,
       ],
@@ -222,7 +222,7 @@ def('top', {
   async build(g, st) {
     const image = await render.top(g, { kind: st.k, days: P(st.p), size: Number(st.n) || 10, label: ui.periodLabel(st.p) });
     return ui.picture(image, [
-      buttons(KINDS.map(([v, l]) => btn(id('top', st, `b.k.${v}`), l, { on: st.k === v }))),
+      select(id('top', st, 's.k'), 'Messages, vocal ou duos', KINDS, st.k),
       periodSelect(id('top', st, 's.p'), st.p, ['1', '7', '14', '30', '90']),
       select(id('top', st, 's.n'), 'Taille', [['5', 'TOP 5'], ['10', 'TOP 10'], ['15', 'TOP 15'], ['20', 'TOP 20']], st.n),
     ]);
@@ -249,7 +249,7 @@ def('leaderboard', {
       blocks: [lines.join('\n') || 'Aucune donnée sur la période.', `Ta position : ${mine >= 0 ? `**#${mine + 1}** sur ${nf(rows.length)}` : 'pas classé sur la période'}`],
       foot: `Page ${pg + 1} sur ${pages}${prev ? '. Entre parenthèses : places gagnées ou perdues par rapport à la période d’avant' : ''}`,
       rows: [
-        buttons(LB.map(([v, l]) => btn(id('leaderboard', { ...st, pg: '0' }, `b.k.${v}`), l, { on: st.k === v }))),
+        select(id('leaderboard', { ...st, pg: '0' }, 's.k'), 'Messages, vocal ou stream', LB.map(([v, l]) => [v, l]), st.k),
         periodSelect(id('leaderboard', { ...st, pg: '0' }, 's.p'), st.p),
         buttons([
           btn(id('leaderboard', st, `b.pg.${pg - 1}`), 'Précédent', { off: pg === 0 }),
@@ -279,7 +279,7 @@ def('compare', {
       blocks: [
         [line('Messages', A[0], B[0], nf), line('Vocal', A[1], B[1], dur), line('Stream', A[2], B[2], dur)].join('\n'),
         [line('Messages par jour', A[0] / n, B[0] / n, v => v.toLocaleString('fr-FR', { maximumFractionDigits: 1 })), line('Vocal par jour', A[1] / n, B[1] / n, dur), line('Jours actifs', da, db, nf)].join('\n'),
-        [line('Rang messages', ra(0), rb(0), r => (r ? `#${r}` : '-')), line('Rang vocal', ra(1), rb(1), r => (r ? `#${r}` : '-'))].join('\n'),
+        [line('Rang messages', ra(0), rb(0), r => (r ? `#${r}` : '*pas classé*')), line('Rang vocal', ra(1), rb(1), r => (r ? `#${r}` : '*pas classé*'))].join('\n'),
         lead === lead2 ? 'Égalité sur les trois points principaux.' : `${at(lead > lead2 ? st.a : st.b)} est devant sur ${Math.max(lead, lead2)} des 3 points principaux (messages, vocal, jours actifs).`,
       ],
       rows: [periodSelect(id('compare', st, 's.p'), st.p, ['1', '7', '14', '30', '90'])],
@@ -316,7 +316,7 @@ def('duo', {
       title: 'Duo', sub: `${at(st.a)} et ${at(st.b)}, ${PL(st.p)}`,
       blocks: [
         `Vocal ensemble : **${dur(x[4])}**\nRéponses de ${at(st.a)} à ${at(st.b)} : **${nf(x[0])}**\nRéponses de ${at(st.b)} à ${at(st.a)} : **${nf(x[1])}**\nMentions : **${nf(x[2])}** et **${nf(x[3])}**`,
-        `Flamme : **${plural(fl.cur, 'jour')}** d’affilée (record ${plural(fl.best, 'jour')})\nIndice d’interaction : **${index(sc)} sur 100**\nRang du duo : ${pos >= 0 && sc ? `**#${pos + 1}** sur ${nf(ranked.length)}` : '-'}`,
+        `Flamme : **${plural(fl.cur, 'jour')}** d’affilée (record ${plural(fl.best, 'jour')})\nIndice d’interaction : **${index(sc)} sur 100**\nRang du duo : ${pos >= 0 && sc ? `**#${pos + 1}** sur ${nf(ranked.length)}` : '*aucun*'}`,
       ],
       foot: 'L’indice monte avec le vocal partagé, les réponses et les mentions.',
       rows: [periodSelect(id('duo', st, 's.p'), st.p, ['1', '7', '14', '30', '90'])],
@@ -358,7 +358,7 @@ def('serveur', {
       blocks: [
         `Membres : **${nf(g.memberCount)}**\nArrivées sur 30 jours : **${nf(j30[0])}**\nDéparts sur 30 jours : **${nf(j30[1])}**\nSolde : **${j30[0] - j30[1] >= 0 ? '+' : ''}${nf(j30[0] - j30[1])}**`,
         `### Semaine par semaine\n${w.map(([a, l], k) => `${k ? `Il y a ${k} semaine${k > 1 ? 's' : ''}` : 'Cette semaine'} : ${nf(a)} arrivées, ${nf(l)} départs`).join('\n')}`,
-        `### Pics d’activité sur 14 jours\n${peaks(t.hoursOf(gid, 14), v => plural(v, 'message'))}\nJour le plus actif sur 30 jours : ${busiest?.[1] ? `**${ui.dayLabel(busiest[0])}** (${plural(busiest[1], 'message')})` : '-'}`,
+        `### Pics d’activité sur 14 jours\n${peaks(t.hoursOf(gid, 14), v => plural(v, 'message'))}\nJour le plus actif sur 30 jours : ${busiest?.[1] ? `**${ui.dayLabel(busiest[0])}** (${plural(busiest[1], 'message')})` : '*aucun*'}`,
       ],
       foot: 'Les arrivées et départs sont comptés depuis l’installation du bot.',
       rows: [row],
@@ -533,9 +533,9 @@ def('lives', {
     return screen({
       title: 'En direct', sub: g.name, thumb: g.iconURL({ size: 128 }),
       blocks: [
-        `Membres en vocal : **${nf(people)}**\nEn stream : **${nf(stream)}**\nSalons occupés : **${nf(by.size)}**\nMessages par minute : **${t.perMinute(g.id).toLocaleString('fr-FR', { maximumFractionDigits: 1 })}** (moyenne des 5 dernières minutes)`,
+        `**Membres en vocal :** ${nf(people)}\n**En stream :** ${nf(stream)}\n**Salons occupés :** ${nf(by.size)}\n**Messages par minute :** ${t.perMinute(g.id).toLocaleString('fr-FR', { maximumFractionDigits: 1 })}\n-# Moyenne des 5 dernières minutes.`,
         `### Salons occupés\n${chans.join('\n') || 'Personne en vocal pour le moment.'}`,
-        `### Collecte\nSuivi depuis le ${s.since ? ui.dayLabel(s.since) : 'aujourd’hui'}, ${plural(s.days, 'jour')} gardés\nMembres suivis : ${nf(s.members)}\nSessions vocales ouvertes : ${nf(s.open)}\nDernière sauvegarde : ${s.savedAt ? ui.time(s.savedAt) : 'pas encore'}`,
+        `### Collecte\n**Suivi depuis le :** ${s.since ? ui.dayLabel(s.since) : 'aujourd’hui'}, ${plural(s.days, 'jour')} gardés\n**Membres suivis :** ${nf(s.members)}\n**Sessions vocales ouvertes :** ${nf(s.open)}\n**Dernière sauvegarde :** ${s.savedAt ? ui.time(s.savedAt) : '*pas encore*'}`,
       ],
       foot: `Mis à jour le ${ui.time(Date.now())}`,
       rows: [buttons([btn(id('lives', st, 'go'), 'Actualiser')])],
@@ -564,32 +564,33 @@ def('help', {
         blocks: [
           `**Commande préfixe** : ${[...new Set([c.name, ...c.alias])].map(a => `\`${prefix}${a}\``).join(', ')}\n**Utilisation** : \`${prefix}${c.alias[0] || c.name}${c.usage ? ` ${c.usage}` : ''}\``,
           c.opts.length ? `### Options\n${c.opts.map(o => `**${o.name}** : ${o.desc}${o.choices ? ` (${o.choices.map(x => x[1]).join(', ')})` : ''}`).join('\n')}` : null,
-          `Catégorie : ${CATS.find(([k]) => k === c.cat)?.[1]}`,
+          `**Thème :** ${CATS.find(([k]) => k === c.cat)?.[1]}`,
         ],
         rows: [nav([btn(id('help', { ...st, v: 'cat', x: c.cat, pg: '0' }, 'back'), 'Retour')])],
       });
     }
     if (st.v === 'cat') {
       const ci = Math.max(0, CATS.findIndex(([k]) => k === st.x)), [key, label, about] = CATS[ci];
-      const all = Object.values(C).filter(c => c.cat === key), pages = Math.ceil(all.length / 5), pg = Math.min(Number(st.pg) || 0, pages - 1);
-      const shown = all.slice(pg * 5, pg * 5 + 5);
+      const all = Object.values(C).filter(c => c.cat === key), pages = Math.ceil(all.length / 10), pg = Math.min(Number(st.pg) || 0, pages - 1);
+      const shown = all.slice(pg * 10, pg * 10 + 10);
       return screen({
         title: label, sub: `${plural(all.length, 'commande')}${pages > 1 ? `, page ${pg + 1} sur ${pages}` : ''}. ${about}`,
-        blocks: shown.map(c => ({ section: new ui.SectionBuilder().addTextDisplayComponents(ui.td(`**/${c.name}**  \`${prefix}${c.alias[0] || c.name}\`\n${c.desc}`)).setButtonAccessory(btn(id('help', { ...st, v: 'cmd', x: c.name }, `f.${c.name}`), 'Fiche')) })),
+        blocks: [shown.map(c => `\`${prefix}${c.alias[0] || c.name}${c.usage ? ` ${c.usage}` : ''}\` ${c.desc}`).join('\n')],
         rows: [
-          select(id('help', st, 's.cat'), 'Changer de catégorie', CATS.map(([k, l, d]) => [k, l, d]), key),
+          select(id('help', st, 's.cat'), 'Changer de thème', CATS.map(([k, l, d]) => [k, l, d]), key),
+          key !== 'help' ? select(id('help', st, 's.try'), 'Essayer une commande', all.filter(c => !c.two).map(c => [c.name, `/${c.name}`, c.desc])) : null,
           select(id('help', st, 's.cmd'), 'Ouvrir la fiche d’une commande', all.map(c => [c.name, `/${c.name}`, c.desc])),
-          nav([
+          nav(pages > 1 ? [
             btn(id('help', { ...st, pg: String(pg - 1) }, 'prev'), 'Précédent', { off: pg === 0 }),
             btn(id('help', { ...st, pg: String(pg + 1) }, 'next'), 'Suivant', { off: pg >= pages - 1 }),
-          ]),
+          ] : []),
         ],
       });
     }
     return screen({
-      title: 'Commandes', sub: `Préfixe \`${prefix}\`, ou les commandes slash. Choisis une catégorie.`,
+      title: 'Commandes', sub: `Préfixe \`${prefix}\`, ou les commandes slash. Choisis un thème.`,
       blocks: CATS.map(([k, l, d]) => `**${l}**, ${plural(Object.values(C).filter(c => c.cat === k).length, 'commande')}\n${d}`),
-      rows: [select(id('help', st, 's.cat'), 'Choisir une catégorie', CATS.map(([k, l, d]) => [k, l, d]))],
+      rows: [select(id('help', st, 's.cat'), 'Choisis un thème', CATS.map(([k, l, d]) => [k, l, d]))],
     });
   },
 });

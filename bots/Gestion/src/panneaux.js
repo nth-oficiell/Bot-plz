@@ -1,7 +1,8 @@
 // Les panneaux du serveur : demande de déban, absences du staff, recrutement, rôles perso des boosters.
 // Ici : leurs textes (modifiables), leur envoi dans un salon et le menu qui passe d'un réglage à l'autre.
-// Chaque panneau a son module, qui donne `settings(guild, user)` (lignes, menus, actions) et `action(i, valeur)`.
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, ChannelType, MessageFlags, PermissionFlagsBits, StringSelectMenuBuilder } = require('discord.js');
+// Chaque panneau a son module, qui donne `settings(guild, user)` : les lignes de l'accueil et ses parties [clé, nom, description, blocs].
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, ChannelType, MessageFlags, PermissionFlagsBits } = require('discord.js');
+const { fiche, menu, buttons } = require('./kit');
 const { card, brut, V2, modal, short, paragraph } = require('./ui');
 const store = require('./store');
 
@@ -99,19 +100,30 @@ async function refresh(guild, k) {
 }
 
 // ---------- Réglages ----------
-async function page(guild, k, user, note) {
-  const K = KINDS[k], s = await K.mod().settings(guild, user);
-  const name = vars(guild, k).serveur;
-  const actions = [['name', 'Choisir le nom du serveur', `Affiché en ce moment : ${name}`.slice(0, 100)], ['edit', 'Modifier le texte du panneau', 'Titre, texte et petite note'], ['see', 'Voir le panneau', 'Tel que les membres le voient'], ['raz', 'Remettre le texte de base', 'Efface tes changements de texte'], ...(s.actions || [])];
-  return card(null, [`## ${K.label}`, ...s.lines, `**Nom du serveur affiché :** ${name}`, note ? '-' : null, note ? `-# ${note}` : null], [
-    new ActionRowBuilder().addComponents(btn(`pnx_auto:${k}`, 'Créer la configuration'), btn(`pnx_all:${k}`, 'Créer les 4 configurations')),
-    ...s.rows.map(row),
-    row(new ChannelSelectMenuBuilder().setCustomId(`pnx_pub:${k}`).setPlaceholder('Envoyer le panneau dans un salon').setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setMinValues(1).setMaxValues(1)),
-    row(new StringSelectMenuBuilder().setCustomId(`pnx_do:${k}`).setPlaceholder('Texte et actions').addOptions(actions.map(([value, label, description]) => ({ value, label, description })))),
-    row(new StringSelectMenuBuilder().setCustomId('pnx_go').setPlaceholder('Changer de panneau').addOptions(Object.entries(KINDS).map(([value, x]) => ({ value, label: x.label, description: x.desc, default: value === k })))),
-  ]);
+// L'accueil montre l'état ; chaque partie se règle sur sa page. `from` : la partie demandée, ou le menu ou bouton utilisé.
+async function page(guild, k, user, note, from) {
+  const K = KINDS[k], s = await K.mod().settings(guild, user), name = vars(guild, k).serveur;
+  const shown = `**Nom du serveur affiché :** ${name}`, foot = note || undefined;
+  const parts = [...s.parts, ['panel', 'Le panneau', 'L’envoyer, changer son texte ou le nom affiché', [
+    { text: '**Envoyer le panneau**', rows: [row(new ChannelSelectMenuBuilder().setCustomId(`pnx_pub:${k}`).setPlaceholder('Choisis le salon où l’envoyer').setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setMinValues(1).setMaxValues(1))] },
+    { text: `**Son texte**\n${shown}`, rows: [menu(`pnx_do:${k}`, 'Choisis ce que tu veux faire', [['name', 'Choisir le nom du serveur', `Affiché en ce moment : ${name}`], ['edit', 'Modifier le texte', 'Titre, texte et petite note'], ['see', 'Voir le panneau', 'Tel que les membres le voient'], ['raz', 'Remettre le texte de base', 'Efface tes changements de texte']])] },
+  ]]];
+  const holds = p => JSON.stringify(p[3].map(b => [b.side, ...(b.rows || [])])).includes(`"${from}"`);
+  const part = from && !/^pnx_(go|auto|all|home)\b/.test(from)
+    && (parts.find(p => p[0] === from || holds(p)) || (from.startsWith('pnx_') ? parts.at(-1) : parts[0]));
+  if (part) return fiche({ title: K.label, sub: part[1], side: btn(`pnx_home:${k}`, 'Retour'), parts: part[3], foot }).components[0];
+  return fiche({
+    title: K.label, sub: `-# ${K.desc}`,
+    parts: [s.lines.join('\n'), shown],
+    rows: [
+      menu(`pnx_part:${k}`, 'Choisis ce que tu veux régler', parts.map(p => p.slice(0, 3))),
+      menu('pnx_go', 'Changer de panneau', Object.entries(KINDS).map(([value, x]) => [value, x.label, x.desc]), k),
+      buttons(btn(`pnx_auto:${k}`, 'Créer la configuration'), btn(`pnx_all:${k}`, 'Créer les 4 configurations')),
+    ],
+    foot,
+  }).components[0];
 }
-const back = async (i, k, note) => i.update({ components: [await page(i.guild, k, i.user, note)], flags: V2, allowedMentions: NONE });
+const back = async (i, k, note) => i.update({ components: [await page(i.guild, k, i.user, note, i.customId)], flags: V2, allowedMentions: NONE });
 
 async function open(i, k = 'deban') {
   if (!isAdmin(i)) return i.reply(secret(NEED));
@@ -124,7 +136,8 @@ async function onInteraction(i) {
   const [id, arg] = i.customId.split(':');
   const k = id === 'pnx_go' ? i.values[0] : arg;
   if (!KINDS[k]) return;
-  if (id === 'pnx_go') return back(i, k);
+  if (id === 'pnx_go' || id === 'pnx_home') return back(i, k);
+  if (id === 'pnx_part') return i.update({ components: [await page(i.guild, k, i.user, null, i.values[0])], flags: V2, allowedMentions: NONE });
   const c = conf(i.guildId);
 
   if (id === 'pnx_pub') {
@@ -159,7 +172,7 @@ async function onInteraction(i) {
       ...(KINDS[k].closed ? [['Texte (candidatures fermées)', paragraph('closed', true, { max: 1000, value: t.closed })]] : []),
       ['Petite note en bas (facultatif)', short('note', false, { max: 200, value: t.note, placeholder: '{serveur} met le nom du serveur' })],
     ]));
-    return KINDS[k].mod().action(i, what);
+    return back(i, k); // choix d'un panneau ouvert avant une mise à jour
   }
 
   // Un seul nom pour les quatre panneaux : ceux déjà envoyés sont mis à jour.

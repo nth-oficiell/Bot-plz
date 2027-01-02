@@ -38,7 +38,7 @@ module.exports = {
     botlog.log('delete', { sub: s, actor: i.user.id });
     try {
       const u = await i.client.users.fetch(s.ownerId);
-      await u.send(v2([text('## Bot supprimé'), sep(), text(`Votre bot n°${s.id} (**${s.product}**) a été supprimé par l'équipe.`)]));
+      await u.send(v2([text('## Bot supprimé'), sep(), text(`Ton bot n°${s.id} (**${s.product}**) a été supprimé par l'équipe.`)]));
     } catch {}
     return i.update(v2e([text('## Bot supprimé'), sep(), text(`**${s.name ?? 'Non setup'}** n°${s.id} (${s.product}) a été supprimé.`)]));
   },
@@ -46,6 +46,18 @@ module.exports = {
   bot_manage: (i, id) => {
     const s = own(i, id);
     return s ? i.update(v2(manage(i, s))) : notFound(i);
+  },
+
+  // Le menu « Que veux-tu faire ? » : mêmes contrôles que les anciens boutons.
+  bot_do: async (i, id) => {
+    const action = i.values[0];
+    if (!['start', 'restart', 'stop', 'renew', 'status', 'token'].includes(action)) return;
+    const s = own(i, id);
+    // Le renouvellement reste réservé au propriétaire, comme le bouton qu’il remplace.
+    if (action === 'renew' && s && s.ownerId !== i.user.id) return notFound(i);
+    await module.exports[`bot_${action}`](i, id);
+    // Après un formulaire, le menu est remis à zéro pour pouvoir rechoisir la même ligne.
+    if ((action === 'status' || action === 'token') && s) await i.message?.edit(v2(manage(i, s))).catch(() => {});
   },
 
   bot_status: (i, id) => {
@@ -108,7 +120,7 @@ module.exports = {
     return i.editReply(v2([
       text('## Token enregistré'),
       sep(),
-      text(`Le bot **${r.name}** est démarré.\nLe code source de votre bot est installé dans \`${config.buyerFolder}/${s.id}\`.`)
+      text(`Le bot **${r.name}** est démarré.\nLe code source de ton bot est installé dans \`${config.buyerFolder}/${s.id}\`.`)
     ]));
   },
 
@@ -118,7 +130,7 @@ module.exports = {
     await i.deferUpdate();
     let note;
     if (s.suspended) note = `${E.error} Bot suspendu par l'équipe.${s.suspendedReason ? ` (${s.suspendedReason})` : ''}`;
-    else if (!s.token) note = `${E.error} Aucun token enregistré. Utilisez le bouton de mise à jour ou /changetoken.`;
+    else if (!s.token) note = `${E.error} Aucun token enregistré. Utilise le bouton de mise à jour ou /changetoken.`;
     else {
       if (s.disabled !== false) { s.disabled = false; save(); }
       const r = await runner.start(s);
@@ -174,7 +186,7 @@ module.exports = {
   bot_code: (i, id) => {
     const s = own(i, id);
     if (!s) return notFound(i);
-    return i.reply(v2eph([text(`## Code de récupération\n\`${s.code}\`\n\n-# Utilisez \`/recupbot\` avec ce code sur un nouveau compte Discord si le vôtre est banni.`)]));
+    return i.reply(v2eph([text(`## Code de récupération\n\`${s.code}\`\n\n-# Utilise \`/recupbot\` avec ce code sur un nouveau compte Discord si le tien est banni.`)]));
   },
 
   renew_pick: i => {
@@ -211,6 +223,6 @@ module.exports = {
         text(`**Auteur :** <@${i.user.id}> (\`${i.user.username}\`)\n**Note :** ${note}/5\n\n${msg || '*Aucun commentaire.*'}`)
       ]));
     } catch (e) { console.error(e); }
-    return i.reply(v2e([text('Merci pour votre avis.')]));
+    return i.reply(v2e([text('Merci pour ton avis.')]));
   }
 };

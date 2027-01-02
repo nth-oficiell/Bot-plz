@@ -25,7 +25,6 @@ module.exports = {
       if (!stored.stats?.[guild.id]) continue;
       await guild.members.fetch({ withPresences: true }).catch(() => {});
     }
-    await require('../src/lib/emojis').load(client).catch(e => console.error('[emojis]', e.message));
     await tempvoc.sweep(client).catch(() => {});
     await stats.refreshAll(client).catch(() => {});
     stats.startStatsLoop(client);

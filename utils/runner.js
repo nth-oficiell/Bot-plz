@@ -457,7 +457,7 @@ async function launch(sub, box) {
     // Le client a coupé ses intents depuis la dernière fois : on relit ses réglages, puis un seul nouvel essai.
     if (/disallowed intents/i.test(e.message) && op.forget(sub.token)) return start(sub);
     const msg = /disallowed intents/i.test(e.message)
-      ? 'Intents privilégiés non activés : activez Server Members Intent et Message Content Intent sur le Developer Portal du bot.'
+      ? 'Intents privilégiés non activés : active Server Members Intent et Message Content Intent sur le Developer Portal du bot.'
       : /token/i.test(e.message) ? 'Token invalide.' : e.message;
     errorlog.record(sub, new Error(msg), 'démarrage');
     return { ok: false, error: msg };

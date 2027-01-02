@@ -25,7 +25,7 @@ module.exports = {
 
     const db = getDb();
     const muteRoleId = db.muteRole;
-    if (!muteRoleId) return interaction.reply(error('Aucun rôle mute configuré. Utilisez `/setmute` pour le configurer.', { ephemeral: true }));
+    if (!muteRoleId) return interaction.reply(error('Aucun rôle mute configuré. Choisis-le avec `/setmute`.', { ephemeral: true }));
     const member = await interaction.guild.members.fetch(target.id).catch(() => null);
     if (!member) return interaction.reply(error('Membre introuvable.', { ephemeral: true }));
 

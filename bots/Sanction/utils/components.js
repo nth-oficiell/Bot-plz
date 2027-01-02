@@ -4,17 +4,17 @@ const {
   StringSelectMenuBuilder,
   ButtonStyle,
 } = require('discord.js');
-const { card, commandLines, fit, imageOf } = require('./ui.js');
+const { card, commandLines, cut, fit, imageOf } = require('./ui.js');
 
 const HELP_PAGES = {
-  config: 'Config',
-  admin: 'Admin',
-  gestion: 'Gestion',
-  staff: 'Staff',
-  moderation: 'Modération',
+  config: ['Réglages', 'Rôles des perms, des gestions et du mute'],
+  admin: ['Aide et infos', 'Aide, invitations, perms configurées'],
+  gestion: ['Équipe', 'Absences, gestions et grades'],
+  staff: ['Consulter', 'Listes, profils et sanctions'],
+  moderation: ['Modération', 'Avertir, mute, expulser, corriger'],
 };
 
-const roleList = (roles, max = 900) => (roles || []).map(r => `<@&${r}>`).join(', ').slice(0, max) || 'Aucun rôle';
+const roleList = (roles, max = 900) => (roles || []).map(r => `<@&${r}>`).join(', ').slice(0, max) || '*aucun*';
 
 // Pagination : `ids` donne les customId des boutons précédent / page / suivant.
 const pager = (ids, page, totalPages) => new ActionRowBuilder().addComponents(
@@ -25,15 +25,15 @@ const pager = (ids, page, totalPages) => new ActionRowBuilder().addComponents(
 
 function buildHelpEmbed(page, userPerm, commands, totalCommands) {
   const list = getPageCommands(page, commands).map(c => ({ name: c.name, description: c.desc }));
-  const buttons = Object.entries(HELP_PAGES).map(([key, label]) => new ButtonBuilder()
-    .setCustomId(`help_${key}`)
-    .setLabel(label)
-    .setStyle(page === key ? ButtonStyle.Primary : ButtonStyle.Secondary));
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId('help_page')
+    .setPlaceholder('Choisis un thème')
+    .addOptions(Object.entries(HELP_PAGES).map(([value, [label, description]]) => ({ value, label, description, default: value === page })));
   return card({
-    title: `Aide · ${HELP_PAGES[page] || page}`,
-    desc: `**Niveau :** Perm ${userPerm} · **Commandes visibles :** ${totalCommands}`,
-    body: list.length ? fit(commandLines(list, require('./prefix').prefix())) : 'Aucune commande n\'est visible dans cette page.',
-    rows: [new ActionRowBuilder().addComponents(buttons)],
+    title: `Aide : ${(HELP_PAGES[page]?.[0] || page).toLowerCase()}`,
+    desc: `**Niveau :** Perm ${userPerm}\n**Commandes visibles :** ${totalCommands}`,
+    body: list.length ? fit(commandLines(list, require('./prefix').prefix())) : '*Aucune commande pour toi dans ce thème.*',
+    rows: [new ActionRowBuilder().addComponents(menu)],
   });
 }
 
@@ -51,7 +51,7 @@ function buildUserEmbed(target, member) {
   const activity = member.presence?.activities?.[0]?.name || null;
 
   return card({
-    title: 'Informations utilisateur',
+    title: 'Membre',
     desc: `<@${target.id}>`,
     thumb: imageOf(target),
     body: [
@@ -75,8 +75,8 @@ function buildSanctionEmbed(target, sanctions, page, totalPages) {
     thumb: imageOf(target),
     body: sanctions.length
       ? fit(sanctions.slice(start, start + 10).map((s, i) =>
-        `**${start + i + 1}. ${s.type}** · ${s.date}\n-# └ ${s.reason || 'Aucune raison'}`))
-      : 'Aucune sanction enregistrée pour cet utilisateur.',
+        `**${start + i + 1}. ${s.type}** · ${s.date}\n-# └ ${cut(s.reason || 'Aucune raison')}`))
+      : '*Aucune sanction enregistrée.*',
     rows: [pager([`sanction_prev_${target.id}_${page}`, `sanction_page_${target.id}_${page}`, `sanction_next_${target.id}_${page}`], page, totalPages)],
   });
 }
@@ -89,8 +89,8 @@ function buildAvertEmbed(target, averts, page, totalPages) {
     thumb: imageOf(target),
     body: averts.length
       ? fit(averts.slice(start, start + 10).map((a, i) =>
-        `**${start + i + 1}.** ${a.reason || 'Aucune raison'}\n-# └ ${a.date}`))
-      : 'Aucun avertissement enregistré pour cet utilisateur.',
+        `**${start + i + 1}.** ${cut(a.reason || 'Aucune raison')}\n-# └ ${a.date}`))
+      : '*Aucun avertissement enregistré.*',
     rows: [pager([`avert_prev_${target.id}_${page}`, `avert_page_${target.id}`, `avert_next_${target.id}_${page}`], page, totalPages)],
   });
 }
@@ -101,8 +101,8 @@ function buildBanListEmbed(bans, page, totalPages) {
     desc: `**${bans.total}** membre(s) banni(s)`,
     body: bans.items.length
       ? fit(bans.items.map((b, i) =>
-        `**${(page - 1) * 15 + i + 1}.** ${b.user.username} (\`${b.user.id}\`)\n-# └ ${b.reason || 'Aucune raison fournie.'}`))
-      : 'Aucun banni.',
+        `**${(page - 1) * 15 + i + 1}.** ${b.user.username} (\`${b.user.id}\`)\n-# └ ${cut(b.reason || 'Aucune raison fournie.', 120)}`))
+      : '*Personne n’est banni.*',
     rows: [pager([`banlist_prev_${page}`, `banlist_page_${page}`, `banlist_next_${page}`], page, totalPages)],
   });
 }
@@ -111,70 +111,74 @@ function buildMuteListEmbed(mutes, muteRoleId, page, totalPages) {
   const start = (page - 1) * 10;
   return card({
     title: 'Liste des mutes',
-    desc: `**${mutes.length}** mute(s) · **Rôle :** ${muteRoleId ? `<@&${muteRoleId}>` : 'non configuré'}`,
+    desc: `**${mutes.length}** mute(s) · **Rôle :** ${muteRoleId ? `<@&${muteRoleId}>` : '*à choisir*'}`,
     body: mutes.length
       ? fit(mutes.slice(start, start + 10).map((m, i) =>
         `**${start + i + 1}.** <@${m.userId}> (\`${m.userId}\`)\n-# └ Durée : ${m.duration || 'permanent'}`))
-      : 'Aucun mute actif.',
+      : '*Aucun mute en cours.*',
     rows: [pager([`mutelist_prev_${page}`, `mutelist_page_${page}`, `mutelist_next_${page}`], page, totalPages)],
   });
 }
 
+// Le grade le plus haut dont le membre a un rôle (null : aucun).
+const rankOf = (member, db) => {
+  for (let p = 12; p >= 1; p--) if ((db.perms?.[p] || []).some(r => member?.roles.cache.has(r))) return p;
+  return null;
+};
+const GESTIONS = { staff: 'Gestion Staff', abus: 'Gestion Abus', animateur: 'Animateur' };
+const gestionOf = (member, db) => Object.keys(GESTIONS).find(k => {
+  const roles = db.gestions?.[k] || [];
+  return roles.length && roles.every(r => member?.roles.cache.has(r));
+}) || null;
+
 function buildRankEmbed(target, selectedPerm, db, confirmationMsg = null) {
   const select = new StringSelectMenuBuilder()
     .setCustomId(`rank_perm_select_${target.id}`)
-    .setPlaceholder(`Perm ${selectedPerm}`)
+    .setPlaceholder('Choisis la perm à donner')
     .addOptions(
-      Array.from({ length: 12 }, (_, i) => ({
-        label: `Perm ${i + 1}`,
-        value: `${i + 1}`,
-        default: selectedPerm === i + 1,
-      }))
+      Array.from({ length: 12 }, (_, i) => {
+        const n = db.perms?.[i + 1]?.length || 0;
+        return { label: `Perm ${i + 1}`, value: `${i + 1}`, description: n ? `${n} rôle${n > 1 ? 's' : ''}` : 'Aucun rôle réglé', default: selectedPerm === i + 1 };
+      })
     );
   const apply = new ButtonBuilder()
     .setCustomId(`rank_apply_${target.id}_${selectedPerm}`)
-    .setLabel('Rank')
-    .setStyle(ButtonStyle.Success);
+    .setLabel(`Donner la perm ${selectedPerm}`)
+    .setStyle(ButtonStyle.Secondary);
 
   return card({
-    title: 'Panneau de rank',
+    title: 'Grade',
     desc: `**Membre :** <@${target.id}>\n-# ID : ${target.id}`,
     thumb: imageOf(target),
     body: [
-      'Choisis une perm puis clique sur **Rank** pour appliquer les rôles associés. Les rôles des autres perms lui seront retirés.',
-      `**Perm sélectionnée :** ${selectedPerm}\n**Rôle(s) associé(s) :** ${roleList(db.perms?.[selectedPerm], 1500)}`,
+      `**Perm choisie :** ${selectedPerm}\n**Rôles :** ${roleList(db.perms?.[selectedPerm], 1500)}\n-# Les rôles des autres perms lui seront retirés.`,
       confirmationMsg,
     ],
     rows: [new ActionRowBuilder().addComponents(select), new ActionRowBuilder().addComponents(apply)],
   });
 }
 
-function buildGestionEmbed(target, db, confirmationMsg = null) {
-  const gestions = db.gestions || {};
-  const types = [
-    { key: 'staff', label: 'Gestion Staff', roles: gestions.staff || [] },
-    { key: 'abus', label: 'Gestion Abus', roles: gestions.abus || [] },
-    { key: 'animateur', label: 'Animateur', roles: gestions.animateur || [] },
-  ];
+function buildGestionEmbed(target, db, confirmationMsg = null, current = null) {
+  const types = Object.entries(GESTIONS).map(([key, label]) => ({ key, label, roles: db.gestions?.[key] || [] }));
   const select = new StringSelectMenuBuilder()
     .setCustomId(`gestion_select_${target.id}`)
-    .setPlaceholder('Choisis une gestion')
+    .setPlaceholder('Choisis la gestion à donner')
     .addOptions(types.map(g => ({
       label: g.label,
-      description: `${g.roles.length} rôle(s) associé(s)`,
+      description: g.roles.length ? `${g.roles.length} rôle${g.roles.length > 1 ? 's' : ''}` : 'Aucun rôle réglé',
       value: g.key,
+      default: g.key === current,
     })));
   const remove = new ButtonBuilder()
     .setCustomId(`gestion_remove_${target.id}`)
     .setLabel('Retirer la gestion')
-    .setStyle(ButtonStyle.Danger);
+    .setStyle(ButtonStyle.Secondary);
 
   return card({
-    title: 'Attribution des gestions',
-    desc: `**Membre :** <@${target.id}>\n-# ID : ${target.id}`,
+    title: 'Gestions',
+    desc: `**Membre :** <@${target.id}>\n**En ce moment :** ${GESTIONS[current] || '*aucune*'}\n-# ID : ${target.id}`,
     thumb: imageOf(target),
     body: [
-      'Choisis une gestion à appliquer au membre, ou retire ses rôles de gestion.',
       types.map(g => `**${g.label} :** ${roleList(g.roles)}`).join('\n'),
       confirmationMsg,
     ],
@@ -204,57 +208,98 @@ function buildPermEmbed(db) {
   });
 }
 
-function getPageCommands(page, userCommands) {
-  const pages = {
-    config: [
-      { name: 'setperm', desc: 'Configurer les rôles associés à une permission.' },
-      { name: 'setgest', desc: 'Configurer les rôles d\'une gestion.' },
-      { name: 'setmute', desc: 'Configurer le rôle utilisé pour les mutes.' },
-      { name: 'setchefgestion', desc: 'Configurer les rôles de Chef gestion (Perm 7).' },
-    ],
-    admin: [
-      { name: 'help', desc: 'Afficher les commandes auxquelles tu as accès.' },
-      { name: 'helpall', desc: 'Afficher les commandes sans description.' },
-      { name: 'invite', desc: 'Afficher les joins et leaves d\'invitations d\'un utilisateur.' },
-      { name: 'onepage', desc: 'Afficher toutes les commandes du bot sur une seule page.' },
-      { name: 'perm', desc: 'Afficher les rôles configurés pour chaque permission.' },
-    ],
-    gestion: [
-      { name: 'absence', desc: 'Définir ta propre absence.' },
-      { name: 'absencelist', desc: 'Afficher les absences actuellement actives.' },
-      { name: 'gestion', desc: 'Attribuer une gestion configurée à un utilisateur.' },
-      { name: 'rank', desc: 'Ouvrir le panneau de rank d\'un utilisateur.' },
-      { name: 'removeabsence', desc: 'Retirer ta propre absence active.' },
-    ],
-    staff: [
-      { name: 'avertlist', desc: 'Afficher les avertissements d\'un utilisateur.' },
-      { name: 'banlist', desc: 'Afficher les utilisateurs actuellement bannis.' },
-      { name: 'banner', desc: 'Afficher la bannière d\'un utilisateur.' },
-      { name: 'mutelist', desc: 'Afficher les utilisateurs actuellement mute.' },
-      { name: 'pic', desc: 'Afficher la photo de profil d\'un utilisateur.' },
-      { name: 'rolemembers', desc: 'Afficher les membres qui possèdent un rôle.' },
-      { name: 'sanction', desc: 'Afficher les sanctions d\'un utilisateur.' },
-      { name: 'staffstats', desc: 'Voir combien de sanctions chaque modérateur a données.' },
-      { name: 'user', desc: 'Afficher les informations d\'un utilisateur.' },
-    ],
-    moderation: [
-      { name: 'avert', desc: 'Ajouter un avertissement à un utilisateur.' },
-      { name: 'clear', desc: 'Supprimer plusieurs messages du salon.' },
-      { name: 'clearsanction', desc: 'Supprimer toutes les sanctions d\'un utilisateur.' },
-      { name: 'delsanction', desc: 'Supprimer une sanction précise d\'un utilisateur.' },
-      { name: 'kick', desc: 'Expulser un utilisateur du serveur.' },
-      { name: 'mute', desc: 'Mute un utilisateur sans durée.' },
-      { name: 'raison', desc: 'Corriger la raison d\'une sanction ou d\'un avertissement.' },
-      { name: 'removeavert', desc: 'Retirer un avertissement précis d\'un utilisateur.' },
-      { name: 'tempmute', desc: 'Appliquer un tempmute configuré à un utilisateur.' },
-      { name: 'unban', desc: 'Retirer le ban d\'un utilisateur.' },
-      { name: 'unmute', desc: 'Retirer le mute rôle d\'un utilisateur.' },
-      { name: 'warn', desc: 'Appliquer un warn configuré à un utilisateur.' },
-    ],
-  };
+// Une phrase courte par commande, pour l’aide et /onepage.
+const THEMES = {
+  config: {
+    setperm: 'Régler les rôles d’une perm',
+    setgest: 'Régler les rôles d’une gestion',
+    setmute: 'Choisir le rôle de mute',
+    setchefgestion: 'Régler les rôles Chef gestion',
+  },
+  admin: {
+    help: 'Tes commandes, par thème',
+    helpall: 'Tes commandes en une liste',
+    invite: 'Invitations d’un membre',
+    onepage: 'Toutes les commandes du bot',
+    perm: 'Rôles de chaque perm',
+  },
+  gestion: {
+    absence: 'Déclarer ton absence',
+    absencelist: 'Voir les absences',
+    gestion: 'Donner ou retirer une gestion',
+    rank: 'Donner une perm',
+    removeabsence: 'Retirer ton absence',
+  },
+  staff: {
+    avertlist: 'Avertissements d’un membre',
+    banlist: 'Membres bannis',
+    banner: 'Bannière d’un membre',
+    mutelist: 'Membres mute',
+    pic: 'Photo d’un membre',
+    rolemembers: 'Qui a ce rôle',
+    sanction: 'Sanctions d’un membre',
+    staffstats: 'Sanctions par modérateur',
+    user: 'Fiche d’un membre',
+  },
+  moderation: {
+    avert: 'Avertir un membre',
+    clear: 'Effacer des messages',
+    clearsanction: 'Effacer toutes ses sanctions',
+    delsanction: 'Supprimer une sanction',
+    kick: 'Expulser un membre',
+    mute: 'Mute sans durée',
+    raison: 'Corriger une raison',
+    removeavert: 'Retirer un avertissement',
+    tempmute: 'Mute pour une durée',
+    unban: 'Débannir un membre',
+    unmute: 'Retirer un mute',
+    warn: 'Donner un warn',
+  },
+};
+const getPageCommands = (page, userCommands) => Object.entries(THEMES[page] || {})
+  .filter(([name]) => userCommands.includes(name))
+  .map(([name, desc]) => ({ name, desc }));
 
-  const available = pages[page] || [];
-  return available.filter(c => userCommands.includes(c.name));
+// Listes en pages. Les boutons portent `<commande>_prev_<page>` (ou `<commande>_prev_<id>_<page>`).
+const PER_PAGE = 12;
+function listCard({ command, id, page, items, lines, empty, ...options }) {
+  const totalPages = Math.max(1, Math.ceil(items.length / PER_PAGE));
+  const p = Math.max(1, Math.min(Number(page) || 1, totalPages));
+  const start = (p - 1) * PER_PAGE;
+  const key = id ? `${command}_%_${id}_${p}` : `${command}_%_${p}`;
+  return card({
+    ...options,
+    body: items.length ? fit(items.slice(start, start + PER_PAGE).map((x, i) => lines(x, start + i + 1))) : empty,
+    rows: totalPages > 1 ? [pager(['prev', 'page', 'next'].map(d => key.replace('%', d)), p, totalPages)] : [],
+  });
 }
 
-module.exports = { buildHelpEmbed, buildUserEmbed, buildSanctionEmbed, buildAvertEmbed, buildBanListEmbed, buildMuteListEmbed, buildRankEmbed, buildGestionEmbed, buildInviteEmbed, buildPermEmbed };
+const buildAbsenceEmbed = (absences, guild, page) => listCard({
+  command: 'absencelist', page, items: absences,
+  title: 'Absences',
+  desc: `**${absences.length}** absence(s) en cours`,
+  thumb: imageOf(guild),
+  lines: (a, n) => `**${n}.** <@${a.userId}> : ${cut(a.raison, 150)}\n-# Durée ${cut(a.duree, 50)}, depuis le ${a.date}`,
+  empty: '*Personne n’est absent.*',
+});
+
+const buildRoleMembersEmbed = (roleId, members, page) => listCard({
+  command: 'rolemembers', id: roleId, page, items: members,
+  title: 'Membres du rôle',
+  desc: `<@&${roleId}> : **${members.length}** membre(s)`,
+  lines: (m, n) => `**${n}.** <@${m.id}> (\`${m.user.username}\`)`,
+  empty: '*Personne n’a ce rôle.*',
+});
+
+const buildOnepageEmbed = (client, page) => {
+  const all = Object.values(THEMES).flatMap(t => Object.entries(t)).sort((a, b) => a[0].localeCompare(b[0]));
+  return listCard({
+    command: 'onepage', page, items: all,
+    title: 'Toutes les commandes',
+    desc: `**${all.length}** commandes`,
+    thumb: imageOf(client.user),
+    lines: ([name, desc]) => `\`/${name}\` ${desc}`,
+  });
+};
+
+module.exports = { buildHelpEmbed, buildUserEmbed, buildSanctionEmbed, buildAvertEmbed, buildBanListEmbed, buildMuteListEmbed, buildRankEmbed, buildGestionEmbed, buildInviteEmbed, buildPermEmbed, rankOf, gestionOf, buildAbsenceEmbed, buildRoleMembersEmbed, buildOnepageEmbed };

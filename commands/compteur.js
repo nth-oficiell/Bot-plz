@@ -13,7 +13,7 @@ module.exports = {
     if (!isStaff(i.member, i.user)) return i.reply(v2eph([text('Cette commande est réservée au staff.')]));
     const id = i.options.getString('salon').replace(/\D/g, '');
     const channel = id && await i.guild.channels.fetch(id).catch(() => null);
-    if (!channel) return i.reply(v2eph([text('Salon introuvable sur ce serveur. Vérifiez l\'ID.')]));
+    if (!channel) return i.reply(v2eph([text('Salon introuvable sur ce serveur. Vérifie l\'ID.')]));
     const me = i.guild.members.me;
     if (!channel.permissionsFor(me).has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ManageChannels])) {
       return i.reply(v2eph([text(`Il me manque la permission « Voir le salon » ou « Gérer les salons » sur <#${channel.id}>.`)]));
@@ -27,7 +27,7 @@ module.exports = {
     const message = {
       ok: `Compteur activé sur <#${channel.id}> : **Bots: ${compteur.countBots()}**, mis à jour toutes les 7 minutes.`,
       attente: 'Compteur activé. Discord limite les renommages : le nom sera changé dès que possible.',
-      erreur: 'Le renommage a échoué. Vérifiez mes permissions sur ce salon.'
+      erreur: 'Le renommage a échoué. Vérifie mes permissions sur ce salon.'
     }[result];
     const reply = v2eph([text(message)]);
     return i.editReply({ components: reply.components, flags: MessageFlags.IsComponentsV2 });
