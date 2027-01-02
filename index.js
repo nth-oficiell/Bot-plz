@@ -511,6 +511,7 @@ async function main() {
     ...require('./utils/memory').options()
   });
   require('./utils/memory').track(client);
+  require('./utils/vitesse').attachManager(client);
   require('./utils/images').attach(client);
   require('./utils/appEmojis').attach(client);
   client.commands = new Collection();

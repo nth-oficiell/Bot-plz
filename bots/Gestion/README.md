@@ -60,8 +60,11 @@ La blacklist est globale : l'utilisateur est banni de tous les serveurs du bot, 
 `+activity`, `+botconfig` (Profile Builder), `+botname <nom>`, `+clearactivity`, `+color`, `+compet`, `+dnd`, `+helptype`, `+idle`, `+invisible`, `+listen`, `+online`, `+playto`, `+set <name/pic/banner/bio> <valeur> [serveur]`, `+stream`, `+watch`.
 - `+botname <nom>` change le nom du bot affiché dans le help et les pieds de page ; `+botname default` remet « Glow Bots ».
 
-### Gestion des tickets (10)
-`+ticket` ouvre le panneau Paramètres des tickets (options, panel, catégories, logs). Dans un ticket : `+claim`, `+unclaim`, `+close [motif]`, `+reopen`, `+rename <nom>`, `+transcript`, `+ticketadd <@membre>`, `+ticketremove <@membre>`, `+stars <@staff>`.
+### Gestion des tickets (12)
+`+ticket` ouvre le panneau Paramètres des tickets (options, panel, catégories, logs). Dans un ticket : `+claim`, `+unclaim`, `+close [motif]`, `+reopen`, `+rename <nom>`, `+transcript`, `+ticketadd <@membre>`, `+ticketremove <@membre>`, `+stars <@staff>`. N'importe où : `+ticketlist` (tickets ouverts, ceux qui attendent une réponse d'abord) et `+ticketstats [7/30/90]` (délais, motifs, staff).
+- Chaque type de ticket peut poser jusqu'à 4 questions avant l'ouverture (onglet « Questions »). Les réponses s'affichent en haut du ticket. `(numero)` dans le nom du salon donne 0001, 0002…
+- Menu « Gérer » dans chaque ticket, pour l'équipe : réponse toute faite, « C'est réglé ? », renommer, ajouter ou retirer un membre, changer de type (catégorie et accès suivent), copie.
+- « Fonctionnement » règle aussi : nombre de tickets ouverts par membre, réponses toutes faites, MP au membre quand on lui répond, relance d'un membre qui ne répond plus, puis fermeture automatique (éteinte par défaut).
 
 ### Prison (3)
 `+prison` : panneau Paramètres du système de prison (statut, MP aux prisonniers, salon de prison, rôle prisonnier, logs, synchroniser / désynchroniser le rôle). `+jail <@membre>` emprisonne un membre (il ne voit plus que le salon de prison, MP avec image), `+unjail <@membre>` le libère.

@@ -5,7 +5,7 @@ const v8 = require('v8');
 const vm = require('vm');
 const { Options } = require('discord.js');
 
-const MESSAGES = 50;          // par salon, au lieu de 200 : assez pour les journaux de messages supprimés
+const MESSAGES = 100;         // par salon, au lieu de 200 : assez pour les journaux de messages supprimés
 const KEEP = 12 * 3600;       // s : au-delà, un message est oublié
 const KEEP_FULL = 15 * 60;    // s : pendant un ménage
 

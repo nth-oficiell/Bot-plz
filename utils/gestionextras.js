@@ -99,6 +99,17 @@ const TK_BOOLS = [
   ['closeOnLeave', 'Fermer si le membre quitte le serveur'], ['transcriptDm', 'Envoyer la transcription en MP'], ['rating', 'Demander une note'],
   ['allowLinks', 'Autoriser les liens'], ['allowSpam', 'Autoriser le spam'], ['autoDelete', 'Supprimer le salon dès la fermeture'],
 ];
+// Réglages que seul le ticketdata.js de certains bots connaît (Gestion) : proposés seulement à eux.
+const TK_PLUS = ['manageMenu', 'dmReply', 'maxOpen', 'remindHours', 'closeHours', 'replies'];
+const tkPlus = m => TK_PLUS.filter(k => k in (m.ticketdata.SETTINGS || {}));
+const heures = h => (h < 48 ? `${h} heures` : `${h / 24} jours`);
+const TK_PLUS_FIELDS = {
+  maxOpen: { label: 'Tickets ouverts en même temps, par membre', type: 'select', options: [1, 2, 3, 4, 5].map(n => ({ value: String(n), label: n === 1 ? 'Un seul' : `${n} au maximum` })) },
+  manageMenu: { label: 'Menu « Gérer » pour l’équipe, dans chaque ticket', type: 'bool' },
+  dmReply: { label: 'Prévenir le membre en MP quand l’équipe lui répond', type: 'bool' },
+  remindHours: { label: 'Relancer un membre qui ne répond plus', type: 'select', options: [0, 6, 12, 24, 48, 72, 168].map(h => ({ value: String(h), label: h ? `Après ${heures(h)}` : 'Ne pas relancer' })) },
+  closeHours: { label: 'Fermer le ticket, s’il ne répond toujours pas', type: 'select', options: [6, 12, 24, 48, 72, 168].map(h => ({ value: String(h), label: `${heures(h)} après la relance` })) },
+};
 const TK_COLORS = [{ value: 'grey', label: 'Gris' }, { value: 'blue', label: 'Bleu' }, { value: 'green', label: 'Vert' }, { value: 'red', label: 'Rouge' }];
 const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const WEEKDAYS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
@@ -159,6 +170,16 @@ function sections(m, guild) {
         { key: 'tk.panel.requiredRoles', label: 'Rôles requis pour ouvrir', type: 'roles', maxItems: 25, value: list(p.requiredRoles) },
         { key: 'tk.panel.forbiddenRoles', label: 'Rôles interdits', type: 'roles', maxItems: 25, value: list(p.forbiddenRoles) },
         ...TK_BOOLS.map(([k, label]) => ({ key: `tk.set.${k}`, label, type: 'bool', value: Boolean(s[k]) })),
+        ...tkPlus(m).filter(k => TK_PLUS_FIELDS[k]).map(k => { const f = TK_PLUS_FIELDS[k], v = s[k] ?? m.ticketdata.SETTINGS[k]; return { key: `tk.set.${k}`, ...f, value: f.type === 'bool' ? Boolean(v) : String(v) }; }),
+        ...(tkPlus(m).includes('replies') ? [{
+          key: 'tk.set.replies', label: 'Réponses toutes faites', type: 'list', maxItems: 25, itemLabel: 'Réponse', addLabel: 'Ajouter une réponse',
+          hint: 'L’équipe les envoie depuis le menu « Gérer » d’un ticket. (membre), (staff) et (serveur) sont remplacés.',
+          fields: [
+            { key: 'name', label: 'Nom', type: 'text', maxLength: 60, required: true, value: '' },
+            { key: 'text', label: 'Texte envoyé', type: 'textarea', maxLength: 1500, required: true, value: '' },
+          ],
+          value: list(s.replies).map(r => ({ name: r.name || '', text: r.text || '' })),
+        }] : []),
       ],
     }, {
       id: 'ticketoptions', group: 'Tickets', title: 'Types de tickets',
@@ -172,15 +193,16 @@ function sections(m, guild) {
           { key: 'color', label: 'Couleur du bouton', type: 'select', options: TK_COLORS, value: 'grey' },
           { key: 'category', label: 'Catégorie', type: 'channel', source: 'category', value: null },
           { key: 'logChannel', label: 'Salon des logs', type: 'channel', source: 'text', value: null },
-          { key: 'name', label: 'Nom du salon', type: 'text', maxLength: 100, required: true, value: 'ticket-(memberName)', hint: '(memberName), (memberId)' },
+          { key: 'name', label: 'Nom du salon', type: 'text', maxLength: 100, required: true, value: 'ticket-(memberName)', hint: '(memberName), (memberId)' + (tkPlus(m).includes('maxOpen') ? ', (numero)' : '') },
           { key: 'openMessage', label: 'Message d’ouverture', type: 'textarea', maxLength: 2000, value: 'Merci d’avoir contacté le support.\nDécris ton problème, quelqu’un va te répondre.' },
-          { key: 'motifs', label: 'Motifs de fermeture', type: 'lines', maxItems: 24, maxLength: 100, value: [] },
+          { key: 'motifs', label: 'Motifs proposés à l’ouverture', type: 'lines', maxItems: 24, maxLength: 100, value: [] },
+          ...(tkPlus(m).includes('replies') ? [{ key: 'questions', label: 'Questions posées avant d’ouvrir (4 au plus)', type: 'lines', maxItems: 4, maxLength: 45, value: [] }] : []),
           { key: 'accessRoles', label: 'Rôles du staff', type: 'roles', maxItems: 25, value: [] },
           { key: 'mentionRoles', label: 'Rôles mentionnés', type: 'roles', maxItems: 25, value: [] },
         ],
         value: list(raw.options).map(o => ({
           _id: o.id, text: o.text || '', description: o.description || '', emoji: o.emoji || '', color: o.color || 'grey', category: o.category || null,
-          logChannel: o.logChannel || null, name: o.name || '', openMessage: o.openMessage || '', motifs: list(o.motifs), accessRoles: list(o.accessRoles), mentionRoles: list(o.mentionRoles),
+          logChannel: o.logChannel || null, name: o.name || '', openMessage: o.openMessage || '', motifs: list(o.motifs), ...(tkPlus(m).includes('replies') && { questions: list(o.questions).map(q => q.label) }), accessRoles: list(o.accessRoles), mentionRoles: list(o.mentionRoles),
         })),
       }],
     });
@@ -390,7 +412,10 @@ async function save(m, guild, v) {
         if (!fixed) throw fail(400, `Emoji invalide pour « ${o.text} ».`);
         o.emoji = fixed;
       }
-      return { ...(old.get(_id) || m.ticketdata.newOption()), ...o, emoji: o.emoji || null };
+      const avant = old.get(_id) || m.ticketdata.newOption();
+      // Une question déjà réglée sur Discord garde sa longueur et son côté obligatoire.
+      if (o.questions) o.questions = o.questions.slice(0, 4).map(label => list(avant.questions).find(q => q.label === label) || { label, long: true, need: true });
+      return { ...avant, ...o, emoji: o.emoji || null };
     });
   }
   if ('cpt' in v && new Set(v.cpt.map(c => c.channelId)).size !== v.cpt.length) throw fail(400, 'Deux compteurs utilisent le même salon.');
@@ -437,7 +462,8 @@ async function save(m, guild, v) {
   if ('wl' in v && m.antiraidKey) set(m.antiraidKey, { ...(m.store.peek(gid, m.antiraidKey) || {}), whitelist: v.wl });
   if (has(v, 'tk.')) {
     const d = m.ticketdata.get(gid);
-    assign(d.settings, v, 'tk.set', Object.keys(TK_SETTINGS));
+    assign(d.settings, v, 'tk.set', [...Object.keys(TK_SETTINGS), ...tkPlus(m)]);
+    for (const k of ['maxOpen', 'remindHours', 'closeHours']) if (k in d.settings) d.settings[k] = Number(d.settings[k]);
     assign(d.panel, v, 'tk.panel', ['channelId', 'type', 'claimMode', 'requiredRoles', 'forbiddenRoles']);
     if (options) d.options = options;
     m.ticketdata.save();

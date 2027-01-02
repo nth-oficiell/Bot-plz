@@ -1,8 +1,6 @@
 // Carte de profil en image : avatar, niveau, rang, pièces, invitations, couple.
-const { Readable } = require('stream');
-const P = require('pureimage');
 const store = require('./store');
-const { toile, has } = require('./toile');
+const { toile, photo, has } = require('./toile');
 const { AttachmentBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags } = require('discord.js');
 const { V2, ContainerBuilder } = require('./ui');
 
@@ -16,10 +14,7 @@ async function avatar(user) {
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
     if (!r.ok) return null;
-    const img = await P.decodePNGFromStream(Readable.from([Buffer.from(await r.arrayBuffer())]));
-    // Les parties transparentes prennent la couleur de la carte.
-    const d = img.data;
-    for (let k = 0; k < d.length; k += 4) if (d[k + 3] < 255) { const a = d[k + 3] / 255; [0x15, 0x12, 0x26].forEach((c, n) => { d[k + n] = c + (d[k + n] - c) * a; }); }
+    const img = await photo(Buffer.from(await r.arrayBuffer()), '#151226'); // les parties transparentes prennent la couleur de la carte
     if (photos.size >= 60) photos.delete(photos.keys().next().value);
     photos.set(url, img);
     return img;

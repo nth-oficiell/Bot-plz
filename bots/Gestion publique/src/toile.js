@@ -3,6 +3,7 @@
 // Les coordonnées sont données sur une image de w x h, agrandie ensuite par `S` pour rester nette au zoom.
 const path = require('path');
 const zlib = require('zlib');
+const { Readable } = require('stream');
 const { promisify } = require('util');
 const P = require('pureimage');
 
@@ -107,7 +108,17 @@ function sampler(img) {
   };
 }
 
-function toile(w, h) {
+// Le texte coupé avec « … » s'il dépasse `max`.
+function cut(s, size, weight, max) {
+  const str = String(s);
+  if (!max || measure(str, size, weight) <= max) return str;
+  const cs = [...str];
+  while (cs.length > 1 && measure(`${cs.join('').trimEnd()}…`, size, weight) > max) cs.pop();
+  return `${cs.join('').trimEnd()}…`;
+}
+
+// ---------- Le dessin lui-même ----------
+function peindre(w, h) {
   const W = Math.round(w * S), H = Math.round(h * S), d = new Uint8ClampedArray(W * H * 3);
   const put = (x, y, r, g, b, a) => {
     if (a <= 0 || x < 0 || y < 0 || x >= W || y >= H) return;
@@ -167,12 +178,7 @@ function toile(w, h) {
     }
   }
   function text(s, x, y, size, color, { w: weight = 600, align = 'left', max, alpha = 1 } = {}) {
-    let str = String(s);
-    if (max && measure(str, size, weight) > max) {
-      const cs = [...str];
-      while (cs.length > 1 && measure(`${cs.join('').trimEnd()}…`, size, weight) > max) cs.pop();
-      str = `${cs.join('').trimEnd()}…`;
-    }
+    const str = cut(s, size, weight, max);
     const width = measure(str, size, weight), f = font(weight), px = size * S, [cr, cg, cb] = rgb(color);
     const left = (align === 'right' ? x - width : align === 'center' ? x - width / 2 : x) * S, base = Math.round(y * S);
     f.forEachGlyph(str, left, 0, px, undefined, (g, gx) => {
@@ -200,7 +206,53 @@ function toile(w, h) {
       d[n] = r; d[n + 1] = g; d[n + 2] = b;
     }
   }
-  return { d, box, disc, line, area, text, backdrop, png: () => png(d, W, H) };
+  // `cliche` : une copie de ce qui est déjà dessiné ; `pose` la remet sur une autre image.
+  return { box, disc, line, area, text, backdrop, pose: data => d.set(data), cliche: async () => d.slice(), png: () => png(d, W, H) };
+}
+
+// ---------- Dessiner sans figer les bots ----------
+// Tous les bots tournent dans le même processus : une image dessinée là les fait tous attendre. Ici chaque trait est seulement noté,
+// puis l'image se fait dans un autre fil (utils/ouvriers.js). Sans lui, elle se dessine sur place, comme avant.
+const TRAITS = ['box', 'line', 'area', 'pose'];
+// Une photo est partagée avec l'autre fil au lieu d'être recopiée à chaque image.
+function partage(img) {
+  if (!img) return null;
+  if (!(img.data.buffer instanceof SharedArrayBuffer)) { const d = new Uint8ClampedArray(new SharedArrayBuffer(img.data.length)); d.set(img.data); img.data = d; }
+  return { width: img.width, height: img.height, data: img.data };
+}
+async function rejouer(w, h, traits, fin = 'png') {
+  const c = peindre(w, h);
+  for (const [nom, args] of traits) await c[nom](...args);
+  return c[fin]();
+}
+function toile(w, h) {
+  const ailleurs = globalThis.__glowOuvriers;
+  if (!ailleurs) return peindre(w, h);
+  let traits = [];
+  const faire = fin => ailleurs.dessin(__filename, w, h, traits, fin).catch(() => rejouer(w, h, traits, fin));
+  const c = {};
+  for (const nom of TRAITS) c[nom] = (...args) => { traits.push([nom, args]); };
+  c.disc = (x, y, r, color, img) => { traits.push(['disc', [x, y, r, color, partage(img)]]); };
+  c.text = (s, x, y, size, color, o = {}) => {
+    const str = cut(s, size, o.w || 600, o.max);
+    traits.push(['text', [str, x, y, size, color, { ...o, max: 0 }]]);
+    return measure(str, size, o.w || 600);
+  };
+  c.backdrop = async (color, halos, img, opacity) => { traits.push(['backdrop', [color, halos, partage(img), opacity]]); };
+  c.cliche = async () => { const data = await faire('cliche'); traits = [['pose', [data]]]; return data; };
+  c.png = () => faire('png');
+  return c;
+}
+
+// Lit une photo (PNG ou JPG), elle aussi dans un autre fil. Les parties transparentes prennent la couleur `under`.
+async function photo(buf, under) {
+  if (globalThis.__glowOuvriers) return globalThis.__glowOuvriers.photo(__filename, buf, under);
+  const flux = Readable.from([buf]), img = await (buf[0] === 0xff && buf[1] === 0xd8 ? P.decodeJPEGFromStream(flux) : P.decodePNGFromStream(flux)), d = img.data;
+  if (under) {
+    const [cr, cg, cb] = rgb(under);
+    for (let k = 0; k < d.length; k += 4) if (d[k + 3] < 255) { const a = d[k + 3] / 255; d[k] = cr + (d[k] - cr) * a; d[k + 1] = cg + (d[k + 1] - cg) * a; d[k + 2] = cb + (d[k + 2] - cb) * a; d[k + 3] = 255; }
+  }
+  return partage(img);
 }
 
 const CRC = Uint32Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -225,4 +277,4 @@ async function png(d, W, H) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', await deflate(raw, { level: 4 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
-module.exports = { toile, has, measure };
+module.exports = { toile, rejouer, photo, has, measure };

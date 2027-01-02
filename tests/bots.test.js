@@ -172,7 +172,8 @@ test('Stats : S?fond change le fond des images, réservé au staff, sans jamais 
     // Le fond est bien peint, et l'image reste un PNG à la bonne taille.
     const c = toile(1200, 636);
     assert.equal(await fond.paint(c, g, { w: 1200, h: 636, color: '#181818' }), true);
-    assert.ok(c.d[0] > 150 && c.d[1] < 40, 'rouge à 70 % sur du sombre');
+    const peint = await c.cliche();
+    assert.ok(peint[0] > 150 && peint[1] < 40, 'rouge à 70 % sur du sombre');
     assert.equal(sent.at(-1).files[0].attachment.readUInt32BE(20), 954);
     assert.match(await dit('S?fond #123456'), /#123456/);
     assert.match(await dit('S?fond bleu nuit'), /bleu nuit/);

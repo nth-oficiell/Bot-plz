@@ -1,6 +1,5 @@
 // Les photos des images : téléchargées une fois, gardées, avec les parties transparentes à la couleur du fond.
-const { Readable } = require('stream');
-const P = require('pureimage');
+const { photo } = require('./toile');
 
 const asking = new Map(); // demandes en cours : une seule à la fois par serveur ou par photo
 function once(key, job) {
@@ -24,10 +23,7 @@ async function download(url, ms, under) {
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(ms) });
     if (!r.ok) return null;
-    const img = await P.decodePNGFromStream(Readable.from([Buffer.from(await r.arrayBuffer())]));
-    const d = img.data, [cr, cg, cb] = [1, 3, 5].map(k => parseInt(under.slice(k, k + 2), 16));
-    for (let k = 0; k < d.length; k += 4) if (d[k + 3] < 255) { const a = d[k + 3] / 255; d[k] = cr + (d[k] - cr) * a; d[k + 1] = cg + (d[k + 1] - cg) * a; d[k + 2] = cb + (d[k + 2] - cb) * a; d[k + 3] = 255; }
-    return img;
+    return await photo(Buffer.from(await r.arrayBuffer()), under);
   } catch { return null; }
 }
 // Membres pas encore connus du bot, demandés en une fois ; deux secondes au plus, sinon l'image part sans eux.

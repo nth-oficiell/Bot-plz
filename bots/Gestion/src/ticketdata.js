@@ -8,6 +8,7 @@ const KEY = 'tickets';
 const SETTINGS = {
   autoclaim: false, closeOnLeave: false, claimButton: true, closeButton: true, transcriptDm: false,
   rating: false, allowLinks: true, allowSpam: true, autoDelete: false, placeholder: 'Fais un choix', defaultCategory: null,
+  manageMenu: true, dmReply: false, maxOpen: 1, remindHours: 0, closeHours: 24, replies: [],
 };
 const PANEL = {
   channelId: null, mode: 'auto', messageId: null, type: 'select', claimMode: 'off',
@@ -18,7 +19,7 @@ const newOption = () => ({
   category: null, emoji: '🎫', text: 'Ouvrir un ticket', description: '', color: 'grey', logChannel: null,
   mentionRoles: [], name: '⏰ · (memberName)',
   openMessage: 'Merci d’avoir contacté l’équipe.\nExplique ton problème, puis attends une réponse.',
-  accessRoles: [], motifs: [],
+  accessRoles: [], motifs: [], questions: [],
 });
 
 const COLORS = {
@@ -29,8 +30,8 @@ const COLORS = {
 };
 
 function get(guildId) {
-  const d = store.get(guildId, KEY, { settings: {}, panel: {}, options: [], tickets: {}, stars: {} });
-  for (const [k, v] of Object.entries(SETTINGS)) if (d.settings[k] === undefined) d.settings[k] = v;
+  const d = store.get(guildId, KEY, { settings: {}, panel: {}, options: [], tickets: {}, stars: {}, count: 0, history: [] });
+  for (const [k, v] of Object.entries(SETTINGS)) if (d.settings[k] === undefined) d.settings[k] = structuredClone(v);
   for (const [k, v] of Object.entries(PANEL)) if (d.panel[k] === undefined) d.panel[k] = structuredClone(v);
   return d;
 }
@@ -52,8 +53,8 @@ const validEmoji = (e) => isCustomEmoji(e) || RGI.test(e);
 // Renvoie l'emoji accepté par Discord (ajoute le sélecteur manquant, ex : ❤ -> ❤️) ou null
 const fixEmoji = (e) => [e, `${e}\uFE0F`].find(validEmoji) || null;
 
-const channelName = (tpl, member) =>
-  tpl.replace(/\(memberName\)/gi, member.user.username).replace(/\(memberId\)/gi, member.id).replace(/\(memberTag\)/gi, member.user.tag).slice(0, 100);
+const channelName = (tpl, member, n = 1) =>
+  tpl.replace(/\((num[ée]ro|number)\)/gi, String(n).padStart(4, '0')).replace(/\(memberName\)/gi, member.user.username).replace(/\(memberId\)/gi, member.id).replace(/\(memberTag\)/gi, member.user.tag).slice(0, 100);
 
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 

@@ -165,7 +165,7 @@ function prefixGroups() {
   };
   for (const [key, label] of Object.entries(labels)) add(label, all.filter(c => c.category === key).map(c => c.name));
   add('Autres', all.filter(c => !labels[c.category]).map(c => c.name));
-  const tickets = ['ticket', 'claim', 'unclaim', 'close', 'reopen', 'rename', 'transcript', 'stars', 'ticketadd', 'ticketremove', 'modmail', 'reply', 'closemail'];
+  const tickets = ['ticket', 'claim', 'unclaim', 'close', 'reopen', 'rename', 'transcript', 'stars', 'ticketadd', 'ticketremove', 'ticketlist', 'ticketstats', 'modmail', 'reply', 'closemail'];
   add('Gestion des tickets', tickets);
   add('Salons et rôles', [...salonsroles.COMMANDS, 'rolemenu', 'compteur']);
   add('Prison', ['prison', 'jail', 'unjail']);

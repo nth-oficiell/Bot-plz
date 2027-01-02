@@ -2,9 +2,7 @@
 // floutée et assombrie, sinon un fond sombre propre à chaque jeu.
 const fs = require('fs');
 const path = require('path');
-const { Readable } = require('stream');
-const P = require('pureimage');
-const { toile, hasNoto, measure } = require('./toile');
+const { toile, photo, hasNoto, measure } = require('./toile');
 const { once, picture } = require('./photos');
 const botconfig = require('./botconfig');
 
@@ -23,7 +21,7 @@ const imageFile = gid => path.join(botconfig.dataDir(), 'fonds', `${gid}.img`);
 async function decode(b) {
   const png = b[0] === 0x89 && b[1] === 0x50, jpg = b[0] === 0xff && b[1] === 0xd8;
   if ((!png && !jpg) || (png && b.length > 24 && b.readUInt32BE(16) * b.readUInt32BE(20) > MAX_PIXELS)) throw new Error('format');
-  const img = await (png ? P.decodePNGFromStream(Readable.from([b])) : P.decodeJPEGFromStream(Readable.from([b])));
+  const img = await photo(b);
   if (img.width * img.height > MAX_PIXELS) throw new Error('taille');
   return img;
 }
@@ -112,12 +110,12 @@ function decor(c, W_, H_) {
 const backs = new Map(); // « serveur jeu hauteur » -> { tag, data } : un fond ne se dessine qu'une fois
 async function back(c, guild, jeu, height) {
   const own = await source(guild).catch(() => null), key = `${guild.id} ${jeu} ${height}`, tag = own?.tag || 'dessin', kept = backs.get(key);
-  if (kept?.tag === tag) return c.d.set(kept.data);
+  if (kept?.tag === tag) return c.pose(kept.data);
   const l = LOOKS[jeu] || LOOKS.lettres;
   if (own) await c.backdrop(DARK, [], own.img, 0.5);
   else { await c.backdrop(l.color, l.halos); decor(c, W, height); }
   if (backs.size >= 8) backs.delete(backs.keys().next().value);
-  backs.set(key, { tag, data: c.d.slice() });
+  backs.set(key, { tag, data: await c.cliche() });
 }
 
 // Les caractères que la police ne connaît pas sont retirés.

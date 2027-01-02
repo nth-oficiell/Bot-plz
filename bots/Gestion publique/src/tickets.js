@@ -185,6 +185,10 @@ function renderSettings(guild, uid) {
         text: '**Catégorie des tickets**\n-# Pour les types qui n’ont pas la leur',
         rows: [channelPick(guild, id('defcat'), 'Catégorie des tickets', d.settings.defaultCategory, [ChannelType.GuildCategory])],
       },
+      {
+        text: '**Tickets ouverts en même temps**\n-# Par membre',
+        rows: [menu(id('maxopen'), 'Tickets ouverts en même temps', [1, 2, 3, 4, 5].map((n) => [n, n === 1 ? 'Un seul' : `${n} au maximum`]), d.settings.maxOpen)],
+      },
     ],
   });
 }
@@ -205,7 +209,7 @@ function renderOption(guild, uid, sess) {
     },
   ];
   const room = () => [
-    value('Nom du salon', clean(o.name, 90), 'oname', '(memberName) est remplacé par le pseudo'),
+    value('Nom du salon', clean(o.name, 90), 'oname', '(memberName) est remplacé par le pseudo, (numero) par le numéro du ticket'),
     {
       text: '**Où et pour qui**\n-# Dans l’ordre : la catégorie, les rôles qui ont accès, les rôles mentionnés à l’ouverture',
       rows: [
@@ -338,6 +342,7 @@ async function onInteraction(interaction) {
       case 'req': p.requiredRoles = v; return done();
       case 'forb': p.forbiddenRoles = v; return done();
       case 'defcat': d.settings.defaultCategory = v[0] || null; return done();
+      case 'maxopen': d.settings.maxOpen = Number(v[0]); return done();
       case 'opts': {
         const o = d.options.find((x) => x.id === v[0]);
         if (!o) return err('Ce type de ticket n’existe plus.');
