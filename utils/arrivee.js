@@ -34,11 +34,11 @@ const NEEDS = {
   Musique: MUSIC,
   'Musique V2': MUSIC,
   'OAuth2 Restore': ['CreateInstantInvite'],
-  Games: ['AttachFiles', 'ManageRoles'],
+  Games: ['AttachFiles', 'ManageRoles', 'ManageChannels'],
   Sanction: ['ManageRoles', 'ManageMessages', 'BanMembers', 'KickMembers', 'ManageGuild'],
   Shield: ['BanMembers', 'KickMembers', 'ModerateMembers', 'ManageRoles', 'ManageMessages', 'ManageChannels', 'ViewAuditLog', 'ManageWebhooks'],
   Stats: ['AttachFiles'],
-  Tribunal: ['ViewAuditLog', 'BanMembers', 'ModerateMembers', 'KickMembers', 'MoveMembers', 'MuteMembers', 'AttachFiles'],
+  Tribunal: ['ManageChannels', 'ManageRoles', 'ViewAuditLog', 'BanMembers', 'ModerateMembers', 'KickMembers', 'MoveMembers', 'MuteMembers', 'AttachFiles'],
   'Voice Master': ['ManageChannels', 'ManageRoles', 'MoveMembers', 'MuteMembers', 'Connect'],
 };
 const OWN = new Set(['Gestion', 'Gestion publique']);
@@ -53,6 +53,8 @@ function container(parts) {
   return { components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
 }
 
+// Ces bots s'installent tout seuls : salons, rôles et réglages.
+const SETUP = new Set(['Games', 'Tribunal']);
 // À l'arrivée sur un serveur : un message privé au propriétaire du bot, avec ce qui manque pour que tout marche.
 function welcome(client, sub, dir) {
   client.on('guildCreate', async guild => {
@@ -66,7 +68,7 @@ function welcome(client, sub, dir) {
       const help = client.commands?.has('help') ? '`/help`' : prefix ? `\`${prefix}help\`` : '';
       await user.send(container([
         `## ${sub.name || sub.product} est arrivé sur ${guild.name}`,
-        `${guild.memberCount} membre${s(guild.memberCount)}${help ? `. Les commandes sont dans ${help}` : ''}.`,
+        `${guild.memberCount} membre${s(guild.memberCount)}${help ? `. Les commandes sont dans ${help}` : ''}.${SETUP.has(sub.product) ? ` Pour tout installer d’un coup : \`${prefix}setupall\`.` : ''}`,
         missing.length ? `**Il me manque des permissions**\n${permLines(missing)}\n-# À cocher sur le serveur, dans Paramètres, Rôles, « ${guild.members.me.roles.botRole?.name || sub.name || 'le rôle du bot'} ».` : 'J’ai toutes les permissions qu’il me faut.',
         '-# Ce n’est pas toi qui l’as ajouté ? Désactive « Public Bot » dans le Developer Portal de Discord.',
       ]));

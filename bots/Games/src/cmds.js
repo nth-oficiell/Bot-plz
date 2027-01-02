@@ -5,6 +5,7 @@ const noms = require('./noms');
 const reglages = require('./reglages');
 const jeux = require('./jeux');
 const partie = require('./partie');
+const auto = require('./auto');
 const points = require('./points');
 const questions = require('./questions');
 const botconfig = require('./botconfig');
@@ -56,15 +57,11 @@ run.def('bonus', {
 function state(guild, client) {
   const g = reglages.get(guild.id), now = partie.horloge.now();
   const rooms = g.salons.map(cid => {
-    const channel = guild.channels.cache.get(cid);
-    if (!channel) return `<#${cid}> : salon supprimé`;
-    const p = partie.parties.get(cid), r = partie.rythme.get(cid), lack = partie.missing(channel), said = partie.soucis.get(cid);
-    const when = p ? 'partie en cours' : !g.on ? 'parties automatiques coupées' : lack.length ? `il me manque : ${lack.join(', ')}` : !r?.next || r.next <= now
-      ? (g.messages && !((r?.msgs || 0) >= g.messages) ? `en attente de messages (${r?.msgs || 0}/${g.messages})` : 'bientôt') : `prochaine partie ${kit.stamp(r.next, 'R')}`;
-    return `<#${cid}> : ${when}${said ? `\n-# ${said}` : ''}`;
+    const said = partie.soucis.get(cid);
+    return `<#${cid}> : ${auto.etat(guild, cid)}${said ? `\n-# ${said}` : ''}`;
   });
   const miss = [];
-  if (!g.salons.length) miss.push('Choisis au moins un salon pour les parties.');
+  if (!g.salons.length) miss.push(`Aucun salon pour les parties : ${cmd('setupall')} prépare tout.`);
   if (!jeux.enabled(g, questions.list(guild.id)).length) miss.push('Aucun jeu n’est activé, ou le serveur n’a pas encore de question.');
   if (partie.silent(g, now)) miss.push('Heures de silence : aucune partie automatique pour le moment.');
   if (partie.word(g) && !partie.hasPresence(client)) miss.push('Le bot ne voit pas les statuts : pas de bonus de statut. Active « Presence Intent » dans le portail développeur, puis redémarre le bot.');
@@ -76,12 +73,13 @@ function state(guild, client) {
   return kit.fiche({
     title: 'État des parties',
     parts: [rooms.join('\n') || '*Aucun salon*', miss.length ? `**À régler**\n${miss.join('\n')}` : 'Tout est prêt.'],
-    foot: `Réglages : ${cmd('config')}`,
+    foot: `Rythme des parties : ${cmd('auto')}. Tous les réglages : ${cmd('config')}`,
   });
 }
 run.def('games', { cat: 'Réglages', desc: 'Voir les salons et la prochaine partie', level: 'equipe', alias: ['etat'], hidden: true, run: ctx => ctx.say(state(ctx.guild, ctx.client)) });
 
 require('./ecran-questions');
+require('./setupall');
 require('./aide');
 
 run.def('config', { cat: 'Réglages', desc: 'Régler le bot sur ce serveur', level: 'gerant', alias: ['reglages'], hidden: true, run: ctx => ctx.say(reglages.home(ctx.guild, ctx.user.id, ctx.client)) });

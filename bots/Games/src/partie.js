@@ -9,10 +9,11 @@ const points = require('./points');
 const questions = require('./questions');
 const { right } = require('./reponses');
 const store = require('./store').open('parties.json');
+const lancees = require('./store').open('rythme.json'); // salon -> heure de la dernière partie, pour garder le rythme après un redémarrage
 
 const horloge = { now: () => Date.now() };
 const parties = new Map(); // salon -> { gid, cid, q, start, ready, hints }
-const rythme = new Map(); // salon -> { next, msgs, gens } : depuis la dernière partie
+const rythme = new Map(); // salon -> { next, msgs, gens } depuis la dernière partie, et vides : les parties de suite sans aucun message
 const soucis = new Map(); // salon -> ce qui a empêché la dernière partie
 
 const brut = fn => (globalThis.__glowBrut ? globalThis.__glowBrut(fn) : fn());
@@ -43,14 +44,18 @@ async function card(guild, q) {
 const pick = (guild, wanted) => jeux.draw(guild.id, reglages.get(guild.id), questions.list(guild.id), wanted);
 const wait = g => (g.min + Math.random() * Math.max(0, g.max - g.min)) * 60000;
 const pace = cid => {
-  if (!rythme.has(cid)) rythme.set(cid, { next: 0, msgs: 0, gens: new Set() });
+  if (!rythme.has(cid)) rythme.set(cid, { next: 0, msgs: 0, gens: new Set(), vides: 0 });
   return rythme.get(cid);
 };
+// L'attente se compte depuis le début de la dernière partie : « toutes les 30 minutes » tombe juste.
+const SOUFFLE = 15000;
+const suivante = (g, cid, now) => { const last = lancees.all()[cid]; return last ? Math.max(now + SOUFFLE, last + wait(g)) : now + wait(g); };
 // La partie est finie : le salon repart de zéro.
 function after(p, guild) {
   parties.delete(p.cid);
   delete store.all()[p.cid]; store.save();
-  rythme.set(p.cid, { next: horloge.now() + wait(reglages.get(guild.id)), msgs: 0, gens: new Set() });
+  const vides = p.vu ? 0 : (rythme.get(p.cid)?.vides || 0) + (p.ready ? 1 : 0);
+  rythme.set(p.cid, { next: suivante(reglages.get(guild.id), p.cid, horloge.now()), msgs: 0, gens: new Set(), vides });
 }
 // Lance une partie. Renvoie une phrase si ça n'a pas marché.
 async function start(channel, wanted) {
@@ -66,10 +71,12 @@ async function start(channel, wanted) {
     await send(channel, payload, q.perso || q.flag);
     Object.assign(p, { start: horloge.now(), ready: true });
     store.all()[p.cid] = p.gid; store.save();
+    lancees.all()[p.cid] = p.start; lancees.save();
     soucis.delete(p.cid);
     return null;
   } catch (e) {
     console.error('[games] partie', e.message);
+    lancees.all()[p.cid] = p.start; lancees.save(); // pas de nouvel essai chaque seconde
     after(p, guild);
     const why = globalThis.__glowWhy?.(e) || 'Je n’arrive pas à écrire dans ce salon : vérifie mes permissions (envoyer des messages et des fichiers).';
     soucis.set(p.cid, why);
@@ -103,9 +110,10 @@ async function answerFrom(message, client) {
   if (!guild || message.author?.bot || !cid) return false;
   const g = reglages.get(guild.id), p = parties.get(cid);
   if (!p) {
-    if (g.salons.includes(cid)) { const r = pace(cid); r.msgs++; r.gens.add(uid); }
+    if (g.salons.includes(cid)) { const r = pace(cid); r.msgs++; r.gens.add(uid); r.vides = 0; }
     return false;
   }
+  p.vu = true;
   if (!p.ready || !right(p.q, message.content, g.faute)) return false;
   // Tout est décidé avant la première attente : la première bonne réponse gagne, une seule fois.
   after(p, guild);
@@ -169,6 +177,8 @@ function silent(g, now) {
   const h = points.paris(now).hour;
   return from < to ? h >= from && h < to : h >= from || h < to;
 }
+// Personne n'a écrit pendant plusieurs parties de suite : le bot attend un message au lieu de jouer tout seul.
+const endormi = (g, r) => Boolean(g.pause && r?.vides >= g.pause);
 const alive = (g, r) => !g.messages || (r.msgs >= g.messages && r.gens.size >= Math.min(g.personnes, g.messages));
 const NEED = [[P.ViewChannel, 'voir le salon'], [P.SendMessages, 'envoyer des messages'], [P.AttachFiles, 'joindre des fichiers']];
 function missing(channel) {
@@ -201,13 +211,18 @@ async function tick(client) {
       const channel = guild.channels.cache.get(cid);
       if (!channel || parties.has(cid)) continue;
       const r = pace(cid);
-      if (!r.next) r.next = now + wait(g);
-      if (now < r.next || silent(g, now) || !alive(g, r)) continue;
+      if (!r.next) r.next = suivante(g, cid, now);
+      if (now < r.next || silent(g, now) || !alive(g, r) || endormi(g, r)) continue;
       if (missing(channel).length) { r.next = now + wait(g); continue; }
       jobs.push(start(channel));
     }
   }
   await Promise.all(jobs.map(j => j.catch(e => console.error('[games]', e.message))));
+}
+// L'heure de la prochaine partie, calculée tout de suite (pour la montrer après un réglage).
+function prevoir(guild) {
+  const g = reglages.get(guild.id), now = horloge.now();
+  if (g.on) for (const cid of g.salons) { const r = pace(cid); if (!r.next) r.next = suivante(g, cid, now); }
 }
 // Après un redémarrage : les parties coupées sont annulées proprement, puis le rythme reprend.
 async function resume(client) {
@@ -231,4 +246,4 @@ reglages.changed((guild, key) => {
   if (key === 'image') return image.keep(guild.id, reglages.get(guild.id).image).then(error => (error ? soucis.set(`image ${guild.id}`, error) : soucis.delete(`image ${guild.id}`)));
 });
 
-module.exports = { horloge, parties, rythme, soucis, start, stop, answer: answerFrom, tick, resume, boot, status, hasPresence, reward, giveable, missing, silent, word, text };
+module.exports = { horloge, parties, rythme, soucis, start, stop, answer: answerFrom, tick, resume, boot, status, hasPresence, reward, giveable, missing, silent, endormi, prevoir, word, text };

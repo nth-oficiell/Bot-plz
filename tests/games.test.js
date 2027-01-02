@@ -153,7 +153,7 @@ test('Games : le rythme, le salon mort et les heures de silence', async () => {
   await w.avance(61000);
   assert.match(w.dernier(), /Partie terminée/);
   w.reglages.set(w.guild, 'messages', 0);
-  await w.avance(4 * 60000);
+  await w.avance(3.5 * 60000);
   assert.equal(w.partie.parties.size, 0, 'trop tôt');
   w.reglages.set(w.guild, 'silenceDe', '13'); w.reglages.set(w.guild, 'silenceA', '15'); // 13 h à Paris = 12 h UTC
   await w.avance(2 * 60000);

@@ -6,14 +6,14 @@ Signalements en vocal, classement des agents, demandes de bannissement et fiches
 1. Sur le portail Discord, dans « Bot », activer **Server Members Intent** et **Message Content Intent**.
 2. Inviter le bot avec : voir les salons, envoyer des messages, joindre des fichiers, voir les anciens messages, **voir les logs du serveur**, **bannir**, expulser, exclure temporairement, déplacer et rendre muet les membres.
 3. Placer le rôle du bot **au-dessus** des rôles qu’il doit pouvoir sanctionner.
-4. Avec `/config` (ou sur le site) : rôles de l’équipe et des juges, salons des signalements, des demandes, des fiches et du classement, rôles à mentionner.
-5. `/tribunal` dit ce qui manque. `/panneau signalement` et `/panneau ban` posent les boutons.
+4. Lancer `/setupall` (il faut aussi « Gérer les salons » et « Gérer les rôles ») : il montre son plan, puis crée les salons, les rôles, les réglages et les panneaux. Ce qui existe déjà est repris, et tout s’annule pendant une heure.
+5. `/config` (ou le site) change chaque réglage, `/tribunal` dit ce qui manque.
 
 ## Commandes (`/` ou `T?`)
 - `signaler <membre> [raison] [preuve]`, `signalements`, `agents [période]`, `debloquer <membre>`
 - `demandeban <membre> <raison> [preuve]`, `fiche <numéro>`
 - `dossier <membre>`, `tribunal`, `panneau <signalement|ban>`
-- `config`, `noms` (renommer chaque commande), `help`
+- `setupall`, `config`, `noms` (renommer chaque commande), `help`
 
 ## Bon à savoir
 - Une fiche non justifiée à temps (une raison et une preuve) débannit le membre, sauf si c’est coupé dans les réglages.

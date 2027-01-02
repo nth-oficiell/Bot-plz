@@ -90,7 +90,7 @@ test('chaque réglage du site est bien lu par son bot', () => {
 });
 
 test('le socle de Tribunal et de Games est identique', () => {
-  for (const f of ['acces', 'aide', 'botconfig', 'kit', 'noms', 'photos', 'reglages', 'run', 'store', 'toile']) {
+  for (const f of ['acces', 'aide', 'botconfig', 'kit', 'noms', 'photos', 'reglages', 'run', 'setupall', 'store', 'toile']) {
     const [a, b] = ['Tribunal', 'Games'].map(bot => fs.readFileSync(path.join(ROOT, 'bots', bot, 'src', `${f}.js`)));
     assert.ok(a.equals(b), `src/${f}.js : à recopier entre Tribunal et Games`);
   }

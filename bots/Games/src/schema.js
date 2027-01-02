@@ -16,14 +16,14 @@ module.exports = [
     fields: [
       { key: 'on', label: 'Parties automatiques', type: 'bool', def: true },
       { key: 'salons', label: 'Salons', type: 'channels', need: true, max: 10, hint: 'Les parties arrivent dans ces salons.' },
-      num('min', 'Attente la plus courte', 5, 1, 720, 'min'),
-      num('max', 'Attente la plus longue', 10, 1, 720, 'min'),
+      num('min', 'Attente la plus courte', 5, 1, 1440, 'min', 'La même valeur dans les deux attentes : un rythme fixe.'),
+      num('max', 'Attente la plus longue', 10, 1, 1440, 'min', 'La même valeur dans les deux attentes : un rythme fixe.'),
       num('messages', 'Messages avant une partie', 5, 0, 500, '', 'Depuis la dernière partie. 0 : le salon peut être vide.'),
       num('personnes', 'Personnes différentes', 2, 1, 50, '', 'Qui ont écrit depuis la dernière partie.'),
+      num('pause', 'Pause après des parties sans message', 3, 0, 50, '', 'Le bot attend alors que quelqu’un écrive. 0 : jamais de pause.'),
       num('duree', 'Durée d’une partie', 60, 20, 600, 's'),
       { key: 'silenceDe', label: 'Silence à partir de', type: 'choice', def: 'non', ch: HOURS, hint: 'Heure de Paris.' },
       { key: 'silenceA', label: 'Silence jusqu’à', type: 'choice', def: 'non', ch: HOURS, hint: 'Heure de Paris.' },
-      { key: 'faute', label: 'Petite faute acceptée', type: 'bool', def: true, hint: 'Pour les réponses de 6 lettres et plus.' },
     ],
   },
   games('mots', 'Jeux de mots', 'Les jeux affichés en image.', ['lettres', 'phrase', 'envers', 'trous']),
@@ -37,7 +37,7 @@ module.exports = [
     ],
   },
   {
-    id: 'points', title: 'Points et bonus', desc: 'Les points d’une bonne réponse et les bonus.',
+    id: 'points', title: 'Réponses et points', desc: 'Les points d’une bonne réponse, les bonus et les petites fautes.',
     fields: [
       num('facile', 'Points d’un jeu facile', 1, 0, 100, 'pts'),
       num('moyen', 'Points d’un jeu moyen', 2, 0, 100, 'pts'),
@@ -45,6 +45,7 @@ module.exports = [
       text('mot', 'Mot du statut', '', 30, 'Avec « palais », il faut /palais dans son statut. Vide : pas de bonus.'),
       num('bonus', 'Bonus de statut', 1, 0, 100, 'pts'),
       num('vite', 'Bonus de rapidité sous', 0, 0, 600, 's', 'Un point de plus si la réponse arrive avant. 0 : coupé.'),
+      { key: 'faute', label: 'Petite faute acceptée', type: 'bool', def: true, hint: 'Pour les réponses de 6 lettres et plus.' },
     ],
   },
   {
