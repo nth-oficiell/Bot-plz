@@ -7,6 +7,8 @@ const path = require('path');
 const { ContainerBuilder, MessageFlags, PermissionFlagsBits, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require('discord.js');
 const { text, sep, v2, v2eph } = require('./ui');
 const { BLOCKED } = require('./botsettings');
+// Un bot caché de la vente : aucune ligne de commit qui le nomme n'est annoncée aux clients.
+const CACHE = /\btribunal\b/i;
 const { brut } = require('./decor');
 
 const FILE = path.join(__dirname, '..', 'data', 'maj.json');
@@ -113,6 +115,8 @@ function collect(commits) {
     if (back) { const x = titled(back[1]); if (x) for (const p of PARTS) out[p] = out[p].filter(y => !x[p].some(z => key(z) === key(y))); continue; }
     const own = written(message), e = own || titled(message);
     if (!e) continue;
+    for (const p of PARTS) e[p] = e[p].filter(x => !CACHE.test(x));
+    e.bots = e.bots.filter(b => !CACHE.test(b));
     add(out, e);
     if (!own) for (const k of PARTS.flatMap(p => e[p]).map(key)) { titles.delete(k); titles.add(k); }
   }
