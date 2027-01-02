@@ -88,3 +88,19 @@ test('chaque réglage du site est bien lu par son bot', () => {
   }
   assert.deepEqual(oublis, []);
 });
+
+test('le socle de Tribunal et de Games est identique', () => {
+  for (const f of ['acces', 'aide', 'botconfig', 'kit', 'noms', 'photos', 'reglages', 'run', 'store', 'toile']) {
+    const [a, b] = ['Tribunal', 'Games'].map(bot => fs.readFileSync(path.join(ROOT, 'bots', bot, 'src', `${f}.js`)));
+    assert.ok(a.equals(b), `src/${f}.js : à recopier entre Tribunal et Games`);
+  }
+});
+
+test('le moteur des giveaways est le même dans les quatre bots', () => {
+  for (const f of ['gwcore.js', 'gwpanel.js']) {
+    const ref = fs.readFileSync(path.join(ROOT, 'bots/Giveaway/src', f));
+    for (const bot of ['Gestion', 'Gestion publique', 'Gestion V4']) {
+      assert.ok(ref.equals(fs.readFileSync(path.join(ROOT, 'bots', bot, 'src', f))), `${bot}/src/${f} : à recopier`);
+    }
+  }
+});

@@ -11,6 +11,14 @@ const sections = (PREFIX) => [
     ['/historique', 'Dernières sanctions de Shield, et de quoi les annuler'],
     ['/config', 'Configuration Control Center'],
   ] },
+  { icon: 'protection', title: 'Protections du serveur', desc: 'Contre les nukes, les liens et les bots ajoutés', cmds: [
+    ['/secur', 'Panneau des protections, ou tout activer et désactiver'],
+    ['/antibot · /antiadmin · /antiban · /antidown', 'Bots ajoutés, droits admin, bans et rôles retirés'],
+    ['/antichannel · /antirole', 'Salons et rôles créés, supprimés ou modifiés'],
+    ['/antiupdate · /antiwebhook · /antieveryone', 'Réglages du serveur, webhooks et mentions'],
+    ['/antilink · /antiscam', 'Liens, invitations et arnaques'],
+    ['/punition · /server', 'Sanction appliquée, verrouillage du serveur'],
+  ] },
   { icon: 'blacklist', title: 'Blacklist', desc: 'Écarter durablement un compte du serveur', cmds: [
     ['/blacklist', 'Blacklister un membre, il est banni'],
     [`${PREFIX}unbl`, 'Retirer une blacklist que vous avez posée'],

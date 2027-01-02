@@ -65,7 +65,7 @@ module.exports = [
       if (gw.ended) return ctx.fail('Ce giveaway est déjà terminé.');
       const done = await giveaway.endGiveaway(ctx.client, gw);
       if (!done) return ctx.fail('Impossible de terminer ce giveaway pour le moment.');
-      return ctx.ok('Giveaway terminé', `**${gw.prize}** a été terminé.`);
+      return ctx.ok('Giveaway terminé', `**${gw.prize}** a été terminé.${gw.gone ? `\nSon ${gw.gone} avait été supprimé : l’organisateur est prévenu en message privé.` : ''}`);
     }
   },
   {

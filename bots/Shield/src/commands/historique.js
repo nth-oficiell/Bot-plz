@@ -1,11 +1,12 @@
 const { ActionRowBuilder, ButtonStyle, StringSelectMenuBuilder } = require('discord.js');
 const MODS = require('../settings/modules');
 const history = require('../utils/history');
+const { LABELS } = require('../settings/protections');
 const { box, text, sep, payload, ephemeral, errorPayload, btn, e, footer } = require('../utils/ui');
 
 const PER_PAGE = 10;
 const when = (ms) => `<t:${Math.floor(ms / 1000)}:R>`;
-const label = (x) => MODS[x.module]?.label || x.module;
+const label = (x) => MODS[x.module]?.label || LABELS[x.module] || x.module;
 
 function view(guild, memberId = null) {
   const all = history.list(guild.id).filter((x) => !memberId || x.uid === memberId).slice().reverse();
@@ -34,7 +35,7 @@ function log(entry, extra = null) {
   const c = box();
   text(c, `## Sanction · ${label(entry)}`);
   sep(c);
-  text(c, [`**Membre :** <@${entry.uid}> (${entry.uid})`, `**Module :** ${label(entry)}`, `**Détail :** ${entry.detail}`, `**Salon :** <#${entry.channel}>`, `**Sanction :** ${entry.result}`, extra].filter(Boolean).join('\n'));
+  text(c, [`**Membre :** <@${entry.uid}> (${entry.uid})`, `**Module :** ${label(entry)}`, `**Détail :** ${entry.detail}`, entry.channel && `**Salon :** <#${entry.channel}>`, `**Sanction :** ${entry.result}`, extra].filter(Boolean).join('\n'));
   if (history.canUndo(entry)) c.addActionRowComponents(new ActionRowBuilder().addComponents(btn(`hist:undo:${entry.id}`, 'Annuler la sanction', ButtonStyle.Secondary)));
   return payload(footer(c));
 }

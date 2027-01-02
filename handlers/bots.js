@@ -192,6 +192,8 @@ module.exports = {
     if (!s) return notFound(i);
     const m = S.maintenanceInfo();
     if (m) return i.reply(v2e([text('## Maintenance en cours'), sep(), text(m.message || 'Les renouvellements sont temporairement suspendus.')]));
+    // Menu resté affiché d'avant le retrait du produit.
+    if (runner.retired(s.product)) return i.update(v2(S.buildRenewDur(s)));
     const months = Number(i.values[0]);
     const sess = S.getS(i.user.id);
     sess.renew = { items: [{ product: s.product, months, qty: 1, renewSubId: s.id }] };

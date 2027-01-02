@@ -27,7 +27,7 @@ function buildMyBots(user, page = 0) {
   for (const s of subs.slice(page * per, page * per + per)) {
     parts.push(
       new SectionBuilder()
-        .addTextDisplayComponents(text(`**${s.id})** ${s.name ?? 'Non setup'} ${E.crown}${s.suspended ? ' *(suspendu)*' : ''} : <t:${ts(s.expiresAt)}:R>\n-# ${s.product}`))
+        .addTextDisplayComponents(text(`**${s.id})** ${s.name ?? 'Non setup'} ${E.crown}${s.suspended ? ' *(suspendu)*' : ''} : <t:${ts(s.expiresAt)}:R>\n-# ${s.product}${runner.retired(s.product) ? ` · ${runner.RETIRED}` : ''}`))
         .setButtonAccessory(new ButtonBuilder().setCustomId(`bot_manage:${s.id}`).setEmoji(E.gear).setStyle(ButtonStyle.Secondary))
     );
     parts.push(sep());
@@ -45,6 +45,7 @@ function buildMyBots(user, page = 0) {
 function buildManage(sub, note, foreign = false) {
   const st = sub.status || {};
   const running = runner.isRunning(sub.id);
+  const gone = runner.retired(sub.product);
   const activity = st.text ? `${TYPES[st.type] ?? 'Joue à'} ${st.text} (${PRESENCES[st.presence] ?? 'En ligne'})` : `Aucune (${PRESENCES[st.presence] ?? 'En ligne'})`;
 
   const invite = sub.appId
@@ -60,6 +61,7 @@ function buildManage(sub, note, foreign = false) {
     text(
       `- **Bot :** ${sub.name ?? 'Non setup'}\n` +
       `- **Statut :** ${running ? E.on : E.off}\n` +
+      (gone ? `- **${runner.RETIRED}** Ses données sont gardées.\n` : '') +
       (sub.suspended ? `- **Suspendu :** oui${sub.suspendedReason ? ` (${sub.suspendedReason})` : ''}\n` : '') +
       `- **Activité :** ${activity}\n` +
       `- **Type :** \`${slug(sub.product)}\`\n` +
@@ -68,20 +70,20 @@ function buildManage(sub, note, foreign = false) {
     note ? text(`*${note}*`) : null,
     sep(),
     row(
-      new ButtonBuilder().setCustomId(`bot_start:${id}`).setLabel('Démarrer').setEmoji('<:04DE993568E14B12B19BE7EDCA9FB00B:1586377830374318100>').setStyle(ButtonStyle.Success).setDisabled(!!sub.suspended),
-      new ButtonBuilder().setCustomId(`bot_restart:${id}`).setLabel('Redémarrer').setEmoji('<:CA420337FA5546CEA9CF53B9C6296E40:1586377826452508805>').setStyle(ButtonStyle.Secondary).setDisabled(!!sub.suspended),
+      new ButtonBuilder().setCustomId(`bot_start:${id}`).setLabel('Démarrer').setEmoji('<:04DE993568E14B12B19BE7EDCA9FB00B:1586377830374318100>').setStyle(ButtonStyle.Success).setDisabled(gone || !!sub.suspended),
+      new ButtonBuilder().setCustomId(`bot_restart:${id}`).setLabel('Redémarrer').setEmoji('<:CA420337FA5546CEA9CF53B9C6296E40:1586377826452508805>').setStyle(ButtonStyle.Secondary).setDisabled(gone || !!sub.suspended),
       new ButtonBuilder().setCustomId(`bot_stop:${id}`).setLabel('Arrêter').setEmoji('<:67C720AA7756423BAEBB68881DF61BE0:1586377828566433843>').setStyle(ButtonStyle.Danger),
     ),
     sep(),
     row(
       new ButtonBuilder().setCustomId(`bot_page:0:${sub.ownerId}`).setLabel('Retour').setEmoji(E.back).setStyle(ButtonStyle.Secondary),
       ...(foreign ? [] : [
-        new ButtonBuilder().setCustomId(`bot_renew:${id}`).setLabel('Renouveler').setEmoji(E.renew).setStyle(ButtonStyle.Secondary)
+        new ButtonBuilder().setCustomId(`bot_renew:${id}`).setLabel('Renouveler').setEmoji(E.renew).setStyle(ButtonStyle.Secondary).setDisabled(gone)
       ]),
     ),
     row(
       new ButtonBuilder().setCustomId(`bot_status:${id}`).setLabel('Changer le statut').setEmoji(E.status).setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId(`bot_token:${id}`).setLabel('Changer le token').setEmoji(E.token).setStyle(ButtonStyle.Secondary)
+      new ButtonBuilder().setCustomId(`bot_token:${id}`).setLabel('Changer le token').setEmoji(E.token).setStyle(ButtonStyle.Secondary).setDisabled(gone)
     )
   ].filter(Boolean);
 }

@@ -72,7 +72,10 @@ async function sync({ show, source, userId = null, onlyIfChanged = false }) {
     } catch {}
     return;
   }
-  const subs = data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended);
+  // Un produit retiré n'a plus de modèle à comparer : son bot est coupé et le reste du /sync continue.
+  const offered = data.subs.filter(s => !runner.retired(s.product));
+  for (const s of data.subs) if (!offered.includes(s)) runner.stop(s.id);
+  const subs = offered.filter(s => s.token && !s.expired && !s.disabled && !s.suspended);
   const changed = [];
   const idleStarts = [];
   let kept = 0;
@@ -138,7 +141,7 @@ async function sync({ show, source, userId = null, onlyIfChanged = false }) {
     }));
   }
   // Les bots arrêtés ou suspendus reçoivent aussi le nouveau code, sans démarrer : sinon ils repartiraient avec l'ancien.
-  for (const s of data.subs.filter(x => !x.expired && !subs.includes(x) && !runner.isRunning(x.id))) {
+  for (const s of offered.filter(x => !x.expired && !subs.includes(x) && !runner.isRunning(x.id))) {
     try {
       const d = runner.sourceDiff(s, known);
       if (!d.missing && d.added.length + d.removed.length + d.changed.length) runner.refreshSource(s);

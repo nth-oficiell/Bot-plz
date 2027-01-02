@@ -5,7 +5,7 @@
 const db = require('./db');
 const { sendLog } = require('./punish');
 
-const DEFAULTS = { enabled: false, minAgeDays: 0, massCount: 10, massSeconds: 10, action: 'kick', raidMinutes: 5 };
+const DEFAULTS = { enabled: false, vague: true, minAgeDays: 0, massCount: 10, massSeconds: 10, action: 'kick', raidMinutes: 5 };
 const LIMITS = { minAgeDays: [0, 365], massCount: [3, 100], massSeconds: [2, 300], raidMinutes: [1, 60] };
 const ACTIONS = ['kick', 'ban'];
 
@@ -18,6 +18,7 @@ function config(guildId) {
   for (const [k, [lo, hi]] of Object.entries(LIMITS)) c[k] = Math.min(Math.max(Math.round(Number(c[k]) || 0), lo), hi);
   if (!ACTIONS.includes(c.action)) c.action = 'kick';
   c.enabled = Boolean(c.enabled);
+  c.vague = Boolean(c.vague);
   return c;
 }
 
@@ -27,6 +28,12 @@ function setConfig(guildId, patch) {
   g.joinguard = config(guildId);
   db.save();
   return g.joinguard;
+}
+
+// Donner un âge minimum le fait appliquer tout de suite, sans allumer pour autant la détection des vagues.
+function setAge(guildId, days) {
+  const on = config(guildId).enabled;
+  return setConfig(guildId, { minAgeDays: days, ...(days && !on ? { enabled: true, vague: false } : {}) });
 }
 
 const raidActive = guildId => (raidUntil.get(guildId) || 0) > Date.now();
@@ -46,14 +53,14 @@ async function onJoin(member) {
   const cfg = config(gid);
   if (!cfg.enabled) return;
   const g = db.guild(gid);
-  if ((g.whitelist[member.id] || []).includes('all')) return;
+  if (require('./protections').isTrusted(member.guild, member.id)) return;
   const now = Date.now();
 
   // Vague d'arrivées
-  const list = (recent.get(gid) || []).filter(x => now - x.at <= cfg.massSeconds * 1000);
+  const list = cfg.vague ? (recent.get(gid) || []).filter(x => now - x.at <= cfg.massSeconds * 1000) : [];
   list.push({ id: member.id, at: now });
   recent.set(gid, list);
-  if (!raidActive(gid) && list.length >= cfg.massCount) {
+  if (cfg.vague && !raidActive(gid) && list.length >= cfg.massCount) {
     raidUntil.set(gid, now + cfg.raidMinutes * 60000);
     let n = 0;
     for (const x of list) {
@@ -67,12 +74,15 @@ async function onJoin(member) {
     }).catch(() => {});
     return;
   }
-  if (raidActive(gid)) { await act(member, cfg, 'raid en cours'); return; }
+  if (cfg.vague && raidActive(gid)) { await act(member, cfg, 'raid en cours'); return; }
 
   // Compte trop récent
   if (cfg.minAgeDays > 0) {
     const ageDays = (now - (member.user.createdTimestamp || now)) / 86400000;
-    if (ageDays < cfg.minAgeDays && await act(member, cfg, `compte créé il y a moins de ${cfg.minAgeDays} jour(s)`)) {
+    if (ageDays < cfg.minAgeDays) {
+      // Le message privé part avant : une fois expulsé, le membre ne peut plus le recevoir.
+      await member.send?.({ content: `Ton compte Discord est trop récent pour rejoindre **${member.guild.name}** : il faut ${cfg.minAgeDays} jours. Reviens plus tard.` }).catch(() => {});
+      if (!await act(member, cfg, `compte créé il y a moins de ${cfg.minAgeDays} jour(s)`)) return;
       await sendLog(member.guild, {
         title: 'Compte trop récent',
         lines: [`<@${member.id}> (\`${member.user.tag}\`)`, `Compte créé <t:${Math.floor(member.user.createdTimestamp / 1000)}:R>.`, `Sanction : **${cfg.action === 'ban' ? 'Ban' : 'Kick'}**`],
@@ -82,4 +92,4 @@ async function onJoin(member) {
   }
 }
 
-module.exports = { DEFAULTS, LIMITS, ACTIONS, config, setConfig, onJoin, raidActive };
+module.exports = { DEFAULTS, LIMITS, ACTIONS, config, setConfig, setAge, onJoin, raidActive };

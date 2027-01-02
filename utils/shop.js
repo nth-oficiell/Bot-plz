@@ -41,8 +41,8 @@ const getS = id => {
   return sessions.get(id);
 };
 
-// Bots retires de la vente (/buybot et /add bot) : ils restent disponibles pour le renouvellement.
-const HIDDEN_PRODUCTS = ['Event', 'Ghost backup JS', 'Gestion V4', 'Gestion publique', 'OAuth2 Restore', 'Everyone', 'Dmall'];
+// Bots cachés de /buybots : ils restent disponibles dans /add bot et pour le renouvellement.
+const HIDDEN_PRODUCTS = ['Event', 'Ghost backup JS', 'Gestion V4', 'Gestion publique', 'OAuth2 Restore', 'Everyone', 'Dmall', 'Tribunal'];
 const isHiddenProduct = name => HIDDEN_PRODUCTS.includes(name);
 
 const readProducts = includeHidden => {
@@ -288,10 +288,11 @@ function buildRenewPick(userId) {
 function buildRenewDur(sub, back = 'renew_back') {
   refreshConfig();
   // Seulement les durées qui ont un prix : sinon un renouvellement se proposait à 0 €.
-  const sold = config.durations.filter(d => price(sub.product, d.months) > 0);
+  const gone = runner.retired(sub.product);
+  const sold = gone ? [] : config.durations.filter(d => price(sub.product, d.months) > 0);
   if (!sold.length) return [
     text(`## Renouveler le bot n°${sub.id}`), sep(),
-    text(`**${sub.product}** n'a pas de prix de renouvellement pour le moment. Ouvre un ticket avec \`/ticket\` et on s'en occupe.`), sep(),
+    text(gone ? `**${sub.product}** : ${runner.RETIRED}` : `**${sub.product}** n'a pas de prix de renouvellement pour le moment. Ouvre un ticket avec \`/ticket\` et on s'en occupe.`), sep(),
     row(new ButtonBuilder().setCustomId(back).setEmoji(E.back).setStyle(ButtonStyle.Secondary))
   ];
   const select = new StringSelectMenuBuilder()

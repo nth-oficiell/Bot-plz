@@ -34,11 +34,11 @@ const NEEDS = {
   Musique: MUSIC,
   'Musique V2': MUSIC,
   'OAuth2 Restore': ['CreateInstantInvite'],
-  Rank: ['ManageRoles'],
   Games: ['AttachFiles', 'ManageRoles'],
   Sanction: ['ManageRoles', 'ManageMessages', 'BanMembers', 'KickMembers', 'ManageGuild'],
   Shield: ['BanMembers', 'KickMembers', 'ModerateMembers', 'ManageRoles', 'ManageMessages', 'ManageChannels', 'ViewAuditLog', 'ManageWebhooks'],
   Stats: ['AttachFiles'],
+  Tribunal: ['ViewAuditLog', 'BanMembers', 'ModerateMembers', 'KickMembers', 'MoveMembers', 'MuteMembers', 'AttachFiles'],
   'Voice Master': ['ManageChannels', 'ManageRoles', 'MoveMembers', 'MuteMembers', 'Connect'],
 };
 const OWN = new Set(['Gestion', 'Gestion publique']);

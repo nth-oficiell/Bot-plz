@@ -11,17 +11,17 @@ const botowners = require('./botowners');
 const guildconf = require('./guildconf');
 
 // Les bots réglables. Ghost et OAuth2 restent à part : une erreur de permission y coûterait un serveur entier.
-const TARGETS = new Set(['Sanction', 'Blacklist', 'Shield', 'Giveaway', 'Coin', 'Stats', 'Voice Master', 'Musique', 'Musique V2', 'Rank', 'Games']);
+const TARGETS = new Set(['Sanction', 'Blacklist', 'Shield', 'Giveaway', 'Coin', 'Stats', 'Voice Master', 'Musique', 'Musique V2', 'Tribunal', 'Games']);
 // Donner ou retirer des droits dans le bot lui-même reste réservé à ses owners.
 const NEVER = {
+  Games: ['config', 'noms', 'questions', 'paliers', 'donnerpoints', 'retirerpoints', 'zero'],
+  Tribunal: ['config', 'noms', 'tribunal', 'panneau', 'debloquer'],
   Sanction: ['setperm', 'setgest', 'setmute', 'setchefgestion'],
   Shield: ['permission', 'owners', 'systeme'],
   Coin: ['prefix', 'botconfig', 'container', 'owner', 'unowner', 'owners', 'clearowners', 'resetcoins', 'setperm', 'delperm', 'setmanager', 'serverlist'],
-  Rank: ['setup', 'config', 'categorie', 'role', 'rang', 'acces', 'gerant', 'affiche'],
-  Games: ['config', 'noms', 'questions', 'paliers', 'donnerpoints', 'retirerpoints', 'zero'],
 };
 // Celles-ci font monter quelqu'un en grade ou touchent à tout : elles se règlent une par une, jamais avec « toutes ».
-const ALONE = { Sanction: ['rank', 'gestion'], Blacklist: ['unblacklistall', 'unbanall'], Coin: ['reset'], Rank: ['rank', 'rankup', 'derank', 'unrank'] };
+const ALONE = { Shield: ['secur', 'antibot', 'antiadmin', 'antiban', 'antidown', 'antieveryone', 'antiupdate', 'antiwebhook', 'antichannel', 'antirole', 'antilink', 'antiscam', 'punition', 'server'], Sanction: ['rank', 'gestion'], Blacklist: ['unblacklistall', 'unbanall'], Coin: ['reset'] };
 const isGestion = product => /^Gestion/.test(product || '');
 const TOP = { 12: 'Gestions', 13: 'Perm Admin' }; // comme GESTION_LEVEL et ADMIN_LEVEL dans src/permissions.js de Gestion
 const levelName = n => (n === 0 ? 'Public' : TOP[n] || `Perm ${n}`);
@@ -29,6 +29,7 @@ const levelName = n => (n === 0 ? 'Public' : TOP[n] || `Perm ${n}`);
 const live = new Map(); // n° de l'abonnement -> { client, sub, dir }
 const attach = (client, sub, dir) => { live.set(sub.id, { client, sub, dir }); };
 const forget = id => { live.delete(id); };
+const all = () => [...live.values()]; // les bots en marche (utils/secur.js)
 const on = (b, gid) => b.client.isReady?.() && b.client.guilds.cache.has(gid);
 const owns = (b, userId) => botowners.isOwner(b.sub, b.dir, userId);
 
@@ -242,4 +243,4 @@ function onInteraction(i) {
 globalThis.__glowPermBots = { change, reset, lines, home, onInteraction };
 globalThis.__glowGranted = () => running.getStore() || null;
 
-module.exports = { attach, forget, check, refusal, run, find, around, change, reset, lines, home, onInteraction, TARGETS, NEVER };
+module.exports = { live: all, attach, forget, check, refusal, run, find, around, change, reset, lines, home, onInteraction, TARGETS, NEVER };

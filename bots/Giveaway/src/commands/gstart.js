@@ -35,18 +35,13 @@ module.exports = {
         try {
             await message.delete().catch(() => {});
             const gw = await giveaway.create(client, message.guild, message.author, {
+                ...giveaway.draftOptions(s),
                 channel: message.channel,
                 prize,
                 durationMs,
                 winnersCount: winners,
-                mode: s.mode === "button" ? "button" : "reaction",
                 roleId,
-                minAgeDays: s.minAgeDays || 0,
-                boostersOnly: !!s.boostersOnly,
-                bonus: s.bonus,
-                title: s.title || null,
-                description: s.description || null,
-                emoji: s.reaction || undefined,
+                image: null,
                 showHost: true,
                 hostId: message.author.id,
             });

@@ -6,7 +6,6 @@ module.exports = {
       try { return await fn(); } catch (e) { console.error(`[${label}]`, e); return false; }
     };
     if (await safe('blacklist', () => require('../src/owner').enforceBlacklist(member))) return;
-    if (await safe('antiraid', () => require('../src/antiraid').onJoin(member))) return;
     // En premier : le message de bienvenue ne doit pas attendre les autres modules (invitations, rôles...)
     await safe('joinsettings', () => require('../src/joinsettings').onJoin(member));
     await safe('invites', () => require('../src/invites').onJoin(member));

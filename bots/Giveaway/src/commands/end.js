@@ -8,6 +8,12 @@ function errorMessage(err, id) {
     return t || "Une erreur est survenue.";
 }
 
+// Dit ce qui aurait surpris : il était en pause, ou son message n’existait plus.
+function ended(gw, id, paused) {
+    const notes = [paused && 'Il était en pause.', gw.gone && `Son ${gw.gone} avait été supprimé : les gagnants sont dans la liste du site et l’organisateur est prévenu en message privé.`];
+    return success('Giveaway terminé', [`Giveaway \`${id}\` terminé.`, ...notes.filter(Boolean)].join('\n'));
+}
+
 module.exports = {
     name: "end",
     description: "Terminer un giveaway",
@@ -22,8 +28,9 @@ module.exports = {
         const gw = giveaway.find(id, message.guild?.id);
         if (!gw) return message.channel.send(error(errorMessage(new Error("Giveaway introuvable."), id)));
         try {
+            const paused = gw.paused;
             await giveaway.endGiveaway(client, gw);
-            return message.channel.send(success('Giveaway terminé', `Giveaway \`${id}\` terminé.`));
+            return message.channel.send(ended(gw, id, paused));
         } catch (err) {
             return message.channel.send(error(errorMessage(err, id)));
         }
@@ -34,8 +41,9 @@ module.exports = {
         const gw = giveaway.find(id, interaction.guildId);
         if (!gw) return interaction.editReply(error(errorMessage(new Error("Giveaway introuvable."), id)));
         try {
+            const paused = gw.paused;
             await giveaway.endGiveaway(client, gw);
-            return interaction.editReply(success('Giveaway terminé', `Giveaway terminé avec l'ID \`${id}\`.`));
+            return interaction.editReply(ended(gw, id, paused));
         } catch (err) {
             return interaction.editReply(error(errorMessage(err, id)));
         }
