@@ -15,6 +15,7 @@ function load(dir) {
     store: opt(dir, 'store'),
     tickets: opt(dir, 'tickets'),
     ticketdata: opt(dir, 'ticketdata'),
+    iaping: opt(dir, 'iaping'),
     tempvoice: opt(dir, 'tempvoice'),
     soutien: opt(dir, 'soutien'),
     compteur: opt(dir, 'compteur'),
@@ -151,6 +152,12 @@ function sections(m, guild) {
     id: 'ghostping', group: 'Membres', title: 'Ghostping à l’arrivée',
     desc: 'Mentionne chaque nouveau membre dans ces salons, puis efface la mention.',
     fields: [{ key: 'gp.channels', label: 'Salons', type: 'channels', value: list(m.store.peek(gid, 'ghostping')?.channels) }],
+  });
+
+  if (m.iaping) out.push({
+    id: 'iaping', group: 'Membres', title: 'Réponses de l’IA',
+    desc: 'Le bot répond avec l’IA quand on le mentionne. Le message écrit au bot, le pseudo et le nom du serveur partent à l’IA, rien d’autre.',
+    fields: [{ key: 'iaping.on', label: 'Répondre quand on mentionne le bot', type: 'bool', value: m.iaping.actif(gid) }],
   });
 
   if (m.ticketdata && m.tickets) {
@@ -460,6 +467,7 @@ async function save(m, guild, v) {
     set('tempvoice', s);
   }
   if ('wl' in v && m.antiraidKey) set(m.antiraidKey, { ...(m.store.peek(gid, m.antiraidKey) || {}), whitelist: v.wl });
+  if ('iaping.on' in v) set('iaping', { on: Boolean(v['iaping.on']) });
   if (has(v, 'tk.')) {
     const d = m.ticketdata.get(gid);
     assign(d.settings, v, 'tk.set', [...Object.keys(TK_SETTINGS), ...tkPlus(m)]);

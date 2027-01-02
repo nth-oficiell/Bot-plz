@@ -10,12 +10,12 @@ const HOW = [
   'N’envoie jamais ta clé dans un salon.',
 ].join('\n');
 
-// L'IA qui aide +setupall à reconnaître les salons : dit si elle répond.
+// L'IA des bots Gestion (réponses aux mentions, +setupall) : dit si elle répond.
 module.exports = {
-  data: new SlashCommandBuilder().setName('ia').setDescription('Vérifier l’IA qui analyse les serveurs (owners)'),
+  data: new SlashCommandBuilder().setName('ia').setDescription('Vérifier l’IA des bots Gestion (owners)'),
   execute: async i => {
     if (!config.ownerIds.includes(i.user.id)) return i.reply(v2eph([text('Cette commande est réservée aux owners.')]));
-    if (!ia.ready()) return i.reply(v2eph([text('## IA'), sep(), text('Aucune IA n’est réglée. `+setupall` marche quand même, en reconnaissant les salons par leurs noms.'), sep(), text(HOW)]));
+    if (!ia.ready()) return i.reply(v2eph([text('## IA'), sep(), text('Aucune IA n’est réglée. `+setupall` marche quand même, en reconnaissant les salons par leurs noms. Un bot Gestion mentionné donne seulement son préfixe.'), sep(), text(HOW)]));
     await i.deferReply({ ephemeral: true });
     let body;
     try { const r = await ia.test(); body = `Elle répond bien.\n**Service :** ${r.host}\n**Modèle :** ${r.model}\n**Temps :** ${(r.ms / 1000).toFixed(1).replace('.', ',')} s`; } catch (e) {

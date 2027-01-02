@@ -8,7 +8,7 @@ appli Windows en Rust. Règles du projet : `.specify/memory/constitution.md` (à
 - `utils/runner.js` : charge chaque bot ; `utils/guildconf.js` : modules par serveur ;
   `utils/slash.js` : envoi des commandes slash ; `utils/relance.js` : redémarrage après `/sync` ;
   `utils/botowners.js` : owners de tous les bots ; `utils/oo.js` : `+oo` des bots Gestion (les owners du manager voient tous les salons) ; `utils/arrivee.js` : MP au propriétaire à l'arrivée sur un
-  serveur ; `utils/explain.js` : erreurs en clair (`globalThis.__glowWhy` dans les bots) ; `utils/ia.js` : IA facultative (`globalThis.__glowAI`) ; `utils/webpanel.js` + `web/` : panel web ;
+  serveur ; `utils/explain.js` : erreurs en clair (`globalThis.__glowWhy` dans les bots) ; `utils/ia.js` : IA facultative (`globalThis.__glowAI` ; +setupall, et réponses quand on mentionne un bot Gestion : `src/iaping.js`) ; `utils/webpanel.js` + `web/` : panel web ;
   `utils/decor.js` + `utils/icones.json` : emojis perso ajoutés à chaque message envoyé (règles texte -> icône ; `docs/containers.md`, partie 7) ;
   `utils/style.js` : style commun de tous les messages, appliqué à l'envoi (boutons gris, pas de titre « Erreur », aide sur une ligne ; règles : `docs/containers.md`, partie 8) ;
   `utils/reponse.js` : réponses aux clics et aux slash en un seul envoi quand c'est prêt en moins de 300 ms ; `utils/vitesse.js` : connexions gardées prêtes, membres chargés d'avance ;
