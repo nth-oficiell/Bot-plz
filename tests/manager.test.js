@@ -77,10 +77,10 @@ test('chaque mise à jour est annoncée aux clients, dans le format de Mélanie,
   poser({ content: '# `UPDATE: 1.0.9` |' });
   try {
     Date.now = () => vrai() + 4 * 3600e3;
-    sha = pousse('Rank : nouvelle commande', 'Revert "Rank : nouvelle commande"', `Stats, Rank : deux choses\n\nAjouts :\n- Stats : S?fond avec le token ghp_${'a'.repeat(30)}\n- Stats : S?fond change le fond\n- Rank : /setup règle tout${signe}`);
+    sha = pousse('Shield : nouvelle commande', 'Revert "Shield : nouvelle commande"', `Stats, Shield : deux choses\n\nAjouts :\n- Stats : S?fond avec le token ghp_${'a'.repeat(30)}\n- Stats : S?fond change le fond\n- Shield : /setup règle tout${signe}`);
     assert.match((await maj.announce(sha)).text, /UPDATE 1\.1\.0 postée/);
   } finally { Date.now = vrai; }
-  assert.match(texte(envois[1]), /UPDATE: 1\.1\.0[\s\S]*`S\?fond` change le fond\n> \*\*Rank\*\* : `\/setup` règle tout[\s\S]*Sur Stats et Rank$/);
+  assert.match(texte(envois[1]), /UPDATE: 1\.1\.0[\s\S]*`S\?fond` change le fond\n> \*\*Shield\*\* : `\/setup` règle tout[\s\S]*Sur Stats et Shield$/);
   assert.doesNotMatch(texte(envois[1]), /ghp_|nouvelle commande/);
   // GitHub ou Discord en panne : rien n'est perdu, l'annonce part la fois d'après.
   sha = pousse('Gestion : +essaiperdu arrive');
@@ -105,9 +105,9 @@ test('/maj : un owner écrit ou modifie une annonce à la main', async () => {
   await maj.command(i('1', true)); assert.match(vus.pop(), /Aucune annonce à modifier/);
   await maj.command(i('1')); assert.equal(vus.pop().components.length, 4);
   await maj.submit(i('1', null, {}), 'new'); assert.match(vus.pop(), /au moins une ligne/);
-  await maj.submit(i('1', null, { fixs: 'bug avec l’xp\n\n- Gestion : autre bug', bots: 'gestion, rank' }), 'new');
+  await maj.submit(i('1', null, { fixs: 'bug avec l’xp\n\n- Gestion : autre bug', bots: 'gestion, shield' }), 'new');
   assert.match(vus.pop(), /UPDATE 1\.0\.4 postée[\s\S]*Mentionner @everyone/, 'sans la permission, le rôle n’est pas prévenu : on le dit');
-  assert.match(fait[0][1], /> bug avec l’xp\n> \*\*Gestion\*\* : autre bug[\s\S]*Sur Gestion et Rank$/);
+  assert.match(fait[0][1], /> bug avec l’xp\n> \*\*Gestion\*\* : autre bug[\s\S]*Sur Gestion et Shield$/);
   await maj.command(i('1', true));
   assert.match(JSON.stringify(vus.pop()), /Modifier l’annonce 1\.0\.4.*bug avec l’xp/);
   await maj.submit(i('1', null, { ajouts: 'Tout est en container' }), 'edit');
@@ -628,12 +628,12 @@ test('emojis perso : jamais trop long, et un message refusé repart sans ses ic�
 });
 
 test('emojis perso : chaque bot n’ajoute que ceux qui lui manquent, et l’interrupteur coupe tout', async () => {
-  const s = await decore('Rank', { own: ['glow_ok', 'glow_erreur', 'autre'] });
+  const s = await decore('Giveaway', { own: ['glow_ok', 'glow_erreur', 'autre'] });
   assert.ok(s.crees.length > 30 && s.crees.includes('glow_rang'));
   assert.equal(new Set(s.crees).size, s.crees.length, 'aucun en double');
   assert.ok(!s.crees.includes('glow_ok') && !s.crees.includes('glow_erreur'));
   const message = [bloc(ecrit('## Salon de logs'))];
-  const coupe = await decore('Rank', { config: { decor: false } });
+  const coupe = await decore('Giveaway', { config: { decor: false } });
   assert.deepEqual([await coupe.envoie(message), coupe.crees], [message, []]);
   for (const produit of ['Raid', 'Dmall', 'Everyone', 'Boost']) {
     const b = await decore(produit);
@@ -724,39 +724,6 @@ test('l’IA du manager parle à une API compatible OpenAI et ne montre jamais s
   const [code, bon] = await site('1', 'POST', '/api/manager/ia'); assert.equal(code, 200); assert.match(bon.message, /répond bien : mon-modele/);
   etat = 401; assert.deepEqual(await site('1', 'POST', '/api/manager/ia'), [502, { error: 'L’IA refuse la clé.' }]);
   regle({}); assert.equal((await site('1', 'POST', '/api/manager/ia'))[0], 400);
-});
-
-test('Rank : les catégories se règlent aussi sur le site, sans perdre l’ordre ni les limites', async () => {
-  const dir = copieManager(), guild = serveur(), bot = copieBot('Rank', {}, dir), sub = { id: 1, product: 'Rank', name: 'Rank', ownerId: '1' };
-  const id = k => `3000000000000000${k}`, role = (k, name, position, managed = false) => { guild.roles.cache.set(id(k), { id: id(k), name, position, rawPosition: position, managed, hexColor: '#000000' }); return id(k); };
-  const a = role(31, 'Helper', 1), b = role(32, 'Modérateur', 2), c = role(33, 'Chef', 3), bots = role(34, 'Un bot', 1, true), haut = '300000000000000022';
-  const runner = require(path.join(dir, 'utils/runner.js')), reglages = require(path.join(dir, 'utils/botsettings.js')), store = require(path.join(bot, 'src/store.js')), set = require(path.join(bot, 'src/reglages.js'));
-  runner.dirOf = () => bot;
-  runner.get = () => ({ user: { username: 'Rank' }, guilds: { cache: new Collection([[guild.id, guild]]) } });
-  const save = values => reglages.applyGuildSettings(sub, runner, guild.id, { values });
-  const g = store.get(guild.id), vide = { desc: '', roles: [], acc: [], users: [], base: [], keep: false, one: false };
-  await save({ 'rk.cats': [{ ...vide, name: 'Modération', roles: [c, a], acc: [b] }, { ...vide, name: 'Animation' }], 'rk.reason': true, 'rk.managersUsers': ['400000000000000001'] });
-  assert.deepEqual([g.cats.map(x => x.name), g.cats[0].roles, g.reason, g.managers], [['Modération', 'Animation'], [a, c], true, ['400000000000000001']]);
-  // Un ordre et une limite choisis sur Discord restent après un enregistrement sur le site.
-  set.moveRole(g.cats[0], c, 0); set.grant(guild, g.cats[0], b, c);
-  const lu = () => reglages.getGuildSettings(sub, runner, guild.id).sections.find(s => s.id === 'rankcats').fields[0].value;
-  const [m, n] = lu();
-  await save({ 'rk.cats': [{ ...n, name: 'Modération' }, { ...m, name: 'Animation', roles: [...m.roles, b], one: true }] });
-  assert.deepEqual([g.cats.map(x => x.name), g.cats[1].roles, g.cats[1].acc, lu().map(x => x.one)], [['Modération', 'Animation'], [b, c, a], [{ id: b, max: c }], [false, true]]);
-  // Un refus ne change rien du tout.
-  const avant = JSON.stringify(g.cats), [x, y] = lu();
-  for (const faux of [[{ ...x, roles: [bots] }, y], [{ ...x, roles: [haut] }, y], [{ ...x, roles: [a] }, y], [{ ...x, name: 'animation' }, y], [{ ...x, base: [a] }, y]]) await assert.rejects(save({ 'rk.cats': faux }), e => e.status === 400);
-  assert.equal(JSON.stringify(g.cats), avant);
-  // Les réglages de chaque rang : ce qu'il peut donner, et ses rôles en plus.
-  const membre = '300000000000000021', regles = () => reglages.getGuildSettings(sub, runner, guild.id).sections.find(z => z.id === 'rankrules').fields[0].value;
-  await save({ 'rk.ranks': [{ role: c, can: [a, b], add: [membre], del: [] }] });
-  assert.deepEqual(regles(), [{ _id: c, role: c, can: [a, b], add: [membre], del: [] }]);
-  const rk = JSON.stringify(g.cats), [k] = regles();
-  for (const faux of [[{ ...k, add: [a] }], [{ ...k, del: [a] }], [{ ...k, del: [membre] }], [{ ...k, add: [bots] }], [k, { ...k, _id: undefined }]]) await assert.rejects(save({ 'rk.ranks': faux }), e => e.status === 400);
-  await assert.rejects(save({ 'rk.cats': [{ ...x, roles: [membre] }, y] }), e => e.status === 400);
-  assert.equal(JSON.stringify(g.cats), rk);
-  await save({ 'rk.cats': [y] });
-  assert.equal(g.cats.length, 1);
 });
 
 test('la version de l’appli iOS n’est servie que si l’IPA correspond à son empreinte', () => {
@@ -976,4 +943,31 @@ test('protections : Shield reconnaît les bots du manager et lit les réglages d
     assert.equal(secur.shieldOn('g'), false);
     assert.equal(store.peek('g', 'raid').whitelist.length, 1, 'rien n’est effacé dans Gestion');
   } finally { permbots.forget(1); globalThis.__glowSecur = avant; }
+});
+
+test('un produit retiré (plus de dossier bots/) : bot éteint, données gardées, le reste du /sync continue', async () => {
+  const dir = copieManager({ ownerIds: ['1'] }), modele = path.join(dir, 'bots/Essai'), garde = path.join(dir, 'Buyer/2/data/x.json');
+  for (const [f, t] of [[path.join(modele, 'product.json'), '{}'], [path.join(modele, 'index.js'), '// v1'], [garde, '{}']]) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); }
+  const { data } = require(path.join(dir, 'utils/db.js')), runner = require(path.join(dir, 'utils/runner.js')), errorlog = require(path.join(dir, 'utils/errorlog.js'));
+  const vivant = { id: 1, product: 'Essai', token: 'x', ownerId: 'a', expiresAt: Date.now() + 86400000 }, parti = { ...vivant, id: 2, product: 'Parti' };
+  data.subs = [vivant, parti];
+  assert.deepEqual([runner.retired('Essai'), runner.retired('Parti')], [false, true]);
+  assert.deepEqual(await runner.start(parti), { ok: false, error: 'Ce bot n’est plus proposé.' });
+  assert.equal(errorlog.recent(30, 2).length, 0, 'rien dans le journal d’erreurs');
+  const lances = [], coupes = [];
+  runner.start = async s => { lances.push(s.id); return { ok: true }; };
+  runner.stop = id => coupes.push(id);
+  // Ni GitHub ni npm : le /sync travaille sur ce qui est déjà là.
+  const remplace = (f, exports) => { const id = path.join(dir, f); require.cache[id] = { id, filename: id, loaded: true, exports }; };
+  remplace('index.js', { syncFromGithub: async () => ({ commitSha: 'abc', updated: [], removed: [], failed: [] }) });
+  remplace('utils/deps.js', { missing: () => [], ensure: async () => ({ installed: [] }) });
+  let dit = '';
+  await require(path.join(dir, 'utils/sync.js')).run({ show: async p => { dit = texte(p); }, source: 'essai' });
+  assert.deepEqual([lances, coupes.filter(id => id === 2)], [[1], [2]]);
+  assert.doesNotMatch(dit, /Échecs|Parti/);
+  assert.ok(fs.existsSync(garde), 'les données restent');
+  const panels = require(path.join(dir, 'utils/panels.js'));
+  assert.match(texte({ components: panels.buildManage(parti) }), /Ce bot n’est plus proposé/);
+  const renouvellement = require(path.join(dir, 'utils/shop.js')).buildRenewDur(parti);
+  assert.match(texte({ components: renouvellement.filter(Boolean) }), /n’est plus proposé/);
 });

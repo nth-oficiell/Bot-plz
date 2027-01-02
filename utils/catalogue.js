@@ -15,7 +15,6 @@ const INFOS = {
   'Giveaway': ['Concours et tirages', 'Giveaways avec fin anticipée, nouveau tirage et mise en pause.'],
   'Voice Master': ['Salons vocaux', 'Gestion des salons vocaux de votre serveur.'],
   'Stats': ['Statistiques du serveur', 'Statistiques en slash et en préfixe.'],
-  'Rank': ['Rangs du staff', 'Donnez un rang en choisissant sa catégorie : montée, descente, rangs temporaires, accès par rôle, logs et liste du staff à jour.'],
   'Musique': ['Musique en vocal', 'Recherche, file d’attente, boucle, mélange et volume.'],
   'Musique V2': ['Musique en vocal, via Lavalink', 'Recherche ou lien, file d’attente, boucle, mélange et volume, avec Lavalink.'],
   'Manager': ['Revendez des bots', 'Votre propre manager pour donner et héberger les bots autorisés pour vos membres.'],

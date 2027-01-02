@@ -27,6 +27,7 @@ impl App {
             for (k, v) in [("name", s(&d["name"])), ("status", s(&st["text"])), ("type", first(&[&st["type"], &json!("Playing")])), ("presence", first(&[&st["presence"], &json!("online")])), ("days", "30".into()), ("reason", String::new())] { self.form.insert(k, v); }
         }
         self.bot_head(ui, &d);
+        if d["state"] == "retired" { boxed(ui, Glass::Card, 20.0, 14.0, |ui| { let k = sk(ui); text(ui, "Ce bot n’est plus proposé. Ses données sont gardées.", strong(14.0), k.bad); }); }
         if b(&d["suspended"]) { boxed(ui, Glass::Card, 20.0, 14.0, |ui| { let k = sk(ui); let r = s(&d["suspendedReason"]); text(ui, format!("Bot suspendu. {}", if r.is_empty() { "Contacte le support.".into() } else { r }), strong(14.0), k.bad); }); }
         let tabs = self.tabs(&d);
         let narrow = ui.available_width() < 560.0;

@@ -28,7 +28,7 @@ module.exports = {
     if (!config.ownerIds.includes(i.user.id)) return i.reply(v2e([text('Cette commande est réservée aux owners.')]));
     await i.deferReply();
 
-    const subs = data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended && !runner.inMaintenance(s));
+    const subs = data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended && !runner.inMaintenance(s) && !runner.retired(s.product));
     const total = subs.length;
     const t0 = Date.now();
     if (!total) {

@@ -155,12 +155,12 @@ pub struct App {
 
 fn nil() -> Rc<Value> { Rc::new(Value::Null) }
 pub fn awake(b: &Value) -> bool { matches!(b["state"].as_str(), Some("online" | "starting")) }
-pub fn blocked(b: &Value) -> bool { matches!(b["state"].as_str(), Some("suspended" | "expired" | "no_token")) }
+pub fn blocked(b: &Value) -> bool { matches!(b["state"].as_str(), Some("suspended" | "expired" | "no_token" | "retired")) }
 pub fn state_of(b: &Value) -> (&'static str, kit::Tone) {
     use kit::Tone::*;
     match b["state"].as_str().unwrap_or("") {
         "online" => ("En ligne", Ok), "starting" => ("Démarrage…", Warn), "offline" | "stopped" => ("Arrêté", Muted), "no_token" => ("Token manquant", Muted),
-        "suspended" => ("Suspendu", Bad), "expired" => ("Expiré", Bad), _ => ("Inconnu", Muted),
+        "suspended" => ("Suspendu", Bad), "expired" => ("Expiré", Bad), "retired" => ("Plus proposé", Muted), _ => ("Inconnu", Muted),
     }
 }
 pub fn name_of(b: &Value) -> String { first(&[&b["name"], &b["product"]]) }
