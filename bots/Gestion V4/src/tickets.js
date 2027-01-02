@@ -3,7 +3,7 @@ const {
   StringSelectMenuBuilder, StringSelectMenuOptionBuilder, ChannelType, MessageFlags, PermissionFlagsBits,
 } = require('discord.js');
 const T = require('./ticketdata');
-const { td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, ContainerBuilder } = require('./ui');
+const { td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, brut, ContainerBuilder } = require('./ui');
 
 const NO_MENTIONS = { parse: [] };
 const MAX_COST = 25;
@@ -12,14 +12,15 @@ const sessions = new Map(); // id du message -> { view, draft, isNew }
 /* ------------------------------ Panneau du ticket ------------------------------ */
 
 const costOf = (items) => items.reduce((n, i) => n + ({ text: 1, sep: 1, section: 3, button: 2 }[i.t] || 1), 0);
-const linkBtn = (label, url) => new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(label).setURL(url);
+const linkBtn = (label, url) => brut(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(label).setURL(url));
 
+// Les réglages du constructeur vont dans le même bloc : on ne marque que ce que le client a écrit.
 function containerFrom(items) {
-  const c = new ContainerBuilder();
+  const c = new ContainerBuilder(), own = text => brut(td(text));
   for (const it of items) {
-    if (it.t === 'text') c.addTextDisplayComponents(td(it.content));
+    if (it.t === 'text') c.addTextDisplayComponents(own(it.content));
     else if (it.t === 'sep') c.addSeparatorComponents(sep(it.large, it.divider));
-    else if (it.t === 'section') c.addSectionComponents(new SectionBuilder().addTextDisplayComponents(td(it.content)).setButtonAccessory(linkBtn(it.label, it.url)));
+    else if (it.t === 'section') c.addSectionComponents(new SectionBuilder().addTextDisplayComponents(own(it.content)).setButtonAccessory(linkBtn(it.label, it.url)));
     else if (it.t === 'button') c.addActionRowComponents(new ActionRowBuilder().addComponents(linkBtn(it.label, it.url)));
   }
   return c;
@@ -37,12 +38,12 @@ function openRows(d) {
       if (o.description) x.setDescription(o.description.slice(0, 100));
       return withEmoji(x, o.emoji);
     }));
-    return [new ActionRowBuilder().addComponents(menu)];
+    return [brut(new ActionRowBuilder().addComponents(menu))];
   }
   const rows = [];
   for (let i = 0; i < options.length; i += 5) {
-    rows.push(new ActionRowBuilder().addComponents(options.slice(i, i + 5).map((o) =>
-      withEmoji(new ButtonBuilder().setCustomId(`tk_open:${o.id}`).setLabel(o.text.slice(0, 80)).setStyle(T.COLORS[o.color]?.style || ButtonStyle.Secondary), o.emoji))));
+    rows.push(brut(new ActionRowBuilder().addComponents(options.slice(i, i + 5).map((o) =>
+      withEmoji(new ButtonBuilder().setCustomId(`tk_open:${o.id}`).setLabel(o.text.slice(0, 80)).setStyle(T.COLORS[o.color]?.style || ButtonStyle.Secondary), o.emoji)))));
   }
   return rows;
 }

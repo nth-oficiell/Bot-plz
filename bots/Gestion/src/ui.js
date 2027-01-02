@@ -90,4 +90,7 @@ function card(color, parts, extraRows = []) {
   return c;
 }
 
-module.exports = { card, snap, cut, td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, parseColor, ContainerBuilder };
+// Un texte écrit par un client part tel quel, sans icône ajoutée par le manager : brut(bloc) ou brut(() => salon.send(…)).
+const brut = x => (globalThis.__glowBrut ? globalThis.__glowBrut(x) : typeof x === 'function' ? x() : x);
+
+module.exports = { card, brut, snap, cut, td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, parseColor, ContainerBuilder };

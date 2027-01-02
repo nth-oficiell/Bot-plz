@@ -136,10 +136,10 @@ const MODULES = {
       if (!x.here(d.settings.defaultCategory)) { d.settings.defaultCategory = (s.ticketCat || await x.make('Tickets', '', { type: T.GuildCategory, over: x.priv() })).id; K.save(); }
       if (!d.options.length) {
         const ping = s.staff.map(id => x.guild.roles.cache.get(id)).find(r => /support|staff|equipe/.test(plain(r?.name || '')));
-        const add = (text, description, openMessage) => d.options.push({ ...K.newOption(), text, description: description.slice(0, 100), openMessage, accessRoles: [...s.staff], mentionRoles: ping ? [ping.id] : [] });
-        add('Support', 'Une question, un problème ou besoin d’aide', `Merci d’avoir contacté le support de ${x.name}\nExplique ton problème, le staff te répond dès que possible.`);
-        add('Partenariat', 'Proposer un partenariat', `Merci pour ta demande de partenariat avec ${x.name}\nEnvoie le lien de ton serveur, son nombre de membres et ta présentation.`);
-        add('Signalement', 'Signaler un membre ou un abus', 'Merci pour ton signalement\nIndique le membre concerné, ce qui s’est passé, et ajoute tes preuves si tu en as.');
+        const add = (text, emoji, description, openMessage) => d.options.push({ ...K.newOption(), text, emoji, description: description.slice(0, 100), openMessage, accessRoles: [...s.staff], mentionRoles: ping ? [ping.id] : [] });
+        add('Support', '❓', 'Une question, un problème ou besoin d’aide', `Merci d’avoir contacté le support de ${x.name}\nExplique ton problème, le staff te répond dès que possible.`);
+        add('Partenariat', '🤝', 'Proposer un partenariat', `Merci pour ta demande de partenariat avec ${x.name}\nEnvoie le lien de ton serveur, son nombre de membres et ta présentation.`);
+        add('Signalement', '⚠️', 'Signaler un membre ou un abus', 'Merci pour ton signalement\nIndique le membre concerné, ce qui s’est passé, et ajoute tes preuves si tu en as.');
         if (!s.staff.length) x.notes.push(`Je n’ai pas de rôle staff : seuls les administrateurs voient les tickets. Ajoute ton rôle avec \`${prefix()}tickets\`.`);
       }
       const ch = s.slots.tickets ||= await x.make('tickets', 'tickets', { parent: await x.info(), over: x.pub(true) });

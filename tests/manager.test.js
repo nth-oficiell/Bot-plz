@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const { Collection, PermissionsBitField } = require('discord.js');
-const { bots, copieBot, copieManager, texte } = require('./outils');
+const { ROOT, bots, copieBot, copieManager, texte } = require('./outils');
 
 test('ajouter des mois ne dépasse jamais la fin du mois', () => {
   const { addMonths } = require('../utils/dates');
@@ -485,6 +485,110 @@ test('les emojis perso du manager arrivent sur un bot prêt avant lui', async ()
   await pret;
   await client.rest.request({ body: { content: '📜' } });
   assert.equal(envois[0].content, '<:294025silverscrollicon:9>');
+});
+
+const decores = new Map(); // une copie du manager par configuration : les textes des bots ne sont lus qu'une fois
+// Un bot branché sur un faux Discord, avec ses emojis perso. `own` : ceux déjà sur son application ; `refuse` : ce que Discord refuse.
+async function decore(product, { own = [], config = {}, refuse = () => null } = {}) {
+  const { EventEmitter } = require('events');
+  const id = JSON.stringify(config);
+  if (!decores.has(id)) { decores.set(id, copieManager(config)); fs.symlinkSync(path.join(ROOT, 'bots'), path.join(decores.get(id), 'bots'), 'dir'); }
+  const dir = decores.get(id), emojis = require(path.join(dir, 'utils/appEmojis.js')), decor = require(path.join(dir, 'utils/decor.js')), envois = [], crees = [];
+  const liste = new Collection(own.map((name, n) => [String(n + 1), { id: String(n + 1), name }]));
+  const client = Object.assign(new EventEmitter(), {
+    user: { tag: 'bot' },
+    rest: { request: async o => { envois.push(o.body); const e = refuse(o.body); if (e) throw Object.assign(new Error('Invalid Form Body'), e); } },
+    application: { id: '42', emojis: { fetch: async () => liste, create: async ({ name }) => { crees.push(name); const e = { id: String(1000 + crees.length), name }; liste.set(e.id, e); return e; } } },
+  });
+  emojis.setSource({ application: { emojis: { fetch: async () => new Collection() } } });
+  emojis.attach(client, product);
+  client.emit('clientReady');
+  // Les textes du bot sont lus, puis les icônes arrivent une par une.
+  for (let n = -1; n !== crees.length;) { n = crees.length; await decor.knownOf(product); await new Promise(r => setTimeout(r, 15)); }
+  // Envoie des blocs et rend ce qui part vraiment, les icônes écrites « [nom] ».
+  const envoie = async (components, fullRoute = '/channels/1/messages') => {
+    await client.rest.request({ fullRoute, body: { flags: 32768, components } });
+    return JSON.parse(JSON.stringify(envois.at(-1).components).replace(/<:glow_(\w+):\d+>/g, '[$1]'));
+  };
+  return { client, decor, envois, crees, envoie };
+}
+const bloc = (...components) => ({ type: 17, components });
+const ecrit = content => ({ type: 10, content });
+
+test('emojis perso : chaque icône citée existe, en petite image', () => {
+  const decor = require('../utils/decor'), images = require('../utils/icones.json');
+  const cites = new Set([...decor.RULES.map(([icon]) => icon), ...Object.values(decor.CHARS), ...Object.values(decor.DOTS).flatMap(Object.values), ...Object.values(decor.DEFAULTS), 'ok', 'erreur', 'info', 'point', 'commande', 'membre']);
+  for (const name of cites) assert.ok(images[name], `icône « ${name} » absente`);
+  for (const [name, data] of Object.entries(images)) {
+    const png = Buffer.from(data, 'base64');
+    assert.equal(png.toString('latin1', 1, 4), 'PNG', name);
+    assert.ok(png.length < 256 * 1024 && /^\w{2,32}$/.test(decor.PREFIX + name), name);
+  }
+  // Discord n'accepte pas plus de 2000 emojis par application.
+  assert.ok(Object.keys(images).length < 1000);
+  for (const [icon, texte] of [['logs', 'Salon des logs'], ['regles', 'Règlement'], ['reglages', 'Réglages'], ['supprimer', 'Supprimer le salon'], ['non', 'Annuler'], ['calendrier', 'Compte créé le'], ['question', 'Quel âge as-tu ?'], ['question', 'Pourquoi veux-tu rejoindre le staff ?']]) assert.equal(decor.pick(texte), icon, texte);
+});
+
+test('emojis perso : une réponse courte dit si c’est fait, refusé ou sans effet', () => {
+  const { status } = require('../utils/decor');
+  for (const t of ['Salon verrouillé.', 'Autothread activé dans #général', 'Le préfixe est maintenant `!`.', 'C’est noté.']) assert.equal(status(t), 'ok', t);
+  for (const t of ['Il faut la permission « Gérer les rôles ».', 'Rôle introuvable.', 'Commande réservée.', 'Je ne peux pas bannir ce membre.', 'Raison obligatoire : ajoute-la, il manque un texte.']) assert.equal(status(t), 'erreur', t);
+  for (const t of ['Ce membre est déjà banni.', 'Aucun avertissement.', 'Choisis deux membres différents.']) assert.equal(status(t), 'info', t);
+});
+
+test('emojis perso : titres, lignes, boutons, menus et phrases du bot, jamais ce qu’un client a écrit', async () => {
+  const s = await decore('Gestion');
+  const [c] = await s.envoie([bloc(
+    ecrit('## Salon des logs'),
+    ecrit('**Salon :** <#1>\n**Anciens messages :** non\nUn texte normal\n```\n**Salon :** dans un bloc de code\n```'),
+    { type: 1, components: [{ type: 2, style: 2, label: 'Supprimer', custom_id: 'a' }, { type: 2, style: 2, label: 'Retour', custom_id: 'b', emoji: { name: '🦊' } }, { type: 2, style: 2, label: 'Léa', custom_id: 'c' }] },
+  )]);
+  assert.match(c.components[0].content, /^## \[logs\] Salon des logs$/);
+  assert.match(c.components[1].content, /^\[salon\] \*\*Salon :\*\* <#1>\n/);
+  assert.match(c.components[1].content, /\nUn texte normal\n```\n\*\*Salon :\*\* dans un bloc de code\n```$/, 'ni le texte courant ni le code');
+  assert.deepEqual(c.components[2].components.map(b => b.emoji?.name), ['glow_supprimer', '🦊', undefined], 'un bouton déjà décoré ou inconnu reste tel quel');
+  // Une phrase seule, et l'étoile passe-partout de Gestion remplacée par la bonne icône.
+  assert.equal((await s.envoie([bloc(ecrit('Commande réservée.'))]))[0].components[0].content, '[erreur] Commande réservée.');
+  assert.match((await s.envoie([bloc(ecrit('## ✨ Salon des logs'))]))[0].components[0].content, /^## \[logs\] Salon des logs$/);
+  // Un texte venu d'ailleurs : nom d'un membre, d'un serveur…
+  assert.equal((await s.envoie([bloc(ecrit('## Le repaire de Zoé'))]))[0].components[0].content, '## Le repaire de Zoé');
+  // Écrit par un client : rien n'est ajouté, même quand le message est relu puis modifié.
+  const brut = globalThis.__glowBrut, [b] = await s.envoie([bloc(brut(ecrit('## Salon des logs')), ecrit('## Salon des logs'))]);
+  assert.deepEqual(b.components.map(x => x.content), ['## Salon des logs', '## [logs] Salon des logs']);
+  assert.equal((await s.envoie([bloc({ ...b.components[0] })]))[0].components[0].content, '## Salon des logs');
+  assert.equal((await brut(() => s.envoie([bloc(ecrit('## Salon des logs'))])))[0].components[0].content, '## Salon des logs');
+  // Un webhook du serveur recopie le message de quelqu'un ; la réponse à une commande passe par celui du bot.
+  assert.equal((await s.envoie([bloc(ecrit('## Salon des logs'))], '/webhooks/7/x'))[0].components[0].content, '## Salon des logs');
+  assert.equal((await s.envoie([bloc(ecrit('## Salon des logs'))], '/webhooks/42/x'))[0].components[0].content, '## [logs] Salon des logs');
+});
+
+test('emojis perso : jamais trop long, et un message refusé repart sans ses icônes', async () => {
+  let refus = true;
+  const s = await decore('Gestion', { refuse: body => (refus && /glow_/.test(JSON.stringify(body)) ? { status: 400, code: 50035 } : null) });
+  const message = [bloc(ecrit('## Salon des logs'))];
+  assert.deepEqual(await s.envoie(message), message);
+  assert.match(JSON.stringify(s.envois.at(-2)), /glow_logs/, 'essayé une fois avec');
+  refus = false;
+  const long = [bloc(ecrit(`## Salon des logs\n${'a'.repeat(3970)}`))];
+  assert.deepEqual(await s.envoie(long), long, 'les 4000 caractères de Discord passent avant les icônes');
+  // Un autre refus (permission manquante) remonte tel quel, sans deuxième envoi.
+  const t = await decore('Gestion', { refuse: () => ({ status: 403, code: 50013 }) });
+  await assert.rejects(t.envoie(message), e => e.code === 50013);
+  assert.equal(t.envois.length, 1);
+});
+
+test('emojis perso : chaque bot n’ajoute que ceux qui lui manquent, et l’interrupteur coupe tout', async () => {
+  const s = await decore('Rank', { own: ['glow_ok', 'glow_erreur', 'autre'] });
+  assert.ok(s.crees.length > 30 && s.crees.includes('glow_rang'));
+  assert.equal(new Set(s.crees).size, s.crees.length, 'aucun en double');
+  assert.ok(!s.crees.includes('glow_ok') && !s.crees.includes('glow_erreur'));
+  const message = [bloc(ecrit('## Salon de logs'))];
+  const coupe = await decore('Rank', { config: { decor: false } });
+  assert.deepEqual([await coupe.envoie(message), coupe.crees], [message, []]);
+  for (const produit of ['Raid', 'Dmall', 'Everyone', 'Boost']) {
+    const b = await decore(produit);
+    assert.deepEqual([await b.envoie(message), b.crees], [message, []], produit);
+  }
 });
 
 test('le manager enlève les commandes restées dans une autre portée', async () => {

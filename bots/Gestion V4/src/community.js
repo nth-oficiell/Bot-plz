@@ -2,7 +2,7 @@
 // alertes YouTube et rappel de bump Disboard. Une seule boucle (1 min) pour tout ce qui est à l'heure.
 const store = require('./store');
 const { payload, COLORS } = require('./core');
-const { textBox } = require('./ui');
+const { textBox, brut } = require('./ui');
 
 const KEY = 'community';
 const TZ = 'Europe/Paris';
@@ -148,7 +148,7 @@ async function runSchedules(guild, c) {
   for (const s of c.schedules) {
     if (!s.next || s.next > now) continue;
     const ch = guild.channels.cache.get(s.channelId);
-    if (ch?.isTextBased?.()) await ch.send({ ...textBox(s.text.slice(0, 2000)), allowedMentions: { parse: ['roles', 'users'] } }).catch(() => {});
+    if (ch?.isTextBased?.()) await brut(() => ch.send({ ...textBox(s.text.slice(0, 2000)), allowedMentions: { parse: ['roles', 'users'] } })).catch(() => {});
     s.next = nextRun(s, now);
     changed = true;
   }

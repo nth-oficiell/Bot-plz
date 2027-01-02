@@ -101,7 +101,7 @@ function buildContainer(state, { final = false, counter = true } = {}) {
     return `attachment://${name}`;
   };
 
-  const c = new ContainerBuilder();
+  const c = brut(new ContainerBuilder());
   if (state.color !== null) c.setAccentColor(state.color);
   if (state.spoiler) c.setSpoiler(true);
 
@@ -764,7 +764,7 @@ async function runCommand(message, cmd, parts) {
   if (sent) sessions.set(sent.id, state);
 }
 
-const { ephemeral } = require('./ui');
+const { ephemeral, brut } = require('./ui');
 
 async function onInteraction(interaction) {
   try {

@@ -9,6 +9,7 @@ appli Windows en Rust. Règles du projet : `.specify/memory/constitution.md` (à
   `utils/slash.js` : envoi des commandes slash ; `utils/relance.js` : redémarrage après `/sync` ;
   `utils/botowners.js` : owners de tous les bots ; `utils/arrivee.js` : MP au propriétaire à l'arrivée sur un
   serveur ; `utils/explain.js` : erreurs en clair (`globalThis.__glowWhy` dans les bots) ; `utils/ia.js` : IA facultative (`globalThis.__glowAI`) ; `utils/webpanel.js` + `web/` : panel web ;
+  `utils/decor.js` + `utils/icones.json` : emojis perso ajoutés à chaque message envoyé (règles texte -> icône ; `docs/containers.md`, partie 7) ;
   `utils/maj.js` : annonce « UPDATE: 1.0.5 » dans le salon des clients après chaque `/sync` ou redémarrage avec du nouveau.
 - `bots/<Nom>/` : un dossier par bot. Gestion : `src/ui.js` (`card`), `src/container.js`
   (routage des boutons par customId), catalogues slash = commandes préfixe.
@@ -17,7 +18,7 @@ appli Windows en Rust. Règles du projet : `.specify/memory/constitution.md` (à
 - `.specify/`, `.claude/skills/speckit-*` : Spec Kit.
 
 ## Règles courtes
-- Français, containers sans emoji pour le bot Gestion.
+- Français, containers sans couleur. Les emojis perso s'ajoutent tout seuls à l'envoi (`utils/decor.js`) : ne pas en écrire dans les textes ; un texte écrit par un client se passe dans `globalThis.__glowBrut(…)`.
 - Jamais de token ni de clé privée. Pas d'aide sur Raid, Dmall, Everyone, Boost.
 - Une PR par lot depuis `main` à jour ; fusion directe autorisée après vérification.
 - Après un changement : dire de faire `/sync` puis redémarrer le manager.

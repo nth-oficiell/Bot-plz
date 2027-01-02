@@ -7,6 +7,7 @@ const path = require('path');
 const { ContainerBuilder, MessageFlags, PermissionFlagsBits, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require('discord.js');
 const { text, sep, v2, v2eph } = require('./ui');
 const { BLOCKED } = require('./botsettings');
+const { brut } = require('./decor');
 
 const FILE = path.join(__dirname, '..', 'data', 'maj.json');
 const SYNC = path.join(__dirname, '..', '.github-sync.json');
@@ -149,7 +150,7 @@ function render(e) {
     lines[p].pop(); cut[p]++;
     lines[p].push(`> Et ${cut[p]} de plus.`);
   }
-  const c = new ContainerBuilder().addTextDisplayComponents(text(head)).addSeparatorComponents(sep());
+  const c = brut(new ContainerBuilder()).addTextDisplayComponents(text(head)).addSeparatorComponents(sep()); // le format exact de Mélanie, sans icône ajoutée
   for (const p of PARTS) c.addTextDisplayComponents(text(block(p)));
   c.addSeparatorComponents(sep()).addTextDisplayComponents(text(foot));
   return { components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [], roles: role ? [role] : [] } };

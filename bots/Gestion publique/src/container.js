@@ -99,7 +99,7 @@ function buildContainer(state, { final = false, counter = true } = {}) {
     return `attachment://${name}`;
   };
 
-  const c = new ContainerBuilder();
+  const c = require('./ui').brut(new ContainerBuilder());
   if (state.color !== null) c.setAccentColor(state.color);
   if (state.spoiler) c.setSpoiler(true);
 

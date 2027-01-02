@@ -61,4 +61,7 @@ function parseColor(str) {
   return /^[0-9a-f]{6}$/i.test(m) ? parseInt(m, 16) : null;
 }
 
-module.exports = { td, sep, V2, WHITE, textBox, ephemeral, short, paragraph, modal, radio, parseUrl, parseColor, ContainerBuilder };
+// Un texte écrit par un client part tel quel, sans icône ajoutée par le manager : brut(bloc) ou brut(() => salon.send(…)).
+const brut = x => (globalThis.__glowBrut ? globalThis.__glowBrut(x) : typeof x === 'function' ? x() : x);
+
+module.exports = { td, sep, brut, V2, WHITE, textBox, ephemeral, short, paragraph, modal, radio, parseUrl, parseColor, ContainerBuilder };

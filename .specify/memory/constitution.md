@@ -9,7 +9,9 @@ Tous les bots tournent dans le processus du manager Node (discord.js v14). `util
 
 ### II. Présentation du bot Gestion (NON NÉGOCIABLE)
 Tout nouvel ajout du bot Gestion est un container avec la même présentation que le reste du bot
-(helper `card` dans `bots/Gestion/src/ui.js` : titre, trait, texte, couleurs du bot), sans emoji.
+(helper `card` dans `bots/Gestion/src/ui.js` : titre, trait, texte), sans couleur. Les emojis perso sont
+ajoutés à l'envoi par `utils/decor.js` dans tous les bots : ne pas en écrire dans les textes du code. Un
+texte écrit par un client part sans icône ajoutée (`globalThis.__glowBrut`).
 Les jeux avec plateau s'affichent en image. `+rolemenu` reste tel quel ; `+msgrole` est séparé.
 Les commandes slash et préfixe partagent le même catalogue.
 
@@ -46,4 +48,4 @@ pas de processus en plus, données dans `data/` en JSON.
 Cette constitution passe avant les autres pratiques. Toute modification se fait par PR et met à
 jour la version ci-dessous. Le guide d'exécution est `CLAUDE.md`.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-26 | **Last Amended**: 2026-12-26
+**Version**: 1.1.0 | **Ratified**: 2026-12-26 | **Last Amended**: 2027-01-02

@@ -5,7 +5,7 @@ const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, ChannelType, MessageFlags,
   PermissionFlagsBits, RoleSelectMenuBuilder, StringSelectMenuBuilder,
 } = require('discord.js');
-const { card, V2, modal, short, paragraph } = require('./ui');
+const { card, brut, V2, modal, short, paragraph } = require('./ui');
 const store = require('./store');
 
 const KEY = 'quota';
@@ -94,7 +94,8 @@ const msgOf = (c, k) => ({ title: c.msgs[k]?.title || MSG[k].title, body: c.msgs
 function msgCard(c, guild, k, extra, color = BLUE, ping = false) {
   const m = msgOf(c, k), v = vars(c, guild, extra);
   const mentions = ping ? [...(c.pingEveryone ? ['@everyone'] : []), ...c.ping.map(r => `<@&${r}>`)].join(' ') : '';
-  return card(color, [`## ${fill(m.title, v)}`, fill(m.body, v), mentions || null]);
+  const out = card(color, [`## ${fill(m.title, v)}`, fill(m.body, v), mentions || null]);
+  return c.msgs[k] ? brut(out) : out; // un texte changé par le staff reste tel quel
 }
 const pingMentions = c => ({ parse: c.pingEveryone ? ['everyone'] : [], roles: c.ping });
 

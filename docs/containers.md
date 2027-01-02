@@ -130,7 +130,7 @@ Variantes existantes :
 4. Nommer les `customId` avec un préfixe clair et un identifiant de contexte (`prefix_action:<userId|pid>`), et vérifier dans le handler que l'auteur correspond (panneau personnel) et que les valeurs choisies sont autorisées.
 5. Désactiver les contrôles pendant un traitement long, puis réactiver en éditant le panneau. Pour les mises à jour fréquentes, limiter les éditions (throttle) pour ne pas ralentir le bot.
 6. Réponses : éphémère pour les erreurs/infos personnelles et les panneaux de gestion ; public pour les panneaux destinés au serveur (OAuth2 Restore, tickets, aide) selon le style du bot. `edit: true` ne met jamais `Ephemeral`.
-7. Ne pas mettre d'emoji dans Multibot (ses boutons, menus et formulaires reprennent ceux du fichier d'origine, sans émoji) ; ne pas mettre d'emoji dans Gestion V4 / OAuth2 Restore ; garder `/mybot` strictement identique (md5) dans les modèles.
+7. Ne pas mettre d'emoji dans Multibot (ses boutons, menus et formulaires reprennent ceux du fichier d'origine, sans émoji) ; dans les autres bots, ne pas en écrire dans le code : ils s'ajoutent à l'envoi (partie 7) ; garder `/mybot` strictement identique (md5) dans les modèles.
 8. Les copies vendues par le produit `Manager` sont nettoyées automatiquement : marque `Glow Bots` remplacée par le nom du produit et lien support Glow Bots retiré. Ne pas mettre de pub externe dans les modèles de bots.
 9. Tester sans vrai Discord : construire les payloads et vérifier `toJSON()`, les flags (`IsComponentsV2`, `Ephemeral`), les `customId` et les refus (mauvais membre, valeur invalide). Nettoyer `.tmp` et les dossiers `data/` de test après.
 
@@ -147,3 +147,14 @@ Variantes existantes :
 - `bots/Musique/src/v2.js`, `bots/Blacklist/src/utils/v2.js`, `bots/Giveaway/src/utils/v2.js`, `bots/Voice Master/src/lib/v2.js` — styles colorés.
 - `bots/Sanction/utils/ui.js`, `bots/Sanction/utils/components.js` — helper « carte » et panneaux à boutons.
 - `bots/*/commands/mybot.js` — modèle `/mybot` identique (ne pas modifier).
+
+## 7. Emojis perso
+
+Depuis le 2 janvier 2027, tous les bots (sauf Raid, Dmall, Everyone et Boost) et le manager ont des emojis perso partout : titres, lignes d'infos, boutons, menus, réponses d'une phrase. **Rien à écrire dans les bots** : `utils/decor.js` les ajoute juste avant l'envoi, `utils/appEmojis.js` l'appelle pour chaque client.
+
+- **Choix de l'icône** : `RULES` associe un texte à une icône (« Salon des logs » → `logs`), la première règle qui correspond gagne. Seuls les textes écrits dans le code du bot sont décorés : un nom de membre, de salon ou de ticket reste tel quel. Un texte qui commence déjà par un emoji n'en reçoit pas un deuxième.
+- **Réponse d'une phrase** : `ok`, `erreur` ou `info` selon ce qu'elle dit (`status`).
+- **Emojis classiques** : ceux qui restent dans les textes deviennent l'icône du même style (`CHARS`, `DOTS`).
+- **Texte écrit par un client** (créateur de containers, ticket, bienvenue, panneau, annonce…) : le passer dans `globalThis.__glowBrut`, avec un bloc (`brut(new TextDisplayBuilder()…)`, gardé même si le message est modifié plus tard) ou une fonction (`brut(() => salon.send(…))`, pour tout ce qu'elle envoie). Dans un bot : `const { brut } = require('./ui')`.
+- **Ajouter une icône** : un PNG blanc de 128 × 128 en base64 dans `utils/icones.json` (Phosphor Icons, style « fill », licence dans `utils/icones-LICENCE.txt`), puis son nom dans une règle. Chaque bot l'ajoute lui-même à son application (`glow_<nom>`), au démarrage ou quand il en a besoin.
+- **Secours** : un message refusé par Discord repart sans ses icônes ; au-delà de 40 lignes d'infos, seuls les titres en ont ; au-delà de 4000 caractères, aucune. `decor: false` dans `config.js` (page « Manager » du site et de l'appli) coupe tout.

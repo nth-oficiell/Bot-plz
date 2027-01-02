@@ -2,7 +2,8 @@
 // Le membre choisit un giveaway qu'il a gagné, explique dans un formulaire, puis un fil privé s'ouvre
 // pour qu'il y mette ses preuves. Le staff est prévenu dans le salon choisi, avec « Traité » et « Rejeté ».
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, MessageFlags, PermissionFlagsBits, StringSelectMenuBuilder } = require('discord.js');
-const { card, V2, modal, paragraph } = require('./ui');
+const ui = require('./ui');
+const { brut, V2, modal, paragraph } = ui;
 const store = require('./store');
 const giveaway = require('./giveaway');
 
@@ -10,11 +11,13 @@ const KEY = 'gwreport';
 const conf = gid => store.get(gid, KEY, { staff: null, n: 0 });
 const secret = t => ({ components: [card(null, [t])], flags: V2 | MessageFlags.Ephemeral });
 const NONE = { parse: [] };
+// Mélanie a fait enlever les emojis de +gwsignal : le manager n'en ajoute pas.
+const card = (...a) => brut(ui.card(...a));
 
 // Panneau sans aucun emoji (demandé par Mélanie), même présentation que le reste.
 function panel() {
-  const { ContainerBuilder, td, sep } = require('./ui');
-  return new ContainerBuilder()
+  const { ContainerBuilder, td, sep } = ui;
+  return brut(new ContainerBuilder())
     .addTextDisplayComponents(td('## Signalement de giveaway'))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td('> Un giveaway vous semble louche ? Arnaque, gain jamais reçu, tirage douteux... Prévenez le staff.\n- Cliquez sur **Signaler un giveaway**\n- Choisissez le giveaway concerné (uniquement ceux que vous avez gagnés)\n- Expliquez la situation et joignez vos preuves'))

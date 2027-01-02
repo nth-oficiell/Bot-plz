@@ -1,5 +1,6 @@
 const store = require('./store');
 const { payload, COLORS } = require('./core');
+const { brut } = require('./ui');
 
 const KEY = 'sticky';
 const timers = new Map();
@@ -24,7 +25,7 @@ async function setSticky(channel, content, by) {
   const list = channels(guild.id);
   const old = list[channel.id];
   if (old?.messageId) await deleteMessage(channel, old.messageId);
-  const msg = await channel.send(payload({ body: content.slice(0, 2000), color: COLORS.blue, footer: 'Message épinglé automatiquement' }));
+  const msg = await brut(() => channel.send(payload({ body: content.slice(0, 2000), color: COLORS.blue, footer: 'Message épinglé automatiquement' })));
   list[channel.id] = { content, messageId: msg.id, updatedAt: Date.now(), by: by || null };
   save(guild.id, list);
   return msg;
@@ -48,7 +49,7 @@ async function refresh(guild, channelId) {
   const ch = guild.channels.cache.get(channelId) || await guild.channels.fetch(channelId).catch(() => null);
   if (!ch?.isTextBased()) { delete list[channelId]; save(guild.id, list); return; }
   await deleteMessage(ch, item.messageId);
-  const msg = await ch.send(payload({ body: item.content.slice(0, 2000), color: COLORS.blue, footer: 'Message épinglé automatiquement' })).catch(() => null);
+  const msg = await brut(() => ch.send(payload({ body: item.content.slice(0, 2000), color: COLORS.blue, footer: 'Message épinglé automatiquement' }))).catch(() => null);
   if (!msg) return;
   item.messageId = msg.id;
   item.updatedAt = Date.now();

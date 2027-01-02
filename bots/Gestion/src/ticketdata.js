@@ -15,7 +15,7 @@ const PANEL = {
 };
 const newOption = () => ({
   id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
-  category: null, emoji: null, text: 'Ouvrir un ticket', description: '', color: 'grey', logChannel: null,
+  category: null, emoji: '🎫', text: 'Ouvrir un ticket', description: '', color: 'grey', logChannel: null,
   mentionRoles: [], name: '⏰ · (memberName)',
   openMessage: 'Merci d\'avoir contacté le support\nDécrivez votre problème puis attendez de recevoir une réponse.',
   accessRoles: [], motifs: [],

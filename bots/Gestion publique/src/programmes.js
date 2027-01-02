@@ -1,7 +1,7 @@
 // Messages programmés (+programmer) et compte à rebours (+rebours) qui se met à jour tout seul.
 const store = require('./store');
 const { PermissionFlagsBits, MessageFlags, ChannelType } = require('discord.js');
-const { card, V2 } = require('./ui');
+const { card, brut, V2 } = require('./ui');
 const { parse } = require('./social');
 
 const box = (color, parts) => ({ components: [card(color, parts)], flags: V2, allowedMentions: { parse: [] } });
@@ -43,7 +43,7 @@ async function tick(client, gid, r) {
   if (r.kind === 'msg' && !done) return arm(client, gid, r); // un minuteur ne dépasse pas 24,8 jours
   const ch = await client.channels.fetch(r.channel).catch(() => null);
   if (r.kind === 'msg') {
-    if (ch?.isTextBased?.()) await ch.send({ ...box(0x3b82f6, [r.text]), allowedMentions: { parse: ['users', 'roles'] } }).catch(() => {});
+    if (ch?.isTextBased?.()) await brut(() => ch.send({ ...box(0x3b82f6, [r.text]), allowedMentions: { parse: ['users', 'roles'] } })).catch(() => {});
   } else if (ch) {
     const msg = await ch.messages.fetch(r.message).catch(() => null);
     if (!msg) { put(gid, items(gid).filter(x => x.id !== r.id)); return; }

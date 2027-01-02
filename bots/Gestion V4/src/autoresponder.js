@@ -1,5 +1,6 @@
 const store = require('./store');
 const { payload, COLORS } = require('./core');
+const { brut } = require('./ui');
 
 const KEY = 'autoresponder';
 const MAX = 50;
@@ -62,10 +63,10 @@ async function onMessage(message) {
     .replace(/\{name\}/gi, message.author.username)
     .replace(/\{server\}/gi, message.guild.name);
   const mentionsUser = text.includes(`<@${message.author.id}>`);
-  await message.channel.send({
+  await brut(() => message.channel.send({
     ...payload({ body: text.slice(0, 2000), color: COLORS.blue, footer: `Réponse automatique : ${found.trigger}` }),
     allowedMentions: mentionsUser ? { users: [message.author.id] } : { parse: [] }
-  }).catch(() => {});
+  })).catch(() => {});
   return true;
 }
 
