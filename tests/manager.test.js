@@ -218,6 +218,50 @@ test('un préfixe avec une majuscule marche pour owner, et celui du serveur pass
   assert.equal(await v4.dit('+owner list'), '');
 });
 
+test('+oo : les owners du manager voient et écrivent partout, sans rôle, et « oo off » remet tout comme avant', async () => {
+  const { EventEmitter } = require('events');
+  const A = '400000000000000001', B = '400000000000000002', dir = copieManager({ ownerIds: [A, B, '400000000000000009'] });
+  const oo = require(path.join(dir, 'utils/oo.js')), F = PermissionsBitField.Flags, rest = [], sent = [];
+  const guild = { id: '100000000000000005', roles: { cache: new Collection() }, channels: { cache: new Collection() }, client: { rest: { delete: async r => rest.push(['DELETE', r]), put: async (r, o) => rest.push(['PUT', r, o.body]) } } };
+  guild.members = { me: { permissions: new PermissionsBitField(PermissionsBitField.All) }, fetch: async ({ user }) => new Collection(user.filter(x => x !== '400000000000000009').map(x => [x, { id: x }])) };
+  const salon = (id, droits = PermissionsBitField.All, avant = []) => {
+    const cache = new Collection(avant.map(([k, allow, deny]) => [k, { allow: new PermissionsBitField(allow), deny: new PermissionsBitField(deny) }]));
+    const c = { id, guild, permissionsFor: () => new PermissionsBitField(droits), permissionOverwrites: { cache, edit: async (k, p, o) => { assert.equal(o.type, 1, 'une personne, pas un rôle'); cache.set(k, { allow: new PermissionsBitField(Object.keys(p).filter(n => p[n])), deny: new PermissionsBitField() }); } } };
+    guild.channels.cache.set(id, c);
+    return c;
+  };
+  const general = salon('200000000000000011'), prive = salon('200000000000000012', PermissionsBitField.All, [[B, 0n, F.ViewChannel]]), ferme = salon('200000000000000013', 0n);
+  const client = new EventEmitter();
+  oo.attach(client, { product: 'Gestion' }, copieBot('Gestion'));
+  let n = 0;
+  const dit = async (content, id = A) => {
+    sent.length = 0;
+    client.emit('messageCreate', { id: String(++n), guild, content, author: { id }, channel: { send: async p => { sent.push(texte(p)); return { edit: async q => sent.push(texte(q)) }; } } });
+    for (let k = 0; k < 20; k++) await new Promise(setImmediate);
+    return sent[sent.length - 1] || '';
+  };
+  assert.equal(await dit('+oo', '400000000000000008'), '', 'un owner du bot seulement, ou un membre : rien');
+  assert.equal(await dit('zoo'), '');
+  const dit1 = await dit('+Oo');
+  assert.match(dit1, /2\/3/);
+  assert.match(dit1, /200000000000000013/, 'le salon refusé est nommé');
+  for (const c of [general, prive]) for (const id of [A, B]) assert.ok(c.permissionOverwrites.cache.get(id).allow.has([F.ViewChannel, F.SendMessages, F.Connect, F.Speak]));
+  assert.equal(ferme.permissionOverwrites.cache.size, 0);
+  // Un salon créé ensuite est ouvert aussi.
+  const neuf = salon('200000000000000014');
+  client.emit('channelCreate', neuf);
+  for (let k = 0; k < 20; k++) await new Promise(setImmediate);
+  assert.ok(neuf.permissionOverwrites.cache.get(A).allow.has(F.SendMessages));
+  // Tout revient comme avant : ce qui existait est remis, le reste est enlevé.
+  assert.match(await dit('+oo off'), /3 salons.*comme avant/);
+  assert.equal(rest.filter(r => r[0] === 'DELETE').length, 5);
+  assert.deepEqual(rest.filter(r => r[0] === 'PUT'), [['PUT', `/channels/${prive.id}/permissions/${B}`, { type: 1, allow: '0', deny: String(F.ViewChannel) }]]);
+  const apres = salon('200000000000000015');
+  client.emit('channelCreate', apres);
+  for (let k = 0; k < 20; k++) await new Promise(setImmediate);
+  assert.equal(apres.permissionOverwrites.cache.size, 0, 'après « off », plus rien ne s’ouvre tout seul');
+});
+
 test('une copie de bot à moitié à jour est réparée au lieu de rester éteinte', () => {
   const dir = copieManager(), bot = path.join(dir, 'bots/Essai'), copie = path.join(dir, 'Buyer/7');
   const ecrit = (d, f, t) => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), t); };

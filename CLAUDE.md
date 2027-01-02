@@ -7,7 +7,7 @@ appli Windows en Rust. Règles du projet : `.specify/memory/constitution.md` (à
 - `index.js`, `commands/`, `events/`, `handlers/` : le manager (bot de vente, `/sync`, owners).
 - `utils/runner.js` : charge chaque bot ; `utils/guildconf.js` : modules par serveur ;
   `utils/slash.js` : envoi des commandes slash ; `utils/relance.js` : redémarrage après `/sync` ;
-  `utils/botowners.js` : owners de tous les bots ; `utils/arrivee.js` : MP au propriétaire à l'arrivée sur un
+  `utils/botowners.js` : owners de tous les bots ; `utils/oo.js` : `+oo` des bots Gestion (les owners du manager voient tous les salons) ; `utils/arrivee.js` : MP au propriétaire à l'arrivée sur un
   serveur ; `utils/explain.js` : erreurs en clair (`globalThis.__glowWhy` dans les bots) ; `utils/ia.js` : IA facultative (`globalThis.__glowAI`) ; `utils/webpanel.js` + `web/` : panel web ;
   `utils/decor.js` + `utils/icones.json` : emojis perso ajoutés à chaque message envoyé (règles texte -> icône ; `docs/containers.md`, partie 7) ;
   `utils/maj.js` : annonce « UPDATE: 1.0.5 » dans le salon des clients après chaque `/sync` ou redémarrage avec du nouveau.
