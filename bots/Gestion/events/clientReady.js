@@ -13,6 +13,7 @@ module.exports = {
     safe('emojis des panneaux', () => client.copyEmojis?.(require('../src/panneaux').EMOJIS));
     safe('roleperso', () => require('../src/roleperso').start(client));
     safe('giveaway', () => giveaway.start(client));
+    safe('tickets', () => require('../src/ticketplus').start(client)); // relance des membres qui ne répondent plus
     safe('temprole', () => require('../src/salonsroles').start(client));
     safe('invites', () => require('../src/invites').init(client));
     safe('voicestats', () => require('../src/voicestats').resume(client)); // compte les membres déjà en vocal

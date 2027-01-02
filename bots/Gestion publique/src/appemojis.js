@@ -142,8 +142,10 @@ function rebuild() {
   pattern = table.size ? new RegExp([...table.keys()].map(c => `${c}\\uFE0F?`).join('|'), 'gu') : null;
 }
 
+const CODE_OU_TEXTE = /```[\s\S]*?```|`[^`\n]+`|`|[^`]+/g;
 function replaceText(s) {
-  return pattern ? s.replace(pattern, (m) => table.get(bare(m)).toString()) : s;
+  // Entre accents graves, Discord montrerait « <:nom:123> » au lieu de l'image : on n'y touche pas.
+  return pattern ? s.replace(CODE_OU_TEXTE, bout => (bout[0] === '`' && bout.length > 1 ? bout : bout.replace(pattern, m => table.get(bare(m)).toString()))) : s;
 }
 
 function walk(value, key) {

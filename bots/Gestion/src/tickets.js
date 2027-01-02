@@ -183,7 +183,12 @@ const TOGGLES = [
   ['allowLinks', 'Liens autorisés', 'Sinon le lien d’un membre est effacé'],
   ['allowSpam', 'Messages répétés autorisés', 'Sinon, au-delà de 5 messages en 5 secondes, ils sont effacés'],
   ['autoDelete', 'Supprimer le salon dès la fermeture', 'Sinon il reste, avec « Rouvrir » et « Supprimer »'],
+  ['manageMenu', 'Menu « Gérer » pour l’équipe', 'Renommer, ajouter quelqu’un, changer de type, réponses toutes faites…'],
+  ['dmReply', 'Prévenir le membre en MP', 'Quand l’équipe lui répond et qu’il n’est plus là'],
 ];
+const REMIND = [0, 6, 12, 24, 48, 72, 168], CLOSE = [6, 12, 24, 48, 72, 168];
+const hours = (h) => (h < 48 ? `${h} heures` : `${h / 24} jours`);
+const MAX_REPLIES = 25, MAX_QUESTIONS = 4;
 
 function renderSettings(guild, uid) {
   const d = T.get(guild.id);
@@ -201,15 +206,45 @@ function renderSettings(guild, uid) {
         text: '**Catégorie des tickets**\n-# Pour les types qui n’ont pas la leur',
         rows: [channelPick(guild, id('defcat'), 'Catégorie des tickets', d.settings.defaultCategory, [ChannelType.GuildCategory])],
       },
+      {
+        text: '**Tickets ouverts en même temps**\n-# Par membre',
+        rows: [menu(id('maxopen'), 'Tickets ouverts en même temps', [1, 2, 3, 4, 5].map((n) => [n, n === 1 ? 'Un seul' : `${n} au maximum`]), d.settings.maxOpen)],
+      },
+      {
+        text: '**Membre qui ne répond plus**\n-# Le bot lui demande si c’est réglé, puis ferme le ticket',
+        rows: [
+          menu(id('remind'), 'Quand le relancer', REMIND.map((h) => [h, h ? `Relancer après ${hours(h)} sans réponse` : 'Ne pas relancer']), d.settings.remindHours),
+          d.settings.remindHours ? menu(id('closeh'), 'Quand fermer', CLOSE.map((h) => [h, `Fermer ${hours(h)} après la relance`]), d.settings.closeHours) : null,
+        ],
+      },
+      {
+        text: `**Réponses toutes faites (${d.settings.replies.length})**\n-# L’équipe les envoie depuis le menu « Gérer » d’un ticket`,
+        side: btn(id('replies'), 'Modifier'),
+      },
     ],
   });
 }
 
-// Deux écrans (apparence, salon créé) : tout sur un seul dépasserait les 40 composants.
+// Les réponses toutes faites de l'équipe.
+function renderReplies(guild, uid) {
+  const list = T.get(guild.id).settings.replies, id = (a) => `tkb_${a}:${uid}`;
+  return fiche({
+    title: 'Réponses toutes faites', sub: 'L’équipe les envoie en deux clics depuis le menu « Gérer » d’un ticket.',
+    side: btn(id('settings'), 'Retour'),
+    parts: [{
+      text: list.length ? list.slice(0, 12).map((r) => `**${clean(r.name, 60)}**\n-# ${clean(r.text.replace(/\s+/g, ' '), 120)}`).join('\n') + (list.length > 12 ? `\n-# Et ${list.length - 12} autres dans le menu` : '') : 'Aucune pour l’instant.',
+      rows: list.length ? [menu(id('rpick'), 'Modifier ou retirer une réponse', list.map((r, n) => [n, r.name, r.text.replace(/\s+/g, ' ')]))] : [],
+    }],
+    rows: [buttons(btn(id('radd'), 'Ajouter une réponse', list.length >= MAX_REPLIES))],
+    foot: '(membre), (staff) et (serveur) sont remplacés dans le texte.',
+  });
+}
+
+// Trois écrans (apparence, salon créé, questions) : tout sur un seul dépasserait les 40 composants.
 function renderOption(guild, uid, sess) {
   const o = sess.draft;
   const id = (a) => `tkb_${a}:${uid}`;
-  const tab = sess.tab === 'room' ? 'room' : 'look';
+  const tab = ['room', 'form'].includes(sess.tab) ? sess.tab : 'look';
   const value = (label, text, action, hint) => ({ text: `**${label} :** ${text}${hint ? `\n-# ${hint}` : ''}`, side: btn(id(action), 'Modifier') });
   const look = () => [
     value('Emoji', o.emoji || '*aucun*', 'oemoji'),
@@ -221,7 +256,7 @@ function renderOption(guild, uid, sess) {
     },
   ];
   const room = () => [
-    value('Nom du salon', clean(o.name, 90), 'oname', '(memberName) est remplacé par le pseudo'),
+    value('Nom du salon', clean(o.name, 90), 'oname', '(memberName) est remplacé par le pseudo, (numero) par le numéro du ticket'),
     {
       text: '**Où et pour qui**\n-# Dans l’ordre : la catégorie, les rôles qui ont accès, les rôles mentionnés à l’ouverture',
       rows: [
@@ -238,6 +273,12 @@ function renderOption(guild, uid, sess) {
     },
     { text: '**Salon de logs**', rows: [channelPick(guild, id('olog'), 'Salon des logs de ce type', o.logChannel, TEXTS)] },
   ];
+  const ask = o.questions || [];
+  const questions = () => [{
+    text: `**Questions (${ask.length}/${MAX_QUESTIONS})**\n${ask.length ? ask.map((q) => `- ${clean(q.label, 45)}\n-# Réponse ${q.long ? 'longue' : 'courte'}, ${q.need ? 'obligatoire' : 'facultative'}`).join('\n') : '*aucune*'}\n-# Le membre y répond avant d’ouvrir, et l’équipe a tout dès le premier message`,
+    side: btn(id('oqadd'), 'Ajouter', ask.length >= MAX_QUESTIONS),
+    rows: ask.length ? [menu(id('oqdel'), 'Retirer une question', ask.map((q, n) => [n, q.label]))] : [],
+  }];
   return fiche({
     title: 'Type de ticket',
     side: btn(id('oback'), 'Retour'),
@@ -245,8 +286,9 @@ function renderOption(guild, uid, sess) {
       menu(id('otab'), 'Partie à régler', [
         ['look', 'Apparence', 'Emoji, texte, description et couleur'],
         ['room', 'Salon créé', 'Nom, rôles, message, motifs et logs'],
+        ['form', 'Questions', 'Ce que le membre remplit avant d’ouvrir'],
       ], tab),
-      ...(tab === 'room' ? room() : look()),
+      ...(tab === 'room' ? room() : tab === 'form' ? questions() : look()),
     ],
     rows: [buttons(btn(id('osave'), 'Enregistrer le type'), btn(id('odel'), 'Supprimer ce type', sess.isNew))],
     foot: 'Rien n’est gardé tant que tu n’as pas enregistré.',
@@ -283,6 +325,7 @@ function render(guild, uid, sess) {
   if (sess.view === 'settings') return renderSettings(guild, uid);
   if (sess.view === 'option') return renderOption(guild, uid, sess);
   if (sess.view === 'container') return renderContainer(guild, uid);
+  if (sess.view === 'replies') return renderReplies(guild, uid);
   return renderMain(guild, uid);
 }
 
@@ -303,6 +346,13 @@ const modals = {
   oname: (o) => modal('tkb_m_oname', TL, [['Nom du salon : (memberName) = pseudo', short('text', true, { max: 90, value: o.name })]]),
   omsg: (o) => modal('tkb_m_omsg', TL, [['Message d\'ouverture de ticket', paragraph('text', true, { max: 1000, value: o.openMessage })]]),
   omotif: () => modal('tkb_m_omotif', TL, [['Motif', short('text', true, { max: 80, placeholder: 'Exemple : Question sur un achat' })]]),
+  oq: () => modal('tkb_m_oq', 'Ajouter une question', [
+    ['Question', short('text', true, { max: 45, placeholder: 'Exemple : Ton pseudo en jeu' })],
+    ['Longueur de la réponse', radio('size', [['short', 'Courte', 'Une seule ligne'], ['long', 'Longue', 'Plusieurs lignes']])],
+    ['Obligatoire ?', radio('need', [['yes', 'Obligatoire', 'Le ticket ne s’ouvre pas sans réponse'], ['no', 'Facultative', 'Le membre peut la laisser vide']])]]),
+  reply: (r, n) => modal(`tkb_m_reply${n ?? ''}`, r ? 'Modifier une réponse' : 'Ajouter une réponse', [
+    ['Nom (vide pour retirer)', short('name', !r, { max: 60, placeholder: 'Exemple : Demander une preuve', value: r?.name })],
+    ['Texte envoyé dans le ticket', paragraph('text', !r, { max: 1500, placeholder: 'Bonjour (membre), peux-tu envoyer une capture d’écran ?', value: r?.text })]]),
   ctext: () => modal('tkb_m_ctext', 'Ajouter un texte', [['Texte', paragraph('text', true, { max: 2000, placeholder: 'Le texte (markdown accepté)' })]]),
   csection: () => modal('tkb_m_csection', 'Ajouter une section', [
     ['Texte de la section', paragraph('text', true, { max: 1000 })],
@@ -329,7 +379,7 @@ async function onInteraction(interaction) {
   const sess = sessions.get(interaction.message?.id) || { view: 'main' };
   if (interaction.message) sessions.set(interaction.message.id, sess);
   // Après un redémarrage du bot, le brouillon d'option est perdu : on revient au panneau principal
-  const DRAFT_ACTIONS = /^(oemoji|otext|odesc|oname|omsg|omotifadd|otab|ocat|ocolor|olog|omention|oaccess|omotifs|osave|m_oemoji|m_otext|m_odesc|m_oname|m_omsg|m_omotif)$/;
+  const DRAFT_ACTIONS = /^(oemoji|otext|odesc|oname|omsg|omotifadd|oqadd|oqdel|otab|ocat|ocolor|olog|omention|oaccess|omotifs|osave|m_oemoji|m_otext|m_odesc|m_oname|m_omsg|m_omotif|m_oq)$/;
   if (!sess.draft && DRAFT_ACTIONS.test(action)) {
     sess.view = 'main';
     const payload = render(guild, uid, sess);
@@ -377,6 +427,9 @@ async function onInteraction(interaction) {
       case 'oname': return show(modals.oname(sess.draft));
       case 'omsg': return show(modals.omsg(sess.draft));
       case 'omotifadd': return show(modals.omotif());
+      case 'oqadd': return show(modals.oq());
+      case 'replies': sess.view = 'replies'; return refresh();
+      case 'radd': return show(modals.reply());
       case 'cundo': p.container.pop(); return done();
       case 'cclear': p.container = []; return done();
       case 'cback': sess.view = 'main'; return refresh();
@@ -404,6 +457,11 @@ async function onInteraction(interaction) {
       case 'req': p.requiredRoles = v; return done();
       case 'forb': p.forbiddenRoles = v; return done();
       case 'defcat': d.settings.defaultCategory = v[0] || null; return done();
+      case 'maxopen': d.settings.maxOpen = Number(v[0]); return done();
+      case 'remind': d.settings.remindHours = Number(v[0]); return done();
+      case 'closeh': d.settings.closeHours = Number(v[0]); return done();
+      case 'rpick': return d.settings.replies[Number(v[0])] ? show(modals.reply(d.settings.replies[Number(v[0])], v[0])) : refresh();
+      case 'oqdel': sess.draft.questions?.splice(Number(v[0]), 1); return refresh();
       case 'opts': {
         const o = d.options.find((x) => x.id === v[0]);
         if (!o) return err('Ce type de ticket n’existe plus.');
@@ -439,6 +497,16 @@ async function onInteraction(interaction) {
       p.mode = 'container';
       return done();
     };
+    if (action.startsWith('m_reply')) {
+      const list = d.settings.replies, n = action.slice(7), name = txt('name'), text = txt('text');
+      sess.view = 'replies';
+      if (n && !list[Number(n)]) return refresh();
+      if (!name || !text) { if (n) list.splice(Number(n), 1); return done(); }
+      if (n) list[Number(n)] = { name, text };
+      else if (list.length >= MAX_REPLIES) return err(`${MAX_REPLIES} réponses au maximum.`);
+      else list.push({ name, text });
+      return done();
+    }
     switch (action) {
       case 'm_msgid':
         p.messageId = txt('id'); p.mode = 'message';
@@ -458,6 +526,12 @@ async function onInteraction(interaction) {
         const m = txt('text');
         if (sess.draft.motifs.length >= MAX_MOTIFS) return err(`${MAX_MOTIFS} motifs au maximum.`);
         if (!sess.draft.motifs.includes(m)) sess.draft.motifs.push(m);
+        return refresh();
+      }
+      case 'm_oq': {
+        const list = (sess.draft.questions ??= []), label = txt('text');
+        if (list.length >= MAX_QUESTIONS) return err(`${MAX_QUESTIONS} questions au maximum.`);
+        if (!list.some((q) => q.label === label)) list.push({ label, long: f.getRadioGroup('size') === 'long', need: f.getRadioGroup('need') !== 'no' });
         return refresh();
       }
       case 'm_ctext': return addItem({ t: 'text', content: txt('text') });

@@ -1,10 +1,12 @@
 const {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, LabelBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder,
   ChannelType, PermissionFlagsBits: P, MessageFlags,
 } = require('discord.js');
 const T = require('./ticketdata');
 const permctx = require('./permctx');
-const { td, V2, ephemeral, paragraph, modal, ContainerBuilder } = require('./ui');
+const plus = require('./ticketplus');
+const { clean, form } = require('./kit');
+const { td, V2, ephemeral, paragraph, modal, brut, ContainerBuilder } = require('./ui');
 
 const NO_MENTIONS = { parse: [] };
 const plain = (content) => ({ components: [new ContainerBuilder().addTextDisplayComponents(td(content))], flags: V2, allowedMentions: NO_MENTIONS });
@@ -30,23 +32,32 @@ async function sendLog(guild, option, payload, files) {
 
 /* ----------------------------------- Ouverture ----------------------------------- */
 
+// La catégorie du type, sinon celle des tickets. Discord n'accepte que 50 salons par catégorie : pleine, on prend l'autre, ou aucune.
+const categorie = (guild, d, o) => [o.category, d.settings.defaultCategory].find((id) => id && guild.channels.cache.get(id)?.type === ChannelType.GuildCategory && [...guild.channels.cache.values()].filter((c) => c.parentId === id).length < 50);
+
 const opening = new Set(); // ouvertures en cours : un double clic ne crée pas deux tickets
 
-async function openTicket(interaction, optionId, motif) {
+// Pourquoi cette personne ne peut pas ouvrir ce ticket, ou rien si elle peut. Dit avant le formulaire, pas après l'avoir rempli.
+function refus(guild, d, o, member) {
+  if (!o) return 'Ce type de ticket n’existe plus : demande à un administrateur de renvoyer le panneau.';
+  if (d.panel.forbiddenRoles.some((r) => member.roles.cache.has(r))) return 'Un de tes rôles t’empêche d’ouvrir un ticket.';
+  if (d.panel.requiredRoles.length && !d.panel.requiredRoles.some((r) => member.roles.cache.has(r))) return 'Il te faut un des rôles demandés pour ouvrir un ticket.';
+  const mine = [];
+  for (const [cid, t] of Object.entries(d.tickets)) {
+    if (!guild.channels.cache.has(cid)) { delete d.tickets[cid]; continue; }
+    if (t.userId === member.id && !t.closed) mine.push(`<#${cid}>`);
+  }
+  if (mine.length < Math.max(1, d.settings.maxOpen)) return null;
+  return mine.length > 1 ? `Tu as déjà ${mine.length} tickets ouverts : ${mine.join(', ')}` : `Tu as déjà un ticket ouvert : ${mine[0]}`;
+}
+
+async function openTicket(interaction, optionId, motif, answers = []) {
   const guild = interaction.guild;
   const d = T.get(guild.id);
   const o = d.options.find((x) => x.id === optionId);
   const reply = (m) => (interaction.deferred ? interaction.editReply(plain(m)) : interaction.reply(ephemeral(m)));
-  if (!o) return reply('Ce type de ticket n’existe plus : demande à un administrateur de renvoyer le panneau.');
-  const member = interaction.member;
-
-  if (d.panel.forbiddenRoles.some((r) => member.roles.cache.has(r))) return reply('Un de tes rôles t’empêche d’ouvrir un ticket.');
-  if (d.panel.requiredRoles.length && !d.panel.requiredRoles.some((r) => member.roles.cache.has(r))) return reply('Il te faut un des rôles demandés pour ouvrir un ticket.');
-
-  for (const [cid, t] of Object.entries(d.tickets)) {
-    if (!guild.channels.cache.has(cid)) { delete d.tickets[cid]; continue; }
-    if (t.userId === member.id && !t.closed) return reply(`Tu as déjà un ticket ouvert : <#${cid}>`);
-  }
+  const member = interaction.member, non = refus(guild, d, o, member);
+  if (non) return reply(non);
 
   const key = `${guild.id}:${member.id}`;
   if (opening.has(key)) return reply('Ton ticket est en cours de création.');
@@ -54,7 +65,7 @@ async function openTicket(interaction, optionId, motif) {
   if (!interaction.deferred && !interaction.replied) await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch((e) => { opening.delete(key); throw e; });
 
   const me = guild.members.me;
-  const parentId = [o.category, d.settings.defaultCategory].find((id) => id && guild.channels.cache.get(id)?.type === ChannelType.GuildCategory);
+  const number = d.count = (d.count || 0) + 1;
   const overwrites = [
     { id: guild.id, deny: [P.ViewChannel] },
     { id: member.id, allow: WRITE },
@@ -64,7 +75,7 @@ async function openTicket(interaction, optionId, motif) {
   let channel;
   try {
     channel = await guild.channels.create({
-      name: T.channelName(o.name, member), type: ChannelType.GuildText, parent: parentId,
+      name: T.channelName(o.name, member, number), type: ChannelType.GuildText, parent: categorie(guild, d, o),
       topic: `Ticket de ${member.user.username} (${member.id})`, permissionOverwrites: overwrites,
       reason: `Ticket ouvert par ${member.user.tag}`,
     });
@@ -74,7 +85,7 @@ async function openTicket(interaction, optionId, motif) {
     opening.delete(key);
   }
 
-  d.tickets[channel.id] = { userId: member.id, optionId: o.id, claimedBy: null, createdAt: Date.now(), closed: false, motif: motif || null };
+  d.tickets[channel.id] = { userId: member.id, optionId: o.id, claimedBy: null, createdAt: Date.now(), closed: false, motif: motif || null, n: number, last: 'membre', lastAt: Date.now(), memberAt: Date.now() };
   T.save();
 
   const ts = Math.floor(Date.now() / 1000);
@@ -84,17 +95,24 @@ async function openTicket(interaction, optionId, motif) {
   if (d.settings.closeButton) btns.push(button('tk_close', 'Fermer', ButtonStyle.Danger));
   if (d.settings.claimButton) btns.push(button('tk_claim', 'Prendre en charge', ButtonStyle.Success));
   if (btns.length) rows.push(new ActionRowBuilder().addComponents(btns));
+  if (d.settings.manageMenu) rows.push(plus.gerer(d));
   const roles = validRoles(guild, o.mentionRoles);
   const mentions = [`<@${member.id}>`, ...roles.map((r) => `<@&${r}>`)].join(' ');
-  const payload = box(body, rows);
+  const payload = box(body);
+  // Ce que le membre a répondu aux questions, tel qu'il l'a écrit. Un message ne dépasse pas 4000 caractères en tout.
+  const room = Math.floor((3800 - body.length - mentions.length) / Math.max(1, answers.length)) - 60;
+  for (const [q, a] of room > 40 ? answers : []) payload.components[0].addTextDisplayComponents(brut(td(`**${clean(q, 45)}**\n${clean(a, room)}`)));
+  for (const r of rows) payload.components[0].addActionRowComponents(r);
   payload.components.unshift(td(mentions));
   payload.allowedMentions = { parse: [], users: [member.id], roles };
-  const msg = await channel.send(payload).catch((e) => { console.error(`[tickets] envoi impossible : ${e.message}`); return null; });
-  if (msg) { d.tickets[channel.id].msgId = msg.id; T.save(); }
-  await msg?.pin().catch(() => {});
-
-  await sendLog(guild, o, box(`## Ticket ouvert\n**Salon :** <#${channel.id}>\n**Auteur :** <@${member.id}>${motif ? `\n**Motif :** ${motif}` : ''}${when()}`));
-  return interaction.editReply(plain(`Ton ticket est ouvert : <#${channel.id}>`));
+  // Le membre a son ticket tout de suite ; l'épingle et le journal suivent sans le faire attendre.
+  const open = box(`Ton ticket est ouvert : <#${channel.id}>`, [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Aller au ticket').setURL(`https://discord.com/channels/${guild.id}/${channel.id}`))]);
+  const [msg] = await Promise.all([
+    channel.send(payload).catch((e) => { console.error(`[tickets] envoi impossible : ${e.message}`); return null; }),
+    interaction.editReply(open).catch(() => {}),
+  ]);
+  if (msg) { if (d.tickets[channel.id]) d.tickets[channel.id].msgId = msg.id; T.save(); msg.pin?.().catch(() => {}); }
+  sendLog(guild, o, box(`## Ticket ouvert\n**Salon :** <#${channel.id}>\n**Auteur :** <@${member.id}>${motif ? `\n**Motif :** ${motif}` : ''}${when()}`));
 }
 
 /* -------------------------------------- Claim -------------------------------------- */
@@ -125,47 +143,56 @@ async function applyClaim(channel, d, option, claimerId, on) {
   const mode = d.panel.claimMode;
   if (mode === 'off') return;
   const key = mode === 'mute' ? 'SendMessages' : 'ViewChannel';
-  for (const r of validRoles(channel.guild, option?.accessRoles)) {
-    await channel.permissionOverwrites.edit(r, { [key]: !on }).catch(() => {});
-  }
+  await Promise.all(validRoles(channel.guild, option?.accessRoles).map((r) => channel.permissionOverwrites.edit(r, { [key]: !on }).catch(() => {})));
   await channel.permissionOverwrites.edit(claimerId, on ? { ViewChannel: true, SendMessages: true, ReadMessageHistory: true } : { ViewChannel: null, SendMessages: null, ReadMessageHistory: null }).catch(() => {});
 }
 
-async function setClaim(channel, member, { silent = false } = {}) {
+// Le bouton dit ce qu'il fera. Cliqué, son message se modifie avec la réponse au clic : un seul envoi.
+const CLAIM = (on) => (b) => { b.label = on ? 'Ne plus prendre en charge' : 'Prendre en charge'; b.style = on ? ButtonStyle.Secondary : ButtonStyle.Success; };
+async function relabel(channel, t, on, click) {
+  if (!click) return patchButton(await claimMessage(channel, t), 'tk_claim', CLAIM(on));
+  const comps = click.message.components.map((c) => c.toJSON());
+  comps.forEach((c) => patchJson(c, 'tk_claim', CLAIM(on)));
+  await click.update({ components: comps, flags: V2, allowedMentions: NO_MENTIONS }).catch(() => {});
+}
+
+async function setClaim(channel, member, click) {
   const d = T.get(channel.guild.id);
   const t = d.tickets[channel.id];
   const o = d.options.find((x) => x.id === t.optionId);
   t.claimedBy = member.id;
   T.save();
-  await applyClaim(channel, d, o, member.id, true);
-  const first = await claimMessage(channel, t);
-  await patchButton(first, 'tk_claim', (b) => { b.label = 'Ne plus prendre en charge'; b.style = ButtonStyle.Secondary; });
-  if (!silent) await channel.send(box(`Ticket pris en charge par <@${member.id}>${when()}`)).catch(() => {});
+  await Promise.all([
+    relabel(channel, t, true, click),
+    applyClaim(channel, d, o, member.id, true),
+    channel.send(box(`Ticket pris en charge par <@${member.id}>${when()}`)).catch(() => {}),
+  ]);
 }
 
-async function clearClaim(channel) {
+async function clearClaim(channel, click) {
   const d = T.get(channel.guild.id);
   const t = d.tickets[channel.id];
   const o = d.options.find((x) => x.id === t.optionId);
   const by = t.claimedBy;
   t.claimedBy = null;
   T.save();
-  await applyClaim(channel, d, o, by, false);
-  const first = await claimMessage(channel, t);
-  await patchButton(first, 'tk_claim', (b) => { b.label = 'Prendre en charge'; b.style = ButtonStyle.Success; });
-  await channel.send(box(`<@${by}> ne prend plus ce ticket en charge.${when()}`)).catch(() => {});
+  await Promise.all([
+    relabel(channel, t, false, click),
+    applyClaim(channel, d, o, by, false),
+    channel.send(box(`<@${by}> ne prend plus ce ticket en charge.${when()}`)).catch(() => {}),
+  ]);
 }
 
 // Renvoie un message d'erreur ou null si le claim a ete fait
-async function tryClaim(channel, member) {
+async function tryClaim(channel, member, click) {
   const d = T.get(channel.guild.id);
   const t = d.tickets[channel.id];
   const o = d.options.find((x) => x.id === t.optionId);
   if (t.userId === member.id) return 'Tu ne peux pas prendre en charge ton propre ticket.';
   if (!T.isStaff(member, o)) return 'Tu n’as pas la permission de prendre ce ticket en charge.';
-  if (t.claimedBy === member.id) { await clearClaim(channel); return null; }
+  if (t.claimedBy === member.id) { await clearClaim(channel, click); return null; }
   if (t.claimedBy) return `Ce ticket est déjà pris en charge par <@${t.claimedBy}>.`;
-  await setClaim(channel, member);
+  await setClaim(channel, member, click);
   return null;
 }
 
@@ -177,6 +204,7 @@ async function rateDm(author, guild, t, channelName) {
   await author.send(box(`Ton ticket \`${channelName}\` est fermé.\nQuelle note donnes-tu à l’aide reçue ?\n-# ${guild.name}`, [new ActionRowBuilder().addComponents(menu)])).catch(() => {});
 }
 
+const copying = new Map(); // salon -> copie en cours : le salon n'est pas supprimé avant la fin
 const closing = new Set(); // deux clics en même temps : une seule fermeture, une seule note demandée
 async function closeTicket(guild, channel, ...rest) {
   if (closing.has(channel.id)) return false;
@@ -190,7 +218,27 @@ async function shut(guild, channel, closer, reason, { leave = false } = {}) {
   if (!t || t.closed) return false;
   const o = d.options.find((x) => x.id === t.optionId);
   const author = await guild.members.fetch(t.userId).catch(() => null);
+  const now = Date.now();
+  t.closed = true; // tout de suite : un deuxième clic ne fait rien
+  plus.noter(d, t);
+  T.save();
+  const stays = !leave && !d.settings.autoDelete;
+  // Ce que tout le monde voit d'abord ; la copie de la discussion, longue à lire, vient après.
+  if (stays) {
+    await Promise.all([
+      author && channel.permissionOverwrites.edit(t.userId, { ViewChannel: false }).catch(() => {}),
+      channel.send(box(`## Ticket fermé${reason ? `\n**Raison :** ${reason}` : ''}\n-# Fermé par ${closer ? `<@${closer.id}>` : 'le bot'} <t:${Math.floor(now / 1000)}:f>`, [
+        new ActionRowBuilder().addComponents(button('tk_reopen', 'Rouvrir', ButtonStyle.Success), button('tk_delete', 'Supprimer', ButtonStyle.Danger)),
+      ])).catch(() => {}),
+    ]);
+  } else if (!leave) channel.send(box('Le ticket va être supprimé.')).catch(() => {});
+  const rest = after(guild, channel, d, t, o, author, closer, reason, { leave, stays, now }).catch((e) => console.error('[tickets]', e)).finally(() => copying.delete(channel.id));
+  copying.set(channel.id, rest);
+  return true;
+}
 
+// La suite de la fermeture : copie, journal, note, puis suppression du salon si elle est demandée.
+async function after(guild, channel, d, t, o, author, closer, reason, { leave, stays, now }) {
   const needTranscript = d.settings.transcriptDm || o?.logChannel;
   const tr = needTranscript ? await T.buildTranscript(channel) : null;
   const file = tr ? [{ attachment: tr.buffer, name: tr.name }] : null;
@@ -198,24 +246,13 @@ async function shut(guild, channel, closer, reason, { leave = false } = {}) {
   if (d.settings.transcriptDm && author && file) {
     await author.send({ content: `Ton ticket \`${channel.name}\` est fermé. Voici la copie de la discussion.`, files: file, allowedMentions: NO_MENTIONS }).catch(() => {});
   }
-  await sendLog(guild, o, box(`## Ticket fermé\n**Ticket :** \`${channel.name}\`\n**Auteur :** <@${t.userId}>\n**Fermé par :** ${closer ? `<@${closer.id}>` : 'Automatique'}${t.claimedBy ? `\n**Pris en charge par :** <@${t.claimedBy}>` : ''}\n**Raison :** ${reason || '*aucune*'}${when()}`), file);
+  await sendLog(guild, o, box(`## Ticket fermé\n**Ticket :** \`${channel.name}\`\n**Auteur :** <@${t.userId}>\n**Fermé par :** ${closer ? `<@${closer.id}>` : 'Automatique'}${t.claimedBy ? `\n**Pris en charge par :** <@${t.claimedBy}>` : ''}\n**Raison :** ${reason || '*aucune*'}\n**Durée :** ${plus.duree(now - t.createdAt)}${t.first ? `, première réponse en ${plus.duree(t.first.at - t.createdAt)}` : ', sans réponse de l’équipe'}${when()}`), file);
   if (d.settings.rating && author) await rateDm(author, guild, t, channel.name);
 
-  if (leave || d.settings.autoDelete) {
-    delete d.tickets[channel.id];
-    T.save();
-    if (!leave) await channel.send(box('Le ticket va être supprimé.')).catch(() => {});
-    setTimeout(() => channel.delete('Ticket fermé').catch(() => {}), leave ? 0 : 5000);
-    return true;
-  }
-
-  t.closed = true;
+  if (stays) return;
+  delete d.tickets[channel.id];
   T.save();
-  if (author) await channel.permissionOverwrites.edit(t.userId, { ViewChannel: false }).catch(() => {});
-  await channel.send(box(`## Ticket fermé${reason ? `\n**Raison :** ${reason}` : ''}\n-# Fermé par ${closer ? `<@${closer.id}>` : 'le bot'} <t:${Math.floor(Date.now() / 1000)}:f>`, [
-    new ActionRowBuilder().addComponents(button('tk_reopen', 'Rouvrir', ButtonStyle.Success), button('tk_delete', 'Supprimer', ButtonStyle.Danger)),
-  ])).catch(() => {});
-  return true;
+  setTimeout(() => channel.delete('Ticket fermé').catch(() => {}), leave ? 0 : Math.max(0, 5000 - (Date.now() - now)));
 }
 
 async function reopenTicket(guild, channel, member) {
@@ -225,7 +262,7 @@ async function reopenTicket(guild, channel, member) {
   const o = d.options.find((x) => x.id === t.optionId);
   if (!T.isStaff(member, o)) return 'Tu n’as pas la permission de rouvrir ce ticket.';
   t.closed = false;
-  T.save();
+  plus.vuMembre(t); // l'attente repart de maintenant
   if (guild.members.cache.has(t.userId) || await guild.members.fetch(t.userId).catch(() => null)) {
     await channel.permissionOverwrites.edit(t.userId, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true, AttachFiles: true, EmbedLinks: true }).catch(() => {});
   }
@@ -248,6 +285,13 @@ const ticketOf = (interaction) => {
   const t = d.tickets[interaction.channelId];
   return { d, t, o: t && d.options.find((x) => x.id === t.optionId) };
 };
+
+// Le menu d'ouverture redevient libre : sinon le même choix ne repart pas une deuxième fois.
+function reset(interaction) {
+  if (!interaction.isStringSelectMenu()) return;
+  const { message } = interaction;
+  message.edit({ components: message.components.map((c) => c.toJSON()), flags: message.flags.has(MessageFlags.IsComponentsV2) ? MessageFlags.IsComponentsV2 : undefined }).catch(() => {});
+}
 
 async function onInteraction(interaction) {
   const id = interaction.customId;
@@ -279,24 +323,36 @@ async function onInteraction(interaction) {
     const optionId = head === 'tk_open' ? args[0] : interaction.values[0];
     const d = T.get(interaction.guild.id);
     const o = d.options.find((x) => x.id === optionId);
-    if (o?.motifs?.length) {
-      const menu = new StringSelectMenuBuilder().setCustomId('motif').setPlaceholder('Choisis un motif')
-        .addOptions(o.motifs.map((m) => new StringSelectMenuOptionBuilder().setLabel(m.slice(0, 100)).setValue(m.slice(0, 100))));
-      return interaction.showModal(modal(`tk_m_motif:${o.id}`, 'Ouvrir un ticket', [['Motif', menu]]));
+    const asked = o?.questions?.slice(0, 4) || [];
+    if ((o?.motifs?.length || asked.length) && !refus(interaction.guild, d, o, interaction.member)) {
+      const m = form(`tk_m_motif:${o.id}`, 'Ouvrir un ticket', asked.map((q, k) => ({ id: `q${k}`, label: q.label, long: q.long, need: q.need, max: q.long ? 1000 : 200 })));
+      if (o.motifs?.length) {
+        const menu = new StringSelectMenuBuilder().setCustomId('motif').setPlaceholder('Choisis un motif')
+          .addOptions(o.motifs.slice(0, 25).map((x) => new StringSelectMenuOptionBuilder().setLabel(x.slice(0, 100)).setValue(x.slice(0, 100))));
+        m.spliceLabelComponents(0, 0, new LabelBuilder().setLabel('Motif').setStringSelectMenuComponent(menu));
+      }
+      reset(interaction);
+      return interaction.showModal(m);
     }
     const r = await openTicket(interaction, optionId, null);
-    if (interaction.isStringSelectMenu()) interaction.message.edit({ components: interaction.message.components.map((c) => c.toJSON()), flags: interaction.message.flags.has(MessageFlags.IsComponentsV2) ? MessageFlags.IsComponentsV2 : undefined }).catch(() => {});
+    reset(interaction);
     return r;
   }
   if (head === 'tk_m_motif' && interaction.isModalSubmit()) {
-    return openTicket(interaction, args[0], interaction.fields.getStringSelectValues('motif')[0]);
+    const o = T.get(interaction.guild.id).options.find((x) => x.id === args[0]), f = interaction.fields;
+    const read = (k) => { try { return f.getTextInputValue(k).trim(); } catch { return ''; } };
+    let motif = null; try { motif = f.getStringSelectValues('motif')[0] || null; } catch {}
+    return openTicket(interaction, args[0], motif, (o?.questions || []).slice(0, 4).map((q, k) => [q.label, read(`q${k}`)]).filter((x) => x[1]));
   }
+
+  if (await plus.pages(interaction, head, args)) return;
 
   // Boutons du ticket
   const { d, t, o } = ticketOf(interaction);
   if (!t) return interaction.reply(ephemeral('Ce salon n’est plus un ticket.'));
   const member = interaction.member;
   const staff = T.isStaff(member, o);
+  if (await plus.dedans(interaction, head, { d, t, staff })) return;
 
   switch (head) {
     case 'tk_close':
@@ -307,9 +363,8 @@ async function onInteraction(interaction) {
       await closeTicket(interaction.guild, interaction.channel, member, interaction.fields.getTextInputValue('reason').trim());
       return interaction.editReply(plain('Ticket fermé.')).catch(() => {});
     case 'tk_claim': {
-      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      const err = await tryClaim(interaction.channel, member);
-      return interaction.editReply(plain(err || 'C’est fait.'));
+      const err = await tryClaim(interaction.channel, member, interaction);
+      return err ? interaction.reply(ephemeral(err)) : null;
     }
     case 'tk_reopen': {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -323,7 +378,7 @@ async function onInteraction(interaction) {
       await interaction.reply(ephemeral('Le ticket va être supprimé.'));
       delete d.tickets[interaction.channelId];
       T.save();
-      return setTimeout(() => interaction.channel.delete('Ticket supprimé').catch(() => {}), 3000);
+      return setTimeout(async () => { await copying.get(interaction.channelId); interaction.channel.delete('Ticket supprimé').catch(() => {}); }, 3000);
   }
 }
 
@@ -364,8 +419,12 @@ async function onMessage(message) {
         return true;
       }
     }
-  } else if (full.settings.autoclaim && !t.claimedBy && t.userId !== member.id && !message.author.bot) {
-    await setClaim(message.channel, member);
+  }
+  if (message.author.bot) return false;
+  if (t.userId === member.id) plus.vuMembre(t);
+  else if (staff) {
+    plus.vuStaff(message.channel, t, member).catch((e) => console.error('[tickets]', e));
+    if (full.settings.autoclaim && !t.claimedBy) await setClaim(message.channel, member);
   }
   return false;
 }
@@ -374,6 +433,7 @@ const mentionId = (s) => s?.match(/^<[@#&!]*(\d{17,20})>$/)?.[1] || (/^\d{17,20}
 
 // Commandes : renvoie true si la commande a ete traitee
 async function onCommand(message, cmd, args) {
+  if (await plus.commande(message, cmd, args)) return true;
   const names = ['rename', 'claim', 'unclaim', 'reopen', 'transcript', 'stars', 'ticketadd', 'ticketremove', 'close'];
   if (!names.includes(cmd)) return false;
   const reply = (m) => message.channel.send(plain(require('./owner').withPrefix(m, message.guild.id))).catch(() => {});
@@ -443,4 +503,4 @@ async function onLeave(member) {
   }
 }
 
-module.exports = { onInteraction, onMessage, onCommand, onLeave };
+module.exports = { onInteraction, onMessage, onCommand, onLeave, closeTicket, sendLog, categorie };

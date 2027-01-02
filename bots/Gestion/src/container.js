@@ -440,6 +440,8 @@ function fillHelp() {
         { name: '+transcript', desc: 'Génère le transcript du ticket' },
         { name: '+ticketadd <@membre>', desc: 'Ajoute un membre au ticket' },
         { name: '+ticketremove <@membre>', desc: 'Retire un membre du ticket' },
+        { name: '+ticketlist', desc: 'Les tickets ouverts, ceux qui attendent une réponse d’abord' },
+        { name: '+ticketstats [7/30/90]', desc: 'Tickets traités et temps de réponse de l’équipe' },
         { name: '+stars <@staff>', desc: 'Affiche les notes d\'un membre du staff' },
       ],
     },

@@ -8,6 +8,7 @@ const KEY = 'tickets';
 const SETTINGS = {
   autoclaim: false, closeOnLeave: false, claimButton: true, closeButton: true, transcriptDm: false,
   rating: false, allowLinks: true, allowSpam: true, autoDelete: false, placeholder: 'Fais un choix', defaultCategory: null,
+  maxOpen: 1,
 };
 const PANEL = {
   channelId: null, mode: 'auto', messageId: null, type: 'select', claimMode: 'off',
@@ -31,8 +32,8 @@ const COLORS = {
 };
 
 function get(guildId) {
-  const d = store.get(guildId, KEY, { settings: {}, panel: {}, options: [], tickets: {}, stars: {} });
-  for (const [k, v] of Object.entries(SETTINGS)) if (d.settings[k] === undefined) d.settings[k] = v;
+  const d = store.get(guildId, KEY, { settings: {}, panel: {}, options: [], tickets: {}, stars: {}, count: 0 });
+  for (const [k, v] of Object.entries(SETTINGS)) if (d.settings[k] === undefined) d.settings[k] = structuredClone(v);
   for (const [k, v] of Object.entries(PANEL)) if (d.panel[k] === undefined) d.panel[k] = structuredClone(v);
   // Fonctions réservées à la version payante : toujours désactivées
   Object.assign(d.settings, { autoclaim: false, transcriptDm: false, rating: false });
@@ -57,8 +58,8 @@ const validEmoji = (e) => isCustomEmoji(e) || RGI.test(e);
 // Renvoie l'emoji accepté par Discord (ajoute le sélecteur manquant, ex : ❤ -> ❤️) ou null
 const fixEmoji = (e) => [e, `${e}\uFE0F`].find(validEmoji) || null;
 
-const channelName = (tpl, member) =>
-  tpl.replace(/\(memberName\)/gi, member.user.username).replace(/\(memberId\)/gi, member.id).replace(/\(memberTag\)/gi, member.user.tag).slice(0, 100);
+const channelName = (tpl, member, n = 1) =>
+  tpl.replace(/\((num[ée]ro|number)\)/gi, String(n).padStart(4, '0')).replace(/\(memberName\)/gi, member.user.username).replace(/\(memberId\)/gi, member.id).replace(/\(memberTag\)/gi, member.user.tag).slice(0, 100);
 
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 

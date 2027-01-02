@@ -11,10 +11,12 @@ appli Windows en Rust. Règles du projet : `.specify/memory/constitution.md` (à
   serveur ; `utils/explain.js` : erreurs en clair (`globalThis.__glowWhy` dans les bots) ; `utils/ia.js` : IA facultative (`globalThis.__glowAI`) ; `utils/webpanel.js` + `web/` : panel web ;
   `utils/decor.js` + `utils/icones.json` : emojis perso ajoutés à chaque message envoyé (règles texte -> icône ; `docs/containers.md`, partie 7) ;
   `utils/style.js` : style commun de tous les messages, appliqué à l'envoi (boutons gris, pas de titre « Erreur », aide sur une ligne ; règles : `docs/containers.md`, partie 8) ;
+  `utils/reponse.js` : réponses aux clics et aux slash en un seul envoi quand c'est prêt en moins de 300 ms ; `utils/vitesse.js` : connexions gardées prêtes, membres chargés d'avance ;
+  `utils/ouvriers.js` + `utils/ouvrier.js` : images dessinées dans d'autres fils (`globalThis.__glowOuvriers`, utilisé par `src/toile.js`) ;
   `utils/secur.js` : ancien `+secur` de Gestion repris par Shield ;
   `utils/maj.js` : annonce « UPDATE: 1.0.5 » dans le salon des clients après chaque `/sync` ou redémarrage avec du nouveau.
 - `bots/<Nom>/` : un dossier par bot. Gestion : `src/ui.js` (`card`), `src/container.js`
-  (routage des boutons par customId), catalogues slash = commandes préfixe.
+  (routage des boutons par customId), catalogues slash = commandes préfixe ; tickets : `tickets.js` (réglages), `ticketrun.js` (ouverture, fermeture), `ticketplus.js` (menu « Gérer », relance, statistiques).
   `bots/Tribunal`, `bots/Games` : même socle, fichiers de `src/` identiques (`kit.js` fiches, `run.js` commandes et boutons,
   `schema.js` + `reglages.js` tous les réglages pour `/config` et le site, `noms.js` chaque commande se renomme avec `/noms`, `setupall.js` installe tout d'après le `plan.js` de chaque bot).
   Tribunal est caché de `/buybots` (`HIDDEN_PRODUCTS`), présent dans `/add bot` : ne jamais l'annoncer aux clients.
