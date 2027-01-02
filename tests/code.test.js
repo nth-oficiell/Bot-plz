@@ -96,6 +96,11 @@ test('le socle de Tribunal et de Games est identique', () => {
   }
 });
 
+test('Shield a les mêmes briques de fiches que Games', () => {
+  const [a, b] = ['Games/src/kit.js', 'Shield/src/utils/kit.js'].map(f => fs.readFileSync(path.join(ROOT, 'bots', f)));
+  assert.ok(a.equals(b), 'kit.js : à recopier de Games vers Shield');
+});
+
 test('le moteur des giveaways est le même dans les quatre bots', () => {
   for (const f of ['gwcore.js', 'gwpanel.js']) {
     const ref = fs.readFileSync(path.join(ROOT, 'bots/Giveaway/src', f));

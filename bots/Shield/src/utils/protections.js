@@ -41,7 +41,7 @@ function set(guildId, { flags, ...patch }) {
   db.save();
 }
 const setFlags = (guildId, keys, value) => set(guildId, { flags: Object.fromEntries(keys.map((k) => [k, Boolean(value)])) });
-const setAll = (guildId, value) => set(guildId, { antilink: value ? 'all' : 'off', flags: Object.fromEntries(FLAGS.map(([k]) => [k, value])) });
+const setAll = (guildId, value) => set(guildId, { antilink: value ? 'all' : 'off', antiscam: Boolean(value), flags: Object.fromEntries(FLAGS.map(([k]) => [k, value])) });
 const isOn = (guildId, key) => Boolean(read(guildId).flags[key]);
 
 // ---------- Confiance ----------
@@ -297,7 +297,7 @@ const SCAM = [
 ];
 const isScam = (t) => SCAM.some((r) => r.test(t));
 
-// Le staff et les salons ou rôles laissés tranquilles (site) peuvent poster des liens.
+// Le staff et les salons ou rôles laissés tranquilles (site) : ni liens, ni mots interdits surveillés.
 function linkExempt(message) {
   const { member, guild } = message;
   if (isTrusted(guild, message.author.id)) return true;
@@ -323,8 +323,10 @@ async function onMessage(message) {
     await punish(message.guild, message.author.id, 'antieveryone', `Mention @everyone / @here dans <#${message.channelId}>`);
     return true;
   }
-  const hit = message.content && linkHit(s, message.content);
-  if (!hit || linkExempt(message)) return false;
+  if (!message.content) return false;
+  const hit = linkHit(s, message.content);
+  if ((!hit && !db.guild(message.guild.id).words?.length) || linkExempt(message)) return false;
+  if (!hit) return require('./mots').onMessage(message);
   await message.delete().catch(() => {});
   const snippet = message.content.replace(/\s+/g, ' ').trim().slice(0, 400);
   await brut(() => sendLog(message.guild, { title: LABELS[hit[0]], lines: [`**Membre :** <@${message.author.id}> (\`${message.author.id}\`)`, `**Salon :** <#${message.channelId}>`, `**Raison :** ${hit[1]}`, `**Message :** ${snippet}`] }));

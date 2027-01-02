@@ -663,6 +663,8 @@ const GUILD_ADAPTERS = {
       jg: fs.existsSync(path.join(dir, 'src/utils/joinguard.js')) ? require(path.join(dir, 'src/utils/joinguard.js')) : null,
       pro: fs.existsSync(path.join(dir, 'src/utils/protections.js')) ? require(path.join(dir, 'src/utils/protections.js')) : null,
       proList: fs.existsSync(path.join(dir, 'src/settings/protections.js')) ? require(path.join(dir, 'src/settings/protections.js')) : null,
+      doux: fs.existsSync(path.join(dir, 'src/utils/raiddoux.js')) ? require(path.join(dir, 'src/utils/raiddoux.js')) : null,
+      mots: fs.existsSync(path.join(dir, 'src/utils/mots.js')) ? require(path.join(dir, 'src/utils/mots.js')) : null,
     }),
     sections(m, guild) {
       const g = m.db.guild(guild.id);
@@ -688,6 +690,19 @@ const GUILD_ADAPTERS = {
           ],
         });
       }
+      if (m.doux) {
+        const r = m.doux.config(guild.id), L = m.doux.LIMITS;
+        const nombre = (k, label) => ({ key: `doux.${k}`, label, type: 'number', min: L[k][0], max: L[k][1], value: r[k] });
+        out.push({
+          id: 'raiddoux', title: 'Mode raid doux',
+          desc: 'Pendant une vague d’arrivées, les salons ralentissent et les nouveaux attendent. Personne n’est expulsé.',
+          fields: [{ key: 'doux.on', label: 'Activé', type: 'bool', value: r.on }, nombre('joins', 'Nombre d’arrivées'), nombre('seconds', 'En combien de secondes'), nombre('minutes', 'Durée (minutes)'), nombre('slow', 'Secondes entre deux messages')],
+        });
+      }
+      if (m.mots) out.push({
+        id: 'mots', title: 'Mots interdits', desc: 'Le message est effacé, puis l’auteur est exclu de plus en plus longtemps s’il recommence.',
+        fields: [{ key: 'words', label: 'Mots interdits', type: 'lines', maxItems: m.mots.MAX, maxLength: 60, value: m.mots.words(guild.id) }],
+      });
       const types = [
         { value: 'mute', label: 'Mute (exclusion temporaire)' },
         { value: 'kick', label: 'Expulsion' },
@@ -718,6 +733,11 @@ const GUILD_ADAPTERS = {
         for (const k of ['enabled', 'vague', 'action', 'minAgeDays', 'raidMinutes', 'massCount', 'massSeconds']) if (`jg.${k}` in v) patch[k] = v[`jg.${k}`];
         if (Object.keys(patch).length) m.jg.setConfig(guild.id, patch);
       }
+      if (m.doux) {
+        const patch = Object.fromEntries(['on', ...Object.keys(m.doux.LIMITS)].filter(k => `doux.${k}` in v).map(k => [k, v[`doux.${k}`]]));
+        if (Object.keys(patch).length) m.doux.set(guild.id, patch);
+      }
+      if (m.mots && 'words' in v) { m.mots.empty(guild.id); m.mots.add(guild.id, v.words.join('\n')); }
       for (const id of Object.keys(m.mods)) {
         const mod = g.modules[id];
         if (`mod.${id}.enabled` in v) mod.enabled = v[`mod.${id}.enabled`];
@@ -811,7 +831,7 @@ const hasGuildSettings = sub => Boolean(sub && !BLOCKED.has(sub.product) && (GUI
 const hasBotSettings = sub => Boolean(sub && !BLOCKED.has(sub.product));
 
 // Rangement des sections dans le menu de la page du bot.
-const GROUPS = { general: 'Général', logs: 'Général', levels: 'Communauté', warns: 'Protection', automod: 'Protection', raid: 'Protection', protections: 'Protection', tempvoc: 'Vocaux', joinguard: 'Protection', join: 'Membres' };
+const GROUPS = { general: 'Général', logs: 'Général', levels: 'Communauté', warns: 'Protection', automod: 'Protection', raid: 'Protection', protections: 'Protection', raiddoux: 'Protection', mots: 'Protection', tempvoc: 'Vocaux', joinguard: 'Protection', join: 'Membres' };
 
 function guildContext(sub, runner, gid) {
   if (!hasGuildSettings(sub)) throw fail(400, 'Ce bot n’a pas de réglages par serveur.');

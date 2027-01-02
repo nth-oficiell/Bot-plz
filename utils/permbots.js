@@ -21,7 +21,7 @@ const NEVER = {
   Coin: ['prefix', 'botconfig', 'container', 'owner', 'unowner', 'owners', 'clearowners', 'resetcoins', 'setperm', 'delperm', 'setmanager', 'serverlist'],
 };
 // Celles-ci font monter quelqu'un en grade ou touchent à tout : elles se règlent une par une, jamais avec « toutes ».
-const ALONE = { Shield: ['secur', 'antibot', 'antiadmin', 'antiban', 'antidown', 'antieveryone', 'antiupdate', 'antiwebhook', 'antichannel', 'antirole', 'antilink', 'antiscam', 'punition', 'server'], Sanction: ['rank', 'gestion'], Blacklist: ['unblacklistall', 'unbanall'], Coin: ['reset'] };
+const ALONE = { Shield: ['secur', 'antibot', 'antiadmin', 'antiban', 'antidown', 'antieveryone', 'antiupdate', 'antiwebhook', 'antichannel', 'antirole', 'antilink', 'antiscam', 'punition', 'server', 'bypass', 'agecompte', 'lockdown', 'filtre', 'captcha', 'raidmode', 'raidlog'], Sanction: ['rank', 'gestion'], Blacklist: ['unblacklistall', 'unbanall'], Coin: ['reset'] };
 const isGestion = product => /^Gestion/.test(product || '');
 const TOP = { 12: 'Gestions', 13: 'Perm Admin' }; // comme GESTION_LEVEL et ADMIN_LEVEL dans src/permissions.js de Gestion
 const levelName = n => (n === 0 ? 'Public' : TOP[n] || `Perm ${n}`);

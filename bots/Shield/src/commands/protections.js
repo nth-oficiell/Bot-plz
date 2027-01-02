@@ -1,45 +1,38 @@
-const { ActionRowBuilder, ButtonStyle, StringSelectMenuBuilder } = require('discord.js');
 const db = require('../utils/db');
 const botconfig = require('../utils/botconfig');
 const jg = require('../utils/joinguard');
 const protections = require('../utils/protections');
+const trust = require('../utils/trust');
 const { FLAGS, PUNISHMENTS, LINK_MODES } = require('../settings/protections');
-const { box, text, sep, footer, payload, ephemeral, errorPayload, okPayload, btn, e } = require('../utils/ui');
+const { ephemeral, errorPayload, okPayload } = require('../utils/ui');
+const { fiche, menu, btn, buttons, plural } = require('../utils/kit');
 
-const row = (...items) => new ActionRowBuilder().addComponents(...items);
-const menu = (id, placeholder, options) => new StringSelectMenuBuilder().setCustomId(id).setPlaceholder(placeholder).addOptions(options);
-const single = (id, label, values, current) => menu(id, label, Object.entries(values).map(([value, name]) => ({ label: `${label} : ${name}`, value, default: value === current })));
+const TOGGLES = [...FLAGS, ['antiscam', 'Antiscam', 'Les liens d’arnaque sont effacés']];
 
-// Le panneau : tout ce qui protège le serveur au même endroit.
+// Le panneau de &secur : l'état de chaque protection, et de quoi tout changer.
 function view(guild, uid) {
-  const s = protections.read(guild.id);
-  const arrivals = jg.config(guild.id);
-  const toggles = [...FLAGS, ['antiscam', 'Antiscam', 'Les liens d’arnaque sont effacés']];
+  const s = protections.read(guild.id), arrivals = jg.config(guild.id), people = trust.list(guild.id).length;
   const on = (k) => (k === 'antiscam' ? s.antiscam : Boolean(s.flags[k]));
-  const c = box();
-  text(c, `## ${e('protection')}Protections du serveur`);
-  sep(c);
-  text(c, toggles.map(([k, label]) => `${e(on(k) ? 'on' : 'off')}**${label}** · ${on(k) ? 'activé' : 'désactivé'}`).join('\n'));
-  sep(c);
-  text(c, [
-    `**Antilink :** ${LINK_MODES[s.antilink]}`,
-    `**Punition :** ${PUNISHMENTS[s.punition]}`,
-    `**Serveur :** ${s.locked ? 'verrouillé, les nouveaux membres sont expulsés' : 'ouvert'}`,
-    `**Âge minimum du compte :** ${arrivals.enabled && arrivals.minAgeDays ? `${arrivals.minAgeDays} jour(s)` : 'aucun'}`,
-    `**Salon de logs :** ${db.guild(guild.id).logChannel ? `<#${db.guild(guild.id).logChannel}>` : 'non défini (bouton « Modules anti-spam »)'}`,
-    `-# Personnes de confiance : \`${botconfig.prefix()}whitelist @membre protections\``,
-  ].join('\n'));
-  c.addActionRowComponents(row(menu(`secur:flags:${uid}`, 'Choisir les protections allumées', toggles.map(([value, label, desc]) => ({ label, value, description: desc, default: on(value) })))
-    .setMinValues(0).setMaxValues(toggles.length)));
-  c.addActionRowComponents(row(single(`secur:link:${uid}`, 'Antilink', LINK_MODES, s.antilink)));
-  c.addActionRowComponents(row(single(`secur:pun:${uid}`, 'Punition', PUNISHMENTS, s.punition)));
-  c.addActionRowComponents(row(
-    btn(`secur:all:${uid}:on`, 'Tout activer', ButtonStyle.Secondary),
-    btn(`secur:all:${uid}:off`, 'Tout désactiver', ButtonStyle.Secondary),
-    btn(`secur:lock:${uid}`, s.locked ? 'Déverrouiller' : 'Verrouiller', ButtonStyle.Secondary),
-    btn(`panel:home:${uid}`, 'Modules anti-spam', ButtonStyle.Secondary),
-  ));
-  return payload(footer(c));
+  return fiche({
+    title: 'Sécurités du serveur', side: btn(`panel:home:${uid}`, 'Retour'),
+    parts: [
+      [...TOGGLES.map(([k, label]) => `**${label} :** ${on(k) ? 'activé' : 'désactivé'}`), `**Antilink :** ${s.antilink === 'off' ? 'désactivé' : LINK_MODES[s.antilink].toLowerCase()}`].join('\n'),
+      [
+        `**Punition :** ${PUNISHMENTS[s.punition]}`,
+        `**Serveur :** ${s.locked ? 'verrouillé, les nouveaux membres sont expulsés' : 'ouvert'}`,
+        `**Âge minimum du compte :** ${arrivals.enabled && arrivals.minAgeDays ? plural(arrivals.minAgeDays, 'jour') : 'aucun'}`,
+        `**Salon de logs :** ${db.guild(guild.id).logChannel ? `<#${db.guild(guild.id).logChannel}>` : '*à choisir*'}`,
+        `**Personnes de confiance :** ${people || 'aucune'}`,
+        `-# Une personne de confiance n’est jamais sanctionnée : \`${botconfig.prefix()}bypass add @membre\``,
+      ].join('\n'),
+    ],
+    rows: [
+      menu(`secur:flags:${uid}`, 'Choisis les protections allumées', TOGGLES, TOGGLES.map(([k]) => k).filter(on), { min: 0, max: TOGGLES.length }),
+      menu(`secur:link:${uid}`, 'Antilink', Object.entries(LINK_MODES).map(([k, l]) => [k, `Antilink : ${l}`]), s.antilink),
+      menu(`secur:pun:${uid}`, 'Punition', Object.entries(PUNISHMENTS).map(([k, l]) => [k, `Punition : ${l}`]), s.punition),
+      buttons(btn(`secur:all:${uid}:on`, 'Tout activer'), btn(`secur:all:${uid}:off`, 'Tout désactiver'), btn(`secur:lock:${uid}`, s.locked ? 'Déverrouiller le serveur' : 'Verrouiller le serveur')),
+    ],
+  });
 }
 
 const ONOFF = [{ name: 'Activer', value: 'on' }, { name: 'Désactiver', value: 'off' }];
@@ -56,12 +49,13 @@ function apply(guild, change) {
 const command = (name, description, args, run) => ({ name, description, access: 'owner', args, run });
 
 const secur = {
-  ...command('secur', 'Protections du serveur : panneau, tout activer ou désactiver', [{ ...state, description: 'on ou off (vide = voir le panneau)' }], async (ctx) => {
+  ...command('secur', 'Panneau des sécurités, ou tout activer et désactiver', [{ ...state, description: 'on ou off (vide = voir le panneau)' }], async (ctx) => {
     const { etat } = ctx.args;
     if (etat && !isState(etat)) return usage(ctx, 'secur [on|off]');
     if (etat) apply(ctx.guild, () => protections.setAll(ctx.guild.id, etat === 'on'));
     return ctx.reply(view(ctx.guild, ctx.user.id));
   }),
+  aliases: ['secu', 'security'],
   handler: {
     ns: 'secur',
     async handle(i, [action, uid, value]) {
@@ -135,3 +129,4 @@ module.exports = [
   toggle('antiupdate', 'l’anti update'), toggle('antidown', 'l’anti down'), toggle('antieveryone', 'l’anti everyone'), toggle('antiwebhook', 'l’anti webhook'),
   antilink, toggle('antiscam', 'l’antiscam'), punition, server,
 ];
+module.exports.view = view;

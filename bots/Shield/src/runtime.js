@@ -42,6 +42,7 @@ function slash(cmd) {
       return runCommand(cmd, {
         client, guild: i.guild, member: i.member, user: i.user, channel: i.channel, args: fromSlash(cmd, i),
         reply: (p) => (i.replied || i.deferred ? i.followUp(p) : i.reply(p)),
+        wait: () => i.deferReply(), // une action longue : Discord n’attend que 3 secondes
       });
     },
   };
@@ -72,7 +73,7 @@ async function onComponent(i) {
   const [ns, ...parts] = i.customId.split(':');
   const cmd = handlerCommands().get(ns);
   if (!cmd) return;
-  if (!hasAccess(cmd.access, i.member) && !i.client.commandGranted?.(i, cmd.name)) return i.reply(ephemeral(errorPayload("Tu n'as plus la permission d'utiliser ce panneau.")));
+  if (!cmd.handler.public && !hasAccess(cmd.access, i.member) && !i.client.commandGranted?.(i, cmd.name)) return i.reply(ephemeral(errorPayload("Tu n'as plus la permission d'utiliser ce panneau.")));
   return cmd.handler.handle(i, parts);
 }
 

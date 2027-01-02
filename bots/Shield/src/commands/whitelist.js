@@ -1,14 +1,10 @@
-const db = require('../utils/db');
-const protections = require('../utils/protections');
+const trust = require('../utils/trust');
 const MODS = require('../settings/modules');
-const { box, text, payload, errorPayload, e, sep, footer, okPayload } = require('../utils/ui');
+const { errorPayload } = require('../utils/ui');
+const { fiche, note } = require('../utils/kit');
 
-// « protections » : la confiance pour les protections du serveur (&secur), à part des modules anti-spam.
-const LABELS = { all: 'tous les modules', protections: 'les protections du serveur', ...Object.fromEntries(Object.entries(MODS).map(([id, d]) => [id, d.label])) };
+const { LABELS } = trust;
 const choices = [{ name: 'Tous les modules', value: 'all' }, { name: 'Protections du serveur', value: 'protections' }, ...Object.entries(MODS).map(([v, d]) => ({ name: d.label, value: v }))];
-
-const names = (list) => list.map((id) => LABELS[id]).filter(Boolean).join(', ');
-const card = (title, body) => payload(footer(text(sep(text(box(), `## ${e('protection')}${title}`)), body)));
 
 module.exports = {
   name: 'whitelist',
@@ -19,25 +15,20 @@ module.exports = {
     { name: 'module', type: 'string', description: 'Module (vide = voir la liste)', choices },
   ],
   async run(ctx) {
-    const g = db.guild(ctx.guild.id);
-    const user = ctx.args.membre, mod = ctx.args.module;
-    // Première visite : la liste de Gestion est reprise avant d’être montrée ou changée.
-    protections.read(ctx.guild.id);
+    const gid = ctx.guild.id, user = ctx.args.membre, mod = ctx.args.module;
     if (!user) {
-      const rows = Object.entries(g.whitelist).filter(([, l]) => l.length).map(([id, l]) => `<@${id}> : ${names(l)}`);
-      return ctx.reply(card('Whitelist', rows.join('\n').slice(0, 3500) || 'Aucun membre épargné.'));
+      const rows = trust.list(gid).map(([id, mods]) => `<@${id}> : ${mods}`);
+      return ctx.reply(rows.length ? fiche({ title: 'Membres épargnés', parts: [rows.join('\n').slice(0, 3500)] }) : note('Personne n’est épargné pour le moment.'));
     }
-    const list = g.whitelist[user.id] || [];
-    if (!mod) return ctx.reply(card('Whitelist', `<@${user.id}>\n${names(list) || 'Aucun module épargné.'}`));
-    if (!LABELS[mod]) return ctx.reply(errorPayload(`Module inconnu. Modules : ${Object.keys(LABELS).join(', ')}`));
+    const list = trust.all(gid)[user.id] || [];
+    if (!mod) return ctx.reply(note(list.length ? `<@${user.id}> est épargné pour : ${trust.names(list)}.` : `<@${user.id}> n’est épargné pour rien.`));
+    if (!LABELS[mod]) return ctx.reply(errorPayload(`Je ne connais pas ce module. Il y a : ${Object.keys(LABELS).join(', ')}.`));
     // Faire confiance à quelqu'un pour les protections lui permet de tout casser : réservé aux Owners.
     if ((mod === 'all' || mod === 'protections') && ctx.rank < 2 && !ctx.client.commandGranted?.(ctx, 'whitelist')) {
       return ctx.reply(errorPayload('Seul un Owner peut choisir « Tous les modules » ou « Protections du serveur ».'));
     }
-    const i = list.indexOf(mod);
-    if (i >= 0) list.splice(i, 1); else list.push(mod);
-    if (list.length) g.whitelist[user.id] = list; else delete g.whitelist[user.id];
-    db.save();
-    return ctx.reply(okPayload(`<@${user.id}> ${i >= 0 ? 'n\'est plus épargné' : 'est maintenant épargné'} pour **${LABELS[mod]}**.`));
+    const had = list.includes(mod);
+    if (had) trust.remove(gid, user.id, mod); else trust.add(gid, user.id, mod);
+    return ctx.reply(note(`<@${user.id}> ${had ? 'n’est plus épargné' : 'est maintenant épargné'} pour **${LABELS[mod]}**.`));
   },
 };
