@@ -20,7 +20,8 @@ function textOf(m) {
   for (const c of m.components || []) for (const x of [c, ...(c.components || [])]) if (x.content) parts.push(x.content);
   for (const e of m.embeds || []) parts.push([e.title, e.description].filter(Boolean).join('\n'));
   for (const a of m.attachments?.values?.() || []) parts.push(`[fichier] ${a.name}`);
-  return parts.filter(Boolean).join('\n').slice(0, 1800);
+  // Les emojis perso ne s'affichent pas sur le site : on garde leur nom, sauf ceux ajoutés devant les titres.
+  return parts.filter(Boolean).join('\n').replace(/<a?:glow_\w+:\d+> ?/g, '').replace(/<a?:(\w+):\d+>/g, ':$1:').slice(0, 1800);
 }
 
 async function messages(client, cid) {

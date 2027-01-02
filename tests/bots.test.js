@@ -1501,3 +1501,15 @@ test('emojis perso : ce qu’un client écrit avec les créateurs de containers 
     assert.ok(vue.includes(JSON.stringify(ecrit)) && vue.includes('glow_') && !vue.includes('[owner]'), `${nom} : aperçu`);
   }
 });
+
+test('un transcript de ticket montre les emojis perso en image, jamais leur code', async () => {
+  for (const nom of ['Gestion', 'Gestion publique', 'Gestion V4']) {
+    const m = { id: '1', cleanContent: 'Salut <b> <a:fete:100000000000000002>', embeds: [], attachments: new Collection(), createdAt: new Date(0), author: { username: 'Léa', displayAvatarURL: () => 'https://exemple.fr/a.png' },
+      components: [{ toJSON: () => ({ type: 17, components: [{ type: 10, content: '## <:glow_ticket:100000000000000001> Ticket ouvert' }] }) }] };
+    const t = await charge(copieBot(nom), 'src/ticketdata').buildTranscript({ id: '9', name: 'ticket', messages: { fetch: async () => new Collection([['1', m]]) } });
+    const html = t.buffer.toString();
+    assert.match(html, /emojis\/100000000000000001\.png[^>]+alt=":glow_ticket:"> Ticket ouvert/, nom);
+    assert.match(html, /Salut &lt;b&gt; <img class="e" src="[^"]+100000000000000002\.gif/, nom);
+    assert.doesNotMatch(html, /&lt;a?:\w+:\d+&gt;/, nom);
+  }
+});

@@ -71,6 +71,9 @@ function collectText(components, out = []) {
   return out;
 }
 
+// Un emoji perso s'affiche en image au lieu de son code.
+const withEmojis = (html) => html.replace(/&lt;(a?):(\w{2,32}):(\d{17,20})&gt;/g, (m, a, name, id) => `<img class="e" src="https://cdn.discordapp.com/emojis/${id}.${a ? 'gif' : 'png'}?size=48" alt=":${name}:">`);
+
 // Genere le transcript HTML d'un salon de ticket (jusqu'a 2000 messages)
 async function buildTranscript(channel) {
   const all = [];
@@ -90,9 +93,9 @@ async function buildTranscript(channel) {
     texts.push(...collectText(m.components.map((c) => c.toJSON())));
     const atts = [...m.attachments.values()].map((a) => `<a href="${escapeHtml(a.url)}">${escapeHtml(a.name)}</a>`).join('<br>');
     const time = m.createdAt.toLocaleString('fr-FR', { timeZone: 'Europe/Paris' });
-    return `<div class="m"><img src="${escapeHtml(m.author.displayAvatarURL({ size: 64, extension: 'png' }))}" width="40" height="40"><div><b>${escapeHtml(m.author.username)}</b>${m.author.bot ? ' <span class="b">APP</span>' : ''} <span class="t">${escapeHtml(time)}</span><div class="c">${escapeHtml(texts.join('\n\n')).replace(/\n/g, '<br>')}</div>${atts ? `<div class="c">${atts}</div>` : ''}</div></div>`;
+    return `<div class="m"><img src="${escapeHtml(m.author.displayAvatarURL({ size: 64, extension: 'png' }))}" width="40" height="40"><div><b>${escapeHtml(m.author.username)}</b>${m.author.bot ? ' <span class="b">APP</span>' : ''} <span class="t">${escapeHtml(time)}</span><div class="c">${withEmojis(escapeHtml(texts.join('\n\n'))).replace(/\n/g, '<br>')}</div>${atts ? `<div class="c">${atts}</div>` : ''}</div></div>`;
   });
-  const html = `<html><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>${escapeHtml(channel.name)}</title><style>body{background:#1e1f22;color:#dbdee1;font-family:sans-serif;margin:0;padding:16px}h2{margin:0 0 16px}.m{display:flex;gap:12px;margin:10px 0}.m img{border-radius:50%}.t{color:#949ba4;font-size:12px}.b{background:#5865f2;color:#fff;border-radius:3px;font-size:10px;padding:1px 4px}.c{margin-top:2px;white-space:normal;word-break:break-word}a{color:#00a8fc}</style></head><body><h2>${escapeHtml(channel.name)}</h2>${rows.join('') || '<i>Aucun message</i>'}</body></html>`;
+  const html = `<html><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>${escapeHtml(channel.name)}</title><style>body{background:#1e1f22;color:#dbdee1;font-family:sans-serif;margin:0;padding:16px}h2{margin:0 0 16px}.m{display:flex;gap:12px;margin:10px 0}.m img{border-radius:50%}.m .e{width:1.35em;height:1.35em;border-radius:0;vertical-align:-.3em}.t{color:#949ba4;font-size:12px}.b{background:#5865f2;color:#fff;border-radius:3px;font-size:10px;padding:1px 4px}.c{margin-top:2px;white-space:normal;word-break:break-word}a{color:#00a8fc}</style></head><body><h2>${escapeHtml(channel.name)}</h2>${rows.join('') || '<i>Aucun message</i>'}</body></html>`;
   return { buffer: Buffer.from(html, 'utf8'), name: `transcript-${channel.id}.html`, count: all.length };
 }
 
