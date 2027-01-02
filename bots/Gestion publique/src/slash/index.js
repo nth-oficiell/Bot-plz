@@ -97,6 +97,10 @@ for (const [key, def] of Object.entries(defs)) {
     if (!cmd) return core.fail(i, `Commande inconnue : \`${clean(words.join(' '))}\``);
     // « blvoc add 11 » : règle seulement l'action add, pas toute la commande.
     const action = !full && words.length > 1 ? subperms.validAction(cmd, words.slice(1).join(' ')) : null;
+    if (!action && !full && words.length > 1) {
+      const list = subperms.names(cmd);
+      return core.fail(i, list.length ? `\`${p}${cmd}\` n'a pas d'action « ${words.slice(1).join(' ').slice(0, 40)} ». Ses actions : ${list.map(x => `\`${x}\``).join(', ')}.` : `\`${p}${cmd}\` n'a pas d'action : écris seulement \`${p}setcmd ${cmd} <niveau>\`.`);
+    }
     const key = action ? `${cmd} ${action}` : cmd;
     st.levels[key] = level;
     permissions.save();

@@ -16,7 +16,7 @@ function actions(cmd) {
     if (opts.length && opts.every(o => o.type === 1)) out = { type: 'sub', names: opts.map(o => o.name) };
     else {
       const opt = opts.find(o => o.type === 3 && o.choices?.length);
-      if (opt) out = { type: 'opt', name: opt.name, choices: opt.choices.map(c => ({ value: String(c.value).toLowerCase(), name: String(c.name).toLowerCase() })) };
+      if (opt) out = { type: 'opt', name: opt.name, first: opt === opts[0], choices: opt.choices.map(c => ({ value: String(c.value).toLowerCase(), name: String(c.name).toLowerCase() })) };
     }
   } catch {}
   cache.set(cmd, out);
@@ -44,8 +44,11 @@ function actionUsed(cmd, i, sub) {
 function block(cmd, i, sub) {
   if (!i?.guild || !i?.user) return null;
   const action = actionUsed(cmd, i, sub);
-  if (!action) return null;
   const key = `${cmd} ${action}`;
+  // Accès donné pour une seule action : il ne sert pas à en faire une autre.
+  const only = require('./permctx').only();
+  if (only && only !== key) return fail(i, DENY);
+  if (!action) return null;
   const st = perms.state(i.guildId || i.guild.id);
   const override = st.levels[key];
   const specific = st.specific[key] || [];
@@ -70,4 +73,13 @@ function validAction(cmd, action) {
   return hit ? hit.value : null;
 }
 
-module.exports = { block, validAction, actions };
+// Les actions d'une commande, pour les montrer.
+const names = cmd => { const a = actions(cmd); return !a ? [] : a.type === 'sub' ? a.names : a.choices.map(c => c.value); };
+
+// Action écrite juste après une commande en préfixe (« +blvoc add … »), ou null.
+function typed(cmd, word) {
+  const a = actions(cmd);
+  return a && (a.type === 'sub' || a.first) ? validAction(cmd, word) : null;
+}
+
+module.exports = { block, validAction, actionUsed, actions, names, typed };

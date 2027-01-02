@@ -312,4 +312,4 @@ async function install(client) {
   setTimeout(again, 20000).unref?.();
 }
 
-module.exports = { install };
+module.exports = { install, get: key => byKey.get(key) };

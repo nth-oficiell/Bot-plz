@@ -140,9 +140,9 @@ function build(def) {
       try {
         if (!i.viaPrefix && i.guild && i.member) {
           const permissions = require('./permissions');
-          const verdict = permissions.check({ guild: i.guild, member: i.member, user: i.user, channel: i.channel }, def.name);
+          const verdict = permissions.check({ guild: i.guild, member: i.member, user: i.user, channel: i.channel, action: require('./subperms').actionUsed(def.name, i, sub || i.options?.getSubcommand?.(false)) }, def.name);
           if (!verdict.ok) return await permissions.denySlash(i, verdict, def.name);
-          if (verdict.bypass) return await require('./permctx').run(() => def.execute(i, client, sub));
+          if (verdict.bypass) return await require('./permctx').run(() => def.execute(i, client, sub), verdict.only);
         }
         return await def.execute(i, client, sub);
       } catch (e) {

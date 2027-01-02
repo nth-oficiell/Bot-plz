@@ -1513,3 +1513,50 @@ test('un transcript de ticket montre les emojis perso en image, jamais leur code
     assert.doesNotMatch(html, /&lt;a?:\w+:\d+&gt;/, nom);
   }
 });
+
+// Les lives s'arrêtaient au bout d'un moment : Discord limite les modifications d'un message de plus d'une heure.
+for (const bot of ['Gestion', 'Gestion publique']) test(`${bot} : un classement en direct de plus de 50 minutes repart dans un message neuf`, async t => {
+  const dir = copieBot(bot), M = f => charge(dir, `src/${f}.js`), live = M('live'), store = M('store');
+  M('leaderimg').genCard = async () => null; // en texte : l'image n'est pas le sujet
+  let now = Date.now(), n = 0;
+  const vrai = Date.now; Date.now = () => now; t.after(() => { Date.now = vrai; store.set('g', 'live', undefined); });
+  const faits = [], sur = new Map();
+  const salon = id => ({ id, messages: { fetch: async m => { if (!sur.has(m)) throw Object.assign(new Error('x'), { code: 10008 }); return sur.get(m); } },
+    send: async p => { const m = { id: `m${++n}`, createdTimestamp: now, flags: { has: () => true }, edit: async q => faits.push(['modifié', id, m.id, texte(q)]), delete: async () => { sur.delete(m.id); faits.push(['supprimé', id, m.id]); } }; sur.set(m.id, m); faits.push(['envoyé', id, m.id, texte(p), p.flags]); return m; } });
+  const membre = { id: 'u', displayName: 'Nova', user: { username: 'nova' }, displayAvatarURL: () => null };
+  const g = { id: 'g', name: 'G', icon: null, iconURL: () => null, members: { cache: new Map([['u', membre]]), fetch: async () => {} }, channels: { cache: new Map(['a', 'b', 'c'].map(x => [x, salon(x)])) } };
+  Object.assign(live.cfg('g'), { enabled: true, channels: { voc: 'a', msgs: 'b', duos: 'c' } });
+  const vocal = ms => store.set('g', 'voicestats', { users: { u: ms }, duos: {}, since: 1 });
+  const jour = 86400000;
+  vocal(3 * jour); await live.tickGuild(g);
+  assert.deepEqual(faits.map(f => f[0]), ['envoyé', 'envoyé', 'envoyé']);
+  assert.ok(faits[0][4] & 4096, 'sans notification'); assert.match(faits[0][3], /3 j 0 h 0 min/);
+  faits.length = 0; now += 30000; vocal(3 * jour + 60000); await live.tickGuild(g);
+  assert.deepEqual(faits.map(f => f.slice(0, 2)), [['modifié', 'a']], 'une minute de plus se voit, même après trois jours de vocal');
+  faits.length = 0; now += 55 * 60000; await live.tickGuild(g);
+  assert.deepEqual(faits, [], 'rien n’a changé : rien n’est envoyé');
+  vocal(3 * jour + 120000); await live.tickGuild(g);
+  assert.deepEqual(faits.map(f => f.slice(0, 2)), [['envoyé', 'a'], ['supprimé', 'a']]);
+  assert.equal(live.cfg('g').messages.voc, faits[0][2]);
+  faits.length = 0; now += 30000; vocal(3 * jour + 180000); await live.tickGuild(g);
+  assert.deepEqual(faits.map(f => f.slice(0, 2)), [['modifié', 'a']]);
+});
+
+test('Voice Master : le panneau de statistiques ne s’arrête plus et ne modifie pas sans cesse un vieux message', async t => {
+  const dir = copieBot('Voice Master'), stats = charge(dir, 'src/lib/stats.js'), db = charge(dir, 'src/lib/db.js');
+  let now = Date.now(), n = 0; const vrai = Date.now; Date.now = () => now; t.after(() => { Date.now = vrai; });
+  const faits = [], sur = new Map();
+  const ch = { id: 'c', lastMessageId: null, messages: { fetch: async m => sur.get(m) || Promise.reject(Object.assign(new Error('x'), { code: 10008 })) },
+    send: async p => { const m = { id: `m${++n}`, createdTimestamp: now, edit: async () => faits.push('modifié'), delete: async () => { sur.delete(m.id); faits.push('supprimé'); } }; sur.set(m.id, m); ch.lastMessageId = m.id; faits.push('envoyé'); return m; } };
+  const g = { id: 'g', name: 'G', memberCount: 1, iconURL: () => null, members: { cache: new Map() }, voiceStates: { cache: new Collection() }, channels: { fetch: async () => ch } };
+  ch.guild = g;
+  const client = { guilds: { cache: new Map([['g', g]]) } }, tour = async (min, avant) => { now += min * 60000; g.memberCount++; avant?.(); faits.length = 0; await stats.refreshAll(client); return faits.join(' '); };
+  await stats.postPanel(ch);
+  assert.equal(await tour(1), 'modifié');
+  assert.equal(await tour(60), 'envoyé supprimé');
+  assert.equal(await tour(1), 'modifié');
+  assert.equal(await tour(60, () => { ch.lastMessageId = 'autre'; }), 'modifié', 'au milieu d’une discussion, il reste à sa place');
+  assert.equal(await tour(1), '', 'puis change toutes les dix minutes');
+  assert.equal(await tour(10), 'modifié');
+  assert.equal(db.get().stats.g.messageId, 'm2');
+});

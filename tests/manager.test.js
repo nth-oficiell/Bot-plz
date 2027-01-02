@@ -393,6 +393,12 @@ test('Gestion : +permmode setup force les permissions setup, même pour Administ
   for (const x of ['change', 'dogrole']) assert.match(await s.dit(chef, `+setcmd ${x} 1`), /accessible à partir de la \*\*Perm1/);
   assert.match(await s.dit(staff, '+change ban 2'), /accessible à partir de la \*\*Perm2\*\*/);
   assert.match(await s.dit(staff, `+dogrole add <@&${roleHaut}>`), /peut maintenant utiliser/);
+  // Une action ouverte à Perm 1 : elle passe, sans ouvrir les autres actions de la commande.
+  assert.match(await s.dit(chef, '+setcmd blvoc truc 1'), /n'a pas d'action « truc »\. Ses actions : .*`add`/);
+  assert.match(await s.dit(staff, '+blvoc add <@900000000000000002>'), /pas la permission/);
+  await s.dit(chef, '+setcmd blvoc add 1');
+  assert.doesNotMatch(await s.dit(staff, '+blvoc add <@900000000000000002>'), /pas la permission/);
+  assert.match(await s.dit(staff, '+blvoc list'), /pas la permission/);
   // Retour au mode Discord : les permissions Discord reprennent la main sur les commandes sans niveau.
   for (const x of ['change', 'dogrole']) assert.match(await s.dit(chef, `+delcmd ${x} 1`), /remise par défaut/);
   await s.dit(chef, '+permmode discord');
@@ -887,4 +893,19 @@ test('la mise à jour iOS se lit sur la branche ios-build, réessaie vite et res
   const disque = await ios2.latest();
   assert.equal(disque.info.version, '9.9.9');
   assert.deepEqual(disque.bytes, fake);
+});
+
+test('discord : une modification que Discord ferait attendre longtemps est abandonnée, sans bloquer les suivantes', async t => {
+  const dir = copieManager(), { Client } = require('discord.js'), v = require(path.join(dir, 'utils/vitesse.js'));
+  const c = new Client({ intents: [] }); v.attach(c); c.rest.setToken('faux');
+  t.after(() => c.destroy());
+  let attente = '900', n = 0;
+  const warn = console.warn, dit = []; console.warn = m => dit.push(m); t.after(() => { console.warn = warn; });
+  c.rest.options.makeRequest = async () => { n++; return attente ? new Response('{"message":"x","retry_after":900,"code":30046}', { status: 429, headers: { 'content-type': 'application/json', 'retry-after': attente } }) : new Response('{"id":"2"}', { status: 200, headers: { 'content-type': 'application/json' } }); };
+  const route = '/channels/100000000000000001/messages/100000000000000002';
+  await assert.rejects(c.rest.patch(route, { body: {} }), { name: /RateLimitError/ });
+  await assert.rejects(c.rest.patch(route, { body: {} }), { name: /RateLimitError/ });
+  attente = null;
+  assert.equal((await c.rest.patch(route, { body: {} })).id, '2', 'la suivante passe');
+  assert.equal(n, 3); assert.equal(dit.length, 1, 'dit une seule fois par heure'); assert.match(dit[0], /900 s/);
 });
