@@ -105,7 +105,10 @@ function sections(client) {
         link('tokenGuideUrl', 'Page « créer un token »'), link('tutorialUrl', 'Lien du tutoriel'),
       ] },
     { id: 'emojis', group: 'Discord', title: 'Émojis', desc: 'Un émoji normal, ou un émoji de serveur comme <:nom:123456789012345678>.',
-      fields: Object.entries(EMOJIS).map(([k, l]) => text(`emojis.${k}`, l, { maxLength: 60, required: true })) },
+      fields: [
+        { key: 'decor', label: 'Émojis perso partout', type: 'bool', value: cfg.decor !== false, hint: 'Devant les titres, les lignes d’infos, les boutons et les menus de tous les bots. Les textes écrits par les clients ne changent pas.' },
+        ...Object.entries(EMOJIS).map(([k, l]) => text(`emojis.${k}`, l, { maxLength: 60, required: true })),
+      ] },
     { id: 'site', group: 'Site et technique', title: 'Site',
       fields: [link('webPanel.publicUrl', 'Adresse publique du site', { hint: 'Celle que donne /site. Vide = trouvée toute seule.' }), text('webPanel.bannerInvite', 'Serveur dont la bannière sert de fond', { maxLength: 60, placeholder: 'glowbots' }),
         { key: 'webPanel.files', label: 'Page « Fichiers »', type: 'bool', value: at(cfg, 'webPanel.files') !== false }] },
@@ -125,7 +128,7 @@ function sections(client) {
   ].filter(s => s.fields.length);
 }
 
-const LIVE = /^(prices\.|coupons$|durations$|paymentMethods$|maxBotsPerOrder$|faq$|autoSync$|webPanel\.|ai\.|channels\.updates$|updatesRoleId$)/;
+const LIVE = /^(prices\.|coupons$|durations$|paymentMethods$|maxBotsPerOrder$|faq$|autoSync$|webPanel\.|ai\.|channels\.updates$|updatesRoleId$|decor$)/;
 
 function settings(client) { return { scope: 'manager', title: 'Manager', sections: publicSections(sections(client)) }; }
 

@@ -3,7 +3,7 @@ const store = require('./store');
 const owners = require('./owners');
 const buyers = require('./buyers');
 const permissions = require('./permissions');
-const { td, V2, ephemeral, ContainerBuilder } = require('./ui');
+const { td, V2, ephemeral, brut, ContainerBuilder } = require('./ui');
 
 const NONE = { parse: [] };
 const EMOJI = /<(a?):(\w{2,32}):(\d{17,20})>/g;
@@ -118,7 +118,7 @@ async function run(message, cmd, args) {
         const text = message.content.slice(message.content.toLowerCase().indexOf('sticky') + 6).trim().slice(0, 1800);
         const old = d.sticky[channel.id];
         if (old) await channel.messages.delete(old.last).catch(() => {});
-        const sent = await channel.send(box(text));
+        const sent = await brut(() => channel.send(box(text)));
         d.sticky[channel.id] = { text, last: sent.id };
         store.save();
         return message.delete().catch(() => {});
@@ -174,7 +174,7 @@ async function passive(message, prefix) {
       const s = u.sticky[channel.id];
       if (!s) return;
       await channel.messages.delete(s.last).catch(() => {});
-      s.last = (await channel.send(box(s.text))).id;
+      s.last = (await brut(() => channel.send(box(s.text)))).id;
       store.save();
     } catch (e) { console.error('[sticky]', e); }
   }, 3000));

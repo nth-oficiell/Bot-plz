@@ -8,7 +8,7 @@ const owners = require('./owners');
 const buyers = require('./buyers');
 const T = require('./ticketdata');
 const { containerFrom } = require('./tickets');
-const { td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, ContainerBuilder } = require('./ui');
+const { td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, brut, ContainerBuilder } = require('./ui');
 
 const KEY = 'msgrole';
 const MAX_COST = 25;
@@ -62,12 +62,12 @@ function menuRows(m) {
       if (o.emoji) x.setEmoji(o.emoji);
       return x;
     }));
-    return [row(s)];
+    return [brut(row(s))];
   }
   const rows = [];
   for (let i = 0; i < m.options.length; i += 5) {
-    rows.push(row(...m.options.slice(i, i + 5).map((o) =>
-      btn(`mr_use:${o.id}`, o.text || (o.emoji ? null : 'Rôle'), T.COLORS[o.color].style, o.emoji))));
+    rows.push(brut(row(...m.options.slice(i, i + 5).map((o) =>
+      btn(`mr_use:${o.id}`, o.text || (o.emoji ? null : 'Rôle'), T.COLORS[o.color].style, o.emoji)))));
   }
   return rows;
 }

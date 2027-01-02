@@ -1,6 +1,6 @@
 # Rank
 
-Donne les rangs du staff, rangés par catégories (Modération, Animation, Gestion…). Containers sans couleur ni emoji. Préfixe `R?` (modifiable). Toutes les commandes existent en slash et en préfixe, sauf `/mybot`.
+Donne les rangs du staff, rangés par catégories (Modération, Animation, Gestion…). Containers sans couleur, emojis perso ajoutés par le manager. Préfixe `R?` (modifiable). Toutes les commandes existent en slash et en préfixe, sauf `/mybot`.
 
 ## Commencer
 1. Mettre le rôle du bot au-dessus de tous les rangs, avec la permission « Gérer les rôles ».

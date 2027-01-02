@@ -77,6 +77,7 @@ function buildContainer(state, { final = false, counter = true } = {}) {
   };
 
   const c = new ContainerBuilder();
+  globalThis.__glowBrut?.(c); // écrit par le client : le manager n'y ajoute pas d'icône
   if (state.color !== null) c.setAccentColor(state.color);
   if (state.spoiler) c.setSpoiler(true);
 

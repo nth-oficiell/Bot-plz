@@ -1,5 +1,8 @@
 // Copie les emojis d'application du bot racine sur chaque bot client, puis remplace
 // les emojis classiques (et les IDs du bot racine) dans les messages envoyés par ce client.
+// C'est aussi ici que chaque message reçoit ses icônes (utils/decor.js) juste avant de partir.
+const decor = require('./decor');
+const { BLOCKED } = require('./botsettings');
 
 // Emoji classique -> noms possibles sur le Developer Portal du bot racine (le premier trouvé gagne).
 const MAP = {
@@ -56,11 +59,17 @@ const waiting = new Set();
 // Appelé une fois par le bot racine quand il est connecté.
 function setSource(rootClient) {
   sourceList ??= rootClient.application.emojis.fetch()
-    .then(list => [...list.values()])
+    .then(list => [...list.values()].filter(e => !e.name.startsWith(decor.PREFIX))) // ces icônes-là, chaque bot les ajoute lui-même
     .catch(e => { console.error('[emojis] lecture du bot racine :', e.message); sourceList = null; return []; });
   resolveSource(sourceList);
   // Les bots déjà prêts avant le manager attendent cette liste : on lance leur copie maintenant.
   for (const run of [...waiting]) { waiting.delete(run); run(); }
+}
+
+// Un seul motif pour tous les emojis classiques. Un emoji composé (🐕‍🦺, 👋🏽) reste entier.
+function classic(maps) {
+  if (maps.count !== maps.byChar.size) { maps.count = maps.byChar.size; maps.pattern = new RegExp(`(?<!\\u200D)(${[...maps.byChar.keys()].join('|')})\\uFE0F?(?![\\u200D\\u{1F3FB}-\\u{1F3FF}])`, 'gu'); }
+  return maps.pattern;
 }
 
 function transform(value, maps, key) {
@@ -70,7 +79,7 @@ function transform(value, maps, key) {
     return value.split(/(```[\s\S]*?```|`[^`\n]*`)/).map((part, i) => {
       if (i % 2) return part;
       let out = part.replace(CUSTOM, (m, a, n, id) => maps.byRootId.get(id)?.text ?? m);
-      for (const [char, e] of maps.byChar) out = out.replace(new RegExp(`${char}\uFE0F?`, 'gu'), e.text);
+      if (maps.byChar.size) out = out.replace(classic(maps), (m, char) => maps.byChar.get(char)?.text ?? m);
       return out;
     }).join('');
   }
@@ -88,11 +97,11 @@ function transform(value, maps, key) {
 
 const entryOf = e => ({ id: e.id, name: e.name, animated: !!e.animated, text: `<${e.animated ? 'a' : ''}:${e.name}:${e.id}>` });
 
-async function sync(client, maps) {
+async function sync(client, maps, list) {
   // Sans setSource(), l'attente ne finirait jamais et garderait chaque bot arrêté en mémoire.
   if (!sourceList) return;
   const source = await sourceReady;
-  const own = await client.application.emojis.fetch();
+  const own = await list;
   const byName = new Map();
   for (const src of source) {
     try {
@@ -107,23 +116,34 @@ async function sync(client, maps) {
   }
   for (const [char, names] of Object.entries(MAP)) {
     const found = names.map(n => byName.get(n)).find(Boolean);
-    if (found) maps.byChar.set(char, found);
+    if (found && !maps.byChar.get(char)?.name.startsWith(decor.PREFIX)) maps.byChar.set(char, found);
   }
 }
 
-// À appeler juste après new Client(), avant login().
-function attach(client) {
+// À appeler juste après new Client(), avant login(). `product` : le bot vendu, vide pour le manager.
+function attach(client, product) {
   const maps = { byRootId: new Map(), byChar: new Map() };
   client.emo = rootId => maps.byRootId.get(rootId);
+  const icons = BLOCKED.has(product) ? null : decor.attach(client, product, maps.byChar);
   const request = client.rest.request.bind(client.rest);
-  client.rest.request = options => request(
-    options.body && (maps.byRootId.size || maps.byChar.size)
-      ? { ...options, body: transform(options.body, maps) }
-      : options
-  );
+  client.rest.request = options => {
+    if (!options.body) return request(options);
+    const body = maps.byRootId.size || maps.byChar.size ? transform(options.body, maps) : options.body;
+    let full = body;
+    try { full = icons ? icons.apply(options.fullRoute, body) : body; } catch (e) { console.error('[decor]', e); }
+    const sent = request(full === options.body ? options : { ...options, body: full });
+    // Discord refuse un emoji supprimé ou un texte trop long : le message repart sans les icônes.
+    return full === body ? sent : sent.catch(e => {
+      if (e?.status !== 400 && e?.code !== 50035) throw e;
+      icons.refresh();
+      return request({ ...options, body });
+    });
+  };
   let done; const synced = new Promise(r => { done = r; });
   client.once('clientReady', () => {
-    const run = () => sync(client, maps).catch(e => console.error('[emojis]', e.message)).finally(done);
+    const own = client.application.emojis.fetch();
+    own.then(list => icons?.ready(list)).catch(e => console.error('[decor]', e.message));
+    const run = () => sync(client, maps, own).catch(e => console.error('[emojis]', e.message)).finally(done);
     // Le manager se connecte en même temps que les bots : sans sa liste, on attend setSource() au lieu de sauter la copie.
     if (sourceList) run(); else waiting.add(run);
   });

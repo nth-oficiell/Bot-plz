@@ -2,7 +2,7 @@
 // Ici : leurs textes (modifiables), leur envoi dans un salon et le menu qui passe d'un réglage à l'autre.
 // Chaque panneau a son module, qui donne `settings(guild, user)` (lignes, menus, actions) et `action(i, valeur)`.
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, ChannelType, MessageFlags, PermissionFlagsBits, StringSelectMenuBuilder } = require('discord.js');
-const { card, V2, modal, short, paragraph } = require('./ui');
+const { card, brut, V2, modal, short, paragraph } = require('./ui');
 const store = require('./store');
 
 const NONE = { parse: [] };
@@ -73,11 +73,11 @@ function vars(guild, k) {
 }
 const fill = (s, v) => String(s).replace(/\{(\w+)\}/g, (all, k) => (k in v ? v[k] : all));
 
-// Le panneau que voient les membres.
+// Le panneau que voient les membres : ses textes et ses emojis, rien d'ajouté.
 function view(guild, k) {
   const t = textOf(guild.id, k), v = vars(guild, k), f = s => emo(guild.client, fill(s, v)).trim();
   const body = k === 'recrutement' && !require('./recrutement').isOpen(guild.id) ? t.closed : t.body;
-  return card(null, [`## ${f(t.title).replace(/\n/g, ' ')}`, f(body), row(KINDS[k].buttons(guild.id)), t.note ? '-' : null, t.note ? `-# ${f(t.note)}` : null]);
+  return brut(card(null, [`## ${f(t.title).replace(/\n/g, ' ')}`, f(body), row(KINDS[k].buttons(guild.id)), t.note ? '-' : null, t.note ? `-# ${f(t.note)}` : null]));
 }
 const message = (guild, k) => ({ components: [view(guild, k)], flags: V2, allowedMentions: NONE });
 

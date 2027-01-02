@@ -1,6 +1,6 @@
 # Stats
 
-Bot de statistiques en Components V2, sans emoji, containers sans couleur. Préfixe `S?` (modifiable dans `config.js`, champ `prefix`).
+Bot de statistiques en Components V2, containers sans couleur, emojis perso ajoutés par le manager. Préfixe `S?` (modifiable dans `config.js`, champ `prefix`).
 
 Toutes les commandes existent en slash et en préfixe. La liste complète est dans `src/cmds.js` et dans `S?help`.
 

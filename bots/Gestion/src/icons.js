@@ -1,7 +1,8 @@
 // Ajoute un emoji devant un titre. appEmojis le remplace ensuite par l'emoji perso correspondant.
 const RULES = [
   [/giveaway/i, '🎁'],
-  [/ticket|modmail/i, '📨'],
+  [/modmail/i, '📨'],
+  [/ticket/i, '🎫'],
   [/vocal|vocaux/i, '🎙️'],
   [/notation|notes?\b|niveau/i, '🏆'],
   [/sécurité|antiraid|punition|honeypot|whitelist|prison|bloqu|ghostping/i, '⛔'],

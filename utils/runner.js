@@ -343,7 +343,7 @@ async function launch(sub, box) {
     blacklist.register(`sub:${id}`, client);
     blacklist.attach(client);
     client.commands = commands;
-    require('./appEmojis').attach(client);
+    require('./appEmojis').attach(client, sub.product);
     globalThis.__glowEmojis = require('./appEmojis');
     if (!require('./botsettings').BLOCKED.has(sub.product)) guildstats.attach(sub, client);
     guildconf.attach(client, sub, dir);

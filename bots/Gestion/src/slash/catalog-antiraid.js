@@ -83,12 +83,12 @@ defs.securite = {
     const risky = g.roles.cache.filter(r => r.id !== g.id && !r.managed && r.permissions.has(P.Administrator));
     const everyone = g.roles.everyone.permissions;
     const warns = [];
-    if (everyone.has(P.Administrator)) warns.push('🔴 @everyone a la permission **Administrateur** !');
+    if (everyone.has(P.Administrator)) warns.push('⛔ @everyone a la permission **Administrateur** !');
     if (everyone.has(P.MentionEveryone)) warns.push('🟠 Tout le monde peut mentionner @everyone.');
     if (everyone.has(P.ManageWebhooks)) warns.push('🟠 Tout le monde peut créer des webhooks.');
-    if (g.verificationLevel < 2) warns.push('🟡 Niveau de vérification bas : passe-le au moins à « Moyen ».');
-    if (g.mfaLevel === 0) warns.push('🟡 La double authentification n’est pas exigée pour les modérateurs.');
-    if (risky.size > 3) warns.push(`🟡 ${risky.size} rôles ont la permission Administrateur.`);
+    if (g.verificationLevel < 2) warns.push('⚠️ Niveau de vérification bas : passe-le au moins à « Moyen ».');
+    if (g.mfaLevel === 0) warns.push('⚠️ La double authentification n’est pas exigée pour les modérateurs.');
+    if (risky.size > 3) warns.push(`⚠️ ${risky.size} rôles ont la permission Administrateur.`);
     const score = Math.max(0, Math.round(100 * on.length / flags.length) - warns.length * 8 + (am.antiscam ? 5 : 0));
     const body = [
       `**Note : ${Math.min(100, score)}/100**`,

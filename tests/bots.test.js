@@ -1484,3 +1484,32 @@ test('les bots perso n’ont plus de commande support ni de bouton Support', () 
   const shield = charge(copieBot('Shield'), 'src/commands/index.js');
   assert.ok(!shield.some(c => c.name === 'support'), 'Shield : commande support retirée de la liste');
 });
+
+test('emojis perso : ce qu’un client écrit avec les créateurs de containers garde son texte exact', async () => {
+  const decor = require('../utils/decor');
+  const ecrit = '## Owners du bot\n**Salon :** <#1>'; // un titre que tous les bots connaissent
+  for (const nom of ['Gestion', 'Gestion publique', 'Gestion V4', 'Coin']) {
+    const env = { known: await decor.knownOf(nom), icon: name => ({ id: '1', name: `glow_${name}`, text: `[${name}]` }), fallback: 'reglages' };
+    const c = charge(copieBot(nom), 'src/container');
+    const state = { ...c.newState('1'), items: [{ type: 'text', text: ecrit }, { type: 'sectionButton', text: ecrit, label: 'Retour', url: 'https://exemple.fr' }] };
+    const envoye = JSON.parse(JSON.stringify(c.buildContainer(state, { final: true }).container));
+    assert.deepEqual(decor.decorate([envoye], env), [envoye], `${nom} : message envoyé`);
+    // Le même texte venant du bot reçoit ses icônes : l'essai ne passe pas par hasard.
+    assert.match(JSON.stringify(decor.decorate([{ type: 10, content: ecrit }], env)), /\[owner\] Owners du bot/, nom);
+    // Pendant la création, les menus et boutons du bot en ont aussi.
+    const vue = JSON.stringify(decor.decorate(JSON.parse(JSON.stringify(c.renderBuilder(state).components)), env));
+    assert.ok(vue.includes(JSON.stringify(ecrit)) && vue.includes('glow_') && !vue.includes('[owner]'), `${nom} : aperçu`);
+  }
+});
+
+test('un transcript de ticket montre les emojis perso en image, jamais leur code', async () => {
+  for (const nom of ['Gestion', 'Gestion publique', 'Gestion V4']) {
+    const m = { id: '1', cleanContent: 'Salut <b> <a:fete:100000000000000002>', embeds: [], attachments: new Collection(), createdAt: new Date(0), author: { username: 'Léa', displayAvatarURL: () => 'https://exemple.fr/a.png' },
+      components: [{ toJSON: () => ({ type: 17, components: [{ type: 10, content: '## <:glow_ticket:100000000000000001> Ticket ouvert' }] }) }] };
+    const t = await charge(copieBot(nom), 'src/ticketdata').buildTranscript({ id: '9', name: 'ticket', messages: { fetch: async () => new Collection([['1', m]]) } });
+    const html = t.buffer.toString();
+    assert.match(html, /emojis\/100000000000000001\.png[^>]+alt=":glow_ticket:"> Ticket ouvert/, nom);
+    assert.match(html, /Salut &lt;b&gt; <img class="e" src="[^"]+100000000000000002\.gif/, nom);
+    assert.doesNotMatch(html, /&lt;a?:\w+:\d+&gt;/, nom);
+  }
+});

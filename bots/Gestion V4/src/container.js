@@ -11,7 +11,7 @@ const joinsettings = require('./joinsettings');
 const honeypot = require('./honeypot');
 const ghostping = require('./ghostping');
 const settings = require('./settings');
-const { ephemeral } = require('./ui');
+const { ephemeral, brut } = require('./ui');
 const config = {
   get prefix() { return settings.defaultPrefix(); },
   get helpGif() { return botconfig.get().helpGif || ''; },
@@ -68,7 +68,7 @@ function parseColor(str) {
 const extOf = (name = '') => (name.match(/\.(png|jpe?g|gif|webp)$/i)?.[1] || 'png').toLowerCase();
 
 function linkButton(it) {
-  const b = new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(it.url);
+  const b = brut(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(it.url));
   if (it.emoji) b.setEmoji(it.emoji);
   if (it.label) b.setLabel(it.label.slice(0, 80));
   else if (!it.emoji) b.setLabel('Lien');
@@ -84,6 +84,7 @@ function buildContainer(state, { final = false, counter = true } = {}) {
     return `attachment://${name}`;
   };
 
+  const own = text => brut(new TextDisplayBuilder().setContent(text)); // écrit par le client
   const c = new ContainerBuilder();
   if (state.color != null) c.setAccentColor(state.color);
   if (state.spoiler) c.setSpoiler(true);
@@ -93,7 +94,7 @@ function buildContainer(state, { final = false, counter = true } = {}) {
       case 'section':
         c.addSectionComponents(
           new SectionBuilder()
-            .addTextDisplayComponents(new TextDisplayBuilder().setContent(it.text))
+            .addTextDisplayComponents(own(it.text))
             .setThumbnailAccessory(new ThumbnailBuilder().setURL(mediaUrl(it.media))),
         );
         break;
@@ -101,7 +102,7 @@ function buildContainer(state, { final = false, counter = true } = {}) {
         if (it.text) {
           c.addSectionComponents(
             new SectionBuilder()
-              .addTextDisplayComponents(new TextDisplayBuilder().setContent(it.text))
+              .addTextDisplayComponents(own(it.text))
               .setButtonAccessory(linkButton(it)),
           );
         } else {
@@ -116,7 +117,7 @@ function buildContainer(state, { final = false, counter = true } = {}) {
         );
         break;
       case 'text':
-        c.addTextDisplayComponents(new TextDisplayBuilder().setContent(it.text));
+        c.addTextDisplayComponents(own(it.text));
         break;
       case 'image':
         c.addMediaGalleryComponents(

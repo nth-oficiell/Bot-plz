@@ -89,6 +89,9 @@ module.exports = {
     'Event': { 1: 1, 2: 2, 3: 3, 6: 6, 12: 12 },
   },
 
+  // Emojis perso devant les titres, les boutons et les menus de tous les bots (false : aucun).
+  decor: true,
+
   emojis: {
     title: '🛠️',
     crown: '👑',

@@ -1266,7 +1266,7 @@ async function deliver(sub, m) {
     for (const r of button) k.addActionRowComponents(r);
     payload = { components: [k], flags: D.MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
   }
-  try { await ch.send(payload); } catch (e) { return { ok: false, error: `Discord a refusé : ${String(e.message || e).slice(0, 120)}` }; }
+  try { await require('./decor').brut(() => ch.send(payload)); } catch (e) { return { ok: false, error: `Discord a refusé : ${String(e.message || e).slice(0, 120)}` }; }
   return { ok: true, channelName: ch.name };
 }
 async function actSend(sub, b, actor) {

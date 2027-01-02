@@ -3,7 +3,7 @@ const {
   MediaGalleryBuilder, MediaGalleryItemBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle
 } = require('discord.js');
 const { COLORS, payload, resolveChannel, parseHex, validUrl } = require('../core');
-const { td, sep, V2, textBox } = require('../ui');
+const { td, sep, V2, textBox, brut } = require('../ui');
 
 const REACTIONS = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣'];
 const can = (ctx, perm) => ctx.can([perm], { mod: true });
@@ -149,7 +149,7 @@ module.exports = [
       }
       if (!message) return ctx.fail(`Utilisation : \`${ctx.prefix}say [#salon] <message>\``);
       try {
-        await ch.send(textBox(message.slice(0, 2000)));
+        await brut(() => ch.send(textBox(message.slice(0, 2000))));
       } catch (e) { return ctx.fail(`Impossible d'envoyer le message : ${e.message}`); }
       if (ch.id !== ctx.channel.id) return ctx.ok('Message envoyé', `Le message a été envoyé dans <#${ch.id}>.`);
     }

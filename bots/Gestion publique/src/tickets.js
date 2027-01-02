@@ -5,7 +5,7 @@ const {
 const T = require('./ticketdata');
 const owners = require('./owners');
 const buyers = require('./buyers');
-const { td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, ContainerBuilder } = require('./ui');
+const { td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, brut, ContainerBuilder } = require('./ui');
 
 const NO_MENTIONS = { parse: [] };
 const MAX_COST = 25;
@@ -17,7 +17,7 @@ const costOf = (items) => items.reduce((n, i) => n + ({ text: 1, sep: 1, section
 const linkBtn = (label, url) => new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(label).setURL(url);
 
 function containerFrom(items) {
-  const c = new ContainerBuilder();
+  const c = brut(new ContainerBuilder());
   for (const it of items) {
     if (it.t === 'text') c.addTextDisplayComponents(td(it.content));
     else if (it.t === 'sep') c.addSeparatorComponents(sep(it.large, it.divider));
@@ -40,12 +40,12 @@ function openRows(d) {
       if (o.description) x.setDescription(o.description.slice(0, 100));
       return withEmoji(x, o.emoji);
     }));
-    return [new ActionRowBuilder().addComponents(menu)];
+    return [brut(new ActionRowBuilder().addComponents(menu))];
   }
   const rows = [];
   for (let i = 0; i < options.length; i += 5) {
-    rows.push(new ActionRowBuilder().addComponents(options.slice(i, i + 5).map((o) =>
-      withEmoji(new ButtonBuilder().setCustomId(`tk_open:${o.id}`).setLabel(o.text.slice(0, 80)).setStyle(T.COLORS[o.color]?.style || ButtonStyle.Secondary), o.emoji))));
+    rows.push(brut(new ActionRowBuilder().addComponents(options.slice(i, i + 5).map((o) =>
+      withEmoji(new ButtonBuilder().setCustomId(`tk_open:${o.id}`).setLabel(o.text.slice(0, 80)).setStyle(T.COLORS[o.color]?.style || ButtonStyle.Secondary), o.emoji)))));
   }
   return rows;
 }

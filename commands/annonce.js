@@ -2,6 +2,7 @@ const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const config = require('../config');
 const { data } = require('../utils/db');
 const { text, sep, v2, v2e } = require('../utils/ui');
+const { brut } = require('../utils/decor');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -21,6 +22,7 @@ module.exports = {
       ...v2([text(`## ${title}`), sep(), text(message)]),
       allowedMentions: { parse: [] }
     };
+    brut(payload.components[0]); // un texte d'owner part tel quel
     if (!sendDm) {
       try {
         await i.channel.send(payload);

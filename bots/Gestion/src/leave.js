@@ -1,6 +1,6 @@
 const store = require('./store');
 const { replaceVars } = require('./joinsettings');
-const { td, V2, ContainerBuilder } = require('./ui');
+const { td, V2, brut, ContainerBuilder } = require('./ui');
 
 const KEY = 'leave';
 const DEFAULTS = { enabled: false, channelId: null, message: '(user.displayname) a quitté le serveur.' };
@@ -12,7 +12,7 @@ async function onLeave(member) {
   const ch = member.guild.channels.cache.get(cfg.channelId) || await member.guild.channels.fetch(cfg.channelId).catch(() => null);
   if (!ch?.isTextBased()) return;
   const content = replaceVars(cfg.message || DEFAULTS.message, member, ch);
-  const c = new ContainerBuilder().addTextDisplayComponents(td(content.slice(0, 2000)));
+  const c = brut(new ContainerBuilder().addTextDisplayComponents(td(content.slice(0, 2000))));
   await ch.send({ components: [c], flags: V2, allowedMentions: { parse: [] } }).catch(() => {});
 }
 
