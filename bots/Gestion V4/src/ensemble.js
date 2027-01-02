@@ -1,6 +1,6 @@
-// Fait plusieurs actions Discord en même temps (5 par défaut) au lieu d'une par une : tous les salons d'un serveur
+// Fait plusieurs actions Discord en même temps (8 par défaut) au lieu d'une par une : tous les salons d'un serveur
 // passent bien plus vite. Une action refusée n'arrête pas les autres. Renvoie le nombre de réussites.
-module.exports = async function ensemble(list, action, limit = 5) {
+module.exports = async function ensemble(list, action, limit = 8) {
   const todo = [...list];
   let next = 0, done = 0;
   const worker = async () => {

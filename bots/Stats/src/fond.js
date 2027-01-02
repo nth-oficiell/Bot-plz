@@ -2,10 +2,9 @@
 // ou une image envoyée. Le choix est dans data/fonds.json et l'image dans data/fonds/<serveur>.img.
 const fs = require('fs');
 const path = require('path');
-const { Readable } = require('stream');
-const P = require('pureimage');
 const botconfig = require('./botconfig');
 const { once, picture } = require('./photos');
+const { photo } = require('./toile');
 
 const OPACITY = 70, MAX_BYTES = 8 * 1024 * 1024, MAX_PIXELS = 12e6, DARK = '#121212';
 const COLORS = {
@@ -60,10 +59,7 @@ async function decode(b) {
   const png = b[0] === 0x89 && b[1] === 0x50, jpg = b[0] === 0xff && b[1] === 0xd8;
   if (!png && !jpg) throw new Error('format');
   if (sizeOf(b) > MAX_PIXELS) throw new Error('taille');
-  const img = await (png ? P.decodePNGFromStream(Readable.from([b])) : P.decodeJPEGFromStream(Readable.from([b])));
-  const d = img.data, base = parseInt(DARK.slice(1, 3), 16);
-  for (let k = 0; k < d.length; k += 4) if (d[k + 3] < 255) { const a = d[k + 3] / 255; for (let c = 0; c < 3; c++) d[k + c] = base + (d[k + c] - base) * a; d[k + 3] = 255; }
-  return img;
+  return photo(b, DARK);
 }
 // Garde l'image et la met en fond. Renvoie une phrase si ça n'a pas marché.
 async function saveImage(gid, source) {
@@ -117,17 +113,6 @@ const BACKS = 12, NONE = [];
 const SEEN = 0.86; // sur un fond choisi, les cadres laissent un peu voir l'image
 // Assombrit le haut et le bas, là où des textes sont posés sans cadre : [y, force], relié en ligne droite.
 const VEIL = [[0, 0.66], [112, 0.66], [168, 0], [625, 0], [648, 0.62], [680, 0.62]];
-function veil(c, own) {
-  const line = c.d.length / 3 / own.w / own.h, W = Math.round(own.w * Math.sqrt(line)), k = W / own.w; // l'image peut être dessinée plus grande que ses mesures
-  for (let n = 1; n < VEIL.length; n++) {
-    const [a, from] = VEIL[n - 1], [b, to] = VEIL[n];
-    if (!from && !to) continue;
-    for (let y = Math.round(a * k); y < Math.round(b * k); y++) {
-      const keep = 1 - (from + (to - from) * ((y / k - a) / (b - a)));
-      for (let p = y * W * 3, end = p + W * 3; p < end; p++) c.d[p] *= keep;
-    }
-  }
-}
 const backs = new Map(); // serveur et hauteur -> { tag, data }
 // Peint le fond de l'image `c`. `own` décrit celui d'origine : { w, h, color, halos, banner }, et `veil` si des textes sont posés dessus.
 // Renvoie true quand le serveur a choisi le sien : les textes posés dessus demandent alors un cadre pour rester lisibles.
@@ -136,17 +121,17 @@ async function paint(c, guild, own) {
   const tint = !mine ? own.color : f.kind === 'couleur' ? f.color : DARK, halos = (!mine && own.halos) || NONE, opacity = mine ? f.opacity : OPACITY;
   const banner = (mine ? f.kind === 'banniere' : own.banner) ? await bannerOf(guild) : null;
   const what = banner?.img ? banner.url : f.kind === 'image' ? f.at : null;
-  const flat = async () => { if (halos.length) await c.backdrop(tint, halos); else c.box(0, 0, own.w, own.h, tint); if (mine && own.veil) veil(c, own); };
+  const flat = async () => { if (halos.length) await c.backdrop(tint, halos); else c.box(0, 0, own.w, own.h, tint); if (mine && own.veil) c.voile(VEIL); };
   if (!what) { backs.delete(key); await flat(); return mine; }
   const tag = `${what} ${opacity} ${tint}`, kept = backs.get(key);
   backs.delete(key);
-  if (kept?.tag === tag) { c.d.set(kept.data); backs.set(key, kept); return mine; }
+  if (kept?.tag === tag) { c.pose(kept.data); backs.set(key, kept); return mine; }
   const img = banner?.img || await once(`f${guild.id}`, async () => decode(await fs.promises.readFile(imageFile(guild.id)))).catch(e => { console.error('[stats] fond', e.message); return null; });
   if (!img) { await flat(); return mine; }
   await c.backdrop(tint, halos, img, opacity / 100);
-  if (mine && own.veil) veil(c, own);
+  if (mine && own.veil) c.voile(VEIL);
   if (backs.size >= BACKS) backs.delete(backs.keys().next().value); // le moins utilisé s'en va
-  backs.set(key, { tag, data: c.d.slice() });
+  backs.set(key, { tag, data: await c.cliche() });
   return mine;
 }
 

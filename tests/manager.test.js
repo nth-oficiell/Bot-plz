@@ -909,6 +909,82 @@ test('la mise à jour iOS se lit sur la branche ios-build, réessaie vite et res
   assert.deepEqual(disque.bytes, fake);
 });
 
+test('Réponses en une fois : « réfléchit » ne part que si la commande tarde', async () => {
+  const dir = copieManager(), { Client, ChatInputCommandInteraction, ButtonInteraction, MessageFlags, AttachmentBuilder } = require('discord.js');
+  const rep = require(path.join(dir, 'utils/reponse.js')), dort = ms => new Promise(r => setTimeout(r, ms));
+  const client = new Client({ intents: [] }), appels = [];
+  let refuse = null;
+  const note = m => async (url, o = {}) => {
+    appels.push([m, /callback/.test(url) ? o.body.type : decodeURIComponent(url.replace(/.*messages\//, '')), o.body?.data ?? o.body]);
+    if (refuse) { const e = refuse; refuse = null; throw e; }
+    const message = { id: '9', channel_id: '5', author: { id: '1', username: 'b', discriminator: '0' }, content: 'ok', timestamp: new Date().toISOString(), components: [], attachments: [], embeds: [], mentions: [], mention_roles: [], type: 0, flags: 0 };
+    return /callback/.test(url) ? { interaction: { id: '1', type: 2 }, resource: { type: 4, message } } : message;
+  };
+  for (const m of ['post', 'patch', 'get', 'delete']) client.rest[m] = note(m);
+  const neuve = (C, plus) => new C(client, { id: String((BigInt(Date.now() - 1420070400000) << 22n)), application_id: '1', token: 't', version: 1, channel_id: '5', channel: { id: '5', type: 1 }, user: { id: '2', username: 'u', discriminator: '0' }, entitlements: [], authorizing_integration_owners: {}, ...plus });
+  const slash = () => neuve(ChatInputCommandInteraction, { type: 2, data: { id: '3', name: 'x', type: 1 } });
+  const bouton = () => neuve(ButtonInteraction, { type: 3, data: { component_type: 2, custom_id: 'a' }, message: { id: '9', channel_id: '5', content: '' } });
+  const types = () => appels.splice(0).map(a => a[1]);
+
+  // Un bot qui n'est pas concerné garde le fonctionnement d'origine.
+  let i = slash(); await i.deferReply(); await i.editReply('a');
+  assert.deepEqual(types(), [5, '@original']);
+  rep.attach(client);
+
+  // Réponse prête tout de suite : un seul envoi, privé comme demandé, et editReply rend bien le message.
+  i = slash(); await i.deferReply({ flags: MessageFlags.Ephemeral });
+  assert.ok(i.deferred && !appels.length);
+  assert.equal((await i.editReply({ content: 'a' })).id, '9');
+  assert.ok(i.deferred && i.replied);
+  assert.equal(appels[0][2].flags, MessageFlags.Ephemeral);
+  assert.deepEqual(types(), [4]);
+  await i.editReply('b'); assert.deepEqual(types(), ['@original']);
+
+  // Trop long : l'accusé part tout seul, puis la réponse.
+  i = slash(); await i.deferReply(); await dort(rep.PATIENCE + 60);
+  assert.deepEqual(types(), [5]);
+  await i.editReply('a'); assert.deepEqual(types(), ['@original']);
+
+  // Un bouton : la modification part à la place de l'accusé ; un message en plus attend l'accusé.
+  i = bouton(); await i.deferUpdate(); await i.editReply('a'); assert.deepEqual(types(), [7]);
+  i = bouton(); await i.deferUpdate(); await i.followUp('a'); assert.deepEqual(types().slice(0, 1), [6]);
+
+  // Refusée par Discord : la commande peut encore dire ce qui ne va pas.
+  i = slash(); await i.deferReply(); refuse = Object.assign(new Error('Invalid Form Body'), { code: 50035 });
+  await assert.rejects(i.editReply('a'), /Invalid/);
+  await i.editReply('erreur'); assert.deepEqual(types(), [4, 4]);
+
+  // Un gros fichier : l'accusé d'abord.
+  i = slash(); await i.deferReply(); await i.editReply({ files: [new AttachmentBuilder(Buffer.alloc(2_000_000), { name: 'a.png' })] });
+  assert.deepEqual(types(), [5, '@original']);
+  await client.destroy();
+});
+
+test('Images : dessinées dans un autre fil, exactement les mêmes', async () => {
+  const ouvriers = require(path.join(copieManager(), 'utils/ouvriers.js'));
+  for (const bot of ['Stats', 'Gestion']) {
+    const t = require(path.join(__dirname, '..', 'bots', bot, 'src', 'toile.js'));
+    const faire = async () => {
+      const photo = { width: 2, height: 2, data: Uint8ClampedArray.from([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 9, 9, 9, 255]) }, c = t.toile(300, 120);
+      await c.backdrop('#101016', [[40, 40, 200, [96, 78, 190], 0.7]], photo, 0.5);
+      c.pose(await c.cliche());
+      c.box(10, 10, 100, 40, '#ff8800', 8); c.disc(200, 60, 30, null, photo); c.line([[0, 0], [90, 90]], '#ffffff', 2);
+      const w = c.text('Un texte trop long pour tenir ici', 20, 80, 24, '#ffffff', { max: 150 });
+      assert.ok(w > 100 && w <= 150);
+      return c.png();
+    };
+    const ici = await faire();
+    ouvriers.installer();
+    try {
+      const ailleurs = await faire();
+      assert.ok(ouvriers.etat().fils >= 1);
+      assert.ok(ici.equals(ailleurs), bot);
+      await assert.rejects(t.photo(Buffer.from('pas une image')));
+    } finally { delete globalThis.__glowOuvriers; }
+  }
+  ouvriers.arreter();
+});
+
 test('discord : une modification que Discord ferait attendre longtemps est abandonnée, sans bloquer les suivantes', async t => {
   const dir = copieManager(), { Client } = require('discord.js'), v = require(path.join(dir, 'utils/vitesse.js'));
   const c = new Client({ intents: [] }); v.attach(c); c.rest.setToken('faux');

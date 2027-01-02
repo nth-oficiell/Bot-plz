@@ -533,8 +533,8 @@ async function onMessage(message) {
   const thread = c.autothread[message.channel.id];
   if (thread && !message.author.bot) {
     const name = (message.content.replace(/<[^>]+>/g, '').trim() || `Fil de ${message.author.username}`).slice(0, 90);
-    const t = await message.startThread({ name, reason: 'Autothread' }).catch(() => null);
-    if (t && thread.message) await t.send({ content: thread.message, allowedMentions: NO_MENTIONS }).catch(() => {});
+    // Sans attendre : une commande tapée dans ce salon répond tout de suite.
+    message.startThread({ name, reason: 'Autothread' }).then(t => thread.message && t.send({ content: thread.message, allowedMentions: NO_MENTIONS })).catch(() => {});
   }
   return false;
 }
