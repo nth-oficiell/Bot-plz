@@ -945,6 +945,18 @@ test('protections : Shield reconnaît les bots du manager et lit les réglages d
   } finally { permbots.forget(1); globalThis.__glowSecur = avant; }
 });
 
+test('site : Shield règle aussi ses mots interdits et son mode raid doux', async () => {
+  const dir = copieManager(), bot = copieBot('Shield', {}, dir), sub = { id: 1, product: 'Shield', ownerId: '1' }, G = '100000000000000001';
+  const site = require(path.join(dir, 'utils/botsettings.js')), vide = () => ({ cache: new Collection() });
+  const runner = { dirOf: () => bot, get: () => ({ user: { username: 'Shield' }, guilds: { cache: new Collection([[G, { id: G, name: 'Chez moi', client: { user: { id: 'moi' } }, members: { me: null }, emojis: vide(), roles: vide(), channels: vide() }]]) } }) };
+  const ids = site.getGuildSettings(sub, runner, G).sections.map(s => s.id);
+  for (const id of ['protections', 'joinguard', 'raiddoux', 'mots']) assert.ok(ids.includes(id), id);
+  await site.applyGuildSettings(sub, runner, G, { values: { words: ['Patate', 'navet'], 'doux.on': true, 'doux.joins': 5 } });
+  const r = require(path.join(bot, 'src/utils/raiddoux.js')).config(G);
+  assert.deepEqual([r.on, r.joins, r.seconds], [true, 5, 30]);
+  assert.deepEqual(require(path.join(bot, 'src/utils/mots.js')).words(G), ['patate', 'navet']);
+});
+
 test('un produit retiré (plus de dossier bots/) : bot éteint, données gardées, le reste du /sync continue', async () => {
   const dir = copieManager({ ownerIds: ['1'] }), modele = path.join(dir, 'bots/Essai'), garde = path.join(dir, 'Buyer/2/data/x.json');
   for (const [f, t] of [[path.join(modele, 'product.json'), '{}'], [path.join(modele, 'index.js'), '// v1'], [garde, '{}']]) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); }

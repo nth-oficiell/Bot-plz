@@ -1214,12 +1214,152 @@ test('Shield : les commandes des protections règlent le serveur, « protections
     await lance('server', { action: 'lock' });
     assert.equal(s.p.read('g').locked, true);
     assert.match(await lance('secur', {}), /Antibot.*désactivé[\s\S]*verrouillé/);
+    await lance('bypass', { action: 'add', membre: { id: 'copain' } });
+    assert.equal(s.p.isTrusted(s.guild, 'copain'), true);
+    await lance('bypass', { action: 'remove', membre: { id: 'copain' } });
+    assert.equal(s.p.isTrusted(s.guild, 'copain'), false);
     assert.match(await lance('whitelist', { membre: { id: 'm' }, module: 'protections' }, 1), /Seul un Owner/);
     await lance('whitelist', { membre: { id: 'm' }, module: 'protections' });
     assert.equal(s.p.isTrusted(s.guild, 'm'), true);
     assert.match(await lance('whitelist', {}), /<@m> : les protections du serveur/);
   } finally { s.fin(); }
 });
+
+// Un clic, un choix ou une fenêtre envoyée sur un panneau de Shield. `dit` : ce que la personne voit.
+function clicShield(s, { id = 'o', values = [], champs = null, customId }) {
+  const vu = { dit: null, fenetre: null };
+  const montre = async p => { vu.dit = texte(p); };
+  return { vu, i: {
+    customId, values, guild: s.guild, client: s.guild.client, user: { id, tag: id }, member: { ...s.membre(id), guild: s.guild },
+    fields: champs && { getTextInputValue: k => champs[k] }, isModalSubmit: () => Boolean(champs), isFromMessage: () => true,
+    update: montre, reply: montre, editReply: montre, followUp: montre, async deferUpdate() { this.deferred = true; }, showModal: async m => { vu.fenetre = m.toJSON(); },
+  } };
+}
+
+test('Shield : tout ce que faisait +secur y est, dans un seul panneau', async () => {
+  const s = serveurShield({});
+  try {
+    const runtime = charge(s.dir, 'src/runtime.js'), noms = charge(s.dir, 'src/commands/index.js').flatMap(c => [c.name, ...(c.aliases || [])]);
+    for (const n of ['secur', 'secu', 'security', 'securite', 'antibot', 'antiadmin', 'antiban', 'antichannel', 'antirole', 'antiupdate', 'antidown', 'antieveryone', 'antiwebhook', 'antilink', 'antiscam', 'punition', 'server', 'bypass', 'agecompte', 'lockdown', 'filtre', 'captcha', 'raidmode', 'raidlog']) assert.ok(noms.includes(n), `commande ${n}`);
+    const clic = async (customId, o = {}) => { const { i, vu } = clicShield(s, { customId, ...o }); await runtime.onComponent(i); return vu; };
+    s.guild.channels.cache.set('log', { id: 'log' });
+    s.guild.roles.cache = new Map();
+    s.guild.members.cache = new Map();
+
+    // L'accueil mène à chaque partie, et chaque partie a un retour.
+    const { SECTIONS } = charge(s.dir, 'src/commands/panel.js');
+    for (const k of Object.keys(SECTIONS)) assert.match((await clic('panel:go:o', { values: [k] })).dit, /Retour/, k);
+    await clic('secur:all:o:on');
+    assert.match((await clic('panel:home:o')).dit, /Sécurités du serveur :\*\* 15 allumées sur 15/);
+    assert.match((await clic('secur:flags:o', { values: ['antiban'] })).dit, /Antibot :\*\* désactivé[\s\S]*Antiban :\*\* activé/);
+    assert.match((await clic('panel:log:o', { values: ['log'] })).dit, /<#log>/);
+
+    // Ni le panneau d'un autre, ni une partie réservée aux owners.
+    assert.match((await clic('panel:home:o', { id: 'x' })).dit, /pas la permission|plus la permission/);
+    s.db.guild('g').perms.protection.push('r');
+    assert.match((await clic('panel:home:o', { id: 'x' })).dit, /pas à toi/);
+    assert.match((await clic('panel:go:x', { id: 'x', values: ['mots'] })).dit, /réservée aux owners/);
+    assert.match((await clic('panel:motvide:x', { id: 'x' })).dit, /réservée aux owners/);
+    assert.match((await clic('panel:go:x', { id: 'x', values: ['spam'] })).dit, /Anti-spam/);
+
+    // Anti-spam : seuil et sanction au même endroit.
+    await clic('panel:tog:o:flood');
+    await clic('panel:thrm:o:flood', { champs: { count: '9', seconds: '4' } });
+    assert.ok((await clic('panel:pun:o:flood', { values: ['mute'] })).fenetre, 'la durée est demandée');
+    await clic('panel:dur:o:flood', { champs: { v: '1h' } });
+    assert.deepEqual(s.db.guild('g').modules.flood, { enabled: false, count: 9, seconds: 4, punishment: { type: 'mute', duration: 3600000 } });
+    assert.match((await clic('panel:thrm:o:flood', { champs: { count: '1', seconds: '4' } })).dit, /entre 2 et 100/);
+
+    // Arrivées, mode raid doux, personnes de confiance.
+    await clic('panel:jgageok:o', { champs: { v: '7' } });
+    await clic('panel:jgvagueok:o', { champs: { massCount: '12', massSeconds: '20', raidMinutes: '3' } });
+    const jg = charge(s.dir, 'src/utils/joinguard.js').config('g');
+    assert.deepEqual([jg.enabled, jg.minAgeDays, jg.vague, jg.massCount, jg.massSeconds, jg.raidMinutes], [true, 7, true, 12, 20, 3]);
+    await clic('panel:rdok:o', { champs: { joins: '2', seconds: '40', minutes: 'x', slow: '5' } });
+    const r = charge(s.dir, 'src/utils/raiddoux.js').config('g');
+    assert.deepEqual([r.joins, r.seconds, r.minutes, r.slow], [3, 40, 10, 5], 'bornes, et une valeur illisible garde l’ancienne');
+    await clic('panel:tradd:o', { values: ['ami'] });
+    assert.equal(s.p.isTrusted(s.guild, 'ami'), true);
+    await clic('panel:trdel:o', { values: ['ami'] });
+    assert.equal(s.p.isTrusted(s.guild, 'ami'), false);
+  } finally { s.fin(); }
+});
+
+test('Shield : mots interdits, mode raid doux, salons bloqués et vérification par image', async () => {
+  const s = serveurShield({});
+  const { PermissionFlagsBits: P } = require('discord.js');
+  try {
+    s.guild.client.token = 't';
+    s.guild.client.guilds = { cache: new Map([['g', s.guild]]) };
+    // Mots interdits : effacé, puis exclu. Le staff n'est pas concerné.
+    const mots = charge(s.dir, 'src/utils/mots.js');
+    mots.add('g', 'Patate, vilain mot');
+    const dit = async (content, staff = false) => s.p.onMessage({
+      guild: s.guild, author: { id: 'x' }, content, channelId: 'c', mentions: {}, client: {}, delete: async () => s.actes.push('efface'),
+      member: { permissions: { has: () => staff }, roles: { cache: roles([]) }, timeout: async ms => s.actes.push(`exclu ${ms}`) }, channel: { send: async () => null },
+    });
+    assert.equal(await dit('bonjour'), false);
+    assert.equal(await dit('p4tate !'), true);
+    assert.equal(await dit('un vilain mot'), true);
+    assert.equal(await dit('patate', true), false);
+    assert.deepEqual(s.actes.splice(0), ['efface', 'efface', 'exclu 600000']);
+
+    // Mode raid doux : ralentit, met en attente, puis remet tout comme avant.
+    const doux = charge(s.dir, 'src/utils/raiddoux.js');
+    doux.set('g', { on: true, joins: 3, seconds: 30 });
+    const salon = { id: 'c', type: 0, rateLimitPerUser: 2, setRateLimitPerUser: async n => s.actes.push(`lent ${n}`) };
+    s.guild.channels.cache.set('c', salon);
+    s.guild.members.cache = new Map();
+    for (const id of ['a', 'b', 'd']) {
+      const m = { id, guild: s.guild, user: { id, bot: false }, timeout: async ms => s.actes.push(`${ms ? 'attend' : 'libre'} ${id}`) };
+      s.guild.members.cache.set(id, m);
+      await doux.onJoin(m);
+    }
+    assert.deepEqual(s.actes.splice(0), ['lent 10', 'attend a', 'attend b', 'attend d']);
+    await doux.stop(s.guild.client, 'g');
+    assert.deepEqual(s.actes.splice(0), ['lent 2', 'libre a', 'libre b', 'libre d']);
+
+    // Salons bloqués : chaque salon retrouve exactement ce qu'il avait.
+    const lockdown = charge(s.dir, 'src/utils/lockdown.js');
+    const perm = (id, allow, deny) => ({ id, isTextBased: () => true, permissionOverwrites: { cache: new Map(allow || deny ? [['g', { allow: { has: p => allow && p === P.SendMessages }, deny: { has: p => deny && p === P.SendMessages } }]] : []), edit: async (_, o) => s.actes.push(`${id} ${o.SendMessages}`) } });
+    s.guild.channels.cache.clear();
+    for (const c of [perm('libre'), perm('ouvert', true), perm('ferme', false, true)]) s.guild.channels.cache.set(c.id, c);
+    assert.match(await lockdown.run(s.guild, true, 'o'), /\*\*2\*\* salons bloqués/);
+    assert.match(await lockdown.run(s.guild, true, 'o'), /déjà bloqués/);
+    await lockdown.run(s.guild, false, 'o');
+    assert.deepEqual(s.actes.splice(0), ['libre false', 'ouvert false', 'libre null', 'ouvert true']);
+    assert.equal(lockdown.active('g'), false);
+
+    // Vérification : jamais un rôle qui donne du pouvoir, trois essais, puis le rôle.
+    const captcha = charge(s.dir, 'src/utils/captcha.js'), runtime = charge(s.dir, 'src/runtime.js');
+    s.guild.members.me.roles = { highest: { position: 50 } };
+    const role = { id: 'verifie', position: 3, permissions: { any: () => false } }, envois = [];
+    const accueil = { id: 'accueil', send: async p => { envois.push(texte(p)); return { id: 'm1' }; }, messages: { delete: async () => {} } };
+    s.guild.channels.cache.set('accueil', accueil);
+    assert.match(await captcha.install(s.guild, { id: 'o' }, { ...role, permissions: { any: () => true } }, accueil), /permissions de modération/);
+    assert.equal(envois.length, 0);
+    assert.match(await captcha.install(s.guild, { id: 'o' }, role, accueil), /C’est prêt dans <#accueil>/);
+    const clic = async (customId, champs) => {
+      const { i, vu } = clicShield(s, { id: 'nouveau', customId, champs });
+      let image = null;
+      i.reply = async p => { vu.dit = texte(p); image = p.files?.[0]; };
+      i.member.roles = { cache: roles([]), add: async r => s.actes.push(`donne ${r}`) };
+      await runtime.onComponent(i);
+      return { ...vu, image };
+    };
+    const code = await lettresA(() => clic('captcha:go'));
+    assert.ok(code.image, 'une image est envoyée à un simple membre');
+    assert.match((await clic('captcha:code', { code: 'ZZZZZ' })).dit, /Encore 2 essais/);
+    assert.match((await clic('captcha:code', { code: 'aaaaa' })).dit, /bienvenue/);
+    assert.deepEqual(s.actes.splice(0), ['donne verifie']);
+  } finally { s.fin(); }
+});
+// Le code tiré au sort parmi les 32 caractères est toujours « AAAAA » pendant l'essai.
+async function lettresA(fait) {
+  const crypto = require('crypto'), vrai = crypto.randomInt;
+  crypto.randomInt = (a, b) => (b === 32 ? 0 : vrai(a, b));
+  try { return await fait(); } finally { crypto.randomInt = vrai; }
+}
 
 test('Gestion : les anciennes commandes des protections renvoient vers Shield', async () => {
   const client = { user: { id: 'me' }, ws: { destroyed: true } };

@@ -4,12 +4,15 @@ const botconfig = require('../utils/botconfig');
 
 const sections = (PREFIX) => [
   { icon: 'protection', title: 'Protection', desc: 'Surveiller et configurer la sécurité du serveur', cmds: [
-    ['/panel', 'Modules, seuils, sanctions et salons de logs'],
+    ['/panel', 'Toutes les protections au même endroit'],
+    ['/config', 'Anti-spam : seuil et sanction de chaque module'],
     ['/whitelist', 'Épargner un membre, module par module'],
-    [`${PREFIX}joinguard`, 'Anti-raid des arrivées : comptes récents et vagues de membres'],
+    ['/joinguard · /agecompte', 'Vagues d’arrivées et comptes trop récents'],
+    ['/raidmode · /lockdown', 'Ralentir le serveur, ou bloquer tous les salons'],
+    ['/filtre · /captcha', 'Mots interdits et vérification par image'],
     ['/scan', 'Audit de sécurité et corrections guidées'],
     ['/historique', 'Dernières sanctions de Shield, et de quoi les annuler'],
-    ['/config', 'Configuration Control Center'],
+    ['/raidlog', 'Choisir le salon de logs'],
   ] },
   { icon: 'protection', title: 'Protections du serveur', desc: 'Contre les nukes, les liens et les bots ajoutés', cmds: [
     ['/secur', 'Panneau des protections, ou tout activer et désactiver'],
@@ -18,6 +21,7 @@ const sections = (PREFIX) => [
     ['/antiupdate · /antiwebhook · /antieveryone', 'Réglages du serveur, webhooks et mentions'],
     ['/antilink · /antiscam', 'Liens, invitations et arnaques'],
     ['/punition · /server', 'Sanction appliquée, verrouillage du serveur'],
+    ['/bypass', 'Personnes de confiance, jamais sanctionnées'],
   ] },
   { icon: 'blacklist', title: 'Blacklist', desc: 'Écarter durablement un compte du serveur', cmds: [
     ['/blacklist', 'Blacklister un membre, il est banni'],

@@ -47,6 +47,7 @@ async function act(member, cfg, reason) {
   } catch { return false; }
 }
 
+// Renvoie true si le nouvel arrivant a été sanctionné.
 async function onJoin(member) {
   if (!member?.guild || member.user?.bot) return;
   const gid = member.guild.id;
@@ -72,9 +73,9 @@ async function onJoin(member) {
       title: 'Raid d’arrivées détecté',
       lines: [`**${list.length}** membres sont arrivés en **${cfg.massSeconds} s**.`, `Sanction : **${cfg.action === 'ban' ? 'Ban' : 'Kick'}** pour ${n} membre(s).`, `Chaque nouvel arrivant est sanctionné pendant **${cfg.raidMinutes} min**.`],
     }).catch(() => {});
-    return;
+    return true;
   }
-  if (cfg.vague && raidActive(gid)) { await act(member, cfg, 'raid en cours'); return; }
+  if (cfg.vague && raidActive(gid)) return act(member, cfg, 'raid en cours');
 
   // Compte trop récent
   if (cfg.minAgeDays > 0) {
@@ -88,6 +89,7 @@ async function onJoin(member) {
         lines: [`<@${member.id}> (\`${member.user.tag}\`)`, `Compte créé <t:${Math.floor(member.user.createdTimestamp / 1000)}:R>.`, `Sanction : **${cfg.action === 'ban' ? 'Ban' : 'Kick'}**`],
         color: 0xfee75c,
       }).catch(() => {});
+      return true;
     }
   }
 }

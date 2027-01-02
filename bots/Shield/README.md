@@ -11,4 +11,8 @@ Les données de chaque client sont dans Buyer/<numero>/data/db.json (conservées
 
 ## Protections du serveur
 
-`&secur` (owners) ouvre le panneau : antibot, antiadmin, antiban, antichannel et antirole (création, suppression, modification), anti update, anti down, anti everyone, anti webhook, antilink, antiscam (allumé de base), punition (derank, kick ou ban) et verrouillage du serveur (`&server lock`). Les personnes de confiance se règlent avec `&whitelist @membre protections`. Les bots du manager ne sont jamais punis. La première fois, Shield reprend les réglages que le bot Gestion avait sur le même serveur.
+`&secur` (owners) ouvre le panneau : antibot, antiadmin, antiban, antichannel et antirole (création, suppression, modification), anti update, anti down, anti everyone, anti webhook, antilink, antiscam (allumé de base), punition (derank, kick ou ban) et verrouillage du serveur (`&server lock`). Les personnes de confiance se règlent avec `&bypass add @membre`. Les bots du manager ne sont jamais punis. La première fois, Shield reprend les réglages que le bot Gestion avait sur le même serveur.
+
+Autour : `&agecompte 7` (comptes trop récents refusés), `&lockdown on` (tous les salons bloqués, puis remis comme avant), `&raidmode` (mode raid doux), `&filtre ajouter mot1, mot2` (mots interdits), `&captcha @role #salon` (vérification par image), `&raidlog #salon` (salon de logs).
+
+`&panel` montre l’état de tout au même endroit, avec un menu pour régler chaque partie : sécurités, anti-spam, mots interdits, arrivées, mode raid doux, vérification, personnes de confiance, salons, logs. L’anti-spam et le salon de logs sont ouverts aux rôles « protection » ; le reste est réservé aux owners.

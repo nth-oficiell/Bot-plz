@@ -2,6 +2,7 @@ module.exports = [
   require('./help'),
   require('./panel'),
   ...require('./protections'),
+  ...require('./outils'),
   require('./config'),
   require('./whitelist'),
   require('./joinguard'),
