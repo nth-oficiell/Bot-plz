@@ -59,3 +59,16 @@ for (const bot of ['Gestion', 'Gestion publique']) test(`${bot} : mentionné, il
   assert.equal(x.sections(m, { id: 'g', channels: { cache: new Map() }, roles: { cache: new Map() } }).find(s => s.id === 'iaping').fields[0].value, false);
   await x.save(m, { id: 'g' }, { 'iaping.on': true, 'iaping.prompt': 'Du site.' }); assert.ok(ping.actif('g')); assert.match(await sys(), /Du site/);
 });
+
+test('+mutelist et +warnlist : la liste est lisible, sans barres obliques en trop', async () => {
+  for (const bot of ['Gestion', 'Gestion publique']) {
+    const dir = copieBot(bot), cat = require(path.join(dir, 'src/slash/catalog-warnlist.js')), def = (cat.defs || cat).mutelist;
+    const { Collection } = require('discord.js'), role = { id: '5', name: 'Muet', toString: () => '<@&5>' };
+    const m = (id, muet) => ({ id, user: { id, username: `u${id}`, tag: `u${id}` }, roles: { cache: new Collection(muet ? [['5', role]] : []) }, toString: () => `<@${id}>` });
+    const gens = new Collection([['1', m('1', true)], ['2', m('2', false)], ['3', m('3', true)]]), dits = [];
+    const chef = { ...m('9'), permissions: { has: () => true } };
+    await def.execute({ guildId: 'g', guild: { id: 'g', ownerId: '9', roles: { cache: new Collection([['5', role]]) }, members: { cache: gens, fetch: async () => gens } }, member: chef, memberPermissions: { has: () => true }, user: { id: '9' }, client: { user: { id: '99' } }, options: {}, reply: async p => { dits.push(p); } });
+    const t = texte(dits[0]);
+    assert.match(t, /Membres muets : 2\*\* \(rôle <@&5>\)\n- <@1> \(`u1`\)\n- <@3>/); assert.ok(!t.includes('\\'));
+  }
+});
