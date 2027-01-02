@@ -156,6 +156,8 @@ async function sync({ show, source, userId = null, onlyIfChanged = false }) {
     `**Bots redémarrés :** ${restarted}${changed.length ? `/${changed.length}` : ''}`,
     `**Bots laissés actifs (déjà à jour) :** ${kept}`,
   ];
+  // Le manager qui redémarre annonce la mise à jour après (events/ready.js) ; sinon, c'est ici.
+  const maj = require('./maj'), annonce = restart ? '' : maj.line(await maj.announce(res.commitSha).catch(e => { console.error('[maj]', e); return null; }));
   const logLines = [
     `**Bots mis à jour :** ${refreshed}/${subs.length}`,
     ...moved,
@@ -173,6 +175,7 @@ async function sync({ show, source, userId = null, onlyIfChanged = false }) {
     ...moved,
     modules.installed.length ? `**Modules installés :** ${modules.installed.join(', ')}` : '',
     startedIdle ? `**Bots relancés (arrêtés, déjà à jour) :** ${startedIdle}` : '',
+    annonce,
     errors.length ? `\n**Échecs :**\n${errors.slice(0, 15).map(e => `- ${e.slice(0, 180)}`).join('\n')}` : '',
   ].filter(Boolean).join('\n');
   const [message] = await Promise.all([

@@ -38,7 +38,11 @@ module.exports = {
     // Salon des logs GitHub : pulls (/sync et demarrage), push, pull requests, branches, issues, releases.
     // Mettre une chaine vide pour desactiver.
     github: '1583892425305358366',
+    // Salon où le manager annonce chaque mise à jour des bots (vide : pas d'annonce).
+    updates: '1585065921628864644',
   },
+  // Role mentionne dans ces annonces (vide : personne).
+  updatesRoleId: '1582773516674269224',
 
   // Forum de support : message automatique a chaque nouveau post
   support: {

@@ -7,6 +7,7 @@ const path = require('path');
 const { data, save, flush } = require('./db');
 const { cleanValues, publicSections, BLOCKED } = require('./botsettings');
 const { RESTART_CODE } = require('./supervisor');
+const maj = require('./maj');
 
 const FILE = path.join(__dirname, '..', 'config.js');
 const BACKUP = path.join(__dirname, '..', 'data', 'config-avant.js');
@@ -84,6 +85,7 @@ function sections(client) {
         place(guild, 'channels.ticketLogs', 'Logs des tickets', at(cfg, 'channels.ticketLogs'), 'text'),
         place(guild, 'channels.errors', 'Erreurs des bots', at(cfg, 'channels.errors'), 'text'),
         place(guild, 'channels.github', 'Logs GitHub', at(cfg, 'channels.github'), 'text'),
+        place(guild, 'channels.updates', 'Annonces des mises à jour', at(cfg, 'channels.updates') ?? maj.CHANNEL, 'text', 'Un message après chaque /sync qui change un bot. Vide = pas d’annonce'),
         place(guild, 'support.forumId', 'Forum de support', at(cfg, 'support.forumId'), 'forum'),
       ] },
     { id: 'roles', group: 'Discord', title: 'Owners et rôles', desc: 'Un owner voit et règle tout, partout. Donne ce droit seulement à des gens sûrs.',
@@ -91,6 +93,7 @@ function sections(client) {
         { key: 'ownerIds', label: 'Owners (identifiants Discord)', type: 'lines', format: 'id', maxItems: 20, maxLength: 22, value: (cfg.ownerIds || []).map(String) },
         place(guild, 'clientRoleId', 'Rôle des clients', cfg.clientRoleId, 'role'),
         place(guild, 'staffRoleId', 'Rôle du staff', cfg.staffRoleId, 'role'),
+        place(guild, 'updatesRoleId', 'Rôle mentionné dans les mises à jour', cfg.updatesRoleId ?? maj.ROLE, 'role'),
         place(guild, 'support.helperRoleId', 'Rôle appelé dans le forum de support', at(cfg, 'support.helperRoleId'), 'role'),
         text('guildId', 'Serveur principal', { type: 'id', maxLength: 22, hint: 'Identifiant du serveur où les commandes du manager s’affichent' }),
       ] },
@@ -122,7 +125,7 @@ function sections(client) {
   ].filter(s => s.fields.length);
 }
 
-const LIVE = /^(prices\.|coupons$|durations$|paymentMethods$|maxBotsPerOrder$|faq$|autoSync$|webPanel\.|ai\.)/;
+const LIVE = /^(prices\.|coupons$|durations$|paymentMethods$|maxBotsPerOrder$|faq$|autoSync$|webPanel\.|ai\.|channels\.updates$|updatesRoleId$)/;
 
 function settings(client) { return { scope: 'manager', title: 'Manager', sections: publicSections(sections(client)) }; }
 
