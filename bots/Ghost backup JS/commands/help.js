@@ -12,7 +12,6 @@ function helpPayload(opts = {}) {
     ['backup supprimer <id>', 'Supprimer une sauvegarde'],
     ['backup exporter <id>', 'Exporter une sauvegarde en JSON'],
     ['backup importer <fichier> [nom]', 'Importer une sauvegarde JSON'],
-    ['support', 'Afficher le serveur support'],
     ['ping', 'Afficher la latence du bot']
   ];
   return ui.payload({

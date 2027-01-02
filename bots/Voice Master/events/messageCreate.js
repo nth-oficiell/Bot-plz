@@ -29,7 +29,6 @@ module.exports = {
       }
     }
     if (typeof client.commandGate === 'function' && !(await client.commandGate(message, command.name))) return;
-    if (typeof client.supportNotice === 'function') await client.supportNotice(message.author, message.channel);
     try { await command.execute(client, message, args); } catch (e) { console.error(e); }
   },
 };

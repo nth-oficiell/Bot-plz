@@ -408,15 +408,18 @@ test('Gestion ouvre les commandes d’un autre bot à une de ses perms, et seul 
   assert.match(await s.dit(staff, '-absence vacances'), /Permission insuffisante/);
 });
 
-test('les bots perso n’envoient plus le message de support avant la première commande', async () => {
-  const dir = copieManager(), runner = require(path.join(dir, 'utils/runner.js')), envois = [];
-  const channel = { send: async p => { envois.push(texte(p)); } };
-  for (const [k, product] of ['Gestion', 'Gestion publique', 'Voice Master', 'Blacklist', 'Sanction', 'Shield', 'Giveaway', 'Stats', 'Manager'].entries()) {
-    assert.equal(await runner.sendSupportOnce({ id: 100 + k, product }, { id: '42' }, channel), false, product);
+test('aucun bot n’envoie de message de support, et plus aucun ne donne le lien du serveur', () => {
+  const runner = fs.readFileSync(path.join(ROOT, 'utils/runner.js'), 'utf8');
+  assert.doesNotMatch(runner, /supportNotice|sendSupportOnce|glowbots/);
+  assert.ok(!fs.existsSync(path.join(ROOT, 'commands/support.js')), 'manager : commande support retirée');
+  for (const bot of fs.readdirSync(path.join(ROOT, 'bots'))) {
+    if (['Raid', 'Dmall', 'Everyone', 'Boost', 'Manager'].includes(bot)) continue;
+    for (const f of fs.readdirSync(path.join(ROOT, 'bots', bot), { recursive: true })) {
+      if (!f.endsWith('.js') || f.includes('node_modules')) continue;
+      assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'bots', bot, f), 'utf8'), /discord\.gg\/glowbots|supportNotice|SUPPORT_URL/, `${bot}/${f}`);
+      assert.ok(!/(^|[\\/])commands[\\/]support\.js$/.test(f), `${bot} : commande support retirée`);
+    }
   }
-  assert.equal(envois.length, 0);
-  assert.equal(await runner.sendSupportOnce({ id: 200, product: 'Coin' }, { id: '42' }, channel), true);
-  assert.match(envois[0], /Serveur support/);
 });
 
 test('Gestion : +permmode setup force les permissions setup, même pour Administrateur et Gérer les rôles', async () => {

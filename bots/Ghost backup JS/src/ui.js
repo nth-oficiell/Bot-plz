@@ -1,14 +1,11 @@
 const {
   ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags,
-  SectionBuilder, ThumbnailBuilder, FileBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle
+  SectionBuilder, ThumbnailBuilder, FileBuilder
 } = require('discord.js');
 
 const FOOTER = '© Glow Bots';
 const text = s => new TextDisplayBuilder().setContent(s);
 const sep = () => new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
-const linkRow = (label, url) => new ActionRowBuilder().addComponents(
-  new ButtonBuilder().setLabel(label).setStyle(ButtonStyle.Link).setURL(url)
-);
 const imageOf = user => {
   try { return user?.displayAvatarURL?.({ size: 256 }) || null; } catch { return null; }
 };
@@ -43,4 +40,4 @@ function payload({ title, desc, thumb, body, file, footer = FOOTER, rows = [], e
   return { components: [c], flags, allowedMentions: { parse: [] } };
 }
 
-module.exports = { FOOTER, linkRow, imageOf, payload };
+module.exports = { FOOTER, imageOf, payload };

@@ -14,8 +14,6 @@ const { td, sep, V2, ContainerBuilder } = require('./ui');
 const NOMENT = { parse: [] };
 const ID = /^\d{17,20}$/;
 const PAGE = 10;
-// Les bots perso n'ont ni bouton ni commande support.
-const SUPPORT = '';
 const DEFAULT_NAME = 'Glow Bots';
 
 // ---------- Aides ----------
@@ -832,7 +830,6 @@ async function notifyNewGuild(guild) {
   const buttons = [];
   const url = await createInvite(guild);
   if (url) buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Rejoindre le serveur').setURL(url));
-  if (SUPPORT) buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Support').setURL(SUPPORT));
   buttons.push(new ButtonBuilder().setCustomId(`ow_gleave:${guild.id}`).setLabel('Quitter ce serveur').setStyle(ButtonStyle.Danger));
   c.addActionRowComponents(new ActionRowBuilder().addComponents(...buttons));
   await owner.send({ components: [c], flags: V2, allowedMentions: NOMENT }).catch(() => {});
@@ -926,5 +923,5 @@ function withPrefix(text, guildId) {
 
 module.exports = {
   withPrefix, handles, run, onInteraction, start, enforceBlacklist, onGuildCreate, checkCooldown, logCommand,
-  guildPrefix, globalPrefix, accentFor, helpBannerFor, botName, inviteUrl, SUPPORT, defaultsState, isSystemBlacklisted, OWNER_COMMANDS, CONFIG_COMMANDS,
+  guildPrefix, globalPrefix, accentFor, helpBannerFor, botName, inviteUrl, defaultsState, isSystemBlacklisted, OWNER_COMMANDS, CONFIG_COMMANDS,
 };

@@ -26,7 +26,7 @@ Interface : **containers Components V2** avec titre `##`, séparateurs, **sélec
 ## Les 272 commandes préfixe
 
 ### Général (38)
-`permissions`, `admins`, `botlist`, `newmembers`, `newaccounts`, `joinpos`, `snowflake`, `color`, `serverbanner`, `voicecount`, `serverinvites`, `webhooks`, `auditlog`, `help`, `ping`, `botinfo`, `serverinfo`, `userinfo`, `avatar`, `banner`, `roleinfo`, `channelinfo`, `roles`, `emojis`, `inviteinfo`, `botinvite`, `finduser`, `channels`, `pins`, `search`, `membercount`, `boosters`, `support`, `servericon`, `roleicon`, `membersrole`, `enlarge`, `onepage`.
+`permissions`, `admins`, `botlist`, `newmembers`, `newaccounts`, `joinpos`, `snowflake`, `color`, `serverbanner`, `voicecount`, `serverinvites`, `webhooks`, `auditlog`, `help`, `ping`, `botinfo`, `serverinfo`, `userinfo`, `avatar`, `banner`, `roleinfo`, `channelinfo`, `roles`, `emojis`, `inviteinfo`, `botinvite`, `finduser`, `channels`, `pins`, `search`, `membercount`, `boosters`, `servericon`, `roleicon`, `membersrole`, `enlarge`, `onepage`.
 
 ### Configuration (25)
 `compteur`, `config`, `prefix`, `setlogs`, `autorole`, `modrole`, `modroleadd`, `modroleremove`, `modroleclear`, `setmuterole`, `setleave`, `automod`, `automodseuils`, `automodexempt`, `badwords`, `badwordadd`, `badwordremove`, `badwordclear`, `joinsettings`, `soutien`, `honeypot`, `container`, `ghostping`, `variables`, `testwelcome`.

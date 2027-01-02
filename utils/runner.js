@@ -2,7 +2,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const path = require('path');
 const { AsyncLocalStorage } = require('async_hooks');
-const { Client, GatewayIntentBits, Partials, ActivityType, Events, ContainerBuilder, TextDisplayBuilder, MessageFlags } = require('discord.js');
+const { Client, GatewayIntentBits, Partials, ActivityType, Events } = require('discord.js');
 const { data, save } = require('./db');
 const errorlog = require('./errorlog');
 const explain = require('./explain');
@@ -49,12 +49,6 @@ function clearTimers(id) {
   box.stopped = true;
   for (const t of box.list) clearInterval(t);
 }
-const SUPPORT_MESSAGE = 'Serveur support : https://discord.gg/glowbots';
-const container = content => ({
-  components: [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(content))],
-  flags: MessageFlags.IsComponentsV2,
-  allowedMentions: { parse: [] },
-});
 
 // Type de bot arrêté par /maintenancebot : rien ne doit le relancer avant la fin (surveillance, /sync, /restartall...).
 const inMaintenance = sub => Boolean(sub.maintenance && data.productMaintenance?.[sub.product]);
@@ -84,30 +78,6 @@ function killClient(client) {
     const p = client.destroy?.();
     if (p && typeof p.catch === 'function') p.catch(() => {});
   } catch {}
-}
-
-// Envoie le message de support une seule fois par personne et par bot, avant sa premiere commande.
-// Les bots perso (Gestion, Voice Master, Blacklist, Sanction, Shield, Giveaway, Stats), le produit
-// Manager et les bots qu'il donne n'affichent aucune pub de support.
-const NO_SUPPORT = new Set(['Manager', 'Gestion', 'Gestion publique', 'Voice Master', 'Blacklist', 'Sanction', 'Shield', 'Giveaway', 'Stats']);
-async function sendSupportOnce(sub, user, channel, interaction) {
-  if (!sub || NO_SUPPORT.has(sub.product) || !user?.id) return false;
-  try {
-    data.supportSeen ??= {};
-    const seen = (data.supportSeen[String(sub.id)] ??= {});
-    if (seen[user.id]) return false;
-    seen[user.id] = Date.now();
-    save();
-  } catch { return false; }
-  const payload = container(SUPPORT_MESSAGE);
-  const ch = channel || interaction?.channel || null;
-  if (ch && typeof ch.send === 'function') {
-    try { await ch.send(payload); return true; } catch {}
-  }
-  if (typeof user.send === 'function') {
-    try { await user.send(payload); return true; } catch {}
-  }
-  return false;
 }
 
 // Toujours relire product.json : apres /sync, les intents et partials peuvent changer
@@ -141,8 +111,6 @@ function writeConfig(sub) {
     intents: meta.intents || prev.intents || ['Guilds'],
     partials: meta.partials || prev.partials || []
   };
-  // Lien support : toujours celui du modele, une valeur modifiee avant est remise a zero.
-  if ('support' in defaults) cfg.support = defaults.support;
   // Produit Manager : liste des bots autorises par le proprietaire du manager principal.
   if (Array.isArray(sub.allowedProducts)) cfg.allowedProducts = sub.allowedProducts;
   const content = `// Fichier genere automatiquement par le bot manager.\nmodule.exports = ${JSON.stringify(cfg, null, 2)};\n`;
@@ -373,7 +341,6 @@ async function launch(sub, box) {
     const keyOf = name => commands.get(name)?.key || name;
     client.slashNames = [...commands.keys()].map(keyOf);
     client.refreshCommands = () => require('./slash').publish(client, commands, { current: isCurrent });
-    client.supportNotice = (user, channel) => { sendSupportOnce(sub, user, channel).catch(() => {}); };
     client.on(Events.Error, e => {
       console.error(`[bot ${sub.id}] erreur client :`, e);
       errorlog.record(sub, e, 'client');
@@ -384,8 +351,6 @@ async function launch(sub, box) {
         if (i.isChatInputCommand()) {
           const c = commands.get(i.commandName);
           if (c && await client.commandGate(i, keyOf(i.commandName))) {
-            // Sans attendre : la réponse à la commande ne doit pas être retardée par ce message.
-            sendSupportOnce(sub, i.user, i.channel, i).catch(() => {});
             await client.commandRun(i, keyOf(i.commandName), () => c.execute(i, client, sub));
           }
         } else if (i.isAutocomplete()) {
@@ -500,4 +465,4 @@ async function bootAll() {
   return { ok, total: list.length };
 }
 
-module.exports = { start, stop, startAll, inMaintenance, retired, RETIRED, writeConfig, refreshSource, sourceDiff, loadOrRepair, metaOf, applyStatus, sendSupportOnce, get: id => running.get(id), isRunning: id => running.has(id), generation: id => generations.get(id), dirOf };
+module.exports = { start, stop, startAll, inMaintenance, retired, RETIRED, writeConfig, refreshSource, sourceDiff, loadOrRepair, metaOf, applyStatus, get: id => running.get(id), isRunning: id => running.has(id), generation: id => generations.get(id), dirOf };

@@ -89,7 +89,6 @@ async function dispatch(message) {
       }
     }
     if (await salonsroles.wrongModChannel(message, name, cmd.category)) return true;
-    if (typeof message.client?.supportNotice === 'function') await message.client.supportNotice(message.author, message.channel);
     if (verdict.bypass) await permissions.run(() => cmd.execute(ctx));
     else await cmd.execute(ctx);
   } catch (e) {

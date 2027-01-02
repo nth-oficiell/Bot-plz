@@ -528,7 +528,6 @@ function homeContainer(userId, ctx, accent, sep, visible) {
     .addTextDisplayComponents(td(`-# © ${ownerMod.botName()}`));
 
   const links = [];
-  if (ownerMod.SUPPORT) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Support').setURL(ownerMod.SUPPORT));
   if (ctx.client?.user?.id) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Inviter le bot').setURL(ownerMod.inviteUrl(ctx.client)));
   if (ORDER_URL) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Commander un bot').setURL(ORDER_URL));
   if (links.length) c.addActionRowComponents(new ActionRowBuilder().addComponents(links));
@@ -688,7 +687,6 @@ async function onMessage(message) {
   const cmd = aliases.resolve(parts[0].toLowerCase());
   parts[0] = cmd;
   if (demenage.isOld(cmd)) return message.channel.send(demenage.answer()).catch(() => {});
-  if (typeof message.client?.supportNotice === 'function') await message.client.supportNotice(message.author, message.channel);
   if (cmd === 'owner' || cmd === 'owners') return ownerCommand.handle(message, parts.slice(1));
   if (['buyer', 'buyers', 'buyeradd', 'buyerremove', 'buyerinfo', 'buyerclear'].includes(cmd)) {
     return buyerCommand.handle(message, cmd, parts.slice(1));

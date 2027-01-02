@@ -2,11 +2,10 @@ const { PermissionFlagsBits, MessageFlags, ActionRowBuilder, StringSelectMenuBui
 const lavalink = require('./lavalink');
 const music = require('./music');
 const { fetchLyrics } = require('./lyrics');
-const { RED, card, error, linkRow, imageOf, fit } = require('./v2');
+const { RED, card, error, imageOf, fit } = require('./v2');
 
 const { playerCard, queueCard, resultsMenu } = require('./player');
 
-const SUPPORT_URL = 'https://discord.gg/glowbots';
 
 const LOOP_LABELS = { off: 'désactivée', track: 'musique en cours', queue: 'file' };
 const FILTER_LABELS = {
@@ -55,7 +54,6 @@ const HELP = [
   { name: 'save', desc: 'Envoie la musique en cours en message privé' },
   { name: 'help', desc: 'Affiche cette aide' },
   { name: 'ping', desc: 'Affiche la latence du bot' },
-  { name: 'support', desc: 'Lien du serveur support' },
   { name: 'mybot', desc: 'Abonnement et lien d\'invitation (propriétaire)' },
   { name: 'controller', usage: '<salon>', desc: 'Envoie un panneau de boutons (administrateur)' },
 ];
@@ -126,7 +124,7 @@ const THEMES = [
   ['Écouter', ['play', 'search', 'pause', 'resume', 'skip', 'back', 'stop', 'seek', 'jump']],
   ['La file', ['queue', 'nowplaying', 'history', 'loop', 'radio', 'shuffle', 'remove', 'clear']],
   ['Son et extras', ['volume', 'lyrics', 'filter', 'save', 'controller']],
-  ['Le bot', ['help', 'ping', 'support', 'mybot']],
+  ['Le bot', ['help', 'ping', 'mybot']],
 ];
 
 async function helpPage(i, client, n = 0) {
@@ -477,22 +475,12 @@ const handlers = {
     const label = Number.isFinite(ping) && ping >= 0 ? `${Math.round(ping)} ms` : 'en cours de mesure';
     return reply(i, 'Latence', `**Ping :** \`${label}\``);
   },
-
-  async support(i) {
-    return reply(i, 'Support', 'Une question, un souci ou une suggestion ? Rejoins le serveur support.', {
-      rows: [linkRow('Rejoindre le support', SUPPORT_URL)],
-    });
-  },
 };
 
 // Point d'entrée commun des fichiers de commands/*.js.
 async function run(name, i, client) {
   const handler = handlers[name];
   if (!handler) return;
-  if (typeof client?.supportNotice === 'function' && i.channel) {
-    // Même notice qu'avant avec les commandes à préfixe (non bloquant : on ne retarde pas la réponse).
-    Promise.resolve().then(() => client.supportNotice(i.user, i.channel)).catch(() => {});
-  }
   const refused = music.djRefusal(i, name);
   if (refused) return fail(i, null, refused);
   try {

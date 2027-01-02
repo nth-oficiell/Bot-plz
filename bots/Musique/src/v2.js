@@ -7,9 +7,6 @@ const {
   ThumbnailBuilder,
   MediaGalleryBuilder,
   MediaGalleryItemBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
   MessageFlags,
 } = require('discord.js');
 
@@ -21,9 +18,6 @@ const FOOTER = '© Glow Bots';
 
 const text = (content) => new TextDisplayBuilder().setContent(String(content).slice(0, MAX_TEXT));
 const separator = () => new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
-const linkRow = (label, url) => new ActionRowBuilder().addComponents(
-  new ButtonBuilder().setLabel(label).setStyle(ButtonStyle.Link).setURL(url)
-);
 
 // Avatar d'un utilisateur ou icône d'un serveur (null si indisponible).
 function imageOf(target) {
@@ -106,7 +100,7 @@ const commandLines = (commands, prefix) => commands.map((c) =>
   `· **\`${prefix}${c.name}${c.arguments ? ` ${c.arguments}` : ''}\`**\n-# └ **${c.description || ''}**`);
 
 module.exports = {
-  COLOR, GREEN, RED, FOOTER, text, separator, linkRow,
+  COLOR, GREEN, RED, FOOTER, text, separator,
   imageOf, fit, build, payload, card, panel,
   note, success, error, commandLines,
 };

@@ -34,7 +34,7 @@ Tape `/` dans Discord pour les voir. `/help` les affiche sous forme de commandes
 - `/remove position:<n>` : retire une musique de la file.
 - `/clear` : vide la file.
 - `/save` : t'envoie la musique en cours en message privé.
-- `/help`, `/ping`, `/support` (`https://discord.gg/glowbots`).
+- `/help`, `/ping`.
 - `/mybot` : abonnement et bouton **Inviter** (propriétaire uniquement).
 - `/controller [salon]` : envoie dans un salon un panneau de boutons persistant (précédent, lecture/pause, suivant, stop, volume, mélanger, boucle, file, en cours, paroles, sauver). Réservée aux membres avec la permission **Gérer les messages**.
 

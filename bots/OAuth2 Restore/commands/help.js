@@ -16,8 +16,7 @@ module.exports = {
         ['restore [membre]', 'Rajouter les membres sauvegardés sur ce serveur (propriétaire du bot)'],
         ['count', 'Voir le nombre de membres sauvegardés (administrateur)'],
         ['forget', 'Supprimer tes données'],
-        ['mybot', "Informations du bot et temps restant de l'abonnement"],
-        ['support', 'Rejoindre le serveur support']
+        ['mybot', "Informations du bot et temps restant de l'abonnement"]
       ].map(([name, desc]) => `· **\`/${name}\`**\n-# └ **${desc}**`).join('\n'),
       '**Comment ça marche ?**\nChaque membre fait `/verify` une fois. Si le serveur est recréé, le propriétaire du bot l’ajoute puis lance `/restore`.'
     ]
