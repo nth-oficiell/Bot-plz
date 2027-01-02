@@ -134,7 +134,7 @@ function siteSections(guild) {
       ...(f.type === 'choice' ? { options: f.ch.map(([value, label]) => ({ value, label })) } : {}),
       ...(['text', 'long'].includes(f.type) ? { maxLength: f.max || (f.type === 'long' ? 1500 : 100) } : {}),
       ...(['roles', 'channels'].includes(f.type) ? { maxItems: f.max || 20 } : {}),
-      ...(f.type === 'category' ? { source: 'category' } : f.type === 'channel' && f.kinds === 'voice' ? { source: 'voice' } : {}),
+      ...(f.type === 'category' ? { source: 'category' } : ['voice', 'any'].includes(f.kinds) ? { source: f.kinds } : {}),
     })),
   }));
 }

@@ -372,8 +372,29 @@ function saveLevels(levels, gid, v) {
   levels.setConfig(gid, patch);
 }
 
+// Un bot qui décrit ses réglages dans src/schema.js : son src/reglages.js donne les sections et les enregistre.
+const parSchema = {
+  load: dir => ({ reglages: req(dir, 'src/reglages.js') }),
+  sections: (m, guild) => m.reglages.siteSections(guild),
+  save(m, guild, v) {
+    const error = m.reglages.siteSave(guild, v);
+    if (error) throw fail(400, error);
+  },
+};
+
 const GUILD_ADAPTERS = {
   ...more.GUILD,
+
+  // ---------------------------------------------------------------- Games : ses réglages et les questions du serveur
+  Games: {
+    load: dir => ({ ...parSchema.load(dir), questions: req(dir, 'src/questions.js') }),
+    sections: (m, guild) => [...parSchema.sections(m, guild), m.questions.siteSection(guild.id)],
+    save(m, guild, v) {
+      const error = 'questions' in v ? m.questions.replace(guild.id, v.questions) : null;
+      if (error) throw fail(400, error);
+      parSchema.save(m, guild, v);
+    },
+  },
 
   // ---------------------------------------------------------------- Gestion (classique)
   Gestion: {
