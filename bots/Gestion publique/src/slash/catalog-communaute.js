@@ -9,7 +9,7 @@ const member = (desc = 'Le membre') => b => b.addUserOption(o => o.setName('memb
 
 defs.autoreact = { name: 'autoreact', description: 'Réactions automatiques avec des emojis sur les messages d’un salon', category: 'utilitaires', perms: P.ManageGuild, execute: i => require('../autoreact').autoreact(i) };
 defs.autoreply = { name: 'autoreply', description: 'Réponses automatiques quand un mot est écrit', category: 'utilitaires', perms: P.ManageGuild, execute: i => cm().autoreply(i) };
-defs.ia = { name: 'ia', description: 'Le bot répond avec l’IA quand on le mentionne : allumer ou couper', category: 'utilitaires', perms: P.ManageGuild,
+defs.ia = { name: 'ia', description: 'Le bot répond avec l’IA quand on le mentionne : prompt, allumer, couper', category: 'utilitaires', perms: P.ManageGuild,
   options: b => b.addStringOption(o => o.setName('etat').setDescription('Allumer ou couper').addChoices({ name: 'on', value: 'on' }, { name: 'off', value: 'off' })), execute: i => require('../iaping').commande(i) };
 defs.comptage = { name: 'comptage', description: 'Salon de comptage (1, 2, 3…)', category: 'utilitaires', perms: P.ManageGuild,
   options: b => b.addChannelOption(o => o.setName('salon').setDescription('Le salon où compter').addChannelTypes(ChannelType.GuildText)), execute: i => cm().comptage(i) };

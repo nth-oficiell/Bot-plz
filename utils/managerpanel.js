@@ -118,6 +118,7 @@ function sections(client) {
         link('ai.url', 'Adresse de l’IA', { placeholder: 'http://ip:3001/v1', hint: 'FreeLLMAPI ou toute API compatible OpenAI. Vide pour une clé Groq (gsk_) ou OpenRouter (sk-or-) : trouvée toute seule.' }),
         { key: 'ai.key', label: 'Clé de l’IA', type: 'secret', maxLength: 300, noSpace: true, value: at(cfg, 'ai.key') || '', hint: 'Laisse vide pour garder l’actuelle.' },
         text('ai.model', 'Modèle', { maxLength: 120, hint: 'Vide = choisi tout seul.' }),
+        text('ai.prompt', 'Prompt des bots Gestion', { type: 'textarea', maxLength: 2000, hint: 'Leur caractère et leur ton quand on les mentionne. Vide = celui de départ. Un serveur peut mettre le sien avec +ia.' }),
       ] },
     { id: 'technique', group: 'Site et technique', title: 'Technique',
       fields: [

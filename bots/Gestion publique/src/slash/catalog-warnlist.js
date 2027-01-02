@@ -29,4 +29,37 @@ defs.warnlist = {
   }
 };
 
+
+// mutelist : tous les membres qui portent le rôle muet du serveur
+defs.mutelist = {
+  name: 'mutelist',
+  description: 'Lister les membres muets du serveur',
+  category: 'moderation',
+  prefixOnly: true,
+  perms: P.ModerateMembers,
+  execute: async i => {
+    if (!hasModAccess(i.member, i.user, i.guildId, [P.ModerateMembers])) return deny(i);
+    const moderation = store.get(i.guildId, 'moderation', { muteRoleId: null });
+    const names = ['muet', 'muted', 'mute'];
+    const role = (moderation.muteRoleId && i.guild.roles.cache.get(moderation.muteRoleId))
+      || i.guild.roles.cache.find(r => names.includes(String(r.name || '').toLowerCase()));
+    if (!role) {
+      const prefix = require('../owner').guildPrefix(i.guildId);
+      return respond(i, { body: `Ce serveur ne possède pas de rôle muet. Utilise \`${prefix}muterole\`.`, ephemeral: true });
+    }
+    const fetched = await i.guild.members.fetch().catch(() => null);
+    const members = [...(fetched || i.guild.members.cache).values()]
+      .filter(m => m.roles.cache.has(role.id))
+      .sort((a, b) => String(a.user.username || '').localeCompare(String(b.user.username || '')));
+    if (!members.length) return respond(i, { body: `Aucun membre muet. Rôle muet : ${role}`, ephemeral: false });
+    const shown = members.slice(0, 30);
+    const lines = shown.map(m => `- ${m} (\`${m.user.tag}\`)`);
+    const more = members.length > shown.length ? `\n… et ${members.length - shown.length} autre(s)` : '';
+    return respond(i, {
+      body: `**Membres muets : ${members.length}** (rôle ${role})\n${lines.join('\n')}${more}`,
+      ephemeral: false
+    });
+  }
+};
+
 module.exports = defs;
