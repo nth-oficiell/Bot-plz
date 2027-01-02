@@ -38,6 +38,9 @@ struct BotPage: View {
     private var content: some View {
         if let d = detail {
             header(d)
+            if jstr(d["state"]) == "retired" {
+                HintCard(icon: "xmark.circle.fill", text: "Ce bot n’est plus proposé. Ses données sont gardées.")
+            }
             if jbool(d["suspended"]) {
                 HintCard(icon: "pause.circle.fill",
                          text: "Bot suspendu par l’équipe.\(jstr(d["suspendedReason"]).isEmpty ? "" : " (\(jstr(d["suspendedReason"])))")")
@@ -91,7 +94,7 @@ struct BotPage: View {
         let name = jstr(d["name"]).isEmpty ? product : jstr(d["name"])
         let st = jstr(d["state"])
         let awake = jbool(d["running"]) || st == "online" || st == "starting"
-        let blocked = jbool(d["suspended"]) || jbool(d["expired"])
+        let blocked = jbool(d["suspended"]) || jbool(d["expired"]) || st == "retired"
         let invite = URL(string: jstr(d["invite"]))
         return Card {
             VStack(alignment: .leading, spacing: 12) {

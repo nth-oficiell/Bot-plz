@@ -8,10 +8,11 @@ function errorMessage(err, id) {
     return t || "Une erreur est survenue.";
 }
 
-function resultText(winners, id) {
-    return winners?.length
-        ? `Reroll effectué pour le giveaway \`${id}\`.`
-        : `Reroll effectué pour le giveaway \`${id}\`, mais aucun nouveau gagnant n'a pu être choisi.`;
+// Personne à tirer : rien n’a changé, ne pas annoncer un reroll « effectué ».
+function result(winners, id) {
+    return winners.length
+        ? success('Reroll effectué', `Reroll effectué pour le giveaway \`${id}\`.`)
+        : error(`Aucun autre participant valide pour le giveaway \`${id}\` : les gagnants ne changent pas.`);
 }
 
 module.exports = {
@@ -29,7 +30,7 @@ module.exports = {
         if (!gw) return message.channel.send(error(errorMessage(new Error("Giveaway introuvable."), id)));
         try {
             const winners = await giveaway.reroll(client, gw);
-            return message.channel.send(success('Reroll effectué', resultText(winners, id)));
+            return message.channel.send(result(winners, id));
         } catch (err) {
             return message.channel.send(error(errorMessage(err, id)));
         }
@@ -41,7 +42,7 @@ module.exports = {
         if (!gw) return interaction.editReply(error(errorMessage(new Error("Giveaway introuvable."), id)));
         try {
             const winners = await giveaway.reroll(client, gw);
-            return interaction.editReply(success('Reroll effectué', resultText(winners, id)));
+            return interaction.editReply(result(winners, id));
         } catch (err) {
             return interaction.editReply(error(errorMessage(err, id)));
         }

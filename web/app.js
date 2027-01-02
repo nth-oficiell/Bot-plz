@@ -52,7 +52,6 @@
     'Musique V2': '#c084fc',
     'Ghost backup JS': '#94a3b8',
     'OAuth2 Restore': '#2dd4bf',
-    'Rank': '#fb923c',
     'Tribunal': '#a8a29e',
   };
   const STATE_META = {
@@ -63,6 +62,7 @@
     no_token: ['Token manquant', 'muted'],
     suspended: ['Suspendu', 'danger'],
     expired: ['Expiré', 'danger'],
+    retired: ['Plus proposé', 'muted'],
   };
   const STATUS_TYPES = [['Playing', 'Joue à'], ['Watching', 'Regarde'], ['Listening', 'Écoute'], ['Competing', 'Participe à'], ['Streaming', 'En stream'], ['Custom', 'Texte libre']];
   const PRESENCES = [['online', 'En ligne'], ['idle', 'Inactif'], ['dnd', 'Ne pas déranger'], ['invisible', 'Invisible']];
@@ -562,7 +562,7 @@
     let list = (S.bots || []).slice().sort((a, b) => isFav(b.id) - isFav(a.id));
     if (S.filter === 'online') list = list.filter(b => b.state === 'online' || b.state === 'starting');
     else if (S.filter === 'stopped') list = list.filter(b => ['stopped', 'offline', 'no_token'].includes(b.state));
-    else if (S.filter === 'expired') list = list.filter(b => b.state === 'expired' || b.state === 'suspended');
+    else if (S.filter === 'expired') list = list.filter(b => ['expired', 'suspended', 'retired'].includes(b.state));
     const q = S.search.trim().toLowerCase();
     if (q) {
       list = list.filter(b => [b.name, b.product, b.id, b.tag, b.owner && b.owner.username, b.owner && b.owner.id].filter(Boolean).join(' ').toLowerCase().includes(q));
@@ -571,7 +571,7 @@
   }
 
   function botCard(b) {
-    const blocked = ['suspended', 'expired', 'no_token'].includes(b.state);
+    const blocked = ['suspended', 'expired', 'no_token', 'retired'].includes(b.state);
     const online = b.state === 'online' || b.state === 'starting';
     const busy = Boolean(S.busy[b.id]);
     const ownerLine = S.me && S.me.isOwner && b.owner && b.owner.id !== S.me.id
@@ -615,7 +615,7 @@
       ['all', 'Tous', (S.bots || []).length],
       ['online', 'En ligne', (S.bots || []).filter(b => b.state === 'online' || b.state === 'starting').length],
       ['stopped', 'Pas en ligne', (S.bots || []).filter(b => ['stopped', 'offline', 'no_token'].includes(b.state)).length],
-      ['expired', 'Expirés / suspendus', (S.bots || []).filter(b => b.state === 'expired' || b.state === 'suspended').length],
+      ['expired', 'Expirés / suspendus', (S.bots || []).filter(b => ['expired', 'suspended', 'retired'].includes(b.state)).length],
     ];
     const filterSel = `<select class="filter-select" data-bot-filter aria-label="Filtrer les bots">${filters.map(([id, label, n]) => `<option value="${id}" ${S.filter === id ? 'selected' : ''}>${esc(label)} (${n})</option>`).join('')}</select>`;
     const cards = list.length
@@ -1114,7 +1114,7 @@
     const d = S.detail;
     const p = S.page;
     if (!d || Number(d.id) !== Number(p.id)) return `<div class="empty">Chargement du bot…</div>`;
-    const blocked = ['suspended', 'expired', 'no_token'].includes(d.state);
+    const blocked = ['suspended', 'expired', 'no_token', 'retired'].includes(d.state);
     const online = d.state === 'online' || d.state === 'starting';
     const busy = Boolean(S.busy[d.id]);
     const tabs = tabsOf(d).map(([id, label]) => `<a class="tab" href="${esc(hashOf({ id: d.id, tab: id, gid: ['reglages', 'stats'].includes(id) ? p.gid : null }))}" ${p.tab === id ? 'aria-current="page"' : ''}>${label}</a>`).join('');
@@ -1135,6 +1135,7 @@
         </div>
       </div>
       ${d.suspended ? `<div class="setup-box"><b>Bot suspendu.</b> ${esc(d.suspendedReason || 'Contacte le support.')}</div>` : ''}
+      ${d.state === 'retired' ? '<div class="setup-box"><b>Ce bot n’est plus proposé.</b> Ses données sont gardées.</div>' : ''}
       <nav class="tabs" aria-label="Pages du bot">${tabs}</nav>
       <div id="bot-body">${body}</div>`;
   }
@@ -1191,7 +1192,7 @@
           <div class="tool-block"><div class="tool-title">${d.suspended ? 'Bot suspendu' : 'Suspendre le bot'}</div>
             ${d.suspended ? `<button class="btn small primary" type="button" data-act="unsuspend" data-id="${esc(d.id)}">Réactiver le bot</button>` : `<form data-form="suspend" data-id="${esc(d.id)}" class="inline-form"><input name="reason" maxlength="300" placeholder="Raison (facultatif)" aria-label="Raison"><button class="btn small danger" type="submit">Suspendre</button></form>`}</div>
           <div class="tool-block danger-zone"><div class="tool-title">Supprimer le bot</div><div class="muted small">Définitif : le bot est arrêté et son abonnement est supprimé.</div><button class="btn small danger" type="button" data-action="ask-delete">Supprimer le bot</button></div>
-        </div></div>` : '<p class="hint">Pour renouveler ce bot, utilise <code>/renewbot</code> sur Discord.</p>'}
+        </div></div>` : d.state === 'retired' ? '' : '<p class="hint">Pour renouveler ce bot, utilise <code>/renewbot</code> sur Discord.</p>'}
       ${d.code ? `<div class="card code-card"><div class="code-info"><h3>Code de récupération</h3><p>Garde-le pour toi. Il te rend ton bot si ton compte Discord est banni, avec <code>/recupbot</code>.</p></div>
         <div class="code-side"><ink-code tabindex="0" role="button" aria-label="Voir le code de récupération" data-code="${esc(d.code)}"></ink-code><button class="btn small" type="button" data-action="copy-code">Copier</button></div></div>` : ''}`;
   }

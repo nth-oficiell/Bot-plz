@@ -34,7 +34,6 @@ const NEEDS = {
   Musique: MUSIC,
   'Musique V2': MUSIC,
   'OAuth2 Restore': ['CreateInstantInvite'],
-  Rank: ['ManageRoles'],
   Sanction: ['ManageRoles', 'ManageMessages', 'BanMembers', 'KickMembers', 'ManageGuild'],
   Shield: ['BanMembers', 'KickMembers', 'ModerateMembers', 'ManageRoles', 'ManageMessages', 'ManageChannels', 'ViewAuditLog', 'ManageWebhooks'],
   Stats: ['AttachFiles'],

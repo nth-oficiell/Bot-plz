@@ -23,7 +23,7 @@ Commande slash : `/mybot` (nom du bot, numéro, abonnement et temps restant, bou
 - `+setupall` (administrateurs) : tu donnes le nom du serveur et tu dis si tes salons sont déjà faits. Le bot retrouve tes salons, catégories et rôles d'après leurs noms, montre son plan, puis règle les tickets, les logs, la bienvenue et les départs, compteurs, les vocaux temporaires, les niveaux, les classements et les panneaux. Il crée ce qui manque.
 - Si une IA est réglée dans le manager, elle aide à reconnaître les salons aux noms originaux et donne des conseils. Elle ne lit que les noms et descriptions des salons et les noms des rôles, jamais les messages, les membres ni les tickets ouverts. On peut dire non dans le formulaire. « Corriger un salon mal reconnu » passe avant l'IA.
 - Ce qui est déjà réglé ne change pas, et on peut décocher ce qu'on ne veut pas ou choisir les rôles du staff. « Tout annuler » supprime ce qui a été créé et remet les anciens réglages, pendant une heure.
-- Les protections qui sanctionnent (anti-raid, anti-liens) ne sont jamais allumées toutes seules.
+- Les protections qui sanctionnent ne sont jamais allumées toutes seules.
 
 ### Panneaux du serveur
 - `+panneaux` ouvre les réglages des quatre panneaux : demande de déban (`+appel`), absences du staff (`+absences`), recrutement (`+recrutement`), rôles perso des boosters (`+roleperso`). Chaque page permet d'envoyer le panneau dans un salon et de changer son texte. `{serveur}` met le nom du serveur, que « Choisir le nom du serveur » remplace par celui que tu veux.
@@ -73,12 +73,12 @@ La blacklist est globale : l'utilisateur est banni de tous les serveurs du bot, 
 - `+tempban <@membre> <durée> [raison]` bannit temporairement (1 minute à 24 jours, ex. `10m`, `2h`, `1j`) et débannit automatiquement à la fin ; les bannissements en cours sont restaurés au redémarrage (`data/guilds.json`, clé `tempbans`). `+softban <@membre> [raison]` bannit puis débannit immédiatement pour supprimer les messages des 7 derniers jours.
 - `+nick <@membre> <pseudo> [raison]` change le pseudo d'un membre (permission « Gérer les pseudos »). `+purgeuser <@membre> [nombre]` supprime les messages d'un membre dans le salon (1 à 100, défaut : 50). `+snipe [nombre]` affiche les derniers messages supprimés du salon (5 par défaut, 10 maximum, conservés en mémoire).
 
-### Protection du serveur (14)
-`+secur` (panneau des sécurités), `+antibot`, `+antiadmin`, `+antiban`, `+antichannel`, `+antirole`, `+antiupdate`, `+antidown`, `+antieveryone`, `+antiwebhook`, `+antilink`, `+punition`, `+server`, `+bypass`.
-Le bot doit avoir « Voir les logs du serveur » pour que l'antiraid retrouve l'auteur des actions.
+### Protection du serveur
+`+antiscam`, `+filtre`, `+captcha`, `+lockdown`, `+raidmode`.
+Les autres protections (anti-nuke, antilink, punition, whitelist, verrouillage, âge des comptes) sont dans le bot Shield (`&secur`). Les anciennes commandes le disent.
 
 ### Rôles protégés (2)
-`+protectrole @rôle` (ou `add @rôle`, `remove @rôle`, `list`, `clear`) protège un rôle : dès qu'un membre qui n'est pas dans la whitelist reçoit ce rôle, le bot le lui retire tout de suite. `+wl add @membre`, `+wl remove @membre`, `+wl list`, `+wl clear` gèrent la whitelist (comme `+bypass`). Le propriétaire du serveur et les owners du bot peuvent toujours garder les rôles protégés. Il faut la permission « Gérer les rôles » pour ces commandes, et le rôle du bot doit être au-dessus du rôle protégé.
+`+protectrole @rôle` (ou `add @rôle`, `remove @rôle`, `list`, `clear`) protège un rôle : dès qu'un membre qui n'est pas dans la whitelist reçoit ce rôle, le bot le lui retire tout de suite. `+wl add @membre`, `+wl remove @membre`, `+wl list`, `+wl clear` gèrent la whitelist. Le propriétaire du serveur et les owners du bot peuvent toujours garder les rôles protégés. Il faut la permission « Gérer les rôles » pour ces commandes, et le rôle du bot doit être au-dessus du rôle protégé.
 
 ### Logs (9)
 `+modlog`, `+messagelog`, `+raidlog`, `+boostlog`, `+ticketlog`, `+embedlog`, `+setalerte`, `+setsuggest`, `+presetlogs`.
@@ -95,7 +95,7 @@ Niveaux Public, Perm1 à Perm9. Une commande sans niveau garde ses permissions D
 - `+pv <action>` : gérer son salon (`rename`, `set`, `open`, `private`, `add`, `del`, `kick`, `mute`, `unmute`, `deaf`, `undeaf`, `kickall`, `muteall`, `unmuteall`, `deafall`, `undeafall`, `invite`, `limit`, `close`, `transfer`).
 
 ### Gestion des Giveaway (6)
-`+giveaway` ouvre le panneau Settings Giveaway (salon, prix, titre, description, réaction, durée, gagnants, rôle requis, lanceur, gagnant imposé, lancement) ; `+giveaway <durée> <gagnants> <lot>` lance directement un giveaway (bouton Participer). `+end`, `+pause`, `+unpause`, `+reroll` prennent l'ID du giveaway ou de son message ; `+list` liste les giveaways en cours.
+`+giveaway` ouvre le panneau des giveaways (création avec conditions, image, chances par rôle, et gestion de ceux en cours) ; `+giveaway <durée> <gagnants> <lot>` lance directement un giveaway (bouton Participer). `+end`, `+pause`, `+unpause`, `+reroll` prennent l'ID du giveaway ou de son message ; `+list` liste les giveaways en cours.
 
 ### Fun (11)
 `+coinflip`, `+dice`, `+8ball`, `+love`, `+rate`, `+joke`, `+rps`, `+quote`, `+dog <@membre>` (renomme la personne en « pseudo ( 🐕‍🦺 de <ton pseudo> ) »), `+undog <@membre>` (remet son pseudo d'avant), `+dogrole <add/remove/clear/list> [@rôle]` (choisit les rôles qui peuvent utiliser `+dog` et `+undog`).

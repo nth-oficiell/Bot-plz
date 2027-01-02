@@ -25,6 +25,7 @@ const buyers = require('./buyers');
 const buyerCommand = require('./buyercommand');
 const ownerMod = require('./owner');
 const globalcfg = require('./globalcfg');
+const demenage = require('./demenage');
 const aliases = require('./aliases');
 const salonsroles = require('./salonsroles');
 const config = {
@@ -432,7 +433,7 @@ function fillHelp() {
   helpFilled = true;
   const slashCatalog = require('./slash');
   const extra = {
-    protection: { label: 'Protection du serveur', description: 'Antiraid : protections, punition, whitelist et verrouillage du serveur', commands: [] },
+    protection: { label: 'Protection du serveur', description: 'Filtre de mots, antiscam, captcha, lockdown et mode raid', commands: [] },
     vocal: { label: 'Gestion des vocals', description: 'Mute, déplacements, déconnexions et réglages des salons vocaux', commands: [] },
     permission: { label: 'Permission', description: 'Niveaux de permission, accès aux commandes et salons bloqués', commands: [] },
     logs: { label: 'Logs', description: 'Salons de logs et configuration des journaux', commands: [] },
@@ -678,6 +679,7 @@ async function onMessage(message) {
   // Un alias est remplacé par le nom d'origine de la commande avant tout contrôle (permissions, cooldown, logs)
   const cmd = aliases.resolve(parts[0].toLowerCase());
   parts[0] = cmd;
+  if (demenage.isOld(cmd)) return message.channel.send(demenage.answer()).catch(() => {});
   if (typeof message.client?.supportNotice === 'function') await message.client.supportNotice(message.author, message.channel);
   if (cmd === 'owner' || cmd === 'owners') return ownerCommand.handle(message, parts.slice(1));
   if (['buyer', 'buyers', 'buyeradd', 'buyerremove', 'buyerinfo', 'buyerclear'].includes(cmd)) {
@@ -811,7 +813,7 @@ async function onInteraction(interaction) {
     if (interaction.customId?.startsWith('tv_')) return await require('./tempvoice').onInteraction(interaction);
     if (interaction.customId?.startsWith('pb_')) return await permissions.onOthers(interaction);
     if (interaction.customId?.startsWith('pm_')) return await permissions.onInteraction(interaction);
-    if (interaction.customId?.startsWith('ar_')) return await require('./antiraid').onInteraction(interaction);
+    if (interaction.customId?.startsWith('ar_')) return await interaction.reply(ephemeral(demenage.NOTICE));
     if (interaction.customId === 'var_cat') return await require('./variables').onInteraction(interaction);
     if (interaction.customId?.startsWith('cpt_')) return await compteur.onInteraction(interaction);
     if (interaction.customId?.startsWith('sou_')) return await soutien.onInteraction(interaction);

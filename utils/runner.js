@@ -7,6 +7,7 @@ const { data, save } = require('./db');
 const errorlog = require('./errorlog');
 const explain = require('./explain');
 require('./ia');
+require('./secur');
 const vitesse = require('./vitesse');
 const config = require('../config');
 const op = require('./op');
@@ -57,6 +58,11 @@ const container = content => ({
 
 // Type de bot arrêté par /maintenancebot : rien ne doit le relancer avant la fin (surveillance, /sync, /restartall...).
 const inMaintenance = sub => Boolean(sub.maintenance && data.productMaintenance?.[sub.product]);
+
+// Produit retiré : son dossier n'existe plus. Ses bots restent éteints, leurs données sont gardées.
+// Sans aucun dossier de bots, c'est une installation cassée et pas un retrait : les erreurs restent.
+const retired = product => fs.existsSync(botsDir) && !fs.existsSync(path.join(botsDir, product, 'product.json'));
+const RETIRED = 'Ce bot n’est plus proposé.';
 
 function nextGen(id) {
   const g = (generations.get(id) || 0) + 1;
@@ -308,6 +314,7 @@ const turn = () => (line = line.then(() => new Promise(r => setImmediate(r))));
 async function launch(sub, box) {
   const id = sub.id;
   if (sub.suspended) return { ok: false, error: "Bot suspendu par l'équipe." };
+  if (retired(sub.product)) return { ok: false, error: RETIRED };
   if (inMaintenance(sub)) return { ok: false, error: 'Bot en maintenance.' };
   if (!sub.token) return { ok: false, error: 'Aucun token.' };
   // Chaque demarrage a son numero : un stop() ou un demarrage plus recent rend celui-ci obsolete.
@@ -474,7 +481,7 @@ function stop(id) {
 let boot = null;
 const startAll = () => (boot ||= bootAll());
 async function bootAll() {
-  const list = data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended && !inMaintenance(s));
+  const list = data.subs.filter(s => s.token && !s.expired && !s.disabled && !s.suspended && !inMaintenance(s) && !retired(s.product));
   const limit = Math.max(1, Math.min(32, Number(config.startConcurrency) || 32));
   const t0 = Date.now();
   let next = 0, ok = 0;
@@ -493,4 +500,4 @@ async function bootAll() {
   return { ok, total: list.length };
 }
 
-module.exports = { start, stop, startAll, inMaintenance, writeConfig, refreshSource, sourceDiff, loadOrRepair, metaOf, applyStatus, sendSupportOnce, get: id => running.get(id), isRunning: id => running.has(id), generation: id => generations.get(id), dirOf };
+module.exports = { start, stop, startAll, inMaintenance, retired, RETIRED, writeConfig, refreshSource, sourceDiff, loadOrRepair, metaOf, applyStatus, sendSupportOnce, get: id => running.get(id), isRunning: id => running.has(id), generation: id => generations.get(id), dirOf };

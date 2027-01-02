@@ -8,7 +8,7 @@ function view(guildId) {
   return payload(footer(text(sep(text(box(), `## ${e('protection')}Anti-raid des arrivées`)), [
     `**État :** ${c.enabled ? 'Activé' : 'Désactivé'}`,
     `**Âge minimum du compte :** ${c.minAgeDays ? `${c.minAgeDays} jour(s)` : 'aucun'}`,
-    `**Vague d’arrivées :** ${c.massCount} membres en ${c.massSeconds} s`,
+    `**Vague d’arrivées :** ${c.vague ? `${c.massCount} membres en ${c.massSeconds} s` : 'pas surveillée'}`,
     `**Sanction :** ${c.action === 'ban' ? 'Ban' : 'Kick'} · protection active ${c.raidMinutes} min après une vague`,
     '',
     `-# \`${p}joinguard on\` · \`${p}joinguard age 7\` · \`${p}joinguard vague 10 10\` · \`${p}joinguard sanction ban\` · \`${p}joinguard duree 5\``,
@@ -34,16 +34,16 @@ module.exports = {
     const L = jg.LIMITS;
     const num = (v, [lo, hi]) => { const n = Number(v); return Number.isInteger(n) && n >= lo && n <= hi ? n : null; };
     if (!opt) return ctx.reply(view(gid));
-    if (opt === 'on' || opt === 'off') { jg.setConfig(gid, { enabled: opt === 'on' }); return ctx.reply(view(gid)); }
+    if (opt === 'on' || opt === 'off') { jg.setConfig(gid, { enabled: opt === 'on', ...(opt === 'on' ? { vague: true } : {}) }); return ctx.reply(view(gid)); }
     if (opt === 'age') {
       const n = num(val[0], L.minAgeDays);
       if (n === null) return ctx.reply(errorPayload(`Donne un nombre de jours entre ${L.minAgeDays[0]} et ${L.minAgeDays[1]} (0 = pas de limite).`));
-      jg.setConfig(gid, { minAgeDays: n }); return ctx.reply(view(gid));
+      jg.setAge(gid, n); return ctx.reply(view(gid));
     }
     if (opt === 'vague') {
       const c = num(val[0], L.massCount), s = num(val[1], L.massSeconds);
       if (c === null || s === null) return ctx.reply(errorPayload(`Exemple : \`vague 10 10\` = 10 membres en 10 secondes (membres ${L.massCount[0]}-${L.massCount[1]}, secondes ${L.massSeconds[0]}-${L.massSeconds[1]}).`));
-      jg.setConfig(gid, { massCount: c, massSeconds: s }); return ctx.reply(view(gid));
+      jg.setConfig(gid, { massCount: c, massSeconds: s, vague: true }); return ctx.reply(view(gid));
     }
     if (opt === 'sanction') {
       if (!jg.ACTIONS.includes(val[0])) return ctx.reply(errorPayload('Sanction : `kick` ou `ban`.'));

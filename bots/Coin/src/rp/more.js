@@ -225,7 +225,13 @@ async function giveaway(ctx) {
   const n = int(ctx.args[0]), s = Math.min(3600, int(ctx.args[1]) || 60);
   if (!n) return err(ctx, `\`${ctx.p}giveaway montant [secondes]\``);
   const g = { gid: ctx.gid, n, end: Date.now() + s * 1000, players: [] };
-  const msg = await send(ctx.message, 'Giveaway', gwBody(g), GW_ROWS());
+  // Hors owner, le lot sort du portefeuille de celui qui lance : le giveaway ne crée pas de coins.
+  if (!ctx.isOwner) {
+    if (!pay(ctx, n)) return;
+    g.by = ctx.me;
+    save(ctx.client);
+  }
+  const msg = await send(ctx.message, 'Giveaway', gwBody(g), GW_ROWS()).catch(e => { refund(ctx.client, g); throw e; });
   g.channel = msg.channelId;
   (ctx.client.db.gifts ??= {})[msg.id] = g;
   save(ctx.client);
@@ -237,14 +243,23 @@ function runGiveaway(client, msg, g) {
   listen(msg, Math.max(1000, g.end - Date.now()), async i => {
     if (!g.players.includes(i.user.id)) { g.players.push(i.user.id); save(client); }
     await i.update(view('Giveaway', gwBody(g), GW_ROWS()));
-  }, async () => {
+  }, async reason => {
     if (!client.token) return; // bot arrêté : le giveaway reprend au prochain démarrage
     delete client.db.gifts?.[msg.id];
+    // Message, salon ou serveur supprimé : giveaway annulé, rien à tirer.
+    if (['messageDelete', 'channelDelete', 'threadDelete', 'guildDelete'].includes(reason)) { refund(client, g); return save(client); }
     const w = g.players[rand(0, g.players.length - 1)];
-    if (w) account(client, g.gid, w).wallet += g.n;
+    if (w) { account(client, g.gid, w).wallet += g.n; save(client); }
+    else refund(client, g);
     save(client);
-    await msg.edit(view('Giveaway terminé', w ? `<@${w}> gagne **${g.n}** coins.` : 'Aucun participant.', []));
+    const back = g.by ? `\n<@${g.by}> récupère ses **${g.n}** coins.` : '';
+    await msg.edit(view('Giveaway terminé', w ? `<@${w}> gagne **${g.n}** coins.` : `Aucun participant.${back}`, [])).catch(() => {});
   });
+}
+function refund(client, g) {
+  if (!g.by) return;
+  account(client, g.gid, g.by).wallet += g.n;
+  save(client);
 }
 // Au démarrage : les giveaways en cours reprennent avec leurs participants, au lieu de rester bloqués.
 async function resume(client) {
@@ -252,7 +267,7 @@ async function resume(client) {
     const channel = await client.channels.fetch(g.channel).catch(() => null);
     const msg = await channel?.messages?.fetch(id).catch(() => null);
     if (msg) runGiveaway(client, msg, g);
-    else { delete client.db.gifts[id]; save(client); }
+    else { delete client.db.gifts[id]; refund(client, g); save(client); } // message supprimé : giveaway annulé
   }
 }
 async function enchere(ctx) {

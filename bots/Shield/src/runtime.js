@@ -9,7 +9,7 @@ let handlerMap = null;
 const prefixCommands = () => {
   if (!prefixMap) {
     prefixMap = new Map();
-    for (const c of list()) if (c.prefix !== false && !prefixMap.has(c.name)) prefixMap.set(c.name, c);
+    for (const c of list()) if (c.prefix !== false) for (const n of [c.name, ...(c.aliases || [])]) if (!prefixMap.has(n)) prefixMap.set(n, c);
   }
   return prefixMap;
 };

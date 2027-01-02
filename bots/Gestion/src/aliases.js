@@ -53,9 +53,6 @@ const ALIASES = {
   unjail: ['liberer'],
 
   // Protection
-  secur: ['secu', 'security'],
-  punition: ['punish', 'sanction'],
-  antilink: ['al'],
 
   // Permissions
   perm: ['perms'],

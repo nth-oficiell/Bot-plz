@@ -61,7 +61,7 @@ const MIME = {
 
 const STATUS_TYPES = ['Playing', 'Watching', 'Listening', 'Competing', 'Streaming', 'Custom'];
 const PRESENCES = ['online', 'idle', 'dnd', 'invisible'];
-const STATE_ORDER = { online: 0, starting: 1, offline: 2, stopped: 3, no_token: 4, suspended: 5, expired: 6 };
+const STATE_ORDER = { online: 0, starting: 1, offline: 2, stopped: 3, no_token: 4, suspended: 5, retired: 6, expired: 7 };
 
 let server = null;
 let serverInfo = null;
@@ -722,6 +722,7 @@ function botView(s, opts = {}) {
   const expired = Boolean(s.expired) || (remainingMs !== null && Number.isFinite(remainingMs) && remainingMs <= 0);
   let state = 'stopped';
   if (s.suspended) state = 'suspended';
+  else if (runner.retired(s.product)) state = 'retired';
   else if (expired) state = 'expired';
   else if (!s.token) state = 'no_token';
   else if (online) state = 'online';
@@ -1036,7 +1037,7 @@ async function actBulk(uid, isOwner, action, actor) {
   const subs = visibleSubs(uid, isOwner);
   const eligible = s => {
     if (action === 'stop') return Boolean(runner.get(s.id) || runner.isRunning?.(s.id)) || s.disabled !== true;
-    if (s.suspended) return false;
+    if (s.suspended || runner.retired(s.product)) return false;
     if (!s.token) return false;
     if (action === 'update') return true;
     if (s.expired || (s.expiresAt && Number(s.expiresAt) <= now)) return false;
