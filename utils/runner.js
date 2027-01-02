@@ -7,6 +7,7 @@ const { data, save } = require('./db');
 const errorlog = require('./errorlog');
 const explain = require('./explain');
 require('./ia');
+require('./secur');
 const vitesse = require('./vitesse');
 const config = require('../config');
 const op = require('./op');

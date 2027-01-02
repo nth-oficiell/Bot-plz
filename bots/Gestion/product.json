@@ -8,7 +8,6 @@
     "GuildPresences",
     "GuildModeration",
     "GuildVoiceStates",
-    "GuildWebhooks",
     "DirectMessages",
     "GuildMessageReactions"
   ],

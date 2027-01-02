@@ -21,6 +21,7 @@ function homeView(guild, uid) {
     moduleSelect(`panel:sel:${uid}`, 'Choisir un module à configurer', (id) => `${thresholdLabel(g.modules[id])} · ${g.modules[id].enabled ? 'actif' : 'désactivé'}`)));
   c.addActionRowComponents(new ActionRowBuilder().addComponents(
     new ChannelSelectMenuBuilder().setCustomId(`panel:log:${uid}`).setChannelTypes(ChannelType.GuildText).setPlaceholder('Définir le salon de logs')));
+  c.addActionRowComponents(new ActionRowBuilder().addComponents(btn(`secur:home:${uid}`, 'Protections du serveur', ButtonStyle.Secondary, 'protection')));
   return payload(footer(c));
 }
 

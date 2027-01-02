@@ -1,9 +1,11 @@
 const { ActionRowBuilder, ButtonStyle, PermissionFlagsBits: P } = require('discord.js');
 const db = require('../utils/db');
 const MODS = require('../settings/modules');
+const protections = require('../utils/protections');
+const { FLAGS, LINK_MODES } = require('../settings/protections');
 const { box, text, sep, footer, payload, ephemeral, errorPayload, btn, e } = require('../utils/ui');
 
-const DANGEROUS = [['Administrator', 'Administrateur'], ['ManageGuild', 'Gérer le serveur'], ['ManageRoles', 'Gérer les rôles'], ['ManageChannels', 'Gérer les salons'], ['BanMembers', 'Bannir'], ['KickMembers', 'Expulser'], ['MentionEveryone', '@everyone']];
+const DANGEROUS = [['Administrator', 'Administrateur'], ['ManageGuild', 'Gérer le serveur'], ['ManageRoles', 'Gérer les rôles'], ['ManageChannels', 'Gérer les salons'], ['BanMembers', 'Bannir'], ['KickMembers', 'Expulser'], ['MentionEveryone', '@everyone'], ['ManageWebhooks', 'Gérer les webhooks']];
 
 function audit(guild) {
   const g = db.guild(guild.id);
@@ -34,6 +36,14 @@ function audit(guild) {
   const admins = guild.roles.cache.filter((r) => !r.managed && r.id !== guild.id && r.permissions.has(P.Administrator));
   items.push({ ok: admins.size <= 3, label: 'Rôles administrateur', detail: `${admins.size} rôle(s) avec la permission Administrateur` });
 
+  items.push({ ok: guild.verificationLevel >= 2, label: 'Niveau de vérification', detail: guild.verificationLevel >= 2 ? 'Suffisant' : 'Bas : passe-le au moins à « Moyen »' });
+  items.push({ ok: guild.mfaLevel !== 0, label: 'Double authentification', detail: guild.mfaLevel !== 0 ? 'Exigée pour les modérateurs' : 'Pas exigée pour les modérateurs' });
+
+  const s = protections.read(guild.id);
+  const off = FLAGS.filter(([k]) => !s.flags[k]).map(([, l]) => l);
+  items.push({ ok: !off.length, label: 'Protections du serveur', detail: off.length ? `À activer (/secur) : ${off.join(', ')}` : 'Tout est activé' });
+  items.push({ ok: s.antiscam, label: 'Antiscam et antilink', detail: `Antiscam ${s.antiscam ? 'actif' : 'désactivé'} · Antilink : ${LINK_MODES[s.antilink].toLowerCase()}` });
+
   return { items, disabled: disabled.length, noPun: noPun.length };
 }
 
@@ -55,6 +65,7 @@ function view(guild, uid) {
 
 module.exports = {
   name: 'scan',
+  aliases: ['securite'],
   description: 'Audit de sécurité et corrections guidées',
   access: 'protection',
   args: [],

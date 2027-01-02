@@ -542,7 +542,7 @@ const GUILD = {
     sections({ db, mods }, guild, { conf }) {
       const g = db.guild(guild.id);
       const here = ids => list(ids).map(String).filter(id => guild.roles.cache.has(id));
-      const allMods = [{ value: 'all', label: 'Tous les modules' }, ...Object.entries(mods).map(([value, d]) => ({ value, label: d.label }))];
+      const allMods = [{ value: 'all', label: 'Tous les modules' }, { value: 'protections', label: 'Protections du serveur' }, ...Object.entries(mods).map(([value, d]) => ({ value, label: d.label }))];
       return [
         {
           id: 'shield-perms', group: 'Accès', title: 'Permissions',

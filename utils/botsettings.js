@@ -372,6 +372,28 @@ function saveLevels(levels, gid, v) {
   levels.setConfig(gid, patch);
 }
 
+// Les protections de Shield (anciennement dans Gestion).
+const asOptions = values => Object.entries(values).map(([value, label]) => ({ value, label }));
+function protectionSection({ pro, proList }, gid) {
+  const s = pro.read(gid);
+  return {
+    id: 'protections', title: 'Protections du serveur',
+    fields: [
+      { key: 'pro.punition', label: 'Punition', type: 'select', options: asOptions(proList.PUNISHMENTS), value: s.punition },
+      ...proList.FLAGS.map(([k, label]) => ({ key: `pro.flag.${k}`, label, type: 'bool', value: Boolean(s.flags[k]) })),
+      { key: 'pro.antilink', label: 'Antilink', type: 'select', options: asOptions(proList.LINK_MODES), value: s.antilink },
+      { key: 'pro.antiscam', label: 'Antiscam (liens d’arnaque)', type: 'bool', value: s.antiscam },
+      { key: 'pro.locked', label: 'Serveur verrouillé (les nouveaux membres sont expulsés)', type: 'bool', value: s.locked },
+    ],
+  };
+}
+function saveProtections({ pro, proList }, gid, v) {
+  const patch = {};
+  for (const k of ['punition', 'antilink', 'antiscam', 'locked']) if (`pro.${k}` in v) patch[k] = v[`pro.${k}`];
+  const flags = Object.fromEntries(proList.FLAGS.filter(([k]) => `pro.flag.${k}` in v).map(([k]) => [k, v[`pro.flag.${k}`]]));
+  if (Object.keys(patch).length || Object.keys(flags).length) pro.set(gid, { ...patch, flags });
+}
+
 const GUILD_ADAPTERS = {
   ...more.GUILD,
 
@@ -380,8 +402,6 @@ const GUILD_ADAPTERS = {
     load: dir => ({
       store: req(dir, 'src/store.js'),
       logs: req(dir, 'src/logs.js'),
-      automod: req(dir, 'src/automod.js'),
-      antiraid: req(dir, 'src/antiraid.js'),
       leave: req(dir, 'src/leave.js'),
       levels: fs.existsSync(path.join(dir, 'src/levels.js')) ? require(path.join(dir, 'src/levels.js')) : null,
       ws: fs.existsSync(path.join(dir, 'src/warnsanctions.js')) ? require(path.join(dir, 'src/warnsanctions.js')) : null,
@@ -389,8 +409,6 @@ const GUILD_ADAPTERS = {
     }),
     sections(m, guild) {
       const gid = guild.id;
-      const am = m.automod.settings(gid);
-      const raid = m.antiraid.settings(gid);
       const leave = { ...m.leave.DEFAULTS, ...(m.store.peek(gid, m.leave.KEY) || {}) };
       const autorole = m.store.peek(gid, 'autorole')?.roles || [];
       const lv = m.levels ? m.levels.config(gid) : null;
@@ -434,20 +452,6 @@ const GUILD_ADAPTERS = {
           ],
         },
         {
-          id: 'automod', title: 'Automod',
-          fields: [
-            { key: 'automod.antilink', label: 'Anti-liens', type: 'bool', value: Boolean(am.antilink) },
-            { key: 'automod.antiinvite', label: 'Anti-invitations Discord', type: 'bool', value: Boolean(am.antiinvite) },
-          ],
-        },
-        {
-          id: 'raid', title: 'Protections antiraid',
-          fields: [
-            { key: 'raid.punition', label: 'Punition', type: 'select', options: PUNISH, value: raid.punition || 'derank' },
-            ...m.antiraid.FLAGS.map(([k, label]) => ({ key: `raid.flag.${k}`, label, type: 'bool', value: m.antiraid.isOn(gid, k) })),
-          ],
-        },
-        {
           id: 'join', title: 'Arrivées et départs',
           fields: [
             { key: 'autorole', label: 'Rôles donnés à l’arrivée', type: 'roles', maxItems: 10, value: autorole },
@@ -476,13 +480,6 @@ const GUILD_ADAPTERS = {
       saveWarns(m.ws, gid, v);
       if ('logs.default' in v) m.store.set(gid, 'logs', { ...(m.store.peek(gid, 'logs') || {}), channelId: v['logs.default'] });
       for (const k of Object.keys(m.logs.TYPES)) if (`logs.${k}` in v) m.logs.setChannelId(gid, k, v[`logs.${k}`]);
-      const am = m.automod.settings(gid);
-      if ('automod.antilink' in v) am.antilink = v['automod.antilink'];
-      if ('automod.antiinvite' in v) am.antiinvite = v['automod.antiinvite'];
-      const raid = m.antiraid.settings(gid);
-      if ('raid.punition' in v) raid.punition = v['raid.punition'];
-      m.store.save();
-      for (const [k] of m.antiraid.FLAGS) if (`raid.flag.${k}` in v) m.antiraid.setFlag(gid, k, v[`raid.flag.${k}`]);
       if ('autorole' in v) m.store.set(gid, 'autorole', { ...(m.store.peek(gid, 'autorole') || {}), roles: v.autorole });
       const leaveKeys = ['enabled', 'channelId', 'message'].filter(k => `leave.${k}` in v);
       if (leaveKeys.length) {
@@ -646,6 +643,8 @@ const GUILD_ADAPTERS = {
       db: req(dir, 'src/utils/db.js'),
       mods: req(dir, 'src/settings/modules.js'),
       jg: fs.existsSync(path.join(dir, 'src/utils/joinguard.js')) ? require(path.join(dir, 'src/utils/joinguard.js')) : null,
+      pro: fs.existsSync(path.join(dir, 'src/utils/protections.js')) ? require(path.join(dir, 'src/utils/protections.js')) : null,
+      proList: fs.existsSync(path.join(dir, 'src/settings/protections.js')) ? require(path.join(dir, 'src/settings/protections.js')) : null,
     }),
     sections(m, guild) {
       const g = m.db.guild(guild.id);
@@ -653,6 +652,7 @@ const GUILD_ADAPTERS = {
         id: 'general', title: 'Général',
         fields: [{ key: 'logChannel', label: 'Salon des logs', type: 'channel', source: 'text', value: g.logChannel || null }],
       }];
+      if (m.pro) out.push(protectionSection(m, guild.id));
       if (m.jg) {
         const c = m.jg.config(guild.id);
         const L = m.jg.LIMITS;
@@ -661,6 +661,7 @@ const GUILD_ADAPTERS = {
           desc: 'Sanctionne les comptes trop récents et les vagues de membres qui arrivent en même temps.',
           fields: [
             { key: 'jg.enabled', label: 'Activé', type: 'bool', value: c.enabled },
+            { key: 'jg.vague', label: 'Surveiller les vagues d’arrivées', type: 'bool', value: c.vague },
             { key: 'jg.action', label: 'Sanction', type: 'select', options: [{ value: 'kick', label: 'Expulsion' }, { value: 'ban', label: 'Bannissement' }], value: c.action },
             { key: 'jg.minAgeDays', label: 'Âge minimum du compte (jours, 0 = aucun)', type: 'number', min: L.minAgeDays[0], max: L.minAgeDays[1], value: c.minAgeDays },
             { key: 'jg.raidMinutes', label: 'Protection après une vague (minutes)', type: 'number', min: L.raidMinutes[0], max: L.raidMinutes[1], value: c.raidMinutes },
@@ -693,9 +694,10 @@ const GUILD_ADAPTERS = {
     save(m, guild, v) {
       const g = m.db.guild(guild.id);
       if ('logChannel' in v) g.logChannel = v.logChannel;
+      if (m.pro) saveProtections(m, guild.id, v);
       if (m.jg) {
         const patch = {};
-        for (const k of ['enabled', 'action', 'minAgeDays', 'raidMinutes', 'massCount', 'massSeconds']) if (`jg.${k}` in v) patch[k] = v[`jg.${k}`];
+        for (const k of ['enabled', 'vague', 'action', 'minAgeDays', 'raidMinutes', 'massCount', 'massSeconds']) if (`jg.${k}` in v) patch[k] = v[`jg.${k}`];
         if (Object.keys(patch).length) m.jg.setConfig(guild.id, patch);
       }
       for (const id of Object.keys(m.mods)) {
@@ -901,7 +903,7 @@ const hasGuildSettings = sub => Boolean(sub && !BLOCKED.has(sub.product) && (GUI
 const hasBotSettings = sub => Boolean(sub && !BLOCKED.has(sub.product));
 
 // Rangement des sections dans le menu de la page du bot.
-const GROUPS = { general: 'Général', logs: 'Général', levels: 'Communauté', warns: 'Protection', automod: 'Protection', raid: 'Protection', tempvoc: 'Vocaux', joinguard: 'Protection', join: 'Membres' };
+const GROUPS = { general: 'Général', logs: 'Général', levels: 'Communauté', warns: 'Protection', automod: 'Protection', raid: 'Protection', protections: 'Protection', tempvoc: 'Vocaux', joinguard: 'Protection', join: 'Membres' };
 
 function guildContext(sub, runner, gid) {
   if (!hasGuildSettings(sub)) throw fail(400, 'Ce bot n’a pas de réglages par serveur.');

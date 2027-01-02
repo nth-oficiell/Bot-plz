@@ -23,6 +23,9 @@ function track(client) {
   clients.add(new WeakRef(client));
 }
 
+// Les comptes de tous les bots de ce processus (manager, bots vendus, bots donnés).
+const ids = () => [...clients].map(r => r.deref()?.user?.id).filter(Boolean);
+
 let gc = null;
 function collect() {
   try {
@@ -88,4 +91,4 @@ function top(n = 5) {
 const mo = n => n >= 1e9 ? `${(n / 1e9).toFixed(1).replace('.', ',')} Go` : `${Math.round(n / 1e6)} Mo`;
 const report = n => top(n).map(x => `- **${x.name.replace(/[*_`~|\\]/g, '')}**${x.count > 1 ? ` (${x.count})` : ''} : ${mo(x.rss)}`).join('\n');
 
-module.exports = { options, track, clean, state, limit, boxed, top, report, mo };
+module.exports = { options, track, ids, clean, state, limit, boxed, top, report, mo };

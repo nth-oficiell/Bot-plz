@@ -953,3 +953,27 @@ test('discord : une modification que Discord ferait attendre longtemps est aband
   assert.equal((await c.rest.patch(route, { body: {} })).id, '2', 'la suivante passe');
   assert.equal(n, 3); assert.equal(dit.length, 1, 'dit une seule fois par heure'); assert.match(dit[0], /900 s/);
 });
+
+test('protections : Shield reconnaît les bots du manager et lit les réglages des Gestion du même serveur seulement', () => {
+  const manager = copieManager(), dir = copieBot('Gestion', {}, manager);
+  const avant = globalThis.__glowSecur;
+  const secur = require(path.join(manager, 'utils/secur.js')), permbots = require(path.join(manager, 'utils/permbots.js'));
+  const store = require(path.join(dir, 'src/store.js'));
+  store.set('g', 'raid', { flags: { antiban: true, antibot: false }, whitelist: ['ami'], punition: 'kick' });
+  store.set('g', 'automod', { antiinvite: true });
+  store.set('g', 'salonsroles', { noderank: ['vip'] });
+  store.set('ailleurs', 'raid', { flags: { antiban: true } });
+  const client = { user: { id: 'gestion-id' }, isReady: () => true, guilds: { cache: new Map([['g', {}]]) } };
+  permbots.attach(client, { id: 1, product: 'Gestion', ownerId: '400000000000000001' }, dir);
+  try {
+    assert.equal(secur.ours('gestion-id'), true);
+    assert.equal(secur.ours('inconnu'), false);
+    const r = secur.gestion('g');
+    assert.deepEqual([r.flags, r.antilink, r.punition], [{ antiban: true }, 'invite', 'kick']);
+    assert.ok(r.trusted.includes('ami') && r.trusted.includes('400000000000000001'));
+    assert.deepEqual(secur.noderank('g'), ['vip']);
+    assert.equal(secur.gestion('ailleurs'), null, 'Gestion n’est pas sur ce serveur');
+    assert.equal(secur.shieldOn('g'), false);
+    assert.equal(store.peek('g', 'raid').whitelist.length, 1, 'rien n’est effacé dans Gestion');
+  } finally { permbots.forget(1); globalThis.__glowSecur = avant; }
+});

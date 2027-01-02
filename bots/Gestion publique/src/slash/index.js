@@ -19,7 +19,7 @@ const CATALOGS = [
   require('./catalog-fun'),
   require('./catalog-moderation'),
   require('./catalog-warnlist'),
-  require('./catalog-antiraid'),
+  require('./catalog-protection'),
   require('./catalog-logs'),
   require('./catalog-permission'),
   require('./catalog-vocal'),

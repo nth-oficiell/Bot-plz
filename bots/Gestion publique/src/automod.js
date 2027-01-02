@@ -6,9 +6,7 @@ const buyers = require('./buyers');
 const logs = require('./logs');
 
 const KEY = 'automod';
-const DEFAULTS = { antilink: false, antiinvite: false, antiscam: true, words: [] };
-const LINKS = /(https?:\/\/|www\.)\S+/i;
-const INVITES = /(discord\.(gg|com\/invite|me)\/|discordapp\.com\/invite\/)\S+/i;
+const DEFAULTS = { antiscam: true, words: [] };
 // Liens d'arnaque connus : faux Nitro, faux Steam, faux Discord. Bloqués partout, sauf si +antiscam off.
 const SCAM = [
   /(?:free|gratuit)\S*\s*(?:discord\s*)?nitro/i,
@@ -22,7 +20,6 @@ const settings = guildId => store.get(guildId, KEY, DEFAULTS);
 function isExempt(message) {
   if (message.author.id === message.guild.ownerId) return true;
   if (owners.isOwner(message.author.id) || buyers.isBuyer(message.author.id)) return true;
-  if (store.peek(message.guild.id, 'raid')?.whitelist?.includes(message.author.id)) return true;
   const member = message.member;
   if (!member) return false;
   if (member.permissions?.has(P.Administrator) || member.permissions?.has(P.ManageMessages)) return true;
@@ -91,18 +88,10 @@ async function onMessage(message) {
 
   if (s.words?.length && await filterWords(message, s.words)) return true;
 
-  if (s.antiinvite && INVITES.test(content)) {
-    await punish(message, 'Invitation Discord interdite');
-    return true;
-  }
-  if (s.antilink && LINKS.test(content)) {
-    await punish(message, 'Lien interdit');
-    return true;
-  }
   return false;
 }
 
-// Message modifié : même contrôle qu'à l'envoi, sinon il suffisait d'écrire un mot puis d'y ajouter un lien.
+// Message modifié : même contrôle qu'à l'envoi, sinon il suffisait d'écrire un message puis d'y ajouter le mot ou le lien.
 async function onEdit(before, message) {
   // Sans date de modification, Discord vient seulement d'ajouter l'aperçu d'un lien.
   if (!message?.guild || !message.editedTimestamp || message.author?.bot || before?.content === message.content) return false;
