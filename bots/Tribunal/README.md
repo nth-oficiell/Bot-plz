@@ -11,11 +11,14 @@ Signalements en vocal, classement des agents, demandes de bannissement et fiches
 
 ## Commandes (`/` ou `T?`)
 - `signaler <membre> [raison] [preuve]`, `signalements`, `agents [période]`, `debloquer <membre>`
+- `ban <membre> [raison] [preuve]` : bannit, puis demande ce qui manque (raison, preuve)
 - `demandeban <membre> <raison> [preuve]`, `fiche <numéro>`
 - `dossier <membre>`, `tribunal`, `panneau <signalement|ban>`
 - `setupall`, `config`, `noms` (renommer chaque commande), `help`
 
 ## Bon à savoir
+- Chaque ban demande une raison et une preuve : `/ban` de ce bot, `+ban`, `-ban` ou `+bl` d’un autre bot, ou ban à la main. Sans salon des fiches, la fiche arrive là où la commande est tapée, sans débannissement automatique.
+- Si l’auteur du ban ne voit pas le salon des fiches, le bot lui demande sa preuve là où il a tapé sa commande, avec un bouton.
 - Une fiche non justifiée à temps (une raison et une preuve) débannit le membre, sauf si c’est coupé dans les réglages.
 - Les juges ne jugent pas leur propre fiche (réglable). Les gérants et administrateurs sont toujours juges.
 - Au-delà de 10 bans par minute d’une même personne, les suivants vont sur une seule fiche, sans débannissement automatique.
