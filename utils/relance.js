@@ -27,14 +27,16 @@ function take() {
 }
 
 // Tous les bots ont fini de démarrer : le message de /sync le dit.
-async function finish(client, { ok, total }) {
+// `more` : une ligne de plus, ou sa promesse (l'annonce postée dans le salon des mises à jour).
+async function finish(client, { ok, total }, more = '') {
   const j = job;
   job = null;
   if (!j?.messageId || !j.channelId) return;
   const { text, sep, v2 } = require('./ui');
   const sec = ((Date.now() - j.at) / 1000).toFixed(1).replace('.', ',');
   const end = `Manager redémarré en ${sec} s : ${ok} bot${ok > 1 ? 's' : ''} en ligne sur ${total}.${ok < total ? ' Les autres sont expliqués dans `/errors`.' : ''}`;
-  const { components, flags } = v2([text('## Synchronisation GitHub'), sep(), text(`${j.lines}\n\n-# ${end}`)]);
+  const extra = await more;
+  const { components, flags } = v2([text('## Synchronisation GitHub'), sep(), text(`${j.lines}${extra ? `\n${extra}` : ''}\n\n-# ${end}`)]);
   const { Routes } = require('discord.js');
   await client.rest.patch(Routes.channelMessage(j.channelId, j.messageId), { body: { components: components.map(c => c.toJSON()), flags, allowed_mentions: { parse: [] } } });
 }

@@ -10,11 +10,13 @@ const handlers = {
   ...require('../handlers/gifts'),
   ...require('../handlers/catalogue'),
   // Bouton « Mettre à jour » sous une annonce du salon GitHub.
-  gh_sync: i => require('../utils/sync').reply(i, 'Bouton Mettre à jour')
+  gh_sync: i => require('../utils/sync').reply(i, 'Bouton Mettre à jour'),
+  // Formulaire de /maj.
+  maj_form: (i, mode) => require('../utils/maj').submit(i, mode)
 };
 
 // Commandes qui agissent sur les bots ou la boutique : notées dans le salon /botlogs (jamais un token).
-const LOGGED_COMMANDS = new Set(['suspend', 'unsuspend', 'recupbot', 'renewbot', 'restartall', 'sync', 'delbot', 'bl', 'unbl', 'maintenance', 'calendrier', 'drop', 'coupon', 'botlogs']);
+const LOGGED_COMMANDS = new Set(['suspend', 'unsuspend', 'recupbot', 'renewbot', 'restartall', 'sync', 'maj', 'delbot', 'bl', 'unbl', 'maintenance', 'calendrier', 'drop', 'coupon', 'botlogs']);
 function logCommand(i) {
   try {
     const parts = [];

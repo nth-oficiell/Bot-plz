@@ -8,7 +8,8 @@ appli Windows en Rust. Règles du projet : `.specify/memory/constitution.md` (à
 - `utils/runner.js` : charge chaque bot ; `utils/guildconf.js` : modules par serveur ;
   `utils/slash.js` : envoi des commandes slash ; `utils/relance.js` : redémarrage après `/sync` ;
   `utils/botowners.js` : owners de tous les bots ; `utils/arrivee.js` : MP au propriétaire à l'arrivée sur un
-  serveur ; `utils/explain.js` : erreurs en clair (`globalThis.__glowWhy` dans les bots) ; `utils/ia.js` : IA facultative (`globalThis.__glowAI`) ; `utils/webpanel.js` + `web/` : panel web.
+  serveur ; `utils/explain.js` : erreurs en clair (`globalThis.__glowWhy` dans les bots) ; `utils/ia.js` : IA facultative (`globalThis.__glowAI`) ; `utils/webpanel.js` + `web/` : panel web ;
+  `utils/maj.js` : annonce « UPDATE: 1.0.5 » dans le salon des clients après chaque `/sync` ou redémarrage avec du nouveau.
 - `bots/<Nom>/` : un dossier par bot. Gestion : `src/ui.js` (`card`), `src/container.js`
   (routage des boutons par customId), catalogues slash = commandes préfixe.
 - `appli/source/` : appli Windows (Rust, egui). `appli/version.json` : version servie à l'auto-update.
@@ -20,6 +21,8 @@ appli Windows en Rust. Règles du projet : `.specify/memory/constitution.md` (à
 - Jamais de token ni de clé privée. Pas d'aide sur Raid, Dmall, Everyone, Boost.
 - Une PR par lot depuis `main` à jour ; fusion directe autorisée après vérification.
 - Après un changement : dire de faire `/sync` puis redémarrer le manager.
+- Un commit qui change un bot vendu écrit son annonce dans son corps, lue telle quelle par les clients : sections « Fixs : », « Ajouts : »,
+  « Retraits : », une ligne `- Bot : ce qui change` par point, rien de technique. Sans ces sections, un titre clair « Bot : … » sert d'annonce.
 
 ## Vérifier
 - Bots et manager : `npm test` (dossier `tests/`, moins de 3 secondes, sans Discord). Lancé aussi à chaque PR.

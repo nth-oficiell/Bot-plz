@@ -610,6 +610,7 @@ module.exports = {
   stop,
   poll,
   logSync,
+  githubGet,
   buildSyncPanel,
   buildEventPanel,
   channelId,

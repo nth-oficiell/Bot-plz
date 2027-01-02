@@ -38,6 +38,84 @@ test('le bouton « Mettre à jour » n’est que sous le code de la branche suiv
   assert.doesNotMatch(push('claude/essai'), /\[Mettre à jour\]/);
 });
 
+test('chaque mise à jour est annoncée aux clients, dans le format de Mélanie, sans rien de technique', async () => {
+  const dir = copieManager({ ownerIds: ['1'] }), maj = require(path.join(dir, 'utils/maj.js')), SALON = '1585065921628864644', ROLE = '1582773516674269224';
+  const envois = [], messages = new Collection(), vrai = Date.now;
+  const poser = p => { const m = { id: `${700 + messages.size}`, url: `lien${messages.size}`, content: p.content || '', components: p.components || [], edits: [], edit: async q => { m.edits.push(q); m.components = q.components; } }; messages.set(m.id, m); return m; };
+  const channel = { id: SALON, guild: { roles: { cache: new Collection([[ROLE, { mentionable: true }]]) }, members: { me: {} } }, messages: { fetch: async q => { if (typeof q !== 'string') return messages; if (!messages.has(q)) throw Object.assign(new Error('x'), { code: 10008 }); return messages.get(q); } }, send: async p => { envois.push(p); return poser(p); } };
+  const client = { channels: { cache: new Collection([[SALON, channel]]) } };
+  // Un faux GitHub : les commits sont numérotés a1, a2… du plus ancien au plus récent.
+  const commits = [], demandes = [];
+  const pousse = (...m) => { for (const message of m) commits.push({ sha: `a${commits.length + 1}`, commit: { message } }); return `a${commits.length}`; };
+  require(path.join(dir, 'utils/githublog.js')).githubGet = async url => {
+    demandes.push(url);
+    const c = /^\/compare\/a(\d+)\.\.\.a(\d+)/.exec(url), l = /^\/commits\?sha=a(\d+)/.exec(url);
+    return { status: 200, json: c ? { commits: commits.slice(+c[1], +c[2]) } : commits.slice(0, +l[1]).reverse() };
+  };
+  const signe = '\n\nCo-Authored-By: Claude <x@y.z>\nClaude-Session: https://exemple.fr/x';
+  pousse('Gestion : très vieux changement');
+  let sha = pousse(`Manager : annonce\n\nVersion : 1.0.4\n\nFixs :\n- Gestion : l’XP bloquait\n  tout le serveur\n\nAjouts :\n- Tous les bots : tout est en container${signe}`, 'Merge pull request #1 from x\n\nManager : annonce');
+  const fait = await maj.start(client).then(() => maj.announce(sha));
+  assert.match(fait.text, /UPDATE 1\.0\.4 postée : lien0/);
+  assert.equal(texte(envois[0]).replace(/<t:\d+:D>/, '<date>').replace(/\n+/g, '\n'), ['# `UPDATE: 1.0.4` | <date>', '## Fixs :', '> **Gestion** : l’XP bloquait tout le serveur', '## Ajouts :', '> **Tous les bots** : tout est en container', '## Retraits :', '> Aucune commande supprimée.', `-# Mention : <@&${ROLE}>`, '-# Sur l’ensemble des bots'].join('\n'));
+  assert.deepEqual(envois[0].allowedMentions, { parse: [], roles: [ROLE] });
+  assert.equal(envois[0].components[0].toJSON().accent_color, undefined);
+  assert.equal(await maj.announce(sha), null, 'le même code n’est annoncé qu’une fois');
+  // Juste après : la même annonce est complétée, sans mentionner personne une deuxième fois.
+  sha = pousse('Gestion : +perm affiche tout', 'Gestion : +perm affiche les rôles', 'Gestion : +perm affiche les rôles par permission', 'Giveaway : bouton Participer plus fiable', 'Bots perso : retrait de la commande support', 'Gestion : +helpall appelle renderPerm',
+    'Gestion : restaurer catalog.js (envoi tronqué)', 'Applis : nouvelle adresse du manager (193.70.34.25:20122)', 'Manager : /compensation pour tous les bots', 'Raid : nouvelle commande', 'Add files via upload', 'Gestion : corrige le vocal (ui.get n’existe pas)', 'Gestion : nouvelle faille corrigée');
+  assert.match((await maj.announce(sha)).text, /UPDATE 1\.0\.4 complétée/);
+  assert.equal(envois.length, 1);
+  const lu = texte(messages.first().edits[0]);
+  for (const x of [/Fixs :[^#]*bouton Participer plus fiable[^#]*\*\*Gestion\*\* : corrige le vocal\n/, /Ajouts :[^#]*`\+perm` affiche les rôles par permission/, /Retraits :\n> \*\*Bots perso\*\* : retrait de la commande support/]) assert.match(lu, x);
+  assert.doesNotMatch(lu, /renderPerm|catalog|193\.70|compensation|Raid|upload|faille|affiche les rôles\n|ui\.get/);
+  assert.deepEqual(messages.first().edits[0].allowedMentions, { parse: [] });
+  // Rien pour les clients : pas de message, et ces commits ne reviennent pas plus tard.
+  sha = pousse('Essais : plus rapides', 'Manager : /duree');
+  assert.equal(await maj.announce(sha), null);
+  // Plus tard : une nouvelle annonce, au numéro qui suit le plus grand du salon, même écrit à la main.
+  poser({ content: '# `UPDATE: 1.0.9` |' });
+  try {
+    Date.now = () => vrai() + 4 * 3600e3;
+    sha = pousse('Rank : nouvelle commande', 'Revert "Rank : nouvelle commande"', `Stats, Rank : deux choses\n\nAjouts :\n- Stats : S?fond avec le token ghp_${'a'.repeat(30)}\n- Stats : S?fond change le fond\n- Rank : /setup règle tout${signe}`);
+    assert.match((await maj.announce(sha)).text, /UPDATE 1\.1\.0 postée/);
+  } finally { Date.now = vrai; }
+  assert.match(texte(envois[1]), /UPDATE: 1\.1\.0[\s\S]*`S\?fond` change le fond\n> \*\*Rank\*\* : `\/setup` règle tout[\s\S]*Sur Stats et Rank$/);
+  assert.doesNotMatch(texte(envois[1]), /ghp_|nouvelle commande/);
+  // GitHub ou Discord en panne : rien n'est perdu, l'annonce part la fois d'après.
+  sha = pousse('Gestion : +essaiperdu arrive');
+  const warn = console.warn; console.warn = () => {};
+  client.channels.cache.clear(); client.channels.fetch = async () => { throw new Error('Missing Access'); };
+  assert.match(maj.line(await maj.announce(sha)), /pas postée, je ne vois pas le salon/);
+  console.warn = warn; client.channels.cache.set(SALON, channel);
+  assert.match(maj.line(await maj.announce(sha)), /\*\*Annonce :\*\* UPDATE 1\.1/);
+  // Une annonce énorme reste dans les limites de Discord.
+  sha = pousse(`Gestion : gros lot\n\nVersion : 1.2.0\nAjouts :\n${Array.from({ length: 90 }, (_, k) => `- Gestion : nouveauté ${k} ${'x'.repeat(60)}`).join('\n')}`);
+  await maj.announce(sha);
+  assert.ok(texte(envois.at(-1)).length <= 4000); assert.match(texte(envois.at(-1)), /UPDATE: 1\.2\.0[\s\S]*> Et \d+ de plus\.[\s\S]*Aucune commande supprimée/);
+});
+
+test('/maj : un owner écrit ou modifie une annonce à la main', async () => {
+  const dir = copieManager({ ownerIds: ['1'] }), maj = require(path.join(dir, 'utils/maj.js')), fait = [], vus = [];
+  const message = { id: '5', url: 'lien', edit: async p => fait.push(['edit', texte(p)]) };
+  const channel = { id: '1585065921628864644', guild: { roles: { cache: new Collection() }, members: { me: {} } }, permissionsFor: () => new PermissionsBitField(0n), messages: { fetch: async q => (typeof q === 'string' ? message : new Collection()) }, send: async p => { fait.push(['send', texte(p)]); return message; } };
+  const client = { channels: { cache: new Collection([[channel.id, channel]]) } };
+  const i = (id, modifier = null, champs = {}) => ({ user: { id }, client, options: { getBoolean: () => modifier }, fields: { getTextInputValue: k => champs[k] || '' }, reply: async p => vus.push(texte(p)), showModal: async m => vus.push(m.toJSON()), deferReply: async () => {}, editReply: async p => vus.push(texte(p)) });
+  await maj.command(i('42')); assert.match(vus.pop(), /réservée aux owners/);
+  await maj.command(i('1', true)); assert.match(vus.pop(), /Aucune annonce à modifier/);
+  await maj.command(i('1')); assert.equal(vus.pop().components.length, 4);
+  await maj.submit(i('1', null, {}), 'new'); assert.match(vus.pop(), /au moins une ligne/);
+  await maj.submit(i('1', null, { fixs: 'bug avec l’xp\n\n- Gestion : autre bug', bots: 'gestion, rank' }), 'new');
+  assert.match(vus.pop(), /UPDATE 1\.0\.4 postée[\s\S]*Mentionner @everyone/, 'sans la permission, le rôle n’est pas prévenu : on le dit');
+  assert.match(fait[0][1], /> bug avec l’xp\n> \*\*Gestion\*\* : autre bug[\s\S]*Sur Gestion et Rank$/);
+  await maj.command(i('1', true));
+  assert.match(JSON.stringify(vus.pop()), /Modifier l’annonce 1\.0\.4.*bug avec l’xp/);
+  await maj.submit(i('1', null, { ajouts: 'Tout est en container' }), 'edit');
+  assert.match(vus.pop(), /UPDATE 1\.0\.4 modifiée/);
+  assert.match(fait[1][1], /Aucun bug corrigé cette fois[\s\S]*> Tout est en container[\s\S]*Sur l’ensemble des bots/);
+  await maj.submit(i('42', null, { ajouts: 'intrus' }), 'new'); assert.equal(fait.length, 2);
+});
+
 test('la mise à jour est réservée aux owners et jamais lancée deux fois', async () => {
   const dir = copieManager();
   const sync = require(path.join(dir, 'utils/sync.js'));

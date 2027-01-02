@@ -69,7 +69,10 @@ module.exports = {
     setInterval(() => updatePresence(client), 60 * 1000);
 
     // Déjà lancés par index.js pendant la connexion du manager : ici, on attend seulement le bilan pour finir le message de /sync.
-    runner.startAll().then(r => require('../utils/relance').finish(client, r)).catch(e => console.error('[relance]', e.message));
+    // L'annonce des mises à jour part en même temps ; /sync dit si elle est postée (20 secondes d'attente au plus).
+    const maj = require('../utils/maj');
+    const annonce = Promise.race([maj.start(client).then(maj.line), new Promise(r => setTimeout(r, 20000, '').unref())]).catch(e => { console.error('[maj]', e); return ''; });
+    runner.startAll().then(r => require('../utils/relance').finish(client, r, annonce)).catch(e => console.error('[relance]', e.message));
 
     // Panneau web de gestion des bots (site sur l'IP de l'hebergeur, connexion Discord OAuth2).
     try {
