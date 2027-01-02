@@ -361,7 +361,10 @@ async function launch(sub, box) {
       const arrivee = require('./arrivee');
       if (!arrivee.OWN.has(sub.product)) arrivee.welcome(client, sub, dir);
     }
-    client.slashNames = [...commands.keys()];
+    // Une commande renommée par le client garde son nom interne (`key`) pour les réglages et les permissions.
+    const keyOf = name => commands.get(name)?.key || name;
+    client.slashNames = [...commands.keys()].map(keyOf);
+    client.refreshCommands = () => require('./slash').publish(client, commands, { current: isCurrent });
     client.supportNotice = (user, channel) => { sendSupportOnce(sub, user, channel).catch(() => {}); };
     client.on(Events.Error, e => {
       console.error(`[bot ${sub.id}] erreur client :`, e);
@@ -372,10 +375,10 @@ async function launch(sub, box) {
       try {
         if (i.isChatInputCommand()) {
           const c = commands.get(i.commandName);
-          if (c && await client.commandGate(i, i.commandName)) {
+          if (c && await client.commandGate(i, keyOf(i.commandName))) {
             // Sans attendre : la réponse à la commande ne doit pas être retardée par ce message.
             sendSupportOnce(sub, i.user, i.channel, i).catch(() => {});
-            await client.commandRun(i, i.commandName, () => c.execute(i, client, sub));
+            await client.commandRun(i, keyOf(i.commandName), () => c.execute(i, client, sub));
           }
         } else if (i.isAutocomplete()) {
           const c = commands.get(i.commandName);

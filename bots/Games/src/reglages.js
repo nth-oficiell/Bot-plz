@@ -66,7 +66,7 @@ function home(guild, by, client) {
   const parts = schema.map(s => {
     const done = s.fields.filter(f => ['role', 'roles', 'channel', 'channels', 'category'].includes(f.type)), miss = done.filter(f => f.need && (!g[f.key] || g[f.key].length === 0));
     const sw = s.fields.find(f => f.key === s.power);
-    return `**${s.title}**${sw ? ` : ${g[sw.key] ? 'activé' : 'désactivé'}` : ''}\n-# ${miss.length && (!sw || g[sw.key]) ? `À régler : ${miss.map(f => f.label.toLowerCase()).join(', ')}` : s.desc}`;
+    return `**${s.title}${sw ? ` :** ${g[sw.key] ? 'activé' : 'désactivé'}` : '**'}\n-# ${miss.length && (!sw || g[sw.key]) ? `À régler : ${miss.map(f => f.label.toLowerCase()).join(', ')}` : s.desc}`;
   });
   return kit.fiche({
     title: 'Réglages', sub: `Tout se règle ici pour **${kit.clean(guild.name, 60)}**.`, side: client?.user?.displayAvatarURL?.({ extension: 'png', size: 128 }),
