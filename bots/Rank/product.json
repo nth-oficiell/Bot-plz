@@ -1,6 +1,0 @@
-{
-  "intents": ["Guilds", "GuildMembers", "GuildMessages", "MessageContent"],
-  "partials": ["GuildMember"],
-  "defaults": { "prefix": "R?" },
-  "defaultStatus": { "type": "Watching", "text": "R?help | /rank", "presence": "online" }
-}
