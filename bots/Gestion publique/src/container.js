@@ -707,6 +707,7 @@ async function onInteraction(interaction) {
     if (interaction.memberPermissions && isAllowed(null, interaction.user.id)) interaction.memberPermissions = new PermissionsBitField(PermissionsBitField.All);
     if (interaction.customId?.startsWith('gvr_')) return await require('./gwreport').onInteraction(interaction);
     if (interaction.customId?.startsWith('qt_')) return await require('./quota').onInteraction(interaction);
+    if (interaction.customId?.startsWith('iap_')) return await require('./iaping').onInteraction(interaction);
     if (interaction.customId?.startsWith('ark_')) return await require('./autoreact').onInteraction(interaction);
     if (interaction.customId?.startsWith('cm_')) return await require('./communaute').onInteraction(interaction);
     if (interaction.customId?.startsWith('st_')) return await require('./staff').onInteraction(interaction);

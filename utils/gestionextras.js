@@ -157,7 +157,8 @@ function sections(m, guild) {
   if (m.iaping) out.push({
     id: 'iaping', group: 'Membres', title: 'Réponses de l’IA',
     desc: 'Le bot répond avec l’IA quand on le mentionne. Le message écrit au bot, le pseudo et le nom du serveur partent à l’IA, rien d’autre.',
-    fields: [{ key: 'iaping.on', label: 'Répondre quand on mentionne le bot', type: 'bool', value: m.iaping.actif(gid) }],
+    fields: [{ key: 'iaping.on', label: 'Répondre quand on mentionne le bot', type: 'bool', value: m.iaping.actif(gid) },
+      { key: 'iaping.prompt', label: 'Prompt : comment le bot répond', type: 'textarea', maxLength: m.iaping.MAX_PROMPT, value: m.store.peek(gid, 'iaping')?.prompt || '', placeholder: 'Vide = celui par défaut' }],
   });
 
   if (m.ticketdata && m.tickets) {
@@ -467,7 +468,8 @@ async function save(m, guild, v) {
     set('tempvoice', s);
   }
   if ('wl' in v && m.antiraidKey) set(m.antiraidKey, { ...(m.store.peek(gid, m.antiraidKey) || {}), whitelist: v.wl });
-  if ('iaping.on' in v) set('iaping', { on: Boolean(v['iaping.on']) });
+  if ('iaping.on' in v) m.iaping.regle(gid, { on: Boolean(v['iaping.on']) });
+  if ('iaping.prompt' in v) { m.iaping.regle(gid, { prompt: String(v['iaping.prompt'] || '').trim() }); m.iaping.oublie(gid); }
   if (has(v, 'tk.')) {
     const d = m.ticketdata.get(gid);
     assign(d.settings, v, 'tk.set', [...Object.keys(TK_SETTINGS), ...tkPlus(m)]);

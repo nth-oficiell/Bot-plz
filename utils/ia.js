@@ -75,23 +75,17 @@ async function once({ system, user, maxTokens = 2500, timeout = TIMEOUT }) {
 }
 
 // Une vraie conversation : du texte en retour. Ne passe pas par la file de +setupall, sinon chacun attendrait son tour.
-const MAX_CHATS = 4;
-let chats = 0;
-async function chat({ system, messages, maxTokens = 1200, timeout = 25_000 }) {
+async function chat({ system, messages, maxTokens = 1500, timeout = 60_000 }) {
   const s = settings();
   if (!s.url || !s.key) throw fail('Aucune IA n’est réglée.');
-  if (chats >= MAX_CHATS) throw fail('L’IA a trop de demandes en ce moment.');
-  chats++;
-  try {
-    const model = await modelOf(s), body = { model, temperature: 0.6, max_tokens: maxTokens, messages: [{ role: 'system', content: system }, ...messages] };
-    const id = `${s.url} ${model} texte`, plus = /gpt-oss/.test(model) && !(simple.get(id) > Date.now());
-    let r;
-    try { r = await call(s, '/chat/completions', plus ? { ...body, reasoning_effort: 'low' } : body, timeout); } catch (e) {
-      if (!plus || (e.status !== 400 && e.status !== 422)) throw e;
-      r = await call(s, '/chat/completions', body, timeout); simple.set(id, Date.now() + HOUR);
-    }
-    return String(r?.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?(<\/think>|$)/gi, '').trim();
-  } finally { chats--; }
+  const model = await modelOf(s), body = { model, temperature: 0.6, max_tokens: maxTokens, messages: [{ role: 'system', content: system }, ...messages] };
+  const id = `${s.url} ${model} texte`, plus = /gpt-oss/.test(model) && !(simple.get(id) > Date.now());
+  let r;
+  try { r = await call(s, '/chat/completions', plus ? { ...body, reasoning_effort: 'low' } : body, timeout); } catch (e) {
+    if (!plus || (e.status !== 400 && e.status !== 422)) throw e;
+    r = await call(s, '/chat/completions', body, timeout); simple.set(id, Date.now() + HOUR);
+  }
+  return String(r?.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?(<\/think>|$)/gi, '').trim();
 }
 
 // Une demande à la fois : les limites gratuites sont par minute, pour tous les bots ensemble.
@@ -114,5 +108,8 @@ async function test() {
 // Choisir le modèle d'avance, pendant que la personne remplit le formulaire. Rien du serveur ne part ici.
 const warm = () => { if (ready()) modelOf(settings()).catch(() => {}); };
 
-globalThis.__glowAI = { ready, ask, chat, warm };
+// Le prompt par défaut des réponses aux mentions, écrit sur la page « Manager ».
+const prompt = () => String(require('../config').ai?.prompt || '').trim();
+
+globalThis.__glowAI = { ready, ask, chat, warm, prompt };
 module.exports = { ready, ask, chat, test, warm, settings };
