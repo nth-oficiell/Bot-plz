@@ -372,6 +372,28 @@ function saveLevels(levels, gid, v) {
   levels.setConfig(gid, patch);
 }
 
+// Les protections de Shield (anciennement dans Gestion).
+const asOptions = values => Object.entries(values).map(([value, label]) => ({ value, label }));
+function protectionSection({ pro, proList }, gid) {
+  const s = pro.read(gid);
+  return {
+    id: 'protections', title: 'Protections du serveur',
+    fields: [
+      { key: 'pro.punition', label: 'Punition', type: 'select', options: asOptions(proList.PUNISHMENTS), value: s.punition },
+      ...proList.FLAGS.map(([k, label]) => ({ key: `pro.flag.${k}`, label, type: 'bool', value: Boolean(s.flags[k]) })),
+      { key: 'pro.antilink', label: 'Antilink', type: 'select', options: asOptions(proList.LINK_MODES), value: s.antilink },
+      { key: 'pro.antiscam', label: 'Antiscam (liens d’arnaque)', type: 'bool', value: s.antiscam },
+      { key: 'pro.locked', label: 'Serveur verrouillé (les nouveaux membres sont expulsés)', type: 'bool', value: s.locked },
+    ],
+  };
+}
+function saveProtections({ pro, proList }, gid, v) {
+  const patch = {};
+  for (const k of ['punition', 'antilink', 'antiscam', 'locked']) if (`pro.${k}` in v) patch[k] = v[`pro.${k}`];
+  const flags = Object.fromEntries(proList.FLAGS.filter(([k]) => `pro.flag.${k}` in v).map(([k]) => [k, v[`pro.flag.${k}`]]));
+  if (Object.keys(patch).length || Object.keys(flags).length) pro.set(gid, { ...patch, flags });
+}
+
 const GUILD_ADAPTERS = {
   ...more.GUILD,
 
@@ -380,8 +402,6 @@ const GUILD_ADAPTERS = {
     load: dir => ({
       store: req(dir, 'src/store.js'),
       logs: req(dir, 'src/logs.js'),
-      automod: req(dir, 'src/automod.js'),
-      antiraid: req(dir, 'src/antiraid.js'),
       leave: req(dir, 'src/leave.js'),
       levels: fs.existsSync(path.join(dir, 'src/levels.js')) ? require(path.join(dir, 'src/levels.js')) : null,
       ws: fs.existsSync(path.join(dir, 'src/warnsanctions.js')) ? require(path.join(dir, 'src/warnsanctions.js')) : null,
@@ -389,8 +409,6 @@ const GUILD_ADAPTERS = {
     }),
     sections(m, guild) {
       const gid = guild.id;
-      const am = m.automod.settings(gid);
-      const raid = m.antiraid.settings(gid);
       const leave = { ...m.leave.DEFAULTS, ...(m.store.peek(gid, m.leave.KEY) || {}) };
       const autorole = m.store.peek(gid, 'autorole')?.roles || [];
       const lv = m.levels ? m.levels.config(gid) : null;
@@ -434,20 +452,6 @@ const GUILD_ADAPTERS = {
           ],
         },
         {
-          id: 'automod', title: 'Automod',
-          fields: [
-            { key: 'automod.antilink', label: 'Anti-liens', type: 'bool', value: Boolean(am.antilink) },
-            { key: 'automod.antiinvite', label: 'Anti-invitations Discord', type: 'bool', value: Boolean(am.antiinvite) },
-          ],
-        },
-        {
-          id: 'raid', title: 'Protections antiraid',
-          fields: [
-            { key: 'raid.punition', label: 'Punition', type: 'select', options: PUNISH, value: raid.punition || 'derank' },
-            ...m.antiraid.FLAGS.map(([k, label]) => ({ key: `raid.flag.${k}`, label, type: 'bool', value: m.antiraid.isOn(gid, k) })),
-          ],
-        },
-        {
           id: 'join', title: 'Arrivées et départs',
           fields: [
             { key: 'autorole', label: 'Rôles donnés à l’arrivée', type: 'roles', maxItems: 10, value: autorole },
@@ -476,13 +480,6 @@ const GUILD_ADAPTERS = {
       saveWarns(m.ws, gid, v);
       if ('logs.default' in v) m.store.set(gid, 'logs', { ...(m.store.peek(gid, 'logs') || {}), channelId: v['logs.default'] });
       for (const k of Object.keys(m.logs.TYPES)) if (`logs.${k}` in v) m.logs.setChannelId(gid, k, v[`logs.${k}`]);
-      const am = m.automod.settings(gid);
-      if ('automod.antilink' in v) am.antilink = v['automod.antilink'];
-      if ('automod.antiinvite' in v) am.antiinvite = v['automod.antiinvite'];
-      const raid = m.antiraid.settings(gid);
-      if ('raid.punition' in v) raid.punition = v['raid.punition'];
-      m.store.save();
-      for (const [k] of m.antiraid.FLAGS) if (`raid.flag.${k}` in v) m.antiraid.setFlag(gid, k, v[`raid.flag.${k}`]);
       if ('autorole' in v) m.store.set(gid, 'autorole', { ...(m.store.peek(gid, 'autorole') || {}), roles: v.autorole });
       const leaveKeys = ['enabled', 'channelId', 'message'].filter(k => `leave.${k}` in v);
       if (leaveKeys.length) {
@@ -646,6 +643,8 @@ const GUILD_ADAPTERS = {
       db: req(dir, 'src/utils/db.js'),
       mods: req(dir, 'src/settings/modules.js'),
       jg: fs.existsSync(path.join(dir, 'src/utils/joinguard.js')) ? require(path.join(dir, 'src/utils/joinguard.js')) : null,
+      pro: fs.existsSync(path.join(dir, 'src/utils/protections.js')) ? require(path.join(dir, 'src/utils/protections.js')) : null,
+      proList: fs.existsSync(path.join(dir, 'src/settings/protections.js')) ? require(path.join(dir, 'src/settings/protections.js')) : null,
     }),
     sections(m, guild) {
       const g = m.db.guild(guild.id);
@@ -653,6 +652,7 @@ const GUILD_ADAPTERS = {
         id: 'general', title: 'Général',
         fields: [{ key: 'logChannel', label: 'Salon des logs', type: 'channel', source: 'text', value: g.logChannel || null }],
       }];
+      if (m.pro) out.push(protectionSection(m, guild.id));
       if (m.jg) {
         const c = m.jg.config(guild.id);
         const L = m.jg.LIMITS;
@@ -661,6 +661,7 @@ const GUILD_ADAPTERS = {
           desc: 'Sanctionne les comptes trop récents et les vagues de membres qui arrivent en même temps.',
           fields: [
             { key: 'jg.enabled', label: 'Activé', type: 'bool', value: c.enabled },
+            { key: 'jg.vague', label: 'Surveiller les vagues d’arrivées', type: 'bool', value: c.vague },
             { key: 'jg.action', label: 'Sanction', type: 'select', options: [{ value: 'kick', label: 'Expulsion' }, { value: 'ban', label: 'Bannissement' }], value: c.action },
             { key: 'jg.minAgeDays', label: 'Âge minimum du compte (jours, 0 = aucun)', type: 'number', min: L.minAgeDays[0], max: L.minAgeDays[1], value: c.minAgeDays },
             { key: 'jg.raidMinutes', label: 'Protection après une vague (minutes)', type: 'number', min: L.raidMinutes[0], max: L.raidMinutes[1], value: c.raidMinutes },
@@ -693,9 +694,10 @@ const GUILD_ADAPTERS = {
     save(m, guild, v) {
       const g = m.db.guild(guild.id);
       if ('logChannel' in v) g.logChannel = v.logChannel;
+      if (m.pro) saveProtections(m, guild.id, v);
       if (m.jg) {
         const patch = {};
-        for (const k of ['enabled', 'action', 'minAgeDays', 'raidMinutes', 'massCount', 'massSeconds']) if (`jg.${k}` in v) patch[k] = v[`jg.${k}`];
+        for (const k of ['enabled', 'vague', 'action', 'minAgeDays', 'raidMinutes', 'massCount', 'massSeconds']) if (`jg.${k}` in v) patch[k] = v[`jg.${k}`];
         if (Object.keys(patch).length) m.jg.setConfig(guild.id, patch);
       }
       for (const id of Object.keys(m.mods)) {
@@ -764,118 +766,6 @@ const GUILD_ADAPTERS = {
     },
   },
 
-  // ---------------------------------------------------------------- Rank
-  Rank: {
-    load: dir => ({ store: req(dir, 'src/store.js'), set: req(dir, 'src/reglages.js'), ann: req(dir, 'src/annonces.js'), ranks: req(dir, 'src/ranks.js') }),
-    sections(m, guild) {
-      const g = m.store.get(guild.id), isRole = id => guild.roles.cache.has(id), users = ids => ids.filter(id => !isRole(id));
-      const all = g.cats.flatMap(c => [...c.roles].reverse().filter(isRole).map(id => ({ value: id, label: `${guild.roles.cache.get(id).name} (${c.name})` })));
-      const who = (key, label, ids, hint) => [
-        { key: `${key}Roles`, label: `${label} : rôles`, type: 'roles', maxItems: 25, value: ids.filter(isRole), hint },
-        { key: `${key}Users`, label: `${label} : membres`, type: 'lines', format: 'id', maxItems: 25, maxLength: 22, value: users(ids), hint: 'Identifiants Discord, un par ligne.' },
-      ];
-      return [{
-        id: 'rankcats', group: 'Rangs', title: 'Catégories',
-        desc: 'Chaque catégorie a ses rôles et ses accès. L’ordre des rangs et la limite de chaque accès se règlent sur Discord, avec /config. Pour tout régler d’un coup : /setup.',
-        fields: [{
-          key: 'rk.cats', label: 'Catégories', type: 'list', maxItems: m.set.MAX_CATS, itemLabel: 'Catégorie', addLabel: 'Ajouter une catégorie',
-          value: g.cats.map(c => ({ _id: c.id, name: c.name, desc: c.desc, roles: c.roles.filter(isRole), acc: c.acc.map(a => a.id).filter(isRole), users: users(c.acc.map(a => a.id)), base: c.base.filter(isRole), keep: Boolean(c.keep), one: Boolean(c.one) })),
-          fields: [
-            { key: 'name', label: 'Nom', type: 'text', maxLength: m.set.NAME, required: true, placeholder: 'Modération' },
-            { key: 'desc', label: 'Description', type: 'text', maxLength: 200 },
-            { key: 'roles', label: 'Rangs', type: 'roles', maxItems: m.set.MAX_ROLES, value: [], hint: 'Rangés comme sur le serveur, du plus bas au plus haut.' },
-            { key: 'acc', label: 'Rôles qui peuvent utiliser /rank ici', type: 'roles', maxItems: 25, value: [] },
-            { key: 'users', label: 'Membres qui peuvent utiliser /rank ici', type: 'lines', format: 'id', maxItems: 25, maxLength: 22, value: [] },
-            { key: 'base', label: 'Rôles communs', type: 'roles', maxItems: 10, value: [], hint: 'Donnés avec tous les rangs de la catégorie, par exemple un rôle « Staff ».' },
-            { key: 'keep', label: 'Garder les rangs du dessous', type: 'bool', value: false },
-            { key: 'one', label: 'Liée aux autres catégories liées', type: 'bool', value: false, hint: 'Un seul rang par membre parmi les catégories liées. La première de la liste est la plus haute.' },
-          ],
-        }],
-      }, ...(all.length ? [{
-        id: 'rankrules', group: 'Rangs', title: 'Réglages d’un rang',
-        desc: 'Les rangs qu’il peut donner, et les rôles ajoutés ou enlevés avec lui. Un nouveau rang apparaît ici après l’enregistrement de sa catégorie.',
-        fields: [{
-          key: 'rk.ranks', label: 'Rangs réglés', type: 'list', maxItems: 100, itemLabel: 'Rang', addLabel: 'Régler un rang',
-          value: g.cats.flatMap(c => c.roles.filter(id => isRole(id) && c.rk[id]).map(id => ({ _id: id, role: id, can: [...c.rk[id].can], add: c.rk[id].add.filter(isRole), del: c.rk[id].del.filter(isRole) }))),
-          fields: [
-            { key: 'role', label: 'Rang', type: 'select', options: all, value: all[0].value },
-            { key: 'can', label: 'Rangs qu’il peut donner', type: 'choices', options: all, value: [] },
-            { key: 'add', label: 'Rôles ajoutés avec ce rang', type: 'roles', maxItems: m.set.EXTRA, value: [], hint: 'Ils partent quand le membre quitte ce rang.' },
-            { key: 'del', label: 'Rôles enlevés avec ce rang', type: 'roles', maxItems: m.set.EXTRA, value: [], hint: 'Ils ne reviennent pas tout seuls.' },
-          ],
-        }],
-      }] : []), {
-        id: 'rankaccess', group: 'Rangs', title: 'Accès généraux',
-        desc: 'Le propriétaire du serveur, les administrateurs et les owners du bot ont déjà tous les droits.',
-        fields: [...who('rk.all', 'Toutes les catégories', g.all, 'Peuvent utiliser /rank partout.'), ...who('rk.managers', 'Gérants', g.managers, 'Règlent aussi les catégories, les rôles et les accès.')],
-      }, {
-        id: 'rankopts', group: 'Rangs', title: 'Options et annonces',
-        fields: [
-          { key: 'rk.log', label: 'Salon des logs', type: 'channel', source: 'text', value: g.log },
-          { key: 'rk.ann', label: 'Salon des annonces', type: 'channel', source: 'text', value: g.ann },
-          { key: 'rk.annText', label: 'Texte des annonces', type: 'textarea', maxLength: 1000, value: g.annText, placeholder: m.ann.DEFAULT, hint: 'Variables : {membre}, {rang}, {categorie}, {serveur}' },
-          { key: 'rk.dm', label: 'Prévenir le membre en message privé', type: 'bool', value: g.dm },
-          { key: 'rk.reason', label: 'Raison obligatoire', type: 'bool', value: g.reason },
-          { key: 'rk.hier', label: 'Respecter la hiérarchie', type: 'bool', value: g.hier, hint: 'Personne ne peut changer le rang de quelqu’un d’aussi haut que soi.' },
-        ],
-      }];
-    },
-    save(m, guild, v) {
-      const g = m.store.get(guild.id);
-      // Tout est vérifié avant de changer quoi que ce soit.
-      if ('rk.cats' in v || 'rk.ranks' in v) {
-        const cats = v['rk.cats'] || g.cats, names = cats.map(x => m.ranks.flat(x.name)), top = guild.members.me.roles.highest.position, used = new Map();
-        const nom = id => `« ${guild.roles.cache.get(id)?.name || 'rôle supprimé'} »`, old = g.cats.flatMap(c => Object.entries(c.rk).map(([role, k]) => ({ role, ...k })));
-        if (new Set(names).size !== names.length) throw fail(400, 'Deux catégories ont le même nom.');
-        for (const x of cats) for (const id of x.roles) {
-          if (used.has(id)) throw fail(400, `Le rôle ${nom(id)} est un rang deux fois : ${used.get(id).name} et ${x.name}.`);
-          used.set(id, x);
-        }
-        const rules = (v['rk.ranks'] || old).filter(k => used.has(k.role)), before = new Set([...g.cats.flatMap(c => [...c.roles, ...c.base]), ...old.flatMap(k => [...k.add, ...k.del])]);
-        if (new Set(rules.map(k => k.role)).size !== rules.length) throw fail(400, 'Le même rang est réglé deux fois.');
-        for (const id of [...cats.flatMap(x => [...x.roles, ...x.base]), ...rules.flatMap(k => [...k.add, ...k.del])]) {
-          const r = guild.roles.cache.get(id);
-          if (r && !before.has(id) && (r.managed || r.position >= top)) throw fail(400, `Le bot ne peut pas donner ou enlever le rôle ${nom(id)}${r.managed ? ' : il appartient à un bot ou aux boosts' : ' : place le rôle du bot au-dessus'}.`);
-        }
-        const both = [...cats.flatMap(x => x.base), ...rules.flatMap(k => k.add)].find(id => used.has(id));
-        if (both) throw fail(400, `Le rôle ${nom(both)} est déjà un rang : il ne peut pas être donné avec un autre.`);
-        if (v['rk.ranks']) for (const k of rules) {
-          const twice = k.del.find(id => k.add.includes(id) || used.get(k.role).base.includes(id)), own = k.del.find(id => used.get(k.role).roles.includes(id));
-          if (twice) throw fail(400, `Avec le rang ${nom(k.role)}, le rôle ${nom(twice)} est à la fois donné et enlevé.`);
-          if (own) throw fail(400, `Le rôle ${nom(own)} est un rang de la même catégorie : il est déjà remplacé tout seul.`);
-        }
-      }
-      if ('rk.cats' in v) {
-        const kept = new Set(v['rk.cats'].map(x => x._id));
-        for (const c of [...g.cats]) if (!kept.has(c.id)) m.set.remove(guild.id, c);
-        // Les noms d'abord mis de côté : deux catégories peuvent échanger le leur.
-        for (const c of g.cats) c.name = `\u0000${c.id}`;
-        const pairs = v['rk.cats'].map(x => { const c = g.cats.find(y => y.id === x._id); if (c) { m.set.rename(guild.id, c, x.name); m.set.describe(c, x.desc); return [c, x]; } return [m.set.create(guild.id, x.name, x.desc).c, x]; });
-        g.cats = pairs.map(([c]) => c);
-        // Tout ce qui part d'abord, pour qu'un rôle puisse changer de catégorie.
-        for (const [c, x] of pairs) { for (const id of [...c.roles]) if (!x.roles.includes(id)) m.set.dropRole(guild.id, c, id); c.base = c.base.filter(id => x.base.includes(id)); }
-        for (const [c, x] of pairs) {
-          m.set.setRoles(guild, null, c, x.roles);
-          m.set.setBase(guild, null, c, x.base);
-          m.set.setAccess(guild, c, [...x.acc, ...x.users]);
-          c.keep = x.keep;
-          c.one = Boolean(x.one);
-        }
-      }
-      if (v['rk.ranks']) for (const c of g.cats) for (const id of c.roles) {
-        const k = v['rk.ranks'].find(x => x.role === id);
-        m.set.edit(c, id, { add: k?.add || [], del: k?.del || [], can: (k?.can || []).filter(x => g.cats.some(y => y.roles.includes(x))) });
-      }
-      for (const key of ['all', 'managers']) {
-        const r = v[`rk.${key}Roles`], u = v[`rk.${key}Users`];
-        if (r || u) m.set.setPeople(guild, key, [...(r || g[key].filter(id => guild.roles.cache.has(id))), ...(u || g[key].filter(id => !guild.roles.cache.has(id)))]);
-      }
-      for (const key of ['log', 'ann', 'annText', 'dm', 'reason', 'hier']) if (`rk.${key}` in v) g[key] = v[`rk.${key}`];
-      m.store.save();
-      m.ann.refresh(guild);
-    },
-  },
-
   // ---------------------------------------------------------------- Voice Master
   'Voice Master': {
     load: dir => ({ db: req(dir, 'src/lib/db.js') }),
@@ -901,7 +791,7 @@ const hasGuildSettings = sub => Boolean(sub && !BLOCKED.has(sub.product) && (GUI
 const hasBotSettings = sub => Boolean(sub && !BLOCKED.has(sub.product));
 
 // Rangement des sections dans le menu de la page du bot.
-const GROUPS = { general: 'Général', logs: 'Général', levels: 'Communauté', warns: 'Protection', automod: 'Protection', raid: 'Protection', tempvoc: 'Vocaux', joinguard: 'Protection', join: 'Membres' };
+const GROUPS = { general: 'Général', logs: 'Général', levels: 'Communauté', warns: 'Protection', automod: 'Protection', raid: 'Protection', protections: 'Protection', tempvoc: 'Vocaux', joinguard: 'Protection', join: 'Membres' };
 
 function guildContext(sub, runner, gid) {
   if (!hasGuildSettings(sub)) throw fail(400, 'Ce bot n’a pas de réglages par serveur.');

@@ -33,7 +33,7 @@ for (const level of ['log', 'warn', 'error']) {
 }
 
 const watch = new Map(); // id -> { strikes, fails, gen }
-const eligible = s => s && s.token && !s.expired && !s.suspended && !s.disabled && !runner.inMaintenance(s);
+const eligible = s => s && s.token && !s.expired && !s.suspended && !s.disabled && !runner.inMaintenance(s) && !runner.retired(s.product);
 
 const down = new Set(); // bots dont la chute a été annoncée
 // Le site écarte aussi ces bots : pour eux, seulement le message après trois essais, comme avant.

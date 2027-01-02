@@ -93,7 +93,7 @@ struct BotsPage: View {
             case 2:
                 if !["stopped", "offline", "no_token"].contains(st) { return false }
             case 3:
-                if !["expired", "suspended"].contains(st) { return false }
+                if !["expired", "suspended", "retired"].contains(st) { return false }
             default:
                 break
             }
@@ -137,7 +137,7 @@ struct BotRow: View {
         let name = jstr(bot["name"]).isEmpty ? product : jstr(bot["name"])
         let st = jstr(bot["state"])
         let awake = jbool(bot["running"]) || st == "online" || st == "starting"
-        let blocked = jbool(bot["suspended"]) || jbool(bot["expired"])
+        let blocked = jbool(bot["suspended"]) || jbool(bot["expired"]) || st == "retired"
         HStack(spacing: 8) {
             NavigationLink(value: Route.bot(id)) {
                 HStack(spacing: 11) {

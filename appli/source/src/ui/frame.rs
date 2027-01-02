@@ -236,7 +236,7 @@ impl App {
         let mut all: Vec<Value> = self.bots.iter().filter(|x| match (self.filter.as_str(), x["state"].as_str().unwrap_or("")) {
             ("online", s) => matches!(s, "online" | "starting"),
             ("stopped", s) => matches!(s, "stopped" | "offline" | "no_token"),
-            ("expired", s) => matches!(s, "expired" | "suspended"),
+            ("expired", s) => matches!(s, "expired" | "suspended" | "retired"),
             _ => true,
         } && has(&self.find_bot, &[&x["name"], &x["product"], &x["id"], &x["tag"], &x["owner"]["username"], &x["owner"]["id"]])).cloned().collect();
         // Les favoris d'abord, sans toucher à l'ordre du reste.

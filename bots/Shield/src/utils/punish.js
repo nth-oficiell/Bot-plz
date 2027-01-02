@@ -15,7 +15,7 @@ async function applyPunishment(member, p, reason) {
         return 'Ban';
       case 'derank': {
         // @everyone est implicite, les roles geres ou au-dessus du bot ne peuvent pas etre retires.
-        const keep = member.roles.cache.filter((r) => r.id !== member.guild.id && (r.managed || !r.editable));
+        const keep = member.roles.cache.filter((r) => r.id !== member.guild.id && (r.managed || !r.editable || p.keep?.includes(r.id)));
         await member.roles.set(keep, reason);
         return 'Derank';
       }

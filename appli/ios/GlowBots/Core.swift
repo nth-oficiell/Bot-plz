@@ -161,6 +161,7 @@ func stateInfo(_ state: String) -> (String, Tone) {
     case "no_token": return ("Sans token", .warn)
     case "suspended": return ("Suspendu", .bad)
     case "expired": return ("Expiré", .bad)
+    case "retired": return ("Plus proposé", .muted)
     default: return (state.isEmpty ? "Inconnu" : state, .muted)
     }
 }
@@ -234,7 +235,6 @@ extension Color {
 
 let productColors: [String: Color] = [
     "Gestion": Color(red: 0.35, green: 0.42, blue: 0.96),
-    "Rank": Color(red: 0.38, green: 0.80, blue: 0.72),
     "Coin": Color(red: 0.55, green: 0.42, blue: 0.95),
     "Dmall": Color(red: 0.95, green: 0.45, blue: 0.62),
     "Sanction": Color(red: 0.94, green: 0.38, blue: 0.38),

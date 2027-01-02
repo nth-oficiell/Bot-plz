@@ -22,7 +22,7 @@ function load(dir) {
     verify: opt(dir, 'verify'),
     suggestions: opt(dir, 'suggestions'),
     community: opt(dir, 'community'),
-    antiraidKey: 'raid',
+    antiraidKey: fs.existsSync(path.join(dir, 'src/antiraid.js')) ? 'raid' : null, // Gestion V4 : les autres ont passé leurs protections à Shield
   };
 }
 

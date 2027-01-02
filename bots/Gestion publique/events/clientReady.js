@@ -27,5 +27,6 @@ module.exports = {
     safe('rappels', () => require('../src/social').restore(client));
     safe('autoclear', () => require('../src/autoclear').start(client));
     safe('tempban', () => require('../src/tempbans').restore(client));
+    safe('protections', () => require('../src/demenage').schedule(client));
   },
 };
