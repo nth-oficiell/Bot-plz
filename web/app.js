@@ -52,6 +52,7 @@
     'Musique V2': '#c084fc',
     'Ghost backup JS': '#94a3b8',
     'OAuth2 Restore': '#2dd4bf',
+    'Games': '#34d399',
     'Tribunal': '#a8a29e',
   };
   const STATE_META = {

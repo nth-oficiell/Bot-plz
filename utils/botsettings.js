@@ -404,6 +404,17 @@ const parSchema = {
 const GUILD_ADAPTERS = {
   ...more.GUILD,
 
+  // ---------------------------------------------------------------- Games : ses réglages et les questions du serveur
+  Games: {
+    load: dir => ({ ...parSchema.load(dir), questions: req(dir, 'src/questions.js') }),
+    sections: (m, guild) => [...parSchema.sections(m, guild), m.questions.siteSection(guild.id)],
+    save(m, guild, v) {
+      const error = 'questions' in v ? m.questions.replace(guild.id, v.questions) : null;
+      if (error) throw fail(400, error);
+      parSchema.save(m, guild, v);
+    },
+  },
+
   // ---------------------------------------------------------------- Gestion (classique)
   Gestion: {
     load: dir => ({

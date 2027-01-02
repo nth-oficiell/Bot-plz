@@ -291,7 +291,7 @@ const TITLE = /^((?:>\s*)?#{1,3}\s+)(\S.*)$/;
 const FIELD = /^((?:>\s*)?(?:[-•]\s+)?)((?:__)?\*\*([^*\n]{2,60}?)\*\*.*)$/;
 // « ・Commandes utiles », « • Modération » : l'icône remplace ce petit signe.
 const bare = s => s.replace(/^([*_~]*)[・•·»▸►]\s*/, '$1');
-const DEFAULTS = { Gestion: 'reglages', 'Gestion publique': 'reglages', 'Gestion V4': 'reglages', Shield: 'bouclier', Sanction: 'sanction', Blacklist: 'interdit', Giveaway: 'giveaway', 'Voice Master': 'vocal', Stats: 'stats', Tribunal: 'balance', Musique: 'musique', 'Musique V2': 'musique', Manager: 'bot', Coin: 'coin', 'Ghost backup JS': 'sauvegarde', 'OAuth2 Restore': 'cle' };
+const DEFAULTS = { Gestion: 'reglages', 'Gestion publique': 'reglages', 'Gestion V4': 'reglages', Shield: 'bouclier', Sanction: 'sanction', Blacklist: 'interdit', Giveaway: 'giveaway', 'Voice Master': 'vocal', Stats: 'stats', Tribunal: 'balance', Games: 'jeu', Musique: 'musique', 'Musique V2': 'musique', Manager: 'bot', Coin: 'coin', 'Ghost backup JS': 'sauvegarde', 'OAuth2 Restore': 'cle' };
 
 // « État : Activé » : l'icône suit la valeur.
 const STATE = [['inactif', /^(desactiv|inactif|coupe|eteint|hors ligne|non$)/], ['actif', /^(activ|actif|allume|en ligne|oui$)/]];
