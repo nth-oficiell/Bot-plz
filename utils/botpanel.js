@@ -290,7 +290,7 @@ const GUILD = {
         if (s.roleId && !guild.roles.cache.has(s.roleId)) throw fail(400, 'Le rôle requis n’existe plus, choisis-en un autre.');
         try {
           await giveaway.create(guild.client, guild, { id: String(sub.ownerId) }, {
-            channel, prize: s.prix, durationMs: s.end || 12 * 3600000, winnersCount: s.winners ?? 1, mode: s.mode, emoji: s.reaction || undefined,
+            ...giveaway.draftOptions?.(s), channel, prize: s.prix, durationMs: s.end || 12 * 3600000, winnersCount: s.winners ?? 1, mode: s.mode, emoji: s.reaction || undefined,
             roleId: s.roleId || null, minAgeDays: s.minAgeDays || 0, boostersOnly: Boolean(s.boostersOnly), bonus: s.bonus,
             title: s.title || null, description: s.description || null, showHost: Boolean(s.lanceur), hostId: String(sub.ownerId),
           });

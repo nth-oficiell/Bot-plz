@@ -6,12 +6,13 @@ Le préfixe se change dans Buyer/<numero>/config.js (prefix). Le propriétaire d
 
 ## Panneau `+giveaway` / `/giveaway`
 
-- Salon, prix, titre, description, réaction (ou emoji du bouton), mode de participation (`reaction` ou `bouton`), durée, nombre de gagnants, rôle requis, âge minimum du compte (en jours), boosters uniquement, lanceur, gagnant imposé.
-- Mode `reaction` : les membres participent en réagissant avec l'emoji du giveaway.
-- Mode `bouton` : un bouton « Participer » est ajouté au message ; un clic ajoute la participation, un second clic la retire. Les conditions (rôle requis, âge minimum du compte, boosters uniquement) sont vérifiées à chaque clic et au moment du tirage.
-- Les réglages du panneau sont mémorisés par serveur dans `Buyer/<numero>/data/panel.json` et rechargés après un redémarrage.
-- Les giveaways (en cours et terminés récemment) sont sauvegardés dans `Buyer/<numero>/data/giveaways.json` (conservés lors d'une mise à jour). Les anciens giveaways au format discord-giveaways encore en cours sont convertis automatiquement au démarrage.
-- Le bot a besoin de la permission « Ajouter des réactions » dans le salon pour le mode réaction, et de « Voir le salon » / « Envoyer des messages » / « Joindre des fichiers » pour les messages Components V2.
+- Création : salon, lot, phrase, description, image du lot, durée, nombre de gagnants, participation (`bouton` ou `réaction`), emoji, organisateur affiché, message privé aux gagnants, délai pour réclamer, rôle mentionné au lancement, gagnant imposé.
+- Conditions facultatives, affichées dans le message : rôle demandé, rôles exclus, âge du compte, ancienneté sur le serveur, boosters, être en vocal au tirage ; chances en plus par rôle.
+- « Gérer les giveaways en cours » : modifier le lot, le nombre de gagnants, la description, l’image, prolonger ou raccourcir, mettre en pause, terminer.
+- Sur le message : « Participer » (un second clic retire) et « Participants » (liste par pages). À la fin : « Refaire le tirage » pour l’organisateur et le staff ; les anciens gagnants ne sont pas retirés au sort.
+- Le brouillon est enregistré par serveur dans `data/panel.json`, les giveaways dans `data/giveaways.json` (conservés lors d’une mise à jour, y compris l’ancien format discord-giveaways).
+- `src/gwcore.js` et `src/gwpanel.js` sont identiques dans Giveaway, Gestion, Gestion publique et Gestion V4 : un changement se recopie.
+- Le bot a besoin de « Ajouter des réactions » pour le mode réaction, et de « Voir le salon » / « Envoyer des messages ».
 
 ## Lancement rapide
 

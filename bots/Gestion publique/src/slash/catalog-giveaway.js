@@ -84,7 +84,7 @@ defs.end = {
     if (gw.ended) return fail(i, 'Ce giveaway est déjà terminé.');
     const done = await giveaway.endGiveaway(i.client, gw);
     if (!done) return fail(i, 'Impossible de terminer ce giveaway pour le moment.');
-    return say(i, 'Giveaway terminé', `**${gw.prize}** a été terminé.`);
+    return say(i, 'Giveaway terminé', `**${gw.prize}** a été terminé.${gw.gone ? `\nSon ${gw.gone} avait été supprimé : l’organisateur est prévenu en message privé.` : ''}`);
   }
 };
 

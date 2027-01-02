@@ -95,7 +95,7 @@ Niveaux Public, Perm1 à Perm9. Une commande sans niveau garde ses permissions D
 - `+pv <action>` : gérer son salon (`rename`, `set`, `open`, `private`, `add`, `del`, `kick`, `mute`, `unmute`, `deaf`, `undeaf`, `kickall`, `muteall`, `unmuteall`, `deafall`, `undeafall`, `invite`, `limit`, `close`, `transfer`).
 
 ### Gestion des Giveaway (6)
-`+giveaway` ouvre le panneau Settings Giveaway (salon, prix, titre, description, réaction, durée, gagnants, rôle requis, lanceur, gagnant imposé, lancement) ; `+giveaway <durée> <gagnants> <lot>` lance directement un giveaway (bouton Participer). `+end`, `+pause`, `+unpause`, `+reroll` prennent l'ID du giveaway ou de son message ; `+list` liste les giveaways en cours.
+`+giveaway` ouvre le panneau des giveaways (création avec conditions, image, chances par rôle, et gestion de ceux en cours) ; `+giveaway <durée> <gagnants> <lot>` lance directement un giveaway (bouton Participer). `+end`, `+pause`, `+unpause`, `+reroll` prennent l'ID du giveaway ou de son message ; `+list` liste les giveaways en cours.
 
 ### Fun (11)
 `+coinflip`, `+dice`, `+8ball`, `+love`, `+rate`, `+joke`, `+rps`, `+quote`, `+dog <@membre>` (renomme la personne en « pseudo ( 🐕‍🦺 de <ton pseudo> ) »), `+undog <@membre>` (remet son pseudo d'avant), `+dogrole <add/remove/clear/list> [@rôle]` (choisit les rôles qui peuvent utiliser `+dog` et `+undog`).
