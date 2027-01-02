@@ -34,6 +34,11 @@ const put = (gid, l) => store.set(gid, 'programmes', l);
 // Le temps restant est une date Discord : elle avance toute seule, sans modifier le message (Discord le refuse vite).
 const reboursView = r => brut(box(r.when > Date.now() ? 0x8b5cf6 : 0x22c55e, [`## ${clean(r.title, 200).replace(/\n/g, ' ')}`, r.when > Date.now() ? `Fin ${ts(r.when, 'R')}` : '## C’est maintenant !', `-# ${ts(r.when)}`]));
 
+// Sans « Mentionner tous les rôles », la personne ne prévient que les rôles que tout le monde peut mentionner, comme dans un message normal.
+const mentions = (guild, r) => (r.all === false
+  ? { parse: ['users'], roles: [...new Set([...r.text.matchAll(/<@&(\d{17,20})>/g)].map(m => m[1]))].filter(id => guild?.roles.cache.get(id)?.mentionable) }
+  : { parse: ['users', 'roles'] });
+
 async function tick(client, gid, r) {
   if (!client.token) return; // bot arrêté : ce sera fait au prochain démarrage
   timers.delete(r.id);
@@ -42,7 +47,7 @@ async function tick(client, gid, r) {
   if (!done && (r.kind === 'msg' || r.auto)) return arm(client, gid, r);
   const ch = await client.channels.fetch(r.channel).catch(() => null);
   if (r.kind === 'msg') {
-    if (ch?.isTextBased?.()) await brut(() => ch.send({ ...box(0x3b82f6, [r.text]), allowedMentions: { parse: ['users', 'roles'] } })).catch(() => {});
+    if (ch?.isTextBased?.()) await brut(() => ch.send({ ...box(0x3b82f6, [r.text]), allowedMentions: mentions(ch.guild, r) })).catch(() => {});
   } else if (ch) {
     const msg = await ch.messages.fetch(r.message).catch(() => null);
     if (!msg) { put(gid, items(gid).filter(x => x.id !== r.id)); return; }
@@ -74,7 +79,7 @@ async function programmer(i) {
   if (!at || at < Date.now() + 10_000 || at > Date.now() + 365 * 864e5) return i.reply(bad('Quand ? Par exemple `2h`, `3j` ou `31/12 23:59` (heure de Paris), dans moins d’un an.'));
   if (!text) return i.reply(bad('Écris le message.'));
   if (items(i.guildId).filter(x => x.kind === 'msg').length >= 25) return i.reply(bad('25 messages programmés maximum.'));
-  const r = { id: newId(), kind: 'msg', channel: ch.id, text, when: at, by: i.user.id };
+  const r = { id: newId(), kind: 'msg', channel: ch.id, text, when: at, by: i.user.id, all: Boolean(i.memberPermissions.has(PermissionFlagsBits.MentionEveryone)) };
   put(i.guildId, items(i.guildId).concat(r)); arm(i.client, i.guildId, r);
   return i.reply(box(0x3b82f6, ['## Message programmé', `Dans <#${ch.id}> le ${ts(at)} (${ts(at, 'R')}).`, '-', text.slice(0, 300)]));
 }

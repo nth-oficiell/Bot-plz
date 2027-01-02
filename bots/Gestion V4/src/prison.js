@@ -244,4 +244,28 @@ async function unjail(message, args) {
   await sendLog(guild, s, `${message.author} a **libéré** ${target}`);
 }
 
-module.exports = { open, jail, unjail, onInteraction, render };
+// Quitter le serveur puis revenir ne libère pas : le rôle prisonnier est remis, les anciens rôles attendent la libération.
+// Renvoie true si le membre retourne en prison : les rôles d'arrivée ne lui sont alors pas donnés.
+async function onJoin(member) {
+  if (!store.peek(member.guild.id, PRISONERS_KEY)?.[member.id]) return false;
+  const { s, role } = checkReady(member.guild);
+  if (!role) return false;
+  await member.roles.add(role, 'Prison : de retour sur le serveur');
+  await sendLog(member.guild, s, `${member} est revenu et reste **emprisonné**`);
+  return true;
+}
+// Le rôle prisonnier a été retiré à la main : le membre est libre, ses anciens rôles ne sont plus retenus.
+function onUpdate(before, after) {
+  const all = store.peek(after.guild.id, PRISONERS_KEY), role = settings(after.guild.id).roleId;
+  if (!all?.[after.id] || before.partial || !before.roles.cache.has(role) || after.roles.cache.has(role)) return;
+  delete all[after.id]; store.save();
+}
+
+// Parti sans le rôle prisonnier : il n'était déjà plus en prison, rien à reprendre à son retour.
+function onLeave(member) {
+  const all = store.peek(member.guild.id, PRISONERS_KEY);
+  if (!all?.[member.id] || member.partial || member.roles.cache.has(settings(member.guild.id).roleId)) return;
+  delete all[member.id]; store.save();
+}
+
+module.exports = { open, jail, unjail, onInteraction, render, onJoin, onLeave, onUpdate };
