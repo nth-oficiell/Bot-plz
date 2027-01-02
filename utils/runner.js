@@ -361,6 +361,7 @@ async function launch(sub, box) {
       const arrivee = require('./arrivee');
       if (!arrivee.OWN.has(sub.product)) arrivee.welcome(client, sub, dir);
     }
+    require('./oo').attach(client, sub, dir); // <préfixe>oo des bots Gestion
     // Une commande renommée par le client garde son nom interne (`key`) pour les réglages et les permissions.
     const keyOf = name => commands.get(name)?.key || name;
     client.slashNames = [...commands.keys()].map(keyOf);
