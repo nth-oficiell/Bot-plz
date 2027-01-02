@@ -2,7 +2,7 @@
 
 // L'IA du manager : une seule adresse et une seule clé (page « Manager » du site, partie « IA »), pour tous les bots.
 // Marche avec FreeLLMAPI, Groq, OpenRouter ou tout service qui parle comme OpenAI (/v1/chat/completions).
-// Les bots passent par globalThis.__glowAI (ready, ask) : ils ne voient jamais la clé.
+// Les bots passent par globalThis.__glowAI (ready, ask, chat) : ils ne voient jamais la clé.
 const KNOWN = [[/^gsk_/, 'https://api.groq.com/openai/v1'], [/^sk-or-/, 'https://openrouter.ai/api/v1']]; // clé reconnue : adresse trouvée toute seule
 const PREFER = [/^auto$/, /gpt-oss-120b/, /llama-?[34].*(70b|maverick)/, /qwen.*(3[0-9]b|2[0-9]b|coder|max|plus)/, /gemini.*flash(?!.*lite)/, /mistral-(large|medium|small)/, /deepseek/, /gpt-oss/, /llama|qwen|gemini|gemma|mistral|glm|kimi/];
 const NOT_CHAT = /whisper|guard|safeguard|embed|rerank|tts|orpheus|speech|audio|image|vision-only|moderation|flux|diffusion/i;
@@ -74,6 +74,26 @@ async function once({ system, user, maxTokens = 2500, timeout = TIMEOUT }) {
   return { data: json(r?.choices?.[0]?.message?.content), model };
 }
 
+// Une vraie conversation : du texte en retour. Ne passe pas par la file de +setupall, sinon chacun attendrait son tour.
+const MAX_CHATS = 4;
+let chats = 0;
+async function chat({ system, messages, maxTokens = 1200, timeout = 25_000 }) {
+  const s = settings();
+  if (!s.url || !s.key) throw fail('Aucune IA n’est réglée.');
+  if (chats >= MAX_CHATS) throw fail('L’IA a trop de demandes en ce moment.');
+  chats++;
+  try {
+    const model = await modelOf(s), body = { model, temperature: 0.6, max_tokens: maxTokens, messages: [{ role: 'system', content: system }, ...messages] };
+    const id = `${s.url} ${model} texte`, plus = /gpt-oss/.test(model) && !(simple.get(id) > Date.now());
+    let r;
+    try { r = await call(s, '/chat/completions', plus ? { ...body, reasoning_effort: 'low' } : body, timeout); } catch (e) {
+      if (!plus || (e.status !== 400 && e.status !== 422)) throw e;
+      r = await call(s, '/chat/completions', body, timeout); simple.set(id, Date.now() + HOUR);
+    }
+    return String(r?.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?(<\/think>|$)/gi, '').trim();
+  } finally { chats--; }
+}
+
 // Une demande à la fois : les limites gratuites sont par minute, pour tous les bots ensemble.
 let line = Promise.resolve(), waiting = 0;
 function run(o) {
@@ -94,5 +114,5 @@ async function test() {
 // Choisir le modèle d'avance, pendant que la personne remplit le formulaire. Rien du serveur ne part ici.
 const warm = () => { if (ready()) modelOf(settings()).catch(() => {}); };
 
-globalThis.__glowAI = { ready, ask, warm };
-module.exports = { ready, ask, test, warm, settings };
+globalThis.__glowAI = { ready, ask, chat, warm };
+module.exports = { ready, ask, chat, test, warm, settings };

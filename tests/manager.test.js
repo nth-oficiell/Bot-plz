@@ -695,6 +695,10 @@ test('l’IA du manager parle à une API compatible OpenAI et ne montre jamais s
   // Limite atteinte une seconde, puis un format refusé : l'analyse arrive quand même.
   cfg.ai = { ...cfg.ai, model: 'autre' }; attente = 1; vus.length = 0;
   assert.deepEqual(await ia.ask({ system: 'a', user: 'b' }), { ok: true, n: 3 }); assert.equal(vus.length, 3);
+  // Une conversation : du texte, sans ce que le modèle pense tout haut, et les anciens messages suivent.
+  texteIA = '<think>hum</think> Salut Léa !'; vus.length = 0;
+  assert.equal(await ia.chat({ system: 's', messages: [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }, { role: 'user', content: 'c' }] }), 'Salut Léa !');
+  assert.deepEqual([vus[0][3].messages.length, vus[0][3].response_format], [4, undefined]);
   texteIA = 'désolé'; await assert.rejects(ia.ask({ system: 'a', user: 'b' }), /n’importe quoi/);
   for (const [code, dit] of [[401, /refuse la clé/], [429, /limite gratuite/], [503, /en panne/]]) { etat = code; await assert.rejects(ia.ask({ system: 'a', user: 'b' }), e => dit.test(e.message) && !/secret/.test(e.message) && e.ia); }
   cfg.ai = { key: 'gsk_x' }; assert.equal(ia.settings().url, 'https://api.groq.com/openai/v1');

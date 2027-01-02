@@ -112,7 +112,7 @@ function sections(client) {
     { id: 'site', group: 'Site et technique', title: 'Site',
       fields: [link('webPanel.publicUrl', 'Adresse publique du site', { hint: 'Celle que donne /site. Vide = trouvée toute seule.' }), text('webPanel.bannerInvite', 'Serveur dont la bannière sert de fond', { maxLength: 60, placeholder: 'glowbots' }),
         { key: 'webPanel.files', label: 'Page « Fichiers »', type: 'bool', value: at(cfg, 'webPanel.files') !== false }] },
-    { id: 'ia', group: 'Site et technique', title: 'IA', desc: 'Aide +setupall à reconnaître les salons d’un serveur. Elle ne reçoit que les noms et descriptions des salons et les noms des rôles. /ia vérifie qu’elle répond.',
+    { id: 'ia', group: 'Site et technique', title: 'IA', desc: 'Répond quand on mentionne un bot Gestion, et aide +setupall à reconnaître les salons. Elle reçoit ce qu’on écrit au bot, le pseudo et le nom du serveur ; pour +setupall, les noms et descriptions des salons et les noms des rôles. /ia vérifie qu’elle répond.',
       fields: [
         { key: 'ai.on', label: 'IA allumée', type: 'bool', value: at(cfg, 'ai.on') !== false },
         link('ai.url', 'Adresse de l’IA', { placeholder: 'http://ip:3001/v1', hint: 'FreeLLMAPI ou toute API compatible OpenAI. Vide pour une clé Groq (gsk_) ou OpenRouter (sk-or-) : trouvée toute seule.' }),
