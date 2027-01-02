@@ -8,6 +8,7 @@ const honeypot = require('../honeypot');
 const joinsettings = require('../joinsettings');
 const ghostping = require('../ghostping');
 const leave = require('../leave');
+const perms = require('../permissions');
 
 const allowed = (i, perm = P.ManageGuild) => hasPerm(i.member, i.user, [perm]);
 const panelAllowed = i => isBotOwner(i.user) || isBotBuyer(i.user) || require('../permctx').isBypass() || !!i.member?.permissions?.has(P.Administrator);
@@ -100,6 +101,28 @@ defs.variables = {
   description: 'Afficher les variables utilisables dans les messages de bienvenue et de départ',
   category: 'utilitaires',
   execute: i => i.reply(joinsettings.renderVariables())
+};
+
+defs.sethelpall = {
+  name: 'sethelpall',
+  description: 'Choisir le type de +helpall (menu déroulant ou liste groupée)',
+  category: 'permission',
+  perms: P.Administrator,
+  options: b => b
+    .addStringOption(o => o.setName('type').setDescription('Type d\'affichage de +helpall').setRequired(true)
+      .addChoices(
+        { name: 'Menu (sélecteur par permission)', value: 'menu' },
+        { name: 'Liste (toutes les permissions sur une page)', value: 'liste' },
+      )),
+  execute: i => {
+    const canManage = isBotOwner(i.user) || isBotBuyer(i.user) || require('../permctx').isBypass() || i.user.id === i.guild.ownerId
+      || !!i.member?.permissions?.has(P.Administrator) || perms.memberLevel(i.guild, i.member, i.user.id) >= perms.MAX_LEVEL;
+    if (!canManage) return deny(i);
+    const type = i.options.getString('type') === 'liste' ? 'liste' : 'menu';
+    perms.state(i.guildId).helpAll = type;
+    perms.save();
+    return ok(i, 'Type de +helpall modifié', `Le prochain \`+helpall\` utilisera le type **${type === 'liste' ? 'liste groupée' : 'menu déroulant'}**.`);
+  }
 };
 
 module.exports = defs;
