@@ -14,7 +14,7 @@ module.exports = {
     return i.reply(v2eph([
       text('## Catégorie des tickets'),
       sep(),
-      text(`Choisissez la catégorie où les tickets seront créés.\n**Catégorie actuelle :** ${cur ? `<#${cur}>` : 'aucune'}`),
+      text(`Choisis la catégorie où les tickets seront créés.\n**Catégorie actuelle :** ${cur ? `<#${cur}>` : 'aucune'}`),
       row(new ChannelSelectMenuBuilder().setCustomId('ticket_category').setPlaceholder('Choisir la catégorie').setChannelTypes(ChannelType.GuildCategory).setMinValues(1).setMaxValues(1))
     ]));
   }

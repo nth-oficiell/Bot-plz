@@ -109,7 +109,7 @@ async function watchTrusted(guild, userId, what) {
   const text = `<@${userId}> a fait **5 ${what} en moins de 2 minutes**. Vérifie que tout est normal.`;
   await alert(guild, [text]);
   // Le propriétaire est prévenu en MP aussi, sauf si c'est lui.
-  if (userId !== guild.ownerId) await guild.client.users.send(guild.ownerId, { content: `${text}\n-# Serveur : **${guild.name}**` }).catch(() => {});
+  if (userId !== guild.ownerId) await guild.client.users.send(guild.ownerId, require('./kit').note(text, `Serveur : **${guild.name}**`)).catch(() => {});
 }
 
 // ---------- Salons ----------

@@ -57,7 +57,7 @@ module.exports = {
     if (url) {
       container.addSeparatorComponents(sep()).addActionRowComponents(
         new ActionRowBuilder().addComponents(
-          new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Inviter le bot').setEmoji('📨').setURL(url)
+          new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Inviter le bot').setURL(url)
         )
       );
     }

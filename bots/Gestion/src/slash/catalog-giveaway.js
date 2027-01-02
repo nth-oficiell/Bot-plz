@@ -66,7 +66,7 @@ defs.giveaway = {
     if (!channel.permissionsFor(me)?.has([P.ViewChannel, P.SendMessages])) return fail(i, `Je ne peux pas envoyer de messages dans <#${channel.id}>.`);
     const role = i.options.getRole('role');
     const gw = await giveaway.create(i, { channel, prize, durationMs, winnersCount, roleId: role?.id });
-    return say(i, 'Giveaway lancé', `**${gw.prize}** dans <#${channel.id}>\nDurée : ${fmtDuration(durationMs)} · Gagnants : ${winnersCount}\nID : \`${gw.id}\`\n${giveaway.link(gw)}`);
+    return say(i, 'Giveaway lancé', `**${gw.prize}** dans <#${channel.id}>\nDurée : ${fmtDuration(durationMs)}\nGagnants : ${winnersCount}\nID : \`${gw.id}\`\n${giveaway.link(gw)}`);
   }
 };
 
@@ -178,7 +178,7 @@ defs.list = {
     if (!items.length) return say(i, 'Giveaways en cours', 'Aucun giveaway en cours.');
     const lines = items.slice(0, 20).map(g => {
       const when = g.paused ? `⏸️ en pause (${fmtDuration(g.remaining)} restantes)` : `fin <t:${Math.floor(g.endAt / 1000)}:R>`;
-      return `• **${g.prize}** · ${when} · <#${g.channelId}> · ${g.participants.length} participant(s) · ${g.winnersCount} gagnant(s)\n└ ID \`${g.id}\` · ${giveaway.link(g)}`;
+      return `**${g.prize}** dans <#${g.channelId}>, ${when}, ${g.participants.length} participant(s), ${g.winnersCount} gagnant(s)\n-# ID \`${g.id}\` · ${giveaway.link(g)}`;
     });
     if (items.length > 20) lines.push(`… et ${items.length - 20} autre(s).`);
     return say(i, `Giveaways en cours (${items.length})`, lines.join('\n'));

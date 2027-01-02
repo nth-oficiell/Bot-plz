@@ -33,6 +33,9 @@ function imageOf(target) {
   return null;
 }
 
+// Un texte écrit par quelqu’un, coupé pour que la liste entière tienne dans le message.
+const cut = (s, n = 200) => (String(s).length > n ? `${String(s).slice(0, n - 1)}…` : String(s));
+
 // Garde des lignes entières sans dépasser `max` caractères.
 function fit(lines, max = 3300) {
   const out = [];
@@ -108,6 +111,6 @@ const commandLines = (commands, prefix) => commands.map((c) =>
 
 module.exports = {
   GREEN, RED, FOOTER, text, separator, linkRow,
-  imageOf, fit, build, payload, card, panel,
+  imageOf, cut, fit, build, payload, card, panel,
   note, success, error, commandLines,
 };

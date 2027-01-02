@@ -73,9 +73,9 @@ module.exports = {
     try { require('../utils/webpanel').logAudit({ id: i.user.id, name: i.user.username }, 'duration', line, { subId: s.id, product: s.product, ownerId: s.ownerId, kind: 'duration' }); } catch (e) { console.error('[duree]', e.message); }
     if (back) runner.start(s).catch(e => console.error('[duree]', e.message));
     i.client.users.fetch(s.ownerId).then(u => u.send(v2([
-      text('## Durée de votre bot modifiée'),
+      text('## Durée de ton bot modifiée'),
       sep(),
-      text(`L’équipe a changé la durée de votre bot n°${s.id} (**${s.product}**).\nIl expire maintenant <t:${ts(end)}:R>, le <t:${ts(end)}:f>.${why}${ended && !s.token ? '\n\nPour le redémarrer, remettez son token avec `/changetoken`.' : ''}`),
+      text(`L’équipe a changé la durée de ton bot n°${s.id} (**${s.product}**).\nIl expire maintenant <t:${ts(end)}:R>, le <t:${ts(end)}:f>.${why}${ended && !s.token ? '\n\nPour le redémarrer, remets son token avec `/changetoken`.' : ''}`),
     ]))).catch(() => {});
   },
 };

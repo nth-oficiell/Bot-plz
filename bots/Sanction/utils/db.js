@@ -87,7 +87,10 @@ function load() {
     for (const key of ['sanctions', 'avertissements', 'mutes', 'bans', 'ranks', 'absences', 'invites', 'inviteMembers']) {
       if (!cache[key] || typeof cache[key] !== 'object' || Array.isArray(cache[key])) cache[key] = {};
     }
-  } catch {
+  } catch (e) {
+    // La prochaine sauvegarde écraserait le fichier : on en garde une copie.
+    console.error('[sanction] base illisible, copie gardée :', e.message);
+    try { renameSync(DB_PATH, `${DB_PATH}.abime-${Date.now()}`); } catch {}
     cache = defaultDb();
   }
   return cache;

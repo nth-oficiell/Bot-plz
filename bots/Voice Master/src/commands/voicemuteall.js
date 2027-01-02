@@ -18,7 +18,7 @@ module.exports = {
     botOwnerOnly: true,
     async execute(client, message) {
         const channel = message.member.voice?.channel;
-        if (!channel) return message.channel.send(msg(fail("Veuillez utiliser cette commande une fois un salon vocal rejoint")));
+        if (!channel) return message.channel.send(msg(fail("Rejoins un salon vocal, puis relance la commande.")));
         if (channel.members.filter(m => !m.user?.bot).size === 0) return message.channel.send(msg(fail("Il n'y a aucun membre dans ce salon vocal")));
 
         const i = await run(channel);
@@ -26,7 +26,7 @@ module.exports = {
     },
     async executeSlash(client, interaction) {
         const channel = interaction.member.voice?.channel;
-        if (!channel) return interaction.reply(msg(fail("Veuillez utiliser cette commande une fois un salon vocal rejoint"), { ephemeral: true }));
+        if (!channel) return interaction.reply(msg(fail("Rejoins un salon vocal, puis relance la commande."), { ephemeral: true }));
         if (channel.members.filter(m => !m.user?.bot).size === 0) return interaction.reply(msg(fail("Il n'y a aucun membre dans ce salon vocal"), { ephemeral: true }));
 
         await interaction.deferReply({ flags: 64 });

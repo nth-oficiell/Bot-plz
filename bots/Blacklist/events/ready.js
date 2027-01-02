@@ -17,7 +17,9 @@ module.exports = {
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) loaded = parsed;
       else console.error('[blacklist db] contenu invalide, base reinitialisee.');
     } catch (e) {
-      console.error('[blacklist db] fichier illisible :', e.message);
+      // La prochaine sauvegarde écraserait le fichier : on en garde une copie.
+      console.error('[blacklist db] fichier illisible, copie gardée :', e.message);
+      try { fs.renameSync(file, `${file}.abime-${Date.now()}`); } catch {}
     }
     client.db = loaded;
     // Sauvegarde regroupee : evite une ecriture disque complete a chaque commande.

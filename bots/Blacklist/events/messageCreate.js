@@ -31,7 +31,7 @@ module.exports = {
     if (!granted && command.permissions?.length) {
       const perms = message.channel.permissionsFor(message.author) || message.member.permissions;
       if (!perms.has(command.permissions) && !owners.includes(message.author.id)) {
-        return message.reply(error("Vous n'avez pas les permissions nécessaires pour exécuter cette commande.")).catch(() => {});
+        return message.reply(error('Tu n’as pas la permission d’utiliser cette commande.')).catch(() => {});
       }
     }
     if (typeof client.commandGate === 'function' && !(await client.commandGate(message, command.name))) return;

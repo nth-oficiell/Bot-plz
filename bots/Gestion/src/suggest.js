@@ -1,5 +1,5 @@
 // Commande tapée avec une faute : propose les commandes proches (noms et alias).
-const { payload, COLORS } = require('./slash-core');
+const { note } = require('./kit');
 const aliases = require('./aliases');
 
 function distance(a, b) {
@@ -41,8 +41,8 @@ async function unknown(message, cmd, prefix) {
   if (require('./permissions').isKnownCommand(cmd)) return; // commande connue gérée ailleurs
   const hits = similar(cmd);
   if (!hits.length) return;
-  const body = `\`${prefix}${cmd}\` n'existe pas. Tu voulais peut-être :\n\`\`\`\n${hits.map(h => `${prefix}${h}`).join('\n')}\n\`\`\`\n-# Utilise \`${prefix}search <commande>\` pour le détail d'une commande`;
-  return message.channel.send({ ...payload({ title: 'Commande introuvable', body, color: COLORS.red }), allowedMentions: { parse: [] } }).catch(() => {});
+  const list = hits.map(h => `\`${prefix}${h}\``).join('\n');
+  return message.channel.send(note(`\`${prefix}${cmd}\` n’existe pas. Tu voulais peut-être :\n${list}`, `${prefix}search <commande> donne le détail d’une commande`)).catch(() => {});
 }
 
 module.exports = { similar, unknown };

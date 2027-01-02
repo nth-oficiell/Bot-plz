@@ -43,7 +43,7 @@ module.exports = {
     };
     const r = await T.createTicket(i, type, fields);
     if (r.error) return i.editReply(v2([text(r.error)]));
-    return i.editReply(v2([text(`Votre ticket a été créé : <#${r.channel.id}>`)]));
+    return i.editReply(v2([text(`Ton ticket a été créé : <#${r.channel.id}>`)]));
   },
 
   ticket_claim: async i => {
@@ -61,7 +61,7 @@ module.exports = {
     if (!t) return i.reply(v2eph([text("Ce salon n'est pas un ticket.")]));
     if (!(staff(i) || i.user.id === t.userId)) return i.reply(v2eph([text('Seuls le créateur du ticket et le staff peuvent le fermer.')]));
     return i.reply(v2eph([
-      text('Voulez-vous vraiment fermer ce ticket ?'),
+      text('Veux-tu vraiment fermer ce ticket ?'),
       row(new ButtonBuilder().setCustomId('ticket_close_confirm').setLabel('Confirmer la fermeture').setStyle(ButtonStyle.Danger))
     ]));
   },
@@ -75,7 +75,7 @@ module.exports = {
     save();
     await i.update(v2eph([text('Le ticket sera fermé dans 5 secondes.')]));
     T.logClosed(i.client, t, i.user);
-    (i.client.users.cache.get(t.userId) ?? i.client.users.fetch(t.userId)).then(u => u.send(v2([text(`Votre ticket n°${t.id} (${T.TYPES[t.type].label}) a été fermé.`)]))).catch(() => {});
+    (i.client.users.cache.get(t.userId) ?? i.client.users.fetch(t.userId)).then(u => u.send(v2([text(`Ton ticket n°${t.id} (${T.TYPES[t.type].label}) a été fermé.`)]))).catch(() => {});
     setTimeout(() => ch.delete(`Ticket ${t.id} fermé par ${i.user.username}`).catch(() => {}), 5000);
   }
 };

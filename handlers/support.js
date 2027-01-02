@@ -18,26 +18,26 @@ function panel(resolvedBy) {
     .setLabel(resolvedBy ? 'Résolu' : 'Marquer comme résolu')
     .setStyle(ButtonStyle.Success)
     .setDisabled(!!resolvedBy);
-  const trash = new ButtonBuilder().setCustomId('support_delete').setEmoji('🗑️').setStyle(ButtonStyle.Danger);
+  const trash = new ButtonBuilder().setCustomId('support_delete').setLabel('Supprimer').setStyle(ButtonStyle.Danger);
 
   return v2([
     text(`<@&${helperRoleId}>`),
-    text('## 🔔 Support en approche !'),
+    text('## Support en approche'),
     row(resolve),
     sep(),
-    text("**En attendant, aidez-nous à vous aider en fournissant un maximum d'informations :**"),
+    text("**En attendant, aide-nous à t’aider en donnant un maximum d'informations :**"),
     text([
-      '> - Quel est votre **problème** ?',
-      '> - Depuis quand **avez-vous** ce **problème** ?',
-      '> - Une **description claire** et **détaillée** de votre demande',
+      '> - Quel est ton **problème** ?',
+      '> - Depuis quand **as-tu** ce **problème** ?',
+      '> - Une **description claire** et **détaillée** de ta demande',
       "> - Des **captures d'écran** ou **une vidéo** montrant le souci",
       "> - Les messages d'erreur éventuels ?",
-      '> - Ce que vous avez **déjà essayé** ?'
+      '> - Ce que tu as **déjà essayé** ?'
     ].join('\n')),
-    text("⚠️ Merci de rester **respectueux** & **précis** dans vos messages afin d’**accélérer la résolution** !"),
+    text("Merci de rester **respectueux** et **précis** dans tes messages afin d’**accélérer la résolution** !"),
     sep(),
     new SectionBuilder()
-      .addTextDisplayComponents(text(resolvedBy ? `-# Marqué comme résolu par <@${resolvedBy}>` : '-# Merci pour votre patience !'))
+      .addTextDisplayComponents(text(resolvedBy ? `-# Marqué comme résolu par <@${resolvedBy}>` : '-# Merci pour ta patience !'))
       .setButtonAccessory(trash)
   ]);
 }
@@ -75,7 +75,7 @@ async function support_resolve(i) {
     await thread.edit(changes);
   } catch (e) {
     console.warn('[support] fermeture impossible :', e.message);
-    await i.followUp(v2eph([text("Je n'ai pas pu fermer le post. Donnez-moi la permission **Gérer les fils**.")]));
+    await i.followUp(v2eph([text("Je n'ai pas pu fermer le post. Donne-moi la permission **Gérer les fils**.")]));
   }
 }
 

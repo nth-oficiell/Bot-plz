@@ -1,7 +1,9 @@
 // Staff : notes sur les membres (+note, +notes), sanctions en cours (+sanctions) et mode raid doux (+raidmode).
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, MessageFlags, PermissionFlagsBits, StringSelectMenuBuilder } = require('discord.js');
+const pages = require('./pages');
 const { card, V2, modal, short } = require('./ui');
 const store = require('./store');
+const { fiche, clean } = require('./kit');
 const logs = require('./logs');
 const ensemble = require('./ensemble');
 
@@ -15,16 +17,19 @@ const ts = ms => `<t:${Math.floor(ms / 1000)}:R>`;
 // ---------- Notes ----------
 const NOTES = gid => store.get(gid, 'notes', {});
 
-function notesCard(gid, uid, note) {
-  const list = NOTES(gid)[uid] || [];
-  const rows = list.length ? [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(`st_ndel:${uid}`).setPlaceholder('Supprimer une note')
-    .addOptions(list.slice(-25).map((n, k) => ({ label: n.text.slice(0, 100), description: `Note ${list.length - Math.min(25, list.length) + k + 1}`, value: String(list.length - Math.min(25, list.length) + k) }))))] : [];
+// Les plus récentes d’abord, 10 par page.
+function notesCard(gid, uid, note, page = 0) {
+  const all = NOTES(gid)[uid] || [], t = pages.tranche(all.map((n, k) => ({ ...n, num: k + 1 })).reverse(), page, 10);
+  const rows = t.list.length ? [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(`st_ndel:${uid}`).setPlaceholder('Choisis la note à supprimer')
+    .addOptions(t.list.map(n => ({ label: n.text.slice(0, 100), description: `Note ${n.num}`, value: String(n.at) }))))] : [];
+  const nav = pages.nav(p => `st_npage:${uid}:${p}`, t);
   return card(BLUE, [
     '## Notes du staff',
     `**Membre :** <@${uid}>`,
-    list.length ? list.map((n, k) => `**${k + 1}.** ${n.text}\n-# par <@${n.by}> ${ts(n.at)}`).join('\n') : 'Aucune note sur ce membre.',
+    t.list.length ? t.list.map(n => `**${n.num}.** ${clean(n.text, 280)}\n-# par <@${n.by}> ${ts(n.at)}`).join('\n') : '*aucune note*',
+    pages.numero(t) || null,
     note ? `-# ${note}` : null,
-  ], rows);
+  ], nav ? [...rows, nav] : rows);
 }
 
 async function addNote(i) {
@@ -64,18 +69,20 @@ async function active(guild) {
   return out;
 }
 
-async function sanctionsCard(guild, note) {
-  const list = await active(guild);
+async function sanctionsCard(guild, note, page = 0) {
+  const list = await active(guild), t = pages.tranche(list, page);
   const users = new Map();
-  await ensemble(list.filter(s => s.kind === 'ban').slice(0, 25), async s => { users.set(s.id, (await guild.client.users.fetch(s.id)).username); });
+  await ensemble(t.list.filter(s => s.kind === 'ban'), async s => { users.set(s.id, (await guild.client.users.fetch(s.id)).username); });
   const name = s => users.get(s.id) || guild.members.cache.get(s.id)?.user.username || s.id;
-  const rows = list.length ? [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('st_lift').setPlaceholder('Lever une sanction')
-    .addOptions(list.slice(0, 25).map(s => ({ label: `${name(s)} : ${s.label}`.slice(0, 100), value: `${s.kind}:${s.id}` }))))] : [];
+  const rows = list.length ? [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('st_lift').setPlaceholder('Choisis la sanction à lever')
+    .addOptions(t.list.map(s => ({ label: `${name(s)} : ${s.label}`.slice(0, 100), value: `${s.kind}:${s.id}` }))))] : [];
+  const nav = pages.nav(p => `st_spage:${p}`, t);
+  if (nav) rows.push(nav);
   rows.push(new ActionRowBuilder().addComponents(btn('st_sref', 'Actualiser')));
   return card(list.length ? YELLOW : GREEN, [
     '## Sanctions en cours',
-    list.length ? list.slice(0, 40).map(s => `**${s.label}** : <@${s.id}>${s.until ? `, fin ${ts(s.until)}` : ''}${s.reason ? `\n-# ${s.reason.slice(0, 100)}` : ''}`).join('\n') : 'Aucune sanction en cours.',
-    list.length > 40 ? `-# Et ${list.length - 40} de plus.` : null,
+    list.length ? t.list.map(s => `**${s.label}** : <@${s.id}>${s.until ? `, fin ${ts(s.until)}` : ''}${s.reason ? `\n-# ${clean(s.reason, 100).replace(/\n/g, ' ')}` : ''}`).join('\n') : 'Aucune sanction en cours.',
+    pages.numero(t) || null,
     note ? `-# ${note}` : null,
   ], rows);
 }
@@ -92,16 +99,18 @@ async function lift(i, value) {
   const why = `Levée par ${i.user.tag}`;
   if (kind === 'ban') {
     if (!i.memberPermissions?.has(PermissionFlagsBits.BanMembers)) return 'Il faut la permission « Bannir des membres ».';
+    // Débannir d’abord : refusé, le ban temporaire reste programmé. 10026 : il n’était déjà plus banni.
+    const no = await i.guild.members.unban(uid, why).then(() => false, e => e?.code !== 10026);
+    if (no) return 'Je n’ai pas pu le débannir : il me faut la permission « Bannir des membres ».';
     require('./tempbans').cancel(i.guildId, uid);
-    await i.guild.members.unban(uid, why).catch(() => {});
     await logs.record(i.guild, { type: 'unban', userId: uid, moderatorId: i.user.id, reason: why }).catch(() => {});
     return 'Ban levé.';
   }
   const m = await i.guild.members.fetch(uid).catch(() => null);
   if (!m) return 'Ce membre n’est plus sur le serveur.';
-  if (kind === 'mute') { const r = muteRoleOf(i.guild); if (r) await m.roles.remove(r, why).catch(() => {}); return 'Mute levé.'; }
-  await m.timeout(null, why).catch(() => {});
-  return 'Exclusion levée.';
+  const refused = 'Je n’ai pas pu : mon rôle doit être au-dessus du sien, avec la permission qui convient.';
+  if (kind === 'mute') { const r = muteRoleOf(i.guild); return r ? m.roles.remove(r, why).then(() => 'Mute levé.', () => refused) : 'Le rôle muet n’existe plus.'; }
+  return m.timeout(null, why).then(() => 'Exclusion levée.', () => refused);
 }
 
 // ---------- Mode raid doux ----------
@@ -111,16 +120,15 @@ const ends = new Map();
 
 function raidCard(gid, note) {
   const r = RM(gid);
-  const rows = [new ActionRowBuilder().addComponents(
-    btn('st_rtoggle', r.on ? 'Désactiver' : 'Activer', r.on ? ButtonStyle.Danger : ButtonStyle.Success),
-    btn('st_redit', 'Régler les seuils'),
-    btn('st_rstop', 'Arrêter maintenant', ButtonStyle.Danger).setDisabled(!r.active))];
-  return card(r.active ? RED : BLUE, [
-    '## Mode raid doux',
-    `Si **${r.joins}** membres arrivent en **${r.seconds}** secondes, le bot ralentit tous les salons (${r.slow} s entre deux messages) et met les nouveaux en exclusion temporaire pendant **${r.minutes}** minutes. Personne n’est expulsé ni banni.`,
-    `**État :** ${r.on ? 'activé' : 'désactivé'}${r.active ? `\n**Raid en cours :** fin ${ts(r.active.until)}, ${r.active.held.length} membre${r.active.held.length > 1 ? 's' : ''} en attente` : ''}`,
-    note ? `-# ${note}` : null,
-  ], rows);
+  return fiche({
+    title: 'Mode raid doux', sub: '-# Les salons ralentissent et les nouveaux attendent. Personne n’est expulsé ni banni.',
+    parts: [
+      { text: `**État :** ${r.on ? 'activé' : 'désactivé'}`, side: btn('st_rtoggle', r.on ? 'Désactiver' : 'Activer') },
+      { text: `**Déclenché par :** ${r.joins} arrivées en ${r.seconds} s\n**Durée :** ${r.minutes} min\n**Lenteur des salons :** ${r.slow} s entre deux messages`, side: btn('st_redit', 'Modifier') },
+      r.active ? { text: `**Raid en cours :** fin ${ts(r.active.until)}, ${r.active.held.length} membre${r.active.held.length > 1 ? 's' : ''} en attente`, side: btn('st_rstop', 'Arrêter') } : null,
+    ],
+    foot: note || undefined,
+  }).components[0];
 }
 
 async function raidmode(i) {
@@ -190,12 +198,21 @@ function restore(client) {
 // ---------- Interactions ----------
 async function onInteraction(i) {
   const [id, arg] = i.customId.split(':');
-  if (id === 'st_ndel') {
+  if (id === 'st_ndel' || id === 'st_npage') {
     if (!isMod(i)) return i.reply(secret('Réservé au staff.'));
-    const list = NOTES(i.guildId)[arg] || [];
-    list.splice(Number(i.values[0]), 1);
-    store.save();
-    return i.update({ components: [notesCard(i.guildId, arg, 'Note supprimée.')], flags: V2, allowedMentions: { parse: [] } });
+    let said, page = Number(i.customId.split(':')[2]) || 0;
+    if (id === 'st_ndel') {
+      // Par la date de la note, pas par sa place : un collègue a pu en supprimer une autre entre-temps.
+      const list = NOTES(i.guildId)[arg] || [], at = list.findIndex(n => String(n.at) === i.values[0]);
+      if (at >= 0) { list.splice(at, 1); store.save(); }
+      said = at >= 0 ? 'Note supprimée.' : 'Cette note n’existe plus.';
+    }
+    return i.update({ components: [notesCard(i.guildId, arg, said, page)], flags: V2, allowedMentions: { parse: [] } });
+  }
+  if (id === 'st_spage') {
+    if (!isMod(i)) return i.reply(secret('Réservé au staff.'));
+    await i.deferUpdate().catch(() => {});
+    return i.editReply({ components: [await sanctionsCard(i.guild, null, Number(arg))], flags: V2, allowedMentions: { parse: [] } }).catch(() => {});
   }
   if (id === 'st_lift' || id === 'st_sref') {
     if (!isMod(i)) return i.reply(secret('Réservé au staff.'));
@@ -206,7 +223,11 @@ async function onInteraction(i) {
   if (!isAdmin(i)) return i.reply(secret('Il faut la permission « Gérer le serveur ».'));
   const r = RM(i.guildId);
   if (id === 'st_rtoggle') { r.on = !r.on; store.save(); return i.update({ components: [raidCard(i.guildId, r.on ? 'Mode raid doux activé.' : 'Mode raid doux désactivé.')], flags: V2 }); }
-  if (id === 'st_rstop') { await stop(i.client, i.guildId); return i.update({ components: [raidCard(i.guildId, 'Raid arrêté, tout est remis comme avant.')], flags: V2 }); }
+  if (id === 'st_rstop') {
+    await i.deferUpdate(); // remettre salons et membres peut prendre plus de 3 secondes
+    await stop(i.client, i.guildId);
+    return i.editReply({ components: [raidCard(i.guildId, 'Raid arrêté, tout est remis comme avant.')], flags: V2 });
+  }
   if (id === 'st_redit') return i.showModal(modal('st_rsave', 'Seuils du mode raid doux', [
     ['Nombre d’arrivées (3 à 50)', short('joins', true, { max: 2, value: r.joins })],
     ['En combien de secondes (5 à 300)', short('seconds', true, { max: 3, value: r.seconds })],

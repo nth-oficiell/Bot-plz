@@ -1,11 +1,9 @@
-const {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, SectionBuilder, ChannelSelectMenuBuilder, ChannelType,
-  StringSelectMenuBuilder, StringSelectMenuOptionBuilder, PermissionFlagsBits,
-} = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, PermissionFlagsBits } = require('discord.js');
 const store = require('./store');
 const owners = require('./owners');
 const buyers = require('./buyers');
-const { td, sep, V2, ephemeral, ContainerBuilder } = require('./ui');
+const { fiche, menu, btn, buttons, channels } = require('./kit');
+const { td, V2, ephemeral, ContainerBuilder } = require('./ui');
 
 const KEY = 'honeypot';
 const DEFAULTS = { enabled: false, trapChannelId: null, logChannelId: null, sanction: 'ban' };
@@ -14,9 +12,9 @@ const NO_MENTIONS = { parse: [] };
 const settings = (guildId) => store.get(guildId, KEY, DEFAULTS);
 
 const SANCTIONS = {
-  ban: { label: 'Bannissement', word: 'ban', perm: PermissionFlagsBits.BanMembers, permName: 'Bannir des membres' },
-  kick: { label: 'Expulsion', word: 'kick', perm: PermissionFlagsBits.KickMembers, permName: 'Expulser des membres' },
-  mute: { label: 'Exclusion temporaire (24h)', word: 'mute', perm: PermissionFlagsBits.ModerateMembers, permName: 'Exclure temporairement des membres' },
+  ban: { label: 'Bannissement', word: 'banni', perm: PermissionFlagsBits.BanMembers, permName: 'Bannir des membres' },
+  kick: { label: 'Expulsion', word: 'expulsé', perm: PermissionFlagsBits.KickMembers, permName: 'Expulser des membres' },
+  mute: { label: 'Exclusion temporaire de 24 h', word: 'exclu pendant 24 h', perm: PermissionFlagsBits.ModerateMembers, permName: 'Exclure temporairement des membres' },
 };
 
 function problems(guild, s) {
@@ -24,65 +22,48 @@ function problems(guild, s) {
   const me = guild.members?.me;
   if (!me) return out;
   const sanction = SANCTIONS[s.sanction];
-  if (!me.permissions.has(sanction.perm)) out.push(`Le bot n'a pas la permission « ${sanction.permName} ».`);
-  if (!me.permissions.has(PermissionFlagsBits.ManageMessages)) out.push('Le bot n\'a pas la permission « Gérer les messages ».');
+  if (!me.permissions.has(sanction.perm)) out.push(`Il me manque la permission « ${sanction.permName} ».`);
+  if (!me.permissions.has(PermissionFlagsBits.ManageMessages)) out.push('Il me manque la permission « Gérer les messages ».');
   return out;
 }
 
 function render(guild, userId) {
   const s = settings(guild.id);
   const id = (action) => `hp_${action}:${userId}`;
-  const channelRow = (action, channelId, placeholder = 'Fais un choix') => {
-    const m = new ChannelSelectMenuBuilder().setCustomId(id(action)).setPlaceholder(placeholder)
-      .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setMinValues(0).setMaxValues(1);
-    if (channelId && guild.channels.cache.has(channelId)) m.setDefaultChannels(channelId);
-    return new ActionRowBuilder().addComponents(m);
-  };
-
-  const sanctionMenu = new StringSelectMenuBuilder().setCustomId(id('sanction')).setPlaceholder('Fais un choix').addOptions(
-    Object.entries(SANCTIONS).map(([value, v]) =>
-      new StringSelectMenuOptionBuilder().setLabel(v.label).setValue(value).setDefault(s.sanction === value)),
-  );
-
-  const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## ⛔ Paramètres du système de honeypot'))
-    .addSeparatorComponents(sep())
-    .addSectionComponents(new SectionBuilder()
-      .addTextDisplayComponents(td('**Statut du honeypot**\n-# Si activé, tout message envoyé dans le salon piège déclenche une sanction automatique'))
-      .setButtonAccessory(new ButtonBuilder().setCustomId(id('toggle')).setEmoji(s.enabled ? '✅' : '❌')
-        .setStyle(s.enabled ? ButtonStyle.Success : ButtonStyle.Danger)))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('**Salon piège**\n-# Le salon dans lequel personne ne devrait écrire'))
-    .addActionRowComponents(channelRow('trap', s.trapChannelId))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('**Salon des logs**'))
-    .addActionRowComponents(channelRow('logs', s.logChannelId))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('**Sanction**'))
-    .addActionRowComponents(new ActionRowBuilder().addComponents(sanctionMenu))
-    .addSeparatorComponents(sep())
-    .addActionRowComponents(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(id('reset')).setLabel('Réinitialiser les paramètres').setEmoji('♻️').setStyle(ButtonStyle.Secondary),
-    ));
-
+  const salon = (label, action, channelId, hint) => ({
+    text: `**${label} :** ${guild.channels.cache.has(channelId) ? `<#${channelId}>` : '*à choisir*'}\n-# ${hint}`,
+    rows: [channels(id(action), `Choisir le ${label.toLowerCase()}`, guild.channels.cache.has(channelId) ? channelId : null, { types: [ChannelType.GuildText, ChannelType.GuildAnnouncement] })],
+  });
   const list = problems(guild, s);
-  if (list.length) c.addSeparatorComponents(sep()).addTextDisplayComponents(td(`**Problème détecté**\n${list.map((p) => `- ${p}`).join('\n')}`));
-  return { components: [c], flags: V2 };
+  return fiche({
+    title: 'Salon piège',
+    parts: [
+      {
+        text: `**État :** ${s.enabled ? 'activé' : 'désactivé'}\n-# Qui écrit dans le salon piège est sanctionné tout de suite.`,
+        side: btn(id('toggle'), s.enabled ? 'Désactiver' : 'Activer'),
+      },
+      salon('Salon piège', 'trap', s.trapChannelId, 'Personne ne devrait y écrire'),
+      salon('Salon des logs', 'logs', s.logChannelId, 'Chaque sanction y est notée'),
+      { text: '**Sanction**', rows: [menu(id('sanction'), 'Sanction', Object.entries(SANCTIONS).map(([value, v]) => [value, v.label]), s.sanction)] },
+      list.length && `**Problème détecté**\n${list.map((p) => `- ${p}`).join('\n')}`,
+    ],
+    rows: [buttons(btn(id('reset'), 'Remettre à zéro'))],
+  });
 }
 
 const open = (message) => message.channel.send(render(message.guild, message.author.id)).catch((e) => console.error(e));
 
 function logPayload(userId, sanction, text, extra) {
   const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## ⛔ Honeypot'))
-    .addTextDisplayComponents(td(`<@${userId}> ${extra || `a été **${SANCTIONS[sanction].word}** pour avoir \`écrit dans le salon piège\``}`))
-    .addTextDisplayComponents(td(`**Message détecté**\n${text}`));
+    .addTextDisplayComponents(td('## Salon piège'))
+    .addTextDisplayComponents(td(`<@${userId}> ${extra || `a été **${SANCTIONS[sanction].word}** pour avoir écrit dans le salon piège.`}`))
+    .addTextDisplayComponents(td(`**Message détecté**\n${text}\n-# <t:${Math.floor(Date.now() / 1000)}:f>`));
   const components = [c];
   if (!extra && sanction !== 'kick') {
     const unban = sanction === 'ban';
     components.push(new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId(`hp_${unban ? 'unban' : 'unmute'}:${userId}`)
-        .setLabel(unban ? 'Débannir l\'utilisateur' : 'Retirer l\'exclusion').setStyle(ButtonStyle.Danger),
+        .setLabel(unban ? 'Débannir' : 'Retirer l’exclusion').setStyle(ButtonStyle.Danger),
     ));
   }
   return { components, flags: V2, allowedMentions: NO_MENTIONS };
@@ -122,7 +103,7 @@ async function onMessage(message) {
   if (logChannel?.isTextBased()) {
     const payload = done
       ? logPayload(message.author.id, s.sanction, text)
-      : logPayload(message.author.id, s.sanction, text, 'n\'a pas pu être sanctionné (permissions insuffisantes ou rôle trop haut) alors qu\'il a écrit dans le salon piège');
+      : logPayload(message.author.id, s.sanction, text, 'a écrit dans le salon piège, mais je n’ai pas pu appliquer la sanction (permission manquante ou rôle trop haut).');
     await logChannel.send(payload).catch((e) => console.error(`[honeypot] log impossible : ${e.message}`));
   }
 }
@@ -130,7 +111,7 @@ async function onMessage(message) {
 async function onUnsanction(interaction, action, targetId) {
   const perm = action === 'unban' ? PermissionFlagsBits.BanMembers : PermissionFlagsBits.ModerateMembers;
   const allowed = interaction.member?.permissions?.has(perm) || owners.isOwner(interaction.user.id) || buyers.isBuyer(interaction.user.id);
-  if (!allowed) return interaction.reply(ephemeral('Tu n\'as pas la permission d\'utiliser ce bouton.'));
+  if (!allowed) return interaction.reply(ephemeral('Tu n’as pas la permission d’utiliser ce bouton.'));
 
   const reason = `Honeypot : annulé par ${interaction.user.tag}`;
   try {
@@ -140,12 +121,12 @@ async function onUnsanction(interaction, action, targetId) {
       await member.timeout(null, reason);
     }
   } catch {
-    return interaction.reply(ephemeral(action === 'unban' ? 'Cet utilisateur n\'est pas banni (ou je ne peux pas le débannir).' : 'Impossible de retirer l\'exclusion de cet utilisateur.'));
+    return interaction.reply(ephemeral(action === 'unban' ? 'Cette personne n’est pas bannie, ou je ne peux pas la débannir.' : 'Je n’ai pas pu retirer l’exclusion.'));
   }
 
   const [container] = interaction.message.components;
   const done = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`hp_done:${targetId}`).setLabel(action === 'unban' ? 'Utilisateur débanni' : 'Exclusion retirée')
+    new ButtonBuilder().setCustomId(`hp_done:${targetId}`).setLabel(action === 'unban' ? 'Débanni' : 'Exclusion retirée')
       .setStyle(ButtonStyle.Secondary).setDisabled(true),
   );
   return interaction.update({ components: [container.toJSON(), done.toJSON()], flags: V2, allowedMentions: NO_MENTIONS });
@@ -156,7 +137,7 @@ async function onInteraction(interaction) {
   const action = head.slice(3);
   if (action === 'unban' || action === 'unmute') return onUnsanction(interaction, action, ownerId);
   if (action === 'done') return;
-  if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
+  if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t’appartient pas.'));
 
   const guild = interaction.guild;
   const s = settings(guild.id);
@@ -164,7 +145,7 @@ async function onInteraction(interaction) {
 
   if (interaction.isButton()) {
     if (action === 'toggle') {
-      if (!s.enabled && !s.trapChannelId) return interaction.reply(ephemeral('Choisis d\'abord le salon piège.'));
+      if (!s.enabled && !s.trapChannelId) return interaction.reply(ephemeral('Choisis d’abord le salon piège.'));
       s.enabled = !s.enabled;
     } else if (action === 'reset') Object.assign(s, structuredClone(DEFAULTS));
     else return;

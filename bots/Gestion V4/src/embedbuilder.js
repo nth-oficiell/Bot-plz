@@ -30,7 +30,7 @@ function toEmbed(d, preview = false) {
   if (d.timestamp) e.setTimestamp();
   e.setColor(d.color ?? null);
   for (const f of d.fields || []) safe(() => e.addFields({ name: f.name.slice(0, 256), value: f.value.slice(0, 1024), inline: !!f.inline }));
-  if (preview && !hasContent(d)) e.setDescription('*Embed vide : utilise le menu ci-dessous pour le remplir.*');
+  if (preview && !hasContent(d)) e.setDescription('*Embed vide : choisis quoi ajouter dans le menu.*');
   return e;
 }
 
@@ -74,18 +74,18 @@ function render(bs) {
     if (description) o.setDescription(description);
     return o;
   };
-  const menu = new StringSelectMenuBuilder().setCustomId('emb_menu').setPlaceholder('Fais un choix').addOptions(
-    opt('» Actualiser le sélecteur', 'refresh'),
+  const menu = new StringSelectMenuBuilder().setCustomId('emb_menu').setPlaceholder('Que veux-tu modifier ?').addOptions(
+    opt('Actualiser le menu', 'refresh'),
     opt('Modifier le titre', 'title'),
     opt('Modifier la description', 'description'),
     opt("Modifier l'auteur", 'author'),
-    opt('Modifier le footer', 'footer'),
-    opt('Modifier le thumbnail', 'thumbnail'),
+    opt('Modifier le pied de page', 'footer'),
+    opt('Modifier la vignette', 'thumbnail'),
     opt("Modifier l'image", 'image'),
     opt('Modifier la couleur', 'color'),
-    opt(`Timestamp : ${bs.data.timestamp ? 'activé' : 'désactivé'}`, 'timestamp'),
-    opt('Ajouter un field', 'addfield'),
-    opt('Supprimer un field', 'rmfield'),
+    opt(`Date : ${bs.data.timestamp ? 'affichée' : 'cachée'}`, 'timestamp'),
+    opt('Ajouter un champ', 'addfield'),
+    opt('Supprimer un champ', 'rmfield'),
     opt('Texte au-dessus de l\'embed', 'content', 'Pour mentionner un rôle par exemple'),
     opt('Ajouter un bouton lien', 'addbutton', `${bs.buttons.length}/5 boutons`),
     opt('Supprimer les boutons', 'clearbuttons'),
@@ -99,7 +99,7 @@ function render(bs) {
     new ButtonBuilder().setCustomId('emb_send').setLabel('Envoyer').setStyle(ButtonStyle.Success),
   ];
   if (bs.sourceId) buttons.push(new ButtonBuilder().setCustomId('emb_update').setLabel('Remplacer le message copié').setStyle(ButtonStyle.Primary));
-  buttons.push(new ButtonBuilder().setCustomId('emb_destroy').setLabel('Détruire').setStyle(ButtonStyle.Danger));
+  buttons.push(new ButtonBuilder().setCustomId('emb_destroy').setLabel('Annuler').setStyle(ButtonStyle.Danger));
 
   const preview = [toEmbed(bs.data, true)];
   const extra = [];
@@ -145,15 +145,15 @@ function builderModal(kind, bs) {
       ['Couleur hexadécimale (vide pour défaut)', short('color', false, { max: 7, placeholder: '#5865F2', value: d.color != null ? `#${d.color.toString(16).padStart(6, '0')}` : undefined })],
     ]);
     case 'addfield': return modal('emb_m_addfield', T, [
-      ['Nom du field', short('name', true, { max: 256, placeholder: 'Nom' })],
-      ['Valeur du field', paragraph('value', true, { max: 1024, placeholder: 'Valeur' })],
+      ['Nom du champ', short('name', true, { max: 256, placeholder: 'Nom' })],
+      ['Contenu du champ', paragraph('value', true, { max: 1024, placeholder: 'Valeur' })],
       ['Affichage en ligne', radio('inline', [
-        ['no', 'Non', 'Le field prend toute la largeur'],
-        ['yes', 'Oui', 'Le field est affiché à côté des autres'],
+        ['no', 'Non', 'Le champ prend toute la largeur'],
+        ['yes', 'Oui', 'Le champ est affiché à côté des autres'],
       ])],
     ]);
     case 'rmfield': return modal('emb_m_rmfield', T, [
-      ['Numéro du field à supprimer', short('n', true, { max: 2, placeholder: '1' })],
+      ['Numéro du champ à supprimer', short('n', true, { max: 2, placeholder: '1' })],
     ]);
     case 'content': return modal('emb_m_content', T, [
       ['Texte au-dessus de l\'embed (vide pour retirer)', paragraph('content', false, { max: 2000, placeholder: '@Annonces nouvelle info !', value: bs.content })],
@@ -213,7 +213,7 @@ async function onInteraction(interaction) {
       await interaction.deferUpdate();
       return interaction.message.delete().catch(() => {});
     }
-    if (!hasContent(bs.data)) return fail('L\'embed est vide : ajoute au moins un titre, une description, une image ou un field.');
+    if (!hasContent(bs.data)) return fail('L\'embed est vide : ajoute au moins un titre, une description, une image ou un champ.');
     if (interaction.customId === 'emb_update') {
       const target = await interaction.channel.messages.fetch(bs.sourceId).catch(() => null);
       if (!target) return fail('Le message copié n\'existe plus.');
@@ -284,14 +284,14 @@ async function onInteraction(interaction) {
       }
       case 'emb_m_addfield':
         err = applyEdit(bs, d => {
-          if (d.fields.length >= 25) return 'Limite de 25 fields atteinte.';
+          if (d.fields.length >= 25) return '25 champs au plus.';
           d.fields.push({ name: val('name'), value: val('value'), inline: f.getRadioGroup('inline') === 'yes' });
         });
         break;
       case 'emb_m_rmfield': {
         const n = Number(val('n'));
         err = applyEdit(bs, d => {
-          if (!Number.isInteger(n) || n < 1 || n > d.fields.length) return `Numéro invalide (il y a ${d.fields.length} field(s)).`;
+          if (!Number.isInteger(n) || n < 1 || n > d.fields.length) return `Numéro invalide (champs actuels : ${d.fields.length}).`;
           d.fields.splice(n - 1, 1);
         });
         break;

@@ -1,16 +1,12 @@
-const {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder,
-} = require('discord.js');
 const store = require('./store');
 const settings = require('./settings');
 const permctx = require('./permctx');
 const { payload } = require('./core');
-const { sep, V2, td, ContainerBuilder } = require('./ui');
+const { fiche, menu } = require('./kit');
+const listes = require('./pages');
 
 const KEY = 'perms';
 const CONFIGS_KEY = 'permconfigs';
-const NO_MENTIONS = { parse: [] };
-const PAGE_SIZE = 12;
 // Commandes toujours accessibles (consultation des permissions)
 const EXEMPT = new Set(['help', 'helpall', 'perm']);
 const EXTRA_COMMANDS = ['ticket', 'tickets', 'claim', 'unclaim', 'close', 'reopen', 'rename', 'transcript', 'stars', 'ticketadd', 'ticketremove'];
@@ -171,31 +167,15 @@ async function deny(message, cmd, verdict) {
 }
 
 // ---------- Affichages ----------
-const container = (parts, rows = []) => {
-  const c = new ContainerBuilder();
-  parts.forEach((p) => {
-    if (p === '---') c.addSeparatorComponents(sep());
-    else c.addTextDisplayComponents(td(p));
-  });
-  for (const r of rows) c.addActionRowComponents(r);
-  c.addSeparatorComponents(sep());
-  c.addTextDisplayComponents(td('-# © Glow Bots'));
-  return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
-};
-
 function renderPerm(guild, prefix = '+') {
   const st = state(guild.id);
-  const blocks = ['## Liste des rôles par permissions'];
-  const lines = [];
-  for (let n = 0; n <= 9; n++) {
-    const ids = n === 0 ? [] : (st.grants[n] || []);
+  const lines = ['**Public :** tout le monde'];
+  for (let n = 1; n <= 9; n++) {
+    const ids = st.grants[n] || [];
     if (n >= 4 && !ids.length) continue;
-    const label = n === 0 ? 'Public' : `Perm${n}`;
-    lines.push(`**${label}**\n${ids.length ? ids.map((id) => mentionId(guild, id)).join(' ') : 'Aucun'}`);
+    lines.push(`**Perm${n} :** ${ids.length ? ids.map((id) => mentionId(guild, id)).join(' ') : '*aucun*'}`);
   }
-  blocks.push(lines.join('\n\n'));
-  blocks.push(`-# Voir ${prefix}helpall pour voir les commandes auxquelles chaque permission donne acces`);
-  return container(blocks);
+  return fiche({ title: 'Permissions', sub: 'Les rôles de chaque permission', parts: [lines.join('\n'), `-# \`${prefix}helpall\` montre les commandes de chaque permission`], foot: '© Glow Bots' });
 }
 
 function effectiveLevel(st, cmd) {
@@ -208,32 +188,24 @@ function renderHelpAll(guild, userId, level = '0', page = 0, prefix = '+') {
   // Les commandes des autres bots ouvertes à cette perm viennent à la suite.
   const others = level === 'd' ? [] : (globalThis.__glowPermBots?.lines(guild.client, guild.id, Number(level)) || []).map((text) => ({ text }));
   const all = [...commandNames().filter((c) => effectiveLevel(st, c) === level), ...others];
-  const pages = Math.max(1, Math.ceil(all.length / PAGE_SIZE));
-  const p = Math.min(Math.max(0, page), pages - 1);
-  const slice = all.slice(p * PAGE_SIZE, (p + 1) * PAGE_SIZE);
+  const t = listes.tranche(all, page);
   const label = level === '0' ? 'Public' : level === 'd' ? 'Permissions Discord' : `Perm ${level}`;
-  const body = slice.length ? slice.map((c) => {
+  const body = t.list.length ? t.list.map((c) => {
     if (c.text) return c.text;
-    const extra = (st.specific[c] || []).length ? ` (+${st.specific[c].length} acces specifique${st.specific[c].length > 1 ? 's' : ''})` : '';
-    return `${prefix}${c}${extra}`;
-  }).join('\n') : 'Aucune commande';
-
-  const select = new StringSelectMenuBuilder().setCustomId(`pm_sel:${userId}`).setPlaceholder('Fais un choix').addOptions(
-    { label: 'Public', value: '0', default: level === '0' },
-    ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ label: `Perm ${n}`, value: String(n), default: level === String(n) })),
-    { label: 'Permissions Discord', value: 'd', description: 'Commandes sans niveau, reservees par les permissions Discord', default: level === 'd' },
-  );
-  const nav = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`pm_prev:${userId}:${level}:${p}`).setLabel('Précédent').setStyle(ButtonStyle.Secondary).setDisabled(p === 0),
-    new ButtonBuilder().setCustomId(`pm_page:${userId}`).setLabel(`${p + 1}/${pages}`).setStyle(ButtonStyle.Secondary).setDisabled(true),
-    new ButtonBuilder().setCustomId(`pm_next:${userId}:${level}:${p}`).setLabel('Suivant').setStyle(ButtonStyle.Secondary).setDisabled(p >= pages - 1),
-  );
-  return container([
-    '## Liste des commandes par permissions',
-    '*Les parametres peuvent etre des mentions, ou des IDs*\n*Si ce ne sont pas des mentions ils doivent etre separes par `,`*',
-    '---',
-    `**${label}**\n${body}`,
-  ], [new ActionRowBuilder().addComponents(select), nav]);
+    const plus = (st.specific[c] || []).length;
+    return `\`${prefix}${c}\`${plus ? ` (${plus} accès à part)` : ''}`;
+  }).join('\n') : '*aucune commande*';
+  const choix = [
+    ['0', 'Public'],
+    ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [String(n), `Perm ${n}`]),
+    ['d', 'Permissions Discord', 'Commandes réservées par les permissions Discord'],
+  ];
+  return fiche({
+    title: 'Commandes par permission',
+    parts: [[`**${label}**`, body, listes.numero(t)].filter(Boolean).join('\n'), '-# Dans une commande, donne une mention ou un identifiant. Plusieurs identifiants se séparent par `,`.'],
+    rows: [menu(`pm_sel:${userId}`, 'Quelle permission voir', choix, level), listes.nav((n) => `pm_${n < t.p ? 'prev' : 'next'}:${userId}:${level}:${t.p}`, t)],
+    foot: '© Glow Bots',
+  });
 }
 
 // Panneau des autres bots (+permbots) : les écrans viennent du manager, la présentation est celle de ce bot.

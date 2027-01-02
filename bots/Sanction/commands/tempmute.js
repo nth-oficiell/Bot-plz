@@ -34,7 +34,7 @@ module.exports = {
       opt.setName('id').setDescription('ID de l\'utilisateur').setRequired(false)
     )
     .addStringOption(opt =>
-      opt.setName('raison').setDescription('Raison').setRequired(false)
+      opt.setName('raison').setDescription('Raison').setMaxLength(500).setRequired(false)
     ),
 
   async execute(interaction) {
@@ -44,7 +44,7 @@ module.exports = {
     let target = interaction.options.getUser('utilisateur');
     const idInput = interaction.options.getString('id');
     const dureeStr = interaction.options.getString('duree');
-    const raison = interaction.options.getString('raison') || 'Aucune raison fournie.';
+    const raison = (interaction.options.getString('raison') || 'Aucune raison fournie.').slice(0, 500);
 
     if (!target && idInput) target = await interaction.client.users.fetch(idInput).catch(() => null);
     if (!target) return interaction.reply(error('Sélectionne un membre ou fournis un ID valide.', { ephemeral: true }));
@@ -95,8 +95,7 @@ module.exports = {
 
     // setTimeout est limite a ~24,8 jours : au-dela, le balayage de ready.js libere le mute a l'expiration.
     const delay = Math.min(durationMs, 2147483647);
-    setTimeout(async () => {
-      if (!interaction.client.isReady()) return;
+    const timer = setTimeout(async () => {
       const freshDb = getDb();
       const currentMute = freshDb.mutes?.[target.id];
       if (currentMute && currentMute.expiresAt && currentMute.expiresAt <= Date.now()) {
@@ -106,6 +105,7 @@ module.exports = {
         saveDb(freshDb);
       }
     }, delay);
+    timer.unref?.();
 
     await interaction.reply(card({
       title: 'Mute temporaire appliqué',

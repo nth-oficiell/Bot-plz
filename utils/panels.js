@@ -2,12 +2,10 @@ const {
   SectionBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, LabelBuilder,
   TextInputBuilder, TextInputStyle, StringSelectMenuBuilder
 } = require('discord.js');
-const config = require('../config');
 const { data } = require('./db');
 const { text, sep, row, ts } = require('./ui');
 const runner = require('./runner');
 
-const E = config.emojis;
 const TYPES = { Playing: 'Joue à', Listening: 'Écoute', Watching: 'Regarde', Competing: 'Participe à' };
 const PRESENCES = { online: 'En ligne', idle: 'Inactif', dnd: 'Ne pas déranger', invisible: 'Invisible' };
 
@@ -21,70 +19,65 @@ function buildMyBots(user, page = 0) {
   const pages = Math.max(1, Math.ceil(subs.length / per));
   page = Math.min(Math.max(page, 0), pages - 1);
 
-  const parts = [text(`## ${E.title} Abonnement de ${user.username} (${user.id})`), sep()];
-  if (!subs.length) parts.push(text('*Aucun abonnement actif. Utilisez `/buybot` pour acheter un bot.*'));
+  const parts = [text(`## Bots de ${user.username}\n-# Identifiant : ${user.id}`), sep()];
+  if (!subs.length) parts.push(text('*Aucun abonnement actif. `/buybot` permet d’acheter un bot.*'));
 
   for (const s of subs.slice(page * per, page * per + per)) {
     parts.push(
       new SectionBuilder()
-        .addTextDisplayComponents(text(`**${s.id})** ${s.name ?? 'Non setup'} ${E.crown}${s.suspended ? ' *(suspendu)*' : ''} : <t:${ts(s.expiresAt)}:R>\n-# ${s.product}${runner.retired(s.product) ? ` · ${runner.RETIRED}` : ''}`))
-        .setButtonAccessory(new ButtonBuilder().setCustomId(`bot_manage:${s.id}`).setEmoji(E.gear).setStyle(ButtonStyle.Secondary))
+        .addTextDisplayComponents(text(`**${s.id})** ${s.name ?? '*à configurer*'}${s.suspended ? ' (suspendu)' : ''}, fin <t:${ts(s.expiresAt)}:R>\n-# ${s.product}${runner.retired(s.product) ? `, ${runner.RETIRED}` : ''}`))
+        .setButtonAccessory(new ButtonBuilder().setCustomId(`bot_manage:${s.id}`).setLabel('Gérer').setStyle(ButtonStyle.Secondary))
     );
     parts.push(sep());
   }
   if (pages > 1) {
-    parts.push(row(
-      new ButtonBuilder().setCustomId(`bot_page:${page - 1}:${user.id}`).setEmoji(E.back).setStyle(ButtonStyle.Secondary).setDisabled(page === 0),
-      new ButtonBuilder().setCustomId('bot_page_info').setLabel(`${page + 1}/${pages}`).setStyle(ButtonStyle.Secondary).setDisabled(true),
+    parts.push(text(`-# Page ${page + 1} sur ${pages}`), row(
+      new ButtonBuilder().setCustomId(`bot_page:${page - 1}:${user.id}`).setLabel('Précédent').setStyle(ButtonStyle.Secondary).setDisabled(page === 0),
       new ButtonBuilder().setCustomId(`bot_page:${page + 1}:${user.id}`).setLabel('Suivant').setStyle(ButtonStyle.Secondary).setDisabled(page >= pages - 1)
     ));
   }
   return parts;
 }
 
+// D’abord le bot, son état et sa date de fin ; les actions sont dans un seul menu.
 function buildManage(sub, note, foreign = false) {
   const st = sub.status || {};
-  const running = runner.isRunning(sub.id);
   const gone = runner.retired(sub.product);
-  const activity = st.text ? `${TYPES[st.type] ?? 'Joue à'} ${st.text} (${PRESENCES[st.presence] ?? 'En ligne'})` : `Aucune (${PRESENCES[st.presence] ?? 'En ligne'})`;
-
+  const presence = PRESENCES[st.presence] ?? 'En ligne';
+  const activity = st.text ? `${TYPES[st.type] ?? 'Joue à'} ${st.text}` : '*aucune*';
+  const state = sub.suspended ? `suspendu${sub.suspendedReason ? ` (${sub.suspendedReason})` : ''}` : runner.isRunning(sub.id) ? 'en marche' : 'arrêté';
   const invite = sub.appId
-    ? new ButtonBuilder().setLabel('Inviter').setEmoji(E.invite).setStyle(ButtonStyle.Link).setURL(inviteUrl(sub))
-    : new ButtonBuilder().setCustomId('bot_invite_na').setLabel('Inviter').setEmoji(E.invite).setStyle(ButtonStyle.Secondary).setDisabled(true);
+    ? new ButtonBuilder().setLabel('Inviter').setStyle(ButtonStyle.Link).setURL(inviteUrl(sub))
+    : new ButtonBuilder().setCustomId('bot_invite_na').setLabel('Inviter').setStyle(ButtonStyle.Secondary).setDisabled(true);
 
   const id = sub.id;
+  const on = !gone && !sub.suspended, marche = runner.isRunning(sub.id);
+  const actions = [
+    on && !marche && ['start', 'Démarrer', 'Mettre le bot en marche'],
+    on && marche && ['restart', 'Redémarrer', 'L’arrêter puis le relancer'],
+    ['stop', 'Arrêter', 'Éteindre le bot'],
+    !foreign && !gone && ['renew', 'Renouveler', 'Ajouter de la durée à l’abonnement'],
+    ['status', 'Changer le statut', 'Texte, activité et présence'],
+    !gone && ['token', 'Changer le token', 'Brancher un autre compte de bot'],
+  ].filter(Boolean);
   return [
     new SectionBuilder()
-      .addTextDisplayComponents(text(`## ${E.title} Gestion d'abonnement : \`${id}\``))
+      .addTextDisplayComponents(text(`## ${sub.name ?? 'Bot à configurer'}\n-# ${slug(sub.product)}, numéro ${id}`))
       .setButtonAccessory(invite),
     sep(),
-    text(
-      `- **Bot :** ${sub.name ?? 'Non setup'}\n` +
-      `- **Statut :** ${running ? E.on : E.off}\n` +
-      (gone ? `- **${runner.RETIRED}** Ses données sont gardées.\n` : '') +
-      (sub.suspended ? `- **Suspendu :** oui${sub.suspendedReason ? ` (${sub.suspendedReason})` : ''}\n` : '') +
-      `- **Activité :** ${activity}\n` +
-      `- **Type :** \`${slug(sub.product)}\`\n` +
-      `- **Expiration :** <t:${ts(sub.expiresAt)}:R> (\`${dateFr(sub.expiresAt)}\`)`
-    ),
+    text([
+      `**État :** ${state}`,
+      `**Fin de l’abonnement :** <t:${ts(sub.expiresAt)}:D>`,
+      `-# <t:${ts(sub.expiresAt)}:R>, le ${dateFr(sub.expiresAt)}`,
+      gone && `**${runner.RETIRED}** Ses données sont gardées.`,
+      `**Activité :** ${activity}`,
+      `**Présence :** ${presence}`,
+    ].filter(Boolean).join('\n')),
     note ? text(`*${note}*`) : null,
     sep(),
-    row(
-      new ButtonBuilder().setCustomId(`bot_start:${id}`).setLabel('Démarrer').setEmoji('<:04DE993568E14B12B19BE7EDCA9FB00B:1586377830374318100>').setStyle(ButtonStyle.Success).setDisabled(gone || !!sub.suspended),
-      new ButtonBuilder().setCustomId(`bot_restart:${id}`).setLabel('Redémarrer').setEmoji('<:CA420337FA5546CEA9CF53B9C6296E40:1586377826452508805>').setStyle(ButtonStyle.Secondary).setDisabled(gone || !!sub.suspended),
-      new ButtonBuilder().setCustomId(`bot_stop:${id}`).setLabel('Arrêter').setEmoji('<:67C720AA7756423BAEBB68881DF61BE0:1586377828566433843>').setStyle(ButtonStyle.Danger),
-    ),
-    sep(),
-    row(
-      new ButtonBuilder().setCustomId(`bot_page:0:${sub.ownerId}`).setLabel('Retour').setEmoji(E.back).setStyle(ButtonStyle.Secondary),
-      ...(foreign ? [] : [
-        new ButtonBuilder().setCustomId(`bot_renew:${id}`).setLabel('Renouveler').setEmoji(E.renew).setStyle(ButtonStyle.Secondary).setDisabled(gone)
-      ]),
-    ),
-    row(
-      new ButtonBuilder().setCustomId(`bot_status:${id}`).setLabel('Changer le statut').setEmoji(E.status).setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId(`bot_token:${id}`).setLabel('Changer le token').setEmoji(E.token).setStyle(ButtonStyle.Secondary).setDisabled(gone)
-    )
+    row(new StringSelectMenuBuilder().setCustomId(`bot_do:${id}`).setPlaceholder('Que veux-tu faire ?')
+      .addOptions(actions.map(([value, label, description]) => ({ value, label, description })))),
+    row(new ButtonBuilder().setCustomId(`bot_page:0:${sub.ownerId}`).setLabel('Retour').setStyle(ButtonStyle.Secondary)),
   ].filter(Boolean);
 }
 
@@ -113,7 +106,7 @@ function tokenModal(subId) {
     .setCustomId(`bot_token_modal:${subId}`)
     .setTitle('Token du bot')
     .addLabelComponents(
-      new LabelBuilder().setLabel('Collez le token de votre bot').setTextInputComponent(
+      new LabelBuilder().setLabel('Colle le token de ton bot').setTextInputComponent(
         new TextInputBuilder().setCustomId('token').setStyle(TextInputStyle.Short).setRequired(true).setMinLength(50).setMaxLength(120)
       )
     );
@@ -126,7 +119,7 @@ function updateModal(subId) {
     .addLabelComponents(
       new LabelBuilder()
         .setLabel('Nouveau token (optionnel)')
-        .setDescription('Laissez vide pour garder le token actuel.')
+        .setDescription('Laisse vide pour garder le token actuel.')
         .setTextInputComponent(
           new TextInputBuilder().setCustomId('token').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(120)
         )

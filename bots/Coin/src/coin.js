@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { MessageFlags, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, StringSelectMenuBuilder, ActionRowBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder } = require('discord.js');
+const { MessageFlags, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, StringSelectMenuBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MediaGalleryItemBuilder } = require('discord.js');
 const botconfig = require('./botconfig');
 const profile = require('./profile');
 const container = require('./container');
@@ -10,6 +10,7 @@ const teams = require('./rp/teams');
 const extras = require('./rp/extras');
 const more = require('./rp/more');
 const { emojis, icon } = require('./emojis');
+const { nf, tranche, numero, liste } = require('./rp/ui');
 const { recover, account: rpAccount } = require('./rp/store');
 const RP = { ...games, ...economy, ...teams, ...extras, ...more };
 delete RP.teamOf;
@@ -90,19 +91,19 @@ const BANNER_URL = 'https://cdn.discordapp.com/attachments/1586360347101503679/1
 const bannerFile = () => path.join(__dirname, '..', 'banner.png');
 const bannerFiles = () => (fs.existsSync(bannerFile()) ? [bannerFile()] : []);
 
-function helpView(client, key, userId, prefix) {
+// Une commande par ligne, 15 par page.
+function helpView(client, key, userId, prefix, page = 0) {
   const p = prefix || (client.config || botconfig.get()).prefix;
-  // Commande en gras puis description, avec la barre à gauche.
-  const entries = key ? HELP[key][1].map(([c, d]) => `> **\`${p}${c}\`**\n> ${d}`) : ['Choisis une catégorie dans le menu.'];
-  // Blocs de 8 commandes : l'appli mobile n'affiche plus le formatage d'un bloc trop chargé.
-  const blocks = [];
-  for (let i = 0; i < entries.length; i += 8) blocks.push(entries.slice(i, i + 8).join('\n> \n'));
+  const t = tranche(key ? HELP[key][1].map(([c, d]) => `\`${p}${c}\` ${d}`) : ['Choisis un thème dans le menu.', `**Préfixe :** \`${p}\``], page);
   const menu = new StringSelectMenuBuilder()
     .setCustomId(`help:${userId}`)
-    .setPlaceholder('Choisir une catégorie')
+    .setPlaceholder('Choisis un thème')
     .addOptions(Object.entries(HELP).map(([value, [label]]) => ({ label, value, default: value === key, ...(emojis[value] ? { emoji: { id: emojis[value].id, name: emojis[value].name } } : {}) })));
-  const view = box(key ? icon(key) + HELP[key][0] : icon('coin') + 'Help - Bot Coin', blocks[0]);
-  for (const block of blocks.slice(1)) view.addTextDisplayComponents(text(block));
+  const view = box(key ? icon(key) + HELP[key][0] : icon('coin') + 'Aide', t.list.join('\n') + numero(t));
+  if (t.n > 1) {
+    const bouton = (n, label, off) => new ButtonBuilder().setCustomId(`help:${userId}:${key}:${n}`).setLabel(label).setStyle(ButtonStyle.Secondary).setDisabled(off);
+    view.addActionRowComponents(new ActionRowBuilder().addComponents(bouton(t.p - 1, 'Précédent', t.p <= 0), bouton(t.p + 1, 'Suivant', t.p >= t.n - 1)));
+  }
   view
     .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
       new MediaGalleryItemBuilder().setURL(bannerFiles().length ? 'attachment://banner.png' : BANNER_URL)));
@@ -122,15 +123,17 @@ async function handleInteraction(i, client) {
     return profile.handleInteraction(i, client);
   }
   if (id.startsWith('ctn_')) return container.handleInteraction(i);
-  if (!i.isStringSelectMenu() || !id.startsWith('help:')) return;
+  if (!id.startsWith('help:')) return;
+  const [, owner, cle, n] = id.split(':');
   const cfgPrefix = (client.config || botconfig.get()).prefix;
   const p = client.db?.prefix?.[i.guildId] || cfgPrefix;
   try {
-    if (i.customId !== `help:${i.user.id}`) {
+    if (owner !== i.user.id) {
       return await i.reply({ components: [box('Help', `Fais \`${p}help\` pour avoir ton propre menu.`)], flags: V2 | MessageFlags.Ephemeral });
     }
-    if (!HELP[i.values[0]]) return;
-    await i.update({ components: [helpView(client, i.values[0], i.user.id, p)], files: bannerFiles(), attachments: [], flags: V2 });
+    const key = cle || i.values[0];
+    if (!HELP[key]) return;
+    await i.update({ components: [helpView(client, key, i.user.id, p, Number(n) || 0)], files: bannerFiles(), attachments: [], flags: V2 });
   } catch (e) { console.error(e); }
 }
 
@@ -277,7 +280,7 @@ async function onMessage(message, client) {
   const BET = { slots: 0, roulette: 0, blackjack: 0, dice: 0, coinflip: 0, gunfight: 1, pfc: 1, puissance4: 1, gift: 0, duel: 1 };
   if (cfg.maxBet && command in BET) {
     const raw = args[BET[command]];
-    if (amountOf(raw, account(gid, me).wallet) > cfg.maxBet) return reply(message, 'Mise trop haute', `La mise maximum est de **${cfg.maxBet}** coins sur ce serveur.`);
+    if (amountOf(raw, account(gid, me).wallet) > cfg.maxBet) return reply(message, 'Mise trop haute', `La mise maximum est de **${nf(cfg.maxBet)}** coins sur ce serveur.`);
   }
   if (Object.hasOwn(RP, command)) return RP[command]({ message, client, gid, me, p, args, target, command, hasPerm, isOwner });
 
@@ -314,7 +317,7 @@ async function onMessage(message, client) {
   }
   if (command === 'owners') {
     if (!isOwner) return no();
-    return reply(message, 'Owners', db.owners.map(id => `<@${id}>`).join('\n') || 'Aucun owner.');
+    return liste(message, 'Owners', db.owners.map(id => `<@${id}>`), 'Aucun owner.');
   }
   if (command === 'resetcoins') {
     if (!isOwner) return no();
@@ -335,7 +338,7 @@ async function onMessage(message, client) {
   }
   if (command === 'perms') {
     if (!hasPerm) return no();
-    return reply(message, 'Permissions', rolesPerm.map(id => `<@&${id}>`).join('\n') || 'Aucun rôle autorisé.');
+    return liste(message, 'Permissions', rolesPerm.map(id => `<@&${id}>`), 'Aucun rôle autorisé.');
   }
   if (command === 'addcoins' || command === 'removecoins') {
     if (!hasPerm) return no();
@@ -346,8 +349,8 @@ async function onMessage(message, client) {
     const acc = account(gid, target.id);
     acc.wallet = command === 'addcoins' ? Math.min(MAX, acc.wallet + n) : Math.max(0, acc.wallet - n);
     saveDb();
-    const note = rawN > MAX ? `\nMontant limité à **${MAX}** coins.` : '';
-    return reply(message, 'Coins', `Portefeuille de ${target} : **${acc.wallet}** coins.${note}`);
+    const note = rawN > MAX ? `\nMontant limité à **${nf(MAX)}** coins.` : '';
+    return reply(message, 'Coins', `Portefeuille de ${target} : **${nf(acc.wallet)}** coins.${note}`);
   }
 
   if (command === 'clearowners') {
@@ -358,7 +361,7 @@ async function onMessage(message, client) {
   }
   if (command === 'serverlist') {
     if (!isOwner) return no();
-    return reply(message, 'Serveurs', client.guilds.cache.map(g => `${g.name} - ${g.memberCount} membres`).join('\n').slice(0, 3500));
+    return liste(message, 'Serveurs', client.guilds.cache.map(g => `**${g.name}** — ${nf(g.memberCount)} membres`), 'Aucun serveur.');
   }
 
   // Public
@@ -394,7 +397,7 @@ async function onMessage(message, client) {
     }
     shop.push({ name, price });
     saveDb();
-    return reply(message, 'Boutique', `**${name}** ajouté pour ${price} coins.`);
+    return reply(message, 'Boutique', `**${name}** ajouté pour ${nf(price)} coins.`);
   }
   if (command === 'delitem') {
     if (!hasPerm) return no();
@@ -409,7 +412,7 @@ async function onMessage(message, client) {
     if (badTarget) return reply(message, 'Erreur', 'Utilisateur introuvable.');
     const count = {};
     for (const n of account(gid, who.id).items ?? []) count[n] = (count[n] ?? 0) + 1;
-    return reply(message, 'Inventaire', `${who}\n${Object.entries(count).map(([n, c]) => `${n} x${c}`).join('\n').slice(0, 3500) || 'Vide.'}`);
+    return liste(message, 'Inventaire', Object.entries(count).map(([n, c]) => `${n} x${c}`), '*vide*', `${who}`);
   }
 
   // Coin
@@ -428,20 +431,20 @@ async function onMessage(message, client) {
         const n = rand(1, Math.max(1, Math.floor(victim.wallet * cfg.robPercent / 100)));
         victim.wallet -= n;
         acc.wallet += n;
-        result = `Tu voles **${n}** coins à ${target}.`;
+        result = `Tu voles **${nf(n)}** coins à ${target}.`;
       } else {
         const n = Math.min(acc.wallet, cfg.robFine);
         acc.wallet -= n;
-        result = `Raté, tu paies **${n}** coins d'amende.`;
+        result = `Raté, tu paies **${nf(n)}** coins d'amende.`;
       }
     } else if (command === 'crime' && Math.random() < cfg.crimeFail / 100) {
       const n = Math.min(acc.wallet, rand(100, 300));
       acc.wallet -= n;
-      result = `Tu te fais prendre et perds **${n}** coins.`;
+      result = `Tu te fais prendre et perds **${nf(n)}** coins.`;
     } else {
       const n = { weekly: cfg.weekly, beg: between(cfg.begMin, cfg.begMax), crime: between(cfg.crimeMin, cfg.crimeMax) }[command];
       acc.wallet += n;
-      result = `Tu gagnes **${n}** coins.`;
+      result = `Tu gagnes **${nf(n)}** coins.`;
     }
     acc[command] = Date.now();
     saveDb();
@@ -450,20 +453,20 @@ async function onMessage(message, client) {
   if (command === 'dice') {
     const n = amountOf(args[0], acc.wallet);
     if (n <= 0) return reply(message, 'Erreur', `\`${p}${command} montant\``);
-    if (n > acc.wallet) return reply(message, 'Erreur', `Tu n'as pas assez de coins dans ton portefeuille (**${acc.wallet}**).`);
+    if (n > acc.wallet) return reply(message, 'Erreur', `Tu n'as pas assez de coins dans ton portefeuille (**${nf(acc.wallet)}**).`);
     const a = rand(1, 6), b = rand(1, 6);
     const gain = a > b ? n : a < b ? -n : 0;
     const detail = `Toi : **${a}**\nBot : **${b}**`;
     acc.wallet += gain;
     saveDb();
-    const outcome = gain > 0 ? `Tu gagnes **${gain}** coins.` : gain < 0 ? `Tu perds **${-gain}** coins.` : 'Mise rendue.';
+    const outcome = gain > 0 ? `Tu gagnes **${nf(gain)}** coins.` : gain < 0 ? `Tu perds **${nf(-gain)}** coins.` : 'Mise rendue.';
     return reply(message, 'Dés', `${detail}\n${outcome}`);
   }
   if (command === 'balance') {
     if (badTarget) return reply(message, 'Erreur', 'Utilisateur introuvable.');
     const user = who;
     const a = account(gid, user.id);
-    return reply(message, 'Solde', `${user}\nPortefeuille : **${a.wallet ?? 0}**\nBanque : **${a.bank ?? 0}**`);
+    return reply(message, 'Solde', `${user}\n**Portefeuille :** ${nf(a.wallet)} coins\n**Banque :** ${nf(a.bank)} coins`);
   }
   if (command === 'daily' || command === 'work') {
     const delay = command === 'daily' ? 86400000 : cfg.workMinutes * 60000;
@@ -484,9 +487,9 @@ async function onMessage(message, client) {
       saveDb();
       const next = 7 - (acc.streak % 7);
       const lines = [
-        `Tu gagnes **${base + milestone}** coins.`,
-        `🔥 Série : **${acc.streak} jour${acc.streak > 1 ? 's' : ''}** (record : ${acc.bestStreak})`,
-        milestone ? `🎁 Bonus de série : **+${milestone}** coins !` : `🎁 Bonus de **${cfg.streakEvery7}** coins dans ${next} jour${next > 1 ? 's' : ''}.`,
+        `Tu gagnes **${nf(base + milestone)}** coins.`,
+        `Série : **${acc.streak} jour${acc.streak > 1 ? 's' : ''}** (record : ${acc.bestStreak})`,
+        milestone ? `Bonus de série : **+${nf(milestone)}** coins.` : `Bonus de **${nf(cfg.streakEvery7)}** coins dans ${next} jour${next > 1 ? 's' : ''}.`,
         lost ? `-# Ta série de ${lost} jours s'est arrêtée : il faut revenir dans les 48 h.` : `-# Reviens entre 24 h et 48 h pour garder ta série.`,
       ];
       return reply(message, 'Daily', lines.join('\n'));
@@ -495,43 +498,44 @@ async function onMessage(message, client) {
     acc.wallet += gain;
     acc[command] = Date.now();
     saveDb();
-    return reply(message, 'Work', `Tu gagnes **${gain}** coins.`);
+    return reply(message, 'Work', `Tu gagnes **${nf(gain)}** coins.`);
   }
   if (command === 'pay') {
     const n = amountOf(args[1], acc.wallet);
     if (!target || target.id === me || n <= 0) return reply(message, 'Erreur', `\`${p}pay @membre montant\``);
-    if (n > acc.wallet) return reply(message, 'Erreur', `Tu n'as pas assez de coins dans ton portefeuille (**${acc.wallet}**).`);
+    if (n > acc.wallet) return reply(message, 'Erreur', `Tu n'as pas assez de coins dans ton portefeuille (**${nf(acc.wallet)}**).`);
     acc.wallet -= n;
     account(gid, target.id).wallet += n;
     saveDb();
-    return reply(message, 'Paiement', `Tu as donné **${n}** coins à ${target}.`);
+    return reply(message, 'Paiement', `Tu as donné **${nf(n)}** coins à ${target}.`);
   }
   if (command === 'dep' || command === 'with') {
     const [from, to] = command === 'dep' ? ['wallet', 'bank'] : ['bank', 'wallet'];
     const n = amountOf(args[0], acc[from]);
     if (n <= 0) return reply(message, 'Erreur', `\`${p}${command} montant|all\``);
-    if (n > acc[from]) return reply(message, 'Erreur', command === 'dep' ? `Tu n'as pas assez de coins dans ton portefeuille (**${acc.wallet}**).` : `Tu n'as pas assez de coins en banque (**${acc.bank}**).`);
+    if (n > acc[from]) return reply(message, 'Erreur', command === 'dep' ? `Tu n'as pas assez de coins dans ton portefeuille (**${nf(acc.wallet)}**).` : `Tu n'as pas assez de coins en banque (**${nf(acc.bank)}**).`);
     acc[from] -= n;
     acc[to] += n;
     saveDb();
-    return reply(message, 'Banque', `Portefeuille : **${acc.wallet}**\nBanque : **${acc.bank}**`);
+    return reply(message, 'Banque', `**Portefeuille :** ${nf(acc.wallet)} coins\n**Banque :** ${nf(acc.bank)} coins`);
   }
   if (command === 'coinflip') {
     const n = amountOf(args[0], acc.wallet);
     const choice = args[1]?.toLowerCase();
     if (n <= 0 || !['pile', 'face'].includes(choice)) return reply(message, 'Erreur', `\`${p}coinflip montant pile|face\``);
-    if (n > acc.wallet) return reply(message, 'Erreur', `Tu n'as pas assez de coins dans ton portefeuille (**${acc.wallet}**).`);
+    if (n > acc.wallet) return reply(message, 'Erreur', `Tu n'as pas assez de coins dans ton portefeuille (**${nf(acc.wallet)}**).`);
     const result = Math.random() < 0.5 ? 'pile' : 'face';
     acc.wallet += result === choice ? n : -n;
     saveDb();
-    return reply(message, 'Pile ou face', `Résultat : **${result}**\nTu ${result === choice ? 'gagnes' : 'perds'} **${n}** coins.`);
+    return reply(message, 'Pile ou face', `Résultat : **${result}**\nTu ${result === choice ? 'gagnes' : 'perds'} **${nf(n)}** coins.`);
   }
   if (command === 'leaderboard') {
     const top = Object.entries(db.users)
       .filter(([k, a]) => k.startsWith(`${gid}-`) && a && typeof a === 'object')
       .map(([k, a]) => [k.split('-')[1], (Number(a.wallet) || 0) + (Number(a.bank) || 0)])
-      .sort((a, b) => b[1] - a[1]).slice(0, 10);
-    return reply(message, 'Classement', top.map(([id, t], i) => `**${i + 1}.** <@${id}> - ${t}`).join('\n') || 'Personne pour le moment.');
+      .sort((a, b) => b[1] - a[1]);
+    const place = top.findIndex(([id]) => id === me) + 1;
+    return reply(message, 'Classement', [place && `**Ta place :** ${place} sur ${top.length}`, ...top.slice(0, 10).map(([id, t], i) => `**${i + 1}.** <@${id}> — ${nf(t)} coins`)].filter(Boolean).join('\n') || 'Personne pour le moment.');
   }
 }
 

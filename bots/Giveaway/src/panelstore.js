@@ -10,8 +10,9 @@ function load() {
   try {
     const parsed = JSON.parse(fs.readFileSync(FILE, 'utf8'));
     cache = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-  } catch {
+  } catch (e) {
     cache = {};
+    if (e.code !== 'ENOENT') try { fs.renameSync(FILE, `${FILE}.abime-${Date.now()}`); } catch {}
   }
   return cache;
 }

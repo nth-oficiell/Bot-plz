@@ -32,7 +32,11 @@ const row = (...items) => new ActionRowBuilder().addComponents(...items);
 const rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const stamp = ms => `<t:${Math.ceil(ms / 1000)}:R>`;
 const amountOf = (raw, max) => (raw === 'all' ? max : /^\d+$/.test(raw ?? '') ? Number(raw) : 0);
-const cap = s => s[0].toUpperCase() + s.slice(1);
+// Les noms de shop.json servent de clés dans les comptes : les accents ne sont ajoutés qu’à l’affichage.
+const ACCENTS = { cinema: 'cinéma', hopital: 'hôpital', coffrefort: 'coffre-fort' };
+const cap = s => { const t = Object.hasOwn(ACCENTS, s) ? ACCENTS[s] : s; return t[0].toUpperCase() + t.slice(1); };
+// 2000 -> « 2 000 »
+const nf = n => Number(n || 0).toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ');
 
 // Collecteur sur un message : les erreurs ne font jamais tomber le bot
 function listen(msg, time, onClick, onEnd) {
@@ -46,4 +50,27 @@ function listen(msg, time, onClick, onEnd) {
   return collector;
 }
 
-module.exports = { shop, V2, box, view, send, whisper, button, row, rand, stamp, amountOf, cap, listen, ButtonStyle };
+// Les longues listes : 15 lignes par page, « Page 1 sur 3 » en gris, boutons « Précédent » et « Suivant ».
+function tranche(list, page, per = 15) {
+  const n = Math.max(1, Math.ceil(list.length / per)), p = Math.min(Math.max(0, page), n - 1);
+  return { p, n, list: list.slice(p * per, (p + 1) * per) };
+}
+const numero = ({ p, n }) => (n > 1 ? `\n-# Page ${p + 1} sur ${n}` : '');
+const nav = ({ p, n }) => (n > 1 ? [row(button('prec', 'Précédent', ButtonStyle.Secondary, p <= 0), button('suiv', 'Suivant', ButtonStyle.Secondary, p >= n - 1))] : []);
+async function liste(message, title, lines, empty, head = '') {
+  let page = 0;
+  const render = () => {
+    const t = tranche(lines, page);
+    page = t.p;
+    return view(title, `${head ? `${head}\n\n` : ''}${t.list.join('\n') || empty}${numero(t)}`, nav(t));
+  };
+  const msg = await message.reply(render());
+  if (lines.length <= 15) return;
+  listen(msg, 120000, async i => {
+    if (i.user.id !== message.author.id) return whisper(i, 'Refusé', "Ce menu n'est pas à toi.");
+    page += i.customId === 'suiv' ? 1 : -1;
+    await i.update(render());
+  }, async () => { await msg.edit({ ...render(), components: [box(title, tranche(lines, page).list.join('\n'))] }); });
+}
+
+module.exports = { nf, tranche, numero, nav, liste, shop, V2, box, view, send, whisper, button, row, rand, stamp, amountOf, cap, listen, ButtonStyle };

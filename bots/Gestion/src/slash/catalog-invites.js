@@ -44,7 +44,7 @@ add('invited', 'Affiche la liste des membres invités par un utilisateur', async
 add('inviter', 'Affiche quel utilisateur a invité un membre', async (i) => {
   const user = i.options.getUser('membre') || i.user;
   const entry = invites.data(i.guildId).members[user.id];
-  const who = entry?.inviter ? `📨 <@${entry.inviter}> a invité <@${user.id}>`
+  const who = entry?.inviter ? `<@${entry.inviter}> a invité <@${user.id}>`
     : entry?.vanity ? `<@${user.id}> a rejoint avec le lien personnalisé du serveur`
       : `Aucun inviteur connu pour <@${user.id}>`;
   const present = !!(await i.guild.members.fetch(user.id).catch(() => null));
@@ -62,7 +62,7 @@ add('lockinvite', 'Permet de verrouiller ou déverrouiller les invitations du se
   if (!manage(i)) return deny(i);
   const lock = !i.guild.features.includes('INVITES_DISABLED');
   await i.guild.disableInvites(lock);
-  return say(i, lock ? '🔒 Invitations verrouillées' : '🔓 Invitations déverrouillées',
+  return say(i, lock ? 'Invitations verrouillées' : 'Invitations déverrouillées',
     lock ? 'Les invitations du serveur sont désormais en pause.' : 'Les invitations du serveur sont de nouveau actives.');
 }, undefined, P.ManageGuild);
 

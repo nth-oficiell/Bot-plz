@@ -26,9 +26,6 @@ module.exports = {
   execute(client) {
     invites.start(client);
     sweepMutes(client).catch(() => {});
-    const h = setInterval(() => {
-      if (!client.isReady()) return clearInterval(h);
-      sweepMutes(client).catch(() => {});
-    }, 60 * 1000);
+    setInterval(() => sweepMutes(client).catch(() => {}), 60 * 1000).unref?.();
   }
 };

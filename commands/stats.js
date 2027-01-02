@@ -43,19 +43,19 @@ module.exports = {
       text(
         `**Revenus totaux :** \`${S.fmt(revenue)}\`\n` +
         `**Revenus ce mois :** \`${S.fmt(revenueMonth)}\`\n` +
-        `**Commandes :** ${data.orders.length} au total · ${accepted.length} acceptées · ${pending} en attente · ${refused} refusées`
+        `**Commandes :** ${data.orders.length} au total, ${accepted.length} acceptées, ${pending} en attente, ${refused} refusées`
       ),
       sep(),
       text(
         `**Clients actifs :** ${clients}\n` +
-        `**Bots actifs :** ${active.length} · en ligne : ${running} · suspendus : ${suspended.length}\n` +
+        `**Bots actifs :** ${active.length}, dont ${running} en ligne et ${suspended.length} suspendus\n` +
         `**Bots expirés :** ${expired.length}\n` +
         `**Expirent sous 7 jours :** ${soon.length}\n` +
         `**Codes promo :** ${coupons.length} (${coupons.filter(c => c.active !== false && !(c.expiresAt && c.expiresAt < now) && !(c.maxUses > 0 && (c.uses || 0) >= c.maxUses)).length} actifs)`
       ),
       top.length ? sep() : null,
       top.length ? text(`**Meilleures ventes :**\n${top.map(([p, q]) => `- ${p} : \`x${q}\``).join('\n')}`) : null,
-      data.maintenance?.enabled ? text('> ⚠️ **Maintenance en cours**') : null
+      data.maintenance?.enabled ? text('**Maintenance en cours**') : null
     ].filter(Boolean)));
   }
 };

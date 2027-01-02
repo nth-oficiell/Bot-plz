@@ -1,9 +1,11 @@
-const { ButtonBuilder, ButtonStyle, ActionRowBuilder, SectionBuilder, ThumbnailBuilder, MessageFlags } = require('discord.js');
+const { MessageFlags } = require('discord.js');
 const store = require('./store');
-const { td, sep, V2, ContainerBuilder } = require('./ui');
+const { V2 } = require('./ui');
+const { fiche } = require('./kit');
+const pages = require('./pages');
 
 const KEY = 'invites';
-const PER_PAGE = 10;
+const PER_PAGE = 15;
 const cache = new Map();   // guildId -> Map(code -> { uses, max, inviter })
 const gone = new Map();    // guildId -> invitations supprimées récemment
 const queue = new Map();   // guildId -> file d'attente des arrivées
@@ -95,7 +97,7 @@ async function reward(guild, userId) {
   if (!m) return;
   for (const r of tiers) if (total >= r.n && !m.roles.cache.has(r.role)) {
     await m.roles.add(r.role, `Récompense : ${r.n} invitations`).catch(() => {});
-    m.send(`Bravo, tu as atteint **${r.n} invitations** sur **${guild.name}** : tu reçois un nouveau rôle.`).catch(() => {});
+    m.send(require('./kit').note(`Bravo, tu as atteint **${r.n} invitations** sur **${guild.name}** : tu reçois un nouveau rôle.`)).catch(() => {});
   }
 }
 
@@ -134,18 +136,10 @@ function clear(guildId, userId) {
   store.save();
 }
 
-const line = (s) => `**${s.total}** Invites (\`${s.valid}\` Valides, \`${s.invalid}\` Invalides, \`${s.bonus}\` Bonus, \`${s.rejoin}\` Rejoins)`;
+const line = (s) => `**${s.total}** invitations (valides : ${s.valid}, invalides : ${s.invalid}, bonus : ${s.bonus}, revenus : ${s.rejoin})`;
 
-// Container sans couleur, avec miniature facultative
-function box(title, body, { thumb, rows = [] } = {}) {
-  const c = new ContainerBuilder();
-  const text = [td(`### ${require('./icons')(title)}`), td(body)];
-  if (thumb) c.addSectionComponents(new SectionBuilder().addTextDisplayComponents(...text).setThumbnailAccessory(new ThumbnailBuilder().setURL(thumb)));
-  else c.addTextDisplayComponents(...text);
-  const out = [c];
-  for (const r of rows) out.push(r);
-  return { components: out, flags: V2, allowedMentions: { parse: [] } };
-}
+// Fiche sans couleur, avec la photo à droite s’il y en a une.
+const box = (title, body, { thumb, rows = [] } = {}) => fiche({ title, side: thumb, parts: [body], rows });
 
 // view : 'top' (classement) ou 'invited' (membres invités par target)
 async function list(guild, view, page, authorId, target) {
@@ -156,7 +150,7 @@ async function list(guild, view, page, authorId, target) {
     items = [...ids].map((id) => [id, stats(guild.id, id)])
       .filter(([, s]) => s.total || s.invalid || s.rejoin)
       .sort((a, b) => b[1].total - a[1].total);
-    title = '🏆 Leaderboard des invitations';
+    title = 'Classement des invitations';
     unit = 'membres';
   } else {
     items = Object.entries(d.members).filter(([, m]) => m.inviter === target && !m.cleared);
@@ -164,19 +158,13 @@ async function list(guild, view, page, authorId, target) {
     title = `Invités de ${user?.username || target}`;
     unit = 'invités';
   }
-  const pages = Math.max(1, Math.ceil(items.length / PER_PAGE));
-  const p = Math.min(Math.max(page, 0), pages - 1);
-  const rows = items.slice(p * PER_PAGE, (p + 1) * PER_PAGE).map(([id, v], n) => (view === 'top'
-    ? `${p * PER_PAGE + n + 1} - <@${id}> : ${line(v)}`
-    : `<@${id}> (\`${id}\`) : **${v.left ? 'parti' : 'présent'}**`));
-  const body = `${rows.join('\n') || 'Aucune donnée pour le moment.'}\n-# Page ${p + 1}/${pages} • Total : ${items.length} ${unit}`;
-  const btn = (key, emoji, to, off) => new ButtonBuilder()
-    .setCustomId(`inv:${key}:${view}:${to}:${authorId}:${target || 0}`)
-    .setEmoji(emoji).setStyle(ButtonStyle.Primary).setDisabled(off);
-  const nav = new ActionRowBuilder().addComponents(
-    btn('first', '⏮️', 0, p === 0), btn('prev', '◀️', p - 1, p === 0),
-    btn('next', '▶️', p + 1, p === pages - 1), btn('last', '⏭️', pages - 1, p === pages - 1));
-  return box(title, body, { rows: [nav] });
+  const t = pages.tranche(items, page, PER_PAGE), p = t.p;
+  const rows = t.list.map(([id, v], n) => (view === 'top'
+    ? `**${p * PER_PAGE + n + 1}.** <@${id}> : ${line(v)}`
+    : `<@${id}> : ${v.left ? 'parti' : 'présent'}`));
+  const body = [rows.join('\n') || '*Personne pour l’instant.*', `-# ${items.length} ${unit}`, pages.numero(t)].filter(Boolean).join('\n');
+  const id = (to) => `inv:${to < p ? 'prev' : 'next'}:${view}:${to}:${authorId}:${target || 0}`;
+  return box(title, body, { rows: [pages.nav(id, t)] });
 }
 
 async function onInteraction(i) {

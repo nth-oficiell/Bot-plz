@@ -1,9 +1,10 @@
 const {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, SectionBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder,
   ChannelSelectMenuBuilder, ChannelType, EmbedBuilder,
 } = require('discord.js');
 const store = require('./store');
 const settings = require('./settings');
+const { clean, span } = require('./kit');
 const { td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, parseColor, ContainerBuilder } = require('./ui');
 
 const KEY = 'join';
@@ -99,14 +100,13 @@ function fromEmbed(raw) {
 
 const urlOrVar = (s) => (/^\((user\.avatar|guild\.icon)\)$/i.test((s || '').trim()) ? s.trim() : parseUrl(s));
 
-const clip = (s, n = 180) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+const quote = (text) => `« ${clean(String(text).replace(/\s+/g, ' '), 60)} »`;
 const msgLine = (m) => {
-  if (!m) return 'Aucun message';
-  if (m.type === 'embed') return 'Embed';
-  if (m.type === 'normal' && m.content) return `\`${clip(m.content.replace(/`/g, "'").replace(/\s+/g, ' '))}\``;
-  return 'Aucun message';
+  if (m?.type === 'normal' && m.content) return quote(m.content);
+  if (m?.type === 'embed' && m.embed && hasContent(m.embed)) return `embed ${quote(m.embed.title || m.embed.description || 'sans titre')}`;
+  return '*à écrire*';
 };
-const delLine = (m) => (m?.del ? `\`${m.del}s\`` : 'Désactivé');
+const delLine = (m) => (m?.del ? `après ${span(m.del)}` : 'jamais');
 const normalizeDraft = (raw) => {
   const draft = structuredClone(raw && typeof raw === 'object' ? raw : {});
   draft.msg = { ...MSG(), ...(draft.msg && typeof draft.msg === 'object' ? draft.msg : {}) };
@@ -116,57 +116,30 @@ const normalizeDraft = (raw) => {
 
 function render(sess, guild) {
   const d = sess.draft;
-  const fields = [
-    '**Salon du message de bienvenue**', d.channelId ? `<#${d.channelId}>` : 'Aucun salon',
-    '**Message de bienvenue**', msgLine(d.msg),
-    '**Suppression automatique**', delLine(d.msg),
-    '**Salon du message de bienvenue MP**', 'Message privé',
-    '**Message de bienvenue MP**', msgLine(d.dm),
-    '**Suppression automatique MP**', delLine(d.dm),
-  ].join('\n');
+  const button = (id, label) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(ButtonStyle.Secondary);
+  const row = (...x) => new ActionRowBuilder().addComponents(...x);
+  const c = new ContainerBuilder();
+  const part = (title, lines, on, id) => c.addSeparatorComponents(sep()).addSectionComponents(new SectionBuilder()
+    .addTextDisplayComponents(td([`**${title}**`, ...lines, `**État :** ${on ? 'activé' : 'désactivé'}`].join('\n')))
+    .setButtonAccessory(button(id, on ? 'Désactiver' : 'Activer')));
 
-  const c = new ContainerBuilder()
-    .addTextDisplayComponents(td("## Paramètres d'arrivée"))
-    .addTextDisplayComponents(td(`Pour le message de bienvenue **normal** ou **embed**, vous pouvez utiliser les variables présentes dans la commande \`${prefixOf(guild.id)}variables\`.`))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(fields));
-
-  const menu = new StringSelectMenuBuilder().setCustomId('jst_menu').setPlaceholder('Fais un choix').addOptions(
-    new StringSelectMenuOptionBuilder().setLabel('» Actualiser le sélecteur').setValue('refresh'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le salon du message de bienvenue').setValue('channel'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le message de bienvenue').setValue('msg'),
-    new StringSelectMenuOptionBuilder().setLabel('Suppression du message').setValue('del'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le message de bienvenue en MP').setValue('dm'),
-    new StringSelectMenuOptionBuilder().setLabel('Suppression du message en MP').setValue('dmdel'),
-  );
-
+  c.addTextDisplayComponents(td(`## Arrivées\n-# Variables des messages : commande \`${prefixOf(guild.id)}variables\`.`));
   if (sess.view === 'channel') {
-    c.addActionRowComponents(new ActionRowBuilder().addComponents(
-      new ChannelSelectMenuBuilder().setCustomId('jst_channel').setPlaceholder('Choisis le salon du message de bienvenue')
-        .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setMinValues(1).setMaxValues(1),
-    ));
-    c.addActionRowComponents(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('jst_back').setLabel('Retour').setStyle(ButtonStyle.Secondary),
-    ));
+    c.addSeparatorComponents(sep()).addTextDisplayComponents(td('**Salon du message de bienvenue**'))
+      .addActionRowComponents(row(new ChannelSelectMenuBuilder().setCustomId('jst_channel').setPlaceholder('Choisis le salon du message de bienvenue')
+        .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setMinValues(1).setMaxValues(1)))
+      .addActionRowComponents(row(button('jst_back', 'Retour')));
   } else if (sess.view === 'type') {
-    const typeMenu = new StringSelectMenuBuilder().setCustomId('jst_type')
-      .setPlaceholder(`Type de message (${sess.target === 'dm' ? 'MP' : 'serveur'})`)
-      .addOptions(
-        new StringSelectMenuOptionBuilder().setLabel('Message de type normal').setValue('normal').setDefault(d[sess.target].type === 'normal'),
-        new StringSelectMenuOptionBuilder().setLabel('Message de type embed').setValue('embed').setDefault(d[sess.target].type === 'embed'),
-        new StringSelectMenuOptionBuilder().setLabel('Retour').setValue('back'),
-      );
-    c.addActionRowComponents(new ActionRowBuilder().addComponents(typeMenu));
+    c.addSeparatorComponents(sep()).addTextDisplayComponents(td(`**Message ${sess.target === 'dm' ? 'en privé' : 'dans le serveur'}**\n-# Un message simple, ou un embed avec titre et image.`))
+      .addActionRowComponents(row(button('jst_type_normal', 'Message simple'), button('jst_type_embed', 'Embed'), button('jst_back', 'Retour')));
   } else {
-    c.addActionRowComponents(new ActionRowBuilder().addComponents(menu));
-    c.addActionRowComponents(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('jst_save').setLabel('Sauvegarder').setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setCustomId('jst_tsrv').setLabel(d.enabled ? 'Serveur activé' : 'Serveur désactivé').setStyle(d.enabled ? ButtonStyle.Danger : ButtonStyle.Success),
-      new ButtonBuilder().setCustomId('jst_tdm').setLabel(d.dmEnabled ? 'MP activé' : 'MP désactivé').setStyle(d.dmEnabled ? ButtonStyle.Danger : ButtonStyle.Success),
-    ));
+    part('Dans le serveur', [`**Salon :** ${d.channelId ? `<#${d.channelId}>` : '*à choisir*'}`, `**Message :** ${msgLine(d.msg)}`, `**Supprimé :** ${delLine(d.msg)}`], d.enabled, 'jst_tsrv');
+    part('En message privé', [`**Message :** ${msgLine(d.dm)}`, `**Supprimé :** ${delLine(d.dm)}`], d.dmEnabled, 'jst_tdm');
+    const menu = new StringSelectMenuBuilder().setCustomId('jst_menu').setPlaceholder('Modifier').addOptions(
+      [['channel', 'Salon du serveur'], ['msg', 'Message dans le serveur'], ['del', 'Suppression dans le serveur'], ['dm', 'Message en privé'], ['dmdel', 'Suppression en privé'], ['refresh', 'Actualiser le menu']]
+        .map(([value, label]) => ({ value, label })));
+    c.addSeparatorComponents(sep()).addActionRowComponents(row(menu)).addActionRowComponents(row(button('jst_save', 'Enregistrer')));
   }
-  c.addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# Vérifiez bien de valider vos modifications en cliquant sur les boutons ci-dessous · © Glow Bots'));
   return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
@@ -178,18 +151,18 @@ async function open(message) {
 }
 
 function renderBuilder(bs, member) {
-  const menu = new StringSelectMenuBuilder().setCustomId('jse_menu').setPlaceholder('Fais un choix').addOptions(
-    new StringSelectMenuOptionBuilder().setLabel('» Actualiser le sélecteur').setValue('refresh'),
+  const menu = new StringSelectMenuBuilder().setCustomId('jse_menu').setPlaceholder('Que veux-tu modifier ?').addOptions(
+    new StringSelectMenuOptionBuilder().setLabel('Actualiser le menu').setValue('refresh'),
     new StringSelectMenuOptionBuilder().setLabel('Modifier le titre').setValue('title'),
     new StringSelectMenuOptionBuilder().setLabel('Modifier la description').setValue('description'),
     new StringSelectMenuOptionBuilder().setLabel("Modifier l'auteur").setValue('author'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le footer').setValue('footer'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le thumbnail').setValue('thumbnail'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le timestamp').setValue('timestamp'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier le pied de page').setValue('footer'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier la vignette').setValue('thumbnail'),
+    new StringSelectMenuOptionBuilder().setLabel('Afficher ou cacher la date').setValue('timestamp'),
     new StringSelectMenuOptionBuilder().setLabel("Modifier l'image").setValue('image'),
     new StringSelectMenuOptionBuilder().setLabel('Modifier la couleur').setValue('color'),
-    new StringSelectMenuOptionBuilder().setLabel('Ajouter un field').setValue('addfield'),
-    new StringSelectMenuOptionBuilder().setLabel('Supprimer un field').setValue('rmfield'),
+    new StringSelectMenuOptionBuilder().setLabel('Ajouter un champ').setValue('addfield'),
+    new StringSelectMenuOptionBuilder().setLabel('Supprimer un champ').setValue('rmfield'),
     new StringSelectMenuOptionBuilder().setLabel('Copier un embed existant').setValue('copy'),
   );
   return {
@@ -197,16 +170,16 @@ function renderBuilder(bs, member) {
     components: [
       new ActionRowBuilder().addComponents(menu),
       new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('jse_destroy').setLabel('Détruire').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('jse_destroy').setLabel('Fermer').setStyle(ButtonStyle.Secondary),
         new ButtonBuilder().setCustomId('jse_validate').setLabel('Valider').setStyle(ButtonStyle.Success),
-        new ButtonBuilder().setCustomId('jse_delete').setLabel('Supprimer').setStyle(ButtonStyle.Danger),
+        new ButtonBuilder().setCustomId('jse_delete').setLabel('Retirer le message').setStyle(ButtonStyle.Danger),
       ),
     ],
     allowedMentions: NO_MENTIONS,
   };
 }
 
-const T = 'Joinsettings Builder';
+const T = 'Message de bienvenue';
 function builderModal(kind, d) {
   switch (kind) {
     case 'title': return modal('jse_m_title', T, [
@@ -234,15 +207,15 @@ function builderModal(kind, d) {
       ['Couleur hexadécimale (vide pour défaut)', short('color', false, { max: 7, placeholder: '#5865F2' })],
     ]);
     case 'addfield': return modal('jse_m_addfield', T, [
-      ['Nom du field', short('name', true, { max: 256, placeholder: 'Nom' })],
-      ['Valeur du field', paragraph('value', true, { max: 1024, placeholder: 'Valeur' })],
+      ['Nom du champ', short('name', true, { max: 256, placeholder: 'Nom' })],
+      ['Contenu du champ', paragraph('value', true, { max: 1024, placeholder: 'Valeur' })],
       ['Affichage en ligne', radio('inline', [
-        ['no', 'Non', 'Le field prend toute la largeur'],
-        ['yes', 'Oui', 'Le field est affiché à côté des autres'],
+        ['no', 'Non', 'Le champ prend toute la largeur'],
+        ['yes', 'Oui', 'Le champ est affiché à côté des autres'],
       ])],
     ]);
     case 'rmfield': return modal('jse_m_rmfield', T, [
-      ['Numéro du field à supprimer', short('n', true, { max: 2, placeholder: '1' })],
+      ['Numéro du champ à supprimer', short('n', true, { max: 2, placeholder: '1' })],
     ]);
     case 'copy': return modal('jse_m_copy', T, [
       ['ID du message (même salon)', short('id', true, { max: 25, placeholder: '123456789012345678' })],
@@ -295,20 +268,20 @@ async function builderInteraction(interaction) {
         await interaction.deferUpdate();
         return closeBuilder();
       case 'jse_validate':
-        if (!hasContent(bs.data)) return fail('L\'embed est vide : ajoute au moins un titre, une description ou un field.');
+        if (!hasContent(bs.data)) return fail('L\'embed est vide : ajoute au moins un titre, une description ou un champ.');
         if (!panelSess) return fail('Le panneau a expiré, relance la commande.');
         await interaction.deferUpdate();
         Object.assign(panelSess.draft[bs.target], { type: 'embed', content: '', embed: structuredClone(bs.data) });
         await refreshPanel();
         await closeBuilder();
-        return interaction.followUp(ephemeral('Nouveau message de bienvenue enregistré avec succès. Pense à cliquer sur Sauvegarder.'));
+        return interaction.followUp(ephemeral('Nouveau message de bienvenue enregistré avec succès. Pense à cliquer sur Enregistrer.'));
       case 'jse_delete':
         if (!panelSess) return fail('Le panneau a expiré, relance la commande.');
         await interaction.deferUpdate();
         Object.assign(panelSess.draft[bs.target], { type: null, content: '', embed: null });
         await refreshPanel();
         await closeBuilder();
-        return interaction.followUp(ephemeral('Message de bienvenue supprimé. Pense à cliquer sur Sauvegarder.'));
+        return interaction.followUp(ephemeral('Message de bienvenue supprimé. Pense à cliquer sur Enregistrer.'));
     }
     return;
   }
@@ -356,14 +329,14 @@ async function builderInteraction(interaction) {
       }
       case 'jse_m_addfield':
         err = applyEdit(bs, member, (d) => {
-          if (d.fields.length >= 25) return 'Limite de 25 fields atteinte.';
+          if (d.fields.length >= 25) return '25 champs au plus.';
           d.fields.push({ name: val('name'), value: val('value'), inline: f.getRadioGroup('inline') === 'yes' });
         });
         break;
       case 'jse_m_rmfield': {
         const n = Number(val('n'));
         err = applyEdit(bs, member, (d) => {
-          if (!Number.isInteger(n) || n < 1 || n > d.fields.length) return `Numéro invalide (le nombre de fields actuel est ${d.fields.length}).`;
+          if (!Number.isInteger(n) || n < 1 || n > d.fields.length) return `Numéro invalide (nombre de champs actuel : ${d.fields.length}).`;
           d.fields.splice(n - 1, 1);
         });
         break;
@@ -400,34 +373,9 @@ async function handle(interaction) {
   if (interaction.user.id !== sess.userId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
   const d = sess.draft;
   const refresh = () => interaction.update(render(sess, interaction.guild));
-  const label = () => (sess.target === 'dm' ? 'en MP' : 'du serveur');
 
   if (interaction.isStringSelectMenu()) {
-    if (interaction.customId === 'jst_type') {
-      const v = interaction.values[0];
-      if (v === 'back') { sess.view = 'main'; return refresh(); }
-      if (v === 'normal') {
-        return interaction.showModal(modal('jst_m_text', T, [
-          ['Le message de bienvenue', paragraph('content', true, {
-            max: 2000,
-            placeholder: 'Exemple : Bienvenue (user.mention), Nous sommes maintenant (guild.members) membres sur le serveur',
-            value: d[sess.target].type === 'normal' ? d[sess.target].content : '',
-          })],
-        ]));
-      }
-      if (v === 'embed') {
-        const cur = d[sess.target];
-        const bs = { userId: sess.userId, panelId: interaction.message.id, target: sess.target, data: cur.type === 'embed' && cur.embed ? structuredClone(cur.embed) : { fields: [] } };
-        bs.data.fields ??= [];
-        await interaction.reply(renderBuilder(bs, interaction.member));
-        const m = await interaction.fetchReply();
-        remember(builders, m.id, bs);
-        return;
-      }
-      return;
-    }
     const v = interaction.values[0];
-    if (v === 'refresh') { sess.view = 'main'; return refresh(); }
     if (v === 'channel') { sess.view = 'channel'; return refresh(); }
     if (v === 'msg' || v === 'dm') { sess.target = v; sess.view = 'type'; return refresh(); }
     if (v === 'del' || v === 'dmdel') {
@@ -436,7 +384,9 @@ async function handle(interaction) {
         ['Supprimer le message ?', short('delay', true, { max: 10, placeholder: 'Exemple : 5s/off' })],
       ]));
     }
-    return;
+    // « Actualiser », ou un ancien menu resté affiché : on revient au panneau.
+    sess.view = 'main';
+    return refresh();
   }
 
   if (interaction.isChannelSelectMenu()) {
@@ -450,7 +400,7 @@ async function handle(interaction) {
       case 'jst_back': sess.view = 'main'; return refresh();
       case 'jst_save':
         store.set(interaction.guild.id, KEY, structuredClone(d));
-        return interaction.reply(ephemeral('Paramètres d\'arrivée sauvegardés avec succès.'));
+        return interaction.reply(ephemeral('C’est enregistré.'));
       case 'jst_tsrv':
         if (!d.enabled && (!d.channelId || !d.msg?.type)) return interaction.reply(ephemeral('Configure d\'abord un salon et un message de bienvenue.'));
         d.enabled = !d.enabled;
@@ -487,7 +437,7 @@ async function handle(interaction) {
       Object.assign(d[sess.target], { type: 'normal', content, embed: null });
       sess.view = 'main';
       await refresh();
-      return interaction.followUp(ephemeral('Nouveau message de bienvenue enregistré avec succès. Pense à cliquer sur Sauvegarder.'));
+      return interaction.followUp(ephemeral('Nouveau message de bienvenue enregistré avec succès. Pense à cliquer sur Enregistrer.'));
     }
     if (interaction.customId === 'jst_m_del') {
       const n = parseDelay(interaction.fields.getTextInputValue('delay'));
@@ -531,7 +481,7 @@ async function onJoin(member) {
   const tag = `[joinsettings] ${member.user.username} a rejoint ${member.guild.name} :`;
   const cfg = store.peek(member.guild.id, KEY);
   if (!cfg) return console.log(`${tag} aucun paramètre enregistré (lancez +joinsettings).`);
-  if (!cfg.enabled) console.log(`${tag} serveur désactivé (cliquez sur « Serveur désactivé » dans +joinsettings).`);
+  if (!cfg.enabled) console.log(`${tag} message désactivé (clique sur « Activer » dans +joinsettings).`);
   else if (!cfg.channelId) console.log(`${tag} aucun salon choisi.`);
   else {
     const ch = member.guild.channels.cache.get(cfg.channelId);

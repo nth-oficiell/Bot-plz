@@ -1,11 +1,12 @@
 const {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, SectionBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder,
   ChannelSelectMenuBuilder, ChannelType, EmbedBuilder,
 } = require('discord.js');
 const store = require('./store');
 const botconfig = require('./botconfig');
 const guildvars = require('./guildvars');
 const variables = require('./variables');
+const { clean, span } = require('./kit');
 const { td, sep, V2, ephemeral, short, paragraph, modal, radio, parseUrl, parseColor, ContainerBuilder } = require('./ui');
 
 const KEY = 'join';
@@ -90,14 +91,13 @@ function fromEmbed(raw) {
 
 const urlOrVar = (s) => (/^\((user\.avatar|user\.pic|user\.banner|guild\.icon)\)$/i.test((s || '').trim()) ? s.trim() : parseUrl(s));
 
-const clip = (s, n = 180) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+const quote = (text) => `« ${clean(String(text).replace(/\s+/g, ' '), 60)} »`;
 const msgLine = (m) => {
-  if (!m) return 'Aucun message';
-  if (m.type === 'embed') return 'Embed';
-  if (m.type === 'normal' && m.content) return `\`${clip(m.content.replace(/`/g, "'").replace(/\s+/g, ' '))}\``;
-  return 'Aucun message';
+  if (m?.type === 'normal' && m.content) return quote(m.content);
+  if (m?.type === 'embed' && m.embed && hasContent(m.embed)) return `embed ${quote(m.embed.title || m.embed.description || 'sans titre')}`;
+  return '*à écrire*';
 };
-const delLine = (m) => (m?.del ? `\`${m.del}s\`` : 'Désactivé');
+const delLine = (m) => (m?.del ? `après ${span(m.del)}` : 'jamais');
 const normalizeDraft = (raw) => {
   const draft = structuredClone(raw && typeof raw === 'object' ? raw : {});
   draft.msg = { ...MSG(), ...(draft.msg && typeof draft.msg === 'object' ? draft.msg : {}) };
@@ -107,57 +107,31 @@ const normalizeDraft = (raw) => {
 
 function render(sess, guild) {
   const d = sess.draft;
-  const fields = [
-    '**Salon du message de bienvenue**', d.channelId ? `<#${d.channelId}>` : 'Aucun salon',
-    '**Message de bienvenue**', msgLine(d.msg),
-    '**Suppression automatique**', delLine(d.msg),
-    '**Salon du message de bienvenue MP**', 'Message privé',
-    '**Message de bienvenue MP**', msgLine(d.dm),
-    '**Suppression automatique MP**', delLine(d.dm),
-  ].join('\n');
+  const button = (id, label) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(ButtonStyle.Secondary);
+  const row = (...x) => new ActionRowBuilder().addComponents(...x);
+  const c = new ContainerBuilder();
+  const part = (title, lines, on, id) => c.addSeparatorComponents(sep()).addSectionComponents(new SectionBuilder()
+    .addTextDisplayComponents(td([`**${title}**`, ...lines, `**État :** ${on ? 'activé' : 'désactivé'}`].join('\n')))
+    .setButtonAccessory(button(id, on ? 'Désactiver' : 'Activer')));
 
-  const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## 👤 Paramètres d\'arrivée'))
-    .addTextDisplayComponents(td(`Pour le message de bienvenue **normal** ou **embed**, vous pouvez utiliser les variables présentes dans la commande \`${require('./owner').guildPrefix(guild?.id)}variables\`.`))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(fields))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('-# Vérifiez bien de valider vos modifications en cliquant sur les boutons ci-dessous'));
-
-  const menu = new StringSelectMenuBuilder().setCustomId('jst_menu').setPlaceholder('Fais un choix').addOptions(
-    new StringSelectMenuOptionBuilder().setLabel('» Actualiser le sélecteur').setValue('refresh').setEmoji('🔄'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le salon du message de bienvenue').setValue('channel').setEmoji('🏷️'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le message de bienvenue').setValue('msg').setEmoji('💬'),
-    new StringSelectMenuOptionBuilder().setLabel('Suppression du message').setValue('del').setEmoji('⏰'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le message de bienvenue en MP').setValue('dm').setEmoji('📩'),
-    new StringSelectMenuOptionBuilder().setLabel('Suppression du message en MP').setValue('dmdel').setEmoji('🔕'),
-  );
-
-  const components = [c];
+  c.addTextDisplayComponents(td(`## Arrivées\n-# Variables des messages : commande \`${require('./owner').guildPrefix(guild?.id)}variables\`.`));
   if (sess.view === 'channel') {
-    components.push(new ActionRowBuilder().addComponents(
-      new ChannelSelectMenuBuilder().setCustomId('jst_channel').setPlaceholder('Choisis le salon du message de bienvenue')
-        .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setMinValues(1).setMaxValues(1),
-    ));
-    components.push(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('jst_back').setLabel('Retour').setEmoji('↩️').setStyle(ButtonStyle.Secondary),
-    ));
+    c.addSeparatorComponents(sep()).addTextDisplayComponents(td('**Salon du message de bienvenue**'))
+      .addActionRowComponents(row(new ChannelSelectMenuBuilder().setCustomId('jst_channel').setPlaceholder('Choisis le salon du message de bienvenue')
+        .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setMinValues(1).setMaxValues(1)))
+      .addActionRowComponents(row(button('jst_back', 'Retour')));
+  } else if (sess.view === 'type') {
+    c.addSeparatorComponents(sep()).addTextDisplayComponents(td(`**Message ${sess.target === 'dm' ? 'en privé' : 'dans le serveur'}**\n-# Un message simple, ou un embed avec titre et image.`))
+      .addActionRowComponents(row(button('jst_type_normal', 'Message simple'), button('jst_type_embed', 'Embed'), button('jst_back', 'Retour')));
   } else {
-    components.push(new ActionRowBuilder().addComponents(menu));
-    components.push(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('jst_save').setLabel('Sauvegarder').setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setCustomId('jst_tsrv').setLabel(d.enabled ? 'Serveur activé' : 'Serveur désactivé').setEmoji(d.enabled ? '✅' : '❌').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('jst_tdm').setLabel(d.dmEnabled ? 'MP activé' : 'MP désactivé').setEmoji(d.dmEnabled ? '✅' : '❌').setStyle(ButtonStyle.Secondary),
-    ));
-    if (sess.view === 'type') {
-      components.push(new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('jst_type_normal').setLabel('Message de type normal').setEmoji('💬').setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId('jst_type_embed').setLabel('Message de type embed').setEmoji('📄').setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId('jst_back').setLabel('Retour').setEmoji('↩️').setStyle(ButtonStyle.Secondary),
-      ));
-    }
+    part('Dans le serveur', [`**Salon :** ${d.channelId ? `<#${d.channelId}>` : '*à choisir*'}`, `**Message :** ${msgLine(d.msg)}`, `**Supprimé :** ${delLine(d.msg)}`], d.enabled, 'jst_tsrv');
+    part('En message privé', [`**Message :** ${msgLine(d.dm)}`, `**Supprimé :** ${delLine(d.dm)}`], d.dmEnabled, 'jst_tdm');
+    const menu = new StringSelectMenuBuilder().setCustomId('jst_menu').setPlaceholder('Modifier').addOptions(
+      [['channel', 'Salon du serveur'], ['msg', 'Message dans le serveur'], ['del', 'Suppression dans le serveur'], ['dm', 'Message en privé'], ['dmdel', 'Suppression en privé'], ['refresh', 'Actualiser le menu']]
+        .map(([value, label]) => ({ value, label })));
+    c.addSeparatorComponents(sep()).addActionRowComponents(row(menu)).addActionRowComponents(row(button('jst_save', 'Enregistrer')));
   }
-  return { components, flags: V2, allowedMentions: NO_MENTIONS };
+  return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
 async function open(message) {
@@ -168,35 +142,35 @@ async function open(message) {
 }
 
 function renderBuilder(bs, member) {
-  const menu = new StringSelectMenuBuilder().setCustomId('jse_menu').setPlaceholder('Fais un choix').addOptions(
-    new StringSelectMenuOptionBuilder().setLabel('» Actualiser le sélecteur').setValue('refresh').setEmoji('🔄'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le titre').setValue('title').setEmoji('✏️'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier la description').setValue('description').setEmoji('💬'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier l\'auteur').setValue('author').setEmoji('🕵️'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le footer').setValue('footer').setEmoji('🔻'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le thumbnail').setValue('thumbnail').setEmoji('⬜'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier le timestamp').setValue('timestamp').setEmoji('🕒'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier l\'image').setValue('image').setEmoji('🖼️'),
-    new StringSelectMenuOptionBuilder().setLabel('Modifier la couleur').setValue('color').setEmoji('🎨'),
-    new StringSelectMenuOptionBuilder().setLabel('Ajouter un field').setValue('addfield').setEmoji('➕'),
-    new StringSelectMenuOptionBuilder().setLabel('Supprimer un field').setValue('rmfield').setEmoji('➖'),
-    new StringSelectMenuOptionBuilder().setLabel('Copier un embed existant').setValue('copy').setEmoji('📥'),
+  const menu = new StringSelectMenuBuilder().setCustomId('jse_menu').setPlaceholder('Que veux-tu modifier ?').addOptions(
+    new StringSelectMenuOptionBuilder().setLabel('Actualiser le menu').setValue('refresh'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier le titre').setValue('title'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier la description').setValue('description'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier l\'auteur').setValue('author'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier le pied de page').setValue('footer'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier la vignette').setValue('thumbnail'),
+    new StringSelectMenuOptionBuilder().setLabel('Afficher ou cacher la date').setValue('timestamp'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier l\'image').setValue('image'),
+    new StringSelectMenuOptionBuilder().setLabel('Modifier la couleur').setValue('color'),
+    new StringSelectMenuOptionBuilder().setLabel('Ajouter un champ').setValue('addfield'),
+    new StringSelectMenuOptionBuilder().setLabel('Supprimer un champ').setValue('rmfield'),
+    new StringSelectMenuOptionBuilder().setLabel('Copier un embed existant').setValue('copy'),
   );
   return {
     embeds: [toEmbed(bs.data, member, true)],
     components: [
       new ActionRowBuilder().addComponents(menu),
       new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('jse_destroy').setLabel('Détruire').setEmoji('🗑️').setStyle(ButtonStyle.Primary),
-        new ButtonBuilder().setCustomId('jse_validate').setLabel('Valider').setEmoji('✅').setStyle(ButtonStyle.Primary),
-        new ButtonBuilder().setCustomId('jse_delete').setLabel('Supprimer').setEmoji('❌').setStyle(ButtonStyle.Primary),
+        new ButtonBuilder().setCustomId('jse_destroy').setLabel('Fermer').setStyle(ButtonStyle.Primary),
+        new ButtonBuilder().setCustomId('jse_validate').setLabel('Valider').setStyle(ButtonStyle.Primary),
+        new ButtonBuilder().setCustomId('jse_delete').setLabel('Retirer le message').setStyle(ButtonStyle.Primary),
       ),
     ],
     allowedMentions: NO_MENTIONS,
   };
 }
 
-const T = 'Joinsettings Builder';
+const T = 'Message de bienvenue';
 function builderModal(kind, d) {
   switch (kind) {
     case 'title': return modal('jse_m_title', T, [
@@ -224,15 +198,15 @@ function builderModal(kind, d) {
       ['Couleur hexadécimale (vide pour défaut)', short('color', false, { max: 7, placeholder: '#5865F2' })],
     ]);
     case 'addfield': return modal('jse_m_addfield', T, [
-      ['Nom du field', short('name', true, { max: 256, placeholder: 'Nom' })],
-      ['Valeur du field', paragraph('value', true, { max: 1024, placeholder: 'Valeur' })],
+      ['Nom du champ', short('name', true, { max: 256, placeholder: 'Nom' })],
+      ['Contenu du champ', paragraph('value', true, { max: 1024, placeholder: 'Valeur' })],
       ['Affichage en ligne', radio('inline', [
-        ['no', 'Non', 'Le field prend toute la largeur'],
-        ['yes', 'Oui', 'Le field est affiché à côté des autres'],
+        ['no', 'Non', 'Le champ prend toute la largeur'],
+        ['yes', 'Oui', 'Le champ est affiché à côté des autres'],
       ])],
     ]);
     case 'rmfield': return modal('jse_m_rmfield', T, [
-      ['Numéro du field à supprimer', short('n', true, { max: 2, placeholder: '1' })],
+      ['Numéro du champ à supprimer', short('n', true, { max: 2, placeholder: '1' })],
     ]);
     case 'copy': return modal('jse_m_copy', T, [
       ['ID du message (même salon)', short('id', true, { max: 25, placeholder: '123456789012345678' })],
@@ -285,20 +259,20 @@ async function builderInteraction(interaction) {
         await interaction.deferUpdate();
         return closeBuilder();
       case 'jse_validate':
-        if (!hasContent(bs.data)) return fail('L\'embed est vide : ajoute au moins un titre, une description ou un field.');
+        if (!hasContent(bs.data)) return fail('L\'embed est vide : ajoute au moins un titre, une description ou un champ.');
         if (!panelSess) return fail('Le panneau a expiré, relance la commande.');
         await interaction.deferUpdate();
         Object.assign(panelSess.draft[bs.target], { type: 'embed', content: '', embed: structuredClone(bs.data) });
         await refreshPanel();
         await closeBuilder();
-        return interaction.followUp(ephemeral('Nouveau message de bienvenue enregistré avec succès. Pense à cliquer sur Sauvegarder.'));
+        return interaction.followUp(ephemeral('Nouveau message de bienvenue enregistré avec succès. Pense à cliquer sur Enregistrer.'));
       case 'jse_delete':
         if (!panelSess) return fail('Le panneau a expiré, relance la commande.');
         await interaction.deferUpdate();
         Object.assign(panelSess.draft[bs.target], { type: null, content: '', embed: null });
         await refreshPanel();
         await closeBuilder();
-        return interaction.followUp(ephemeral('Message de bienvenue supprimé. Pense à cliquer sur Sauvegarder.'));
+        return interaction.followUp(ephemeral('Message de bienvenue supprimé. Pense à cliquer sur Enregistrer.'));
     }
     return;
   }
@@ -346,14 +320,14 @@ async function builderInteraction(interaction) {
       }
       case 'jse_m_addfield':
         err = applyEdit(bs, member, (d) => {
-          if (d.fields.length >= 25) return 'Limite de 25 fields atteinte.';
+          if (d.fields.length >= 25) return '25 champs au plus.';
           d.fields.push({ name: val('name'), value: val('value'), inline: f.getRadioGroup('inline') === 'yes' });
         });
         break;
       case 'jse_m_rmfield': {
         const n = Number(val('n'));
         err = applyEdit(bs, member, (d) => {
-          if (!Number.isInteger(n) || n < 1 || n > d.fields.length) return `Numéro invalide (le nombre de fields actuel est ${d.fields.length}).`;
+          if (!Number.isInteger(n) || n < 1 || n > d.fields.length) return `Numéro invalide (nombre de champs actuel : ${d.fields.length}).`;
           d.fields.splice(n - 1, 1);
         });
         break;
@@ -417,9 +391,9 @@ async function handle(interaction) {
       case 'jst_back': sess.view = 'main'; return refresh();
       case 'jst_save':
         store.set(interaction.guild.id, KEY, structuredClone(d));
-        if (!d.enabled && d.channelId && d.msg?.type) return interaction.reply(ephemeral('Paramètres sauvegardés, mais le serveur est désactivé : clique sur « Serveur désactivé » pour activer le message de bienvenue.'));
-        if (!d.dmEnabled && d.dm?.type) return interaction.reply(ephemeral('Paramètres sauvegardés, mais l\'envoi en MP est désactivé : clique sur « MP désactivé » pour l\'activer.'));
-        return interaction.reply(ephemeral('Paramètres d\'arrivée sauvegardés avec succès.'));
+        if (!d.enabled && d.channelId && d.msg?.type) return interaction.reply(ephemeral('Enregistré. Le message dans le serveur est désactivé : clique sur « Activer » à côté de lui.'));
+        if (!d.dmEnabled && d.dm?.type) return interaction.reply(ephemeral('Enregistré. Le message privé est désactivé : clique sur « Activer » à côté de lui.'));
+        return interaction.reply(ephemeral('C’est enregistré.'));
       case 'jst_tsrv':
         if (!d.enabled && (!d.channelId || !d.msg?.type)) return interaction.reply(ephemeral('Configure d\'abord un salon et un message de bienvenue.'));
         d.enabled = !d.enabled;
@@ -456,7 +430,7 @@ async function handle(interaction) {
       Object.assign(d[sess.target], { type: 'normal', content, embed: null });
       sess.view = 'main';
       await refresh();
-      return interaction.followUp(ephemeral('Nouveau message de bienvenue enregistré avec succès. Pense à cliquer sur Sauvegarder.'));
+      return interaction.followUp(ephemeral('Nouveau message de bienvenue enregistré avec succès. Pense à cliquer sur Enregistrer.'));
     }
     if (interaction.customId === 'jst_m_del') {
       const n = parseDelay(interaction.fields.getTextInputValue('delay'));
@@ -504,7 +478,7 @@ async function onJoin(member) {
   const tag = `[joinsettings] ${member.user.username} a rejoint ${member.guild.name} :`;
   const cfg = store.peek(member.guild.id, KEY);
   if (!cfg) return console.log(`${tag} aucun paramètre enregistré (lancez +joinsettings).`);
-  if (!cfg.enabled) console.log(`${tag} serveur désactivé (cliquez sur « Serveur désactivé » dans +joinsettings).`);
+  if (!cfg.enabled) console.log(`${tag} message désactivé (clique sur « Activer » dans +joinsettings).`);
   else if (!cfg.channelId) console.log(`${tag} aucun salon choisi.`);
   else {
     const ch = member.guild.channels.cache.get(cfg.channelId) || await member.guild.channels.fetch(cfg.channelId).catch(() => null);

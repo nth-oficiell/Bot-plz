@@ -11,6 +11,8 @@ const handlers = {
   ...require('../handlers/catalogue'),
   // Bouton « Mettre à jour » sous une annonce du salon GitHub.
   gh_sync: i => require('../utils/sync').reply(i, 'Bouton Mettre à jour'),
+  // Pages de /manager liste.
+  mgr_list: (i, page) => require('../commands/manager').mgr_list(i, page),
   // Formulaire de /maj.
   maj_form: (i, mode) => require('../utils/maj').submit(i, mode)
 };
@@ -58,7 +60,7 @@ module.exports = {
         if (i.isMessageComponent() && OWNER_ONLY.test(key)) {
           const owner = i.message?.interactionMetadata?.user?.id ?? i.message?.interaction?.user?.id;
           if (owner && owner !== i.user.id) {
-            return i.reply(v2eph([text("Ce panneau appartient à un autre membre. Utilisez `/buybot` ou `/mybots` pour ouvrir le vôtre.")]));
+            return i.reply(v2eph([text("Ce panneau appartient à un autre membre. Utilise `/buybot` ou `/mybots` pour ouvrir le tien.")]));
           }
         }
         const h = handlers[key];

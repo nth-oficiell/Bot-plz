@@ -1,6 +1,4 @@
-const {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, MessageFlags,
-} = require('discord.js');
+const { MessageFlags } = require('discord.js');
 const store = require('./store');
 const botconfig = require('./botconfig');
 const owners = require('./owners');
@@ -8,11 +6,12 @@ const buyers = require('./buyers');
 const permctx = require('./permctx');
 const globalcfg = require('./globalcfg');
 const { card, td, sep, V2, ContainerBuilder, ephemeral } = require('./ui');
+const { fiche, menu } = require('./kit');
+const listes = require('./pages');
 
 const KEY = 'perms';
 const CONFIGS_KEY = 'permconfigs';
 const NO_MENTIONS = { parse: [] };
-const PAGE_SIZE = 12;
 const MAX_LEVEL = 11;
 const GESTION_LEVEL = 12; // +setperm gestion @role : accès à tous les niveaux 1-11 et aux commandes « Gestion »
 const ADMIN_LEVEL = 13; // +setperm admin @role : accès à tout, y compris les commandes « Perm Admin »
@@ -206,15 +205,15 @@ const container = (parts, rows = []) => {
 
 function renderPerm(guild, prefix = '+') {
   const st = state(guild.id);
-  const blocks = ['## Liste des rôles par permissions', `Mode des permissions : **${modeOf(guild.id) === 'setup' ? 'permissions setup' : 'permissions Discord'}** · \`${prefix}permmode\``];
-  const lines = [];
-  const row = (label, ids) => `**${label}**\n${ids.length ? ids.map((id) => mentionId(guild, id)).join(' ') : 'Aucun'}`;
-  for (let n = 1; n <= MAX_LEVEL; n++) lines.push(row(`Permission ${n}`, st.grants[n] || []));
-  lines.push(row('Gestions', st.grants[GESTION_LEVEL] || []));
-  lines.push(row('Perm Admin', st.grants[ADMIN_LEVEL] || []));
-  blocks.push(lines.join('\n\n'));
-  blocks.push(`-# Voir ${prefix}helpall pour voir les commandes auxquelles chaque permission donne accès`);
-  return container(blocks);
+  const row = (label, ids = []) => `**${label} :** ${ids.length ? ids.map((id) => mentionId(guild, id)).join(' ') : '*aucun*'}`;
+  return fiche({
+    title: 'Permissions', sub: 'Les rôles de chaque permission',
+    parts: [
+      `**Mode :** ${modeOf(guild.id) === 'setup' ? 'permissions setup' : 'permissions Discord'}\n-# \`${prefix}permmode\` pour changer`,
+      [...Array.from({ length: MAX_LEVEL }, (_, k) => row(`Permission ${k + 1}`, st.grants[k + 1])), row('Gestions', st.grants[GESTION_LEVEL]), row('Perm Admin', st.grants[ADMIN_LEVEL])].join('\n'),
+      `-# \`${prefix}helpall\` montre les commandes de chaque permission`,
+    ],
+  });
 }
 
 function effectiveLevel(st, cmd) {
@@ -266,34 +265,26 @@ function renderHelpAll(guild, userId, level = '0', page = 0, prefix = '+', skipP
   // Les commandes des autres bots ouvertes à cette perm viennent à la suite.
   const others = level === 'd' || level === 'none' ? [] : (globalThis.__glowPermBots?.lines(guild.client, guild.id, Number(level)) || []).map((text) => ({ text }));
   const all = [...commandNames().filter((c) => effectiveLevel(st, c) === level), ...others];
-  const pages = Math.max(1, Math.ceil(all.length / PAGE_SIZE));
-  const p = Math.min(Math.max(0, page), pages - 1);
-  const slice = all.slice(p * PAGE_SIZE, (p + 1) * PAGE_SIZE);
+  const t = listes.tranche(all, page);
   const label = level === '0' ? 'Public' : level === 'd' ? 'Permissions Discord' : level === String(GESTION_LEVEL) ? 'Gestions' : level === String(ADMIN_LEVEL) ? 'Perm Admin' : `Perm ${level}`;
-  const body = slice.length ? slice.map((c) => {
+  const body = t.list.length ? t.list.map((c) => {
     if (c.text) return c.text;
-    const extra = (st.specific[c] || []).length ? ` (+${st.specific[c].length} accès spécifique${st.specific[c].length > 1 ? 's' : ''})` : '';
-    return `${prefix}${c}${extra}`;
-  }).join('\n') : 'Aucune commande';
+    const plus = (st.specific[c] || []).length;
+    return `\`${prefix}${c}\`${plus ? ` (${plus} accès à part)` : ''}`;
+  }).join('\n') : '*aucune commande*';
 
-  const select = new StringSelectMenuBuilder().setCustomId(`pm_sel:${userId}`).setPlaceholder('Fais un choix').addOptions(
-    { label: 'Public', value: '0' },
-    ...Array.from({ length: MAX_LEVEL }, (_, k) => k + 1).map((n) => ({ label: `Perm ${n}`, value: String(n) })),
-    { label: 'Gestions', value: String(GESTION_LEVEL), description: 'Rôles gestion : accès aux commandes Gestions' },
-    { label: 'Perm Admin', value: String(ADMIN_LEVEL), description: 'Rôles admin : accès à toutes les commandes' },
-    { label: 'Permissions Discord', value: 'd', description: 'Commandes sans niveau, réservées par les permissions Discord' },
-  );
-  const nav = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`pm_prev:${userId}:${level}:${p}`).setLabel('◀').setStyle(ButtonStyle.Secondary).setDisabled(p === 0),
-    new ButtonBuilder().setCustomId(`pm_page:${userId}`).setLabel(`${p + 1}/${pages}`).setStyle(ButtonStyle.Secondary).setDisabled(true),
-    new ButtonBuilder().setCustomId(`pm_next:${userId}:${level}:${p}`).setLabel('▶').setStyle(ButtonStyle.Secondary).setDisabled(p >= pages - 1),
-  );
-  return container([
-    '## 📋 Liste des commandes par permissions',
-    '*Les paramètres peuvent être des mentions, ou des IDs*\n*Si ce ne sont pas des mentions ils doivent être séparés par `,`*',
-    '---',
-    `__**${label}**__\n${body}`,
-  ], [new ActionRowBuilder().addComponents(select), nav]);
+  const choix = [
+    ['0', 'Public'],
+    ...Array.from({ length: MAX_LEVEL }, (_, k) => [String(k + 1), `Perm ${k + 1}`]),
+    [String(GESTION_LEVEL), 'Gestions', 'Les rôles gestion et leurs commandes'],
+    [String(ADMIN_LEVEL), 'Perm Admin', 'Les rôles admin : toutes les commandes'],
+    ['d', 'Permissions Discord', 'Commandes réservées par les permissions Discord'],
+  ];
+  return fiche({
+    title: 'Commandes par permission',
+    parts: [[`**${label}**`, level === '0' && !st.public.enabled ? `-# Désactivées pour les membres : \`${prefix}public on\` les active` : '', body, listes.numero(t)].filter(Boolean).join('\n'), '-# Dans une commande, donne une mention ou un identifiant. Plusieurs identifiants se séparent par `,`.'],
+    rows: [menu(`pm_sel:${userId}`, 'Quelle permission voir', choix, level), listes.nav((n) => `pm_${n < t.p ? 'prev' : 'next'}:${userId}:${level}:${t.p}`, t)],
+  });
 }
 
 // Panneau des autres bots (+permbots) : les écrans viennent du manager, la présentation est celle de ce bot.

@@ -15,18 +15,22 @@ async function settings(guild) {
   const c = conf(guild.id), away = Object.entries(c.list).sort((a, b) => a[1].at - b[1].at);
   const roles = c.staff.filter(id => guild.roles.cache.has(id));
   const name = id => guild.members.cache.get(id)?.displayName || `Membre ${id}`;
+  const salon = `**Salon des absences :** ${c.channel ? `<#${c.channel}>` : '*à choisir*'}`;
+  const role = `**Rôle pendant l’absence :** ${c.role ? `<@&${c.role}>` : '*aucun*'}`;
+  const who = `**Qui peut l’utiliser :** ${roles.length ? roles.map(id => `<@&${id}>`).join(', ') : 'toute personne qui voit le panneau'}`;
+  const list = away.length ? `**Absents en ce moment (${away.length}) :**\n${away.slice(0, 10).map(([id, a]) => `<@${id}> : retour prévu ${a.end}`).join('\n')}${away.length > 10 ? `\net ${away.length - 10} autres` : ''}` : '**Absents en ce moment :** personne';
   return {
-    lines: [
-      `**Salon des absences :** ${c.channel ? `<#${c.channel}>` : 'aucun, choisis-en un'}\n**Rôle pendant l’absence :** ${c.role ? `<@&${c.role}>` : 'aucun'}\n**Qui peut l’utiliser :** ${roles.length ? roles.map(id => `<@&${id}>`).join(', ') : 'toute personne qui voit le panneau'}`,
-      away.length ? `**Absents en ce moment (${away.length}) :**\n${away.slice(0, 20).map(([id, a]) => `<@${id}> : retour prévu ${a.end}`).join('\n')}${away.length > 20 ? `\net ${away.length - 20} autres` : ''}` : '**Absents en ce moment :** personne',
-    ],
-    rows: [
-      new ChannelSelectMenuBuilder().setCustomId('abs_chan').setPlaceholder('Salon où s’affichent les absences').setChannelTypes(ChannelType.GuildText).setMinValues(1).setMaxValues(1),
-      new RoleSelectMenuBuilder().setCustomId('abs_staff').setPlaceholder('Rôles qui peuvent déclarer une absence').setMinValues(0).setMaxValues(10).setDefaultRoles(...roles),
-      new RoleSelectMenuBuilder().setCustomId('abs_role').setPlaceholder('Rôle donné pendant l’absence (facultatif)').setMinValues(0).setMaxValues(1),
-      ...(away.length ? [new StringSelectMenuBuilder().setCustomId('abs_end').setPlaceholder('Terminer l’absence de quelqu’un')
-        .addOptions(away.slice(0, 25).map(([id, a]) => ({ label: name(id).slice(0, 100), value: id, description: `Retour prévu : ${a.end}`.slice(0, 100) })))] : []),
-    ],
+    lines: [salon, role, who, `**Absents en ce moment :** ${away.length || 'personne'}`],
+    parts: [['reglages', 'Réglages', 'Salon, rôles, absences en cours', [
+      { text: salon, rows: [P.row(new ChannelSelectMenuBuilder().setCustomId('abs_chan').setPlaceholder('Choisis où s’affichent les absences').setChannelTypes(ChannelType.GuildText).setMinValues(1).setMaxValues(1))] },
+      { text: who, rows: [P.row(new RoleSelectMenuBuilder().setCustomId('abs_staff').setPlaceholder('Choisis les rôles qui peuvent s’absenter').setMinValues(0).setMaxValues(10).setDefaultRoles(...roles))] },
+      { text: role, rows: [P.row(new RoleSelectMenuBuilder().setCustomId('abs_role').setPlaceholder('Choisis un rôle (facultatif)').setMinValues(0).setMaxValues(1))] },
+      {
+        text: list,
+        rows: away.length ? [P.row(new StringSelectMenuBuilder().setCustomId('abs_end').setPlaceholder('Terminer l’absence de quelqu’un')
+          .addOptions(away.slice(0, 25).map(([id, a]) => ({ label: name(id).slice(0, 100), value: id, description: `Retour prévu : ${a.end}`.slice(0, 100) }))))] : [],
+      },
+    ]]],
   };
 }
 const command = i => P.open(i, 'absences');

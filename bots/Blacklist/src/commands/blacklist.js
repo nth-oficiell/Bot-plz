@@ -11,7 +11,7 @@ function buildList(client, page, disabled = false) {
     page = Math.min(Math.max(page, 1), pages);
     const body = ids.length
         ? ids.map((r, i) => `**${i + 1}.** <@${r}>\n-# └ ${String(client.db[r].reason).slice(0, 200)}${client.db[r].until ? ` · jusqu'au ${temps.at(client.db[r].until)}` : ''}`).slice((page - 1) * PER_PAGE, page * PER_PAGE).join('\n')
-        : 'Aucun utilisateur blacklist.';
+        : '*Personne n’est blacklist.*';
     const rows = ids.length > PER_PAGE ? [new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId('back').setLabel('Précédent').setStyle(ButtonStyle.Secondary).setDisabled(disabled || page <= 1),
         new ButtonBuilder().setCustomId('page').setLabel(`${page}/${pages}`).setStyle(ButtonStyle.Secondary).setDisabled(true),
@@ -25,7 +25,7 @@ async function showList(client, userId, send) {
     const msg = await send(buildList(client, page).payload);
     const collector = msg.createMessageComponentCollector({ time: 1000 * 60 * 10 });
     collector.on('collect', async i => {
-        if (i.user.id !== userId) return i.reply(error('Vous ne pouvez pas utiliser ce bouton.', { ephemeral: true })).catch(() => {});
+        if (i.user.id !== userId) return i.reply(error('Ce bouton n’est pas à toi : lance la commande toi-même.', { ephemeral: true })).catch(() => {});
         const r = buildList(client, page + (i.customId === 'next' ? 1 : -1));
         page = r.page;
         await i.update(r.payload).catch(() => {});
@@ -34,6 +34,7 @@ async function showList(client, userId, send) {
 }
 
 async function doBlacklist(client, user, reason, authorId, ms = null) {
+    reason = reason.slice(0, 500); // au-delà de 512, Discord refuse le ban sur tous les serveurs
     let banned = 0, notban = 0;
     for (const guild of client.guilds.cache.values()) {
         try { await guild.bans.create(user, { reason }); banned++; } catch { notban++; }
@@ -66,7 +67,7 @@ module.exports = {
         const user = await findUser(client, message, args);
         if (!user) return message.channel.send(error(`Aucun utilisateur de trouvé pour \`${args[0]}\``));
         if (client.db[user.id]) return message.channel.send(error(`\`${user.displayName}\` est déjà blacklist`));
-        if (client.config.owners.includes(user.id)) return message.channel.send(error('Vous ne pouvez pas blacklist un owner'));
+        if (client.config.owners.includes(user.id)) return message.channel.send(error('Tu ne peux pas blacklister un owner.'));
 
         const ms = temps.parse(args[1]);
         const reason = args.slice(ms ? 2 : 1).join(' ') || 'Aucune raison fournie';
@@ -80,7 +81,7 @@ module.exports = {
             return showList(client, interaction.user.id, async p => { await interaction.reply(p); return interaction.fetchReply(); });
         }
         if (client.db[user.id]) return interaction.reply(error(`\`${user.displayName}\` est déjà blacklist`, { ephemeral: true }));
-        if (client.config.owners.includes(user.id)) return interaction.reply(error('Vous ne pouvez pas blacklist un owner', { ephemeral: true }));
+        if (client.config.owners.includes(user.id)) return interaction.reply(error('Tu ne peux pas blacklister un owner.', { ephemeral: true }));
 
         const length = interaction.options.getString('duree');
         const ms = temps.parse(length);
@@ -94,7 +95,7 @@ module.exports = {
             .setName(this.name)
             .setDescription(this.description)
             .addUserOption(o => o.setName('user').setDescription("L'utilisateur à blacklist").setRequired(false))
-            .addStringOption(o => o.setName('raison').setDescription('La raison du blacklist').setRequired(false))
+            .addStringOption(o => o.setName('raison').setDescription('La raison du blacklist').setMaxLength(500).setRequired(false))
             .addStringOption(o => o.setName('duree').setDescription('12h, 30j, 2sem, 1mois (vide = pour toujours)').setRequired(false));
     }
 }

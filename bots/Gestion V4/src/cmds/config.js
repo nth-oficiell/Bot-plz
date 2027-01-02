@@ -108,7 +108,7 @@ module.exports = [
     execute: ctx => {
       if (!canManage(ctx)) return deny(ctx);
       store.set(ctx.guild.id, 'modroles', { roles: [] });
-      return ctx.ok('Rôles modérateurs vidés', 'Seuls les membres avec les permissions Discord pourront modérer.');
+      return ctx.ok('Rôles modérateurs vidés', 'Plus aucun rôle modérateur : seuls les membres qui ont les permissions Discord peuvent modérer.');
     }
   },
   {

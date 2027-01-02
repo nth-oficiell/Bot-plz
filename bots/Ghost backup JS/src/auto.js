@@ -25,11 +25,11 @@ async function backupNow(client, sub, guild) {
     const old = mine(sub.ownerId, guild.id);
     const others = store.list(sub.ownerId).length - old.length;
     const room = Math.max(0, Math.min(c.keep, store.MAX_BACKUPS - others) - 1);
-    if (others >= store.MAX_BACKUPS) throw new Error(`limite de ${store.MAX_BACKUPS} sauvegardes atteinte, supprimes-en une avec /backup`);
+    if (others >= store.MAX_BACKUPS) throw new Error(`limite de ${store.MAX_BACKUPS} sauvegardes atteinte, supprime-en une avec /backup`);
     for (const b of old.slice(room)) store.remove(sub.ownerId, b.id);
     const day = new Date().toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' });
     const rec = store.create(sub.ownerId, { name: `${c.name || `Auto ${guild.name.slice(0, 35)}`} ${day}`, createdBy: sub.ownerId, data: res.data, guildName: guild.name, auto: guild.id });
-    await tell(guild, c.log, 'Sauvegarde faite', `**${rec.name}** (n°${rec.id})\nRestauration : \`/backup restaurer id:${rec.id}\``);
+    await tell(guild, c.log, 'Sauvegarde faite', `**${rec.name}** (n°${rec.id})\nRestauration : \`/backup restaurer id:${rec.id} confirmer:true\``);
     return rec;
   } finally { busy.delete(guild.id); }
 }

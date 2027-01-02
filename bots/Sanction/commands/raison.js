@@ -51,6 +51,11 @@ module.exports = {
 
     const before = item.reason || 'Aucune raison';
     item.reason = reason;
+    // Un avertissement est écrit dans les deux listes : l’autre copie suit.
+    const twin = key === 'sanctions'
+      ? item.avertId !== undefined && (db.avertissements?.[target.id] || []).find(a => String(a.id) === String(item.avertId))
+      : item.id !== undefined && (db.sanctions?.[target.id] || []).find(s => String(s.avertId) === String(item.id));
+    if (twin) twin.reason = reason;
     // Le mute en cours garde sa propre copie de la raison.
     if (key === 'sanctions' && number === list.length && db.mutes?.[target.id]?.reason === before) db.mutes[target.id].reason = reason;
     saveDb(db);

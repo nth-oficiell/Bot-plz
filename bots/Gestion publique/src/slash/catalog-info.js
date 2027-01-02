@@ -2,6 +2,25 @@ const { version, ChannelType } = require('discord.js');
 const {
   P, COLORS, botconfig, respond, ok, fail, note, fmtDuration, parseHex, payload, hasModAccess
 } = require('../slash-core');
+const { fiche, quiet, clean } = require('../kit');
+const pages = require('../pages');
+
+const show = (i, p) => i.reply(quiet(fiche(p)));
+// Une date, avec son ancienneté en gris dessous.
+const date = (label, ms) => `**${label} :** <t:${Math.floor(ms / 1000)}:D>\n-# <t:${Math.floor(ms / 1000)}:R>`;
+const oui = v => (v ? 'Oui' : 'Non');
+const photo = url => url?.({ size: 256 }) || undefined;
+const partie = (nom, lignes) => `**${nom}**\n${lignes.filter(Boolean).join('\n')}`;
+
+function rolesPage(guild, uid, page = 0) {
+  const all = [...guild.roles.cache.values()].filter(r => r.id !== guild.id).sort((a, b) => b.position - a.position);
+  const t = pages.tranche(all, page);
+  return fiche({
+    title: 'Rôles', sub: `${all.length} sur ce serveur`,
+    parts: [[t.list.map(r => `<@&${r.id}> \`${r.id}\``).join('\n') || '*aucun*', pages.numero(t)].filter(Boolean).join('\n')],
+    rows: [pages.nav(p => `rolelist:${uid}:${p}`, t)],
+  });
+}
 
 const CATEGORIES = [
   { name: 'Informations', value: 'info' },
@@ -183,19 +202,15 @@ defs.botinfo = {
   description: 'Afficher les informations du bot',
   category: 'info',
   execute: i => {
-    const cfg = botconfig.get();
-    const prefixCount = prefixTotal();
-    return note(i, 'Informations du bot', [
-      `**Nom :** ${i.client.user.tag}`,
-      `**ID :** \`${i.client.user.id}\``,
-      `**Serveurs :** ${i.client.guilds.cache.size}`,
-      `**Commandes préfixe :** ${prefixCount}`,
-      `**Commandes slash :** \`/mybot\``,
-      `**Préfixe :** \`${cfg.prefix || '+'}\``,
-      `**Uptime :** ${fmtDuration(i.client.uptime)}`,
-      `**Latence :** \`${i.client.ws.ping} ms\``,
-      `**discord.js :** \`v${version}\``
-    ].join('\n'));
+    const cfg = botconfig.get(), me = i.client.user;
+    return show(i, {
+      title: clean(me.username, 80), side: photo(me.displayAvatarURL?.bind(me)),
+      parts: [
+        partie('Général', [`**Préfixe :** \`${cfg.prefix || '+'}\``, `**En ligne depuis :** ${fmtDuration(i.client.uptime)}`, `**Latence :** ${i.client.ws.ping} ms`]),
+        partie('Serveurs et commandes', [`**Serveurs :** ${i.client.guilds.cache.size}`, `**Commandes avec le préfixe :** ${prefixTotal()}`, '**Commande avec « / » :** `/mybot`']),
+        partie('Technique', [`**discord.js :** v${version}`, `-# Identifiant : ${me.id}`]),
+      ],
+    });
   }
 };
 
@@ -213,17 +228,18 @@ defs.serverinfo = {
   execute: i => {
     const g = i.guild;
     const channels = g.channels.cache;
-    return note(i, 'Informations du serveur', [
-      `**Nom :** ${g.name}`,
-      `**ID :** \`${g.id}\``,
-      `**Propriétaire :** <@${g.ownerId}>`,
-      `**Membres :** ${g.memberCount}`,
-      `**Salons :** ${channels.size} (${channels.filter(c => c.isTextBased()).size} textuels, ${channels.filter(c => c.isVoiceBased()).size} vocaux)`,
-      `**Rôles :** ${g.roles.cache.size}`,
-      `**Émojis :** ${g.emojis.cache.size}`,
-      `**Boosts :** ${g.premiumSubscriptionCount || 0} (niveau ${g.premiumTier})`,
-      `**Créé le :** <t:${Math.floor(g.createdTimestamp / 1000)}:D> (<t:${Math.floor(g.createdTimestamp / 1000)}:R>)`
-    ].join('\n'));
+    return show(i, {
+      title: clean(g.name, 100), side: photo(g.iconURL?.bind(g)),
+      parts: [
+        partie('Général', [`**Propriétaire :** <@${g.ownerId}>`, date('Créé le', g.createdTimestamp), `-# Identifiant : ${g.id}`]),
+        `**Membres :** ${g.memberCount}\n**Boosts :** ${g.premiumSubscriptionCount || 0} (niveau ${g.premiumTier})`,
+        partie('Salons et rôles', [
+          `**Salons :** ${channels.size} (${channels.filter(c => c.isTextBased()).size} textuels, ${channels.filter(c => c.isVoiceBased()).size} vocaux)`,
+          `**Rôles :** ${g.roles.cache.size}`,
+          `**Émojis :** ${g.emojis.cache.size}`,
+        ]),
+      ],
+    });
   }
 };
 
@@ -289,25 +305,20 @@ defs.userinfo = {
   name: 'userinfo',
   description: 'Afficher les informations d\'un membre',
   category: 'info',
-  options: b => b.addUserOption(o => o.setName('membre').setDescription('Membre à afficher (vous par défaut)')),
+  options: b => b.addUserOption(o => o.setName('membre').setDescription('Membre à afficher (toi par défaut)')),
   execute: async i => {
     const user = i.options.getUser('membre') || i.user;
     const member = await i.guild.members.fetch(user.id).catch(() => null);
-    const roles = member
-      ? member.roles.cache.filter(r => r.id !== i.guild.id).sort((a, b) => b.position - a.position).map(r => `<@&${r.id}>`).slice(0, 15).join(', ') || 'Aucun'
-      : '—';
-    const lines = [
-      `**Utilisateur :** ${user.tag} (<@${user.id}>)`,
-      `**ID :** \`${user.id}\``,
-      `**Compte créé :** <t:${Math.floor(user.createdTimestamp / 1000)}:D> (<t:${Math.floor(user.createdTimestamp / 1000)}:R>)`,
-      `**Bot :** ${user.bot ? 'Oui' : 'Non'}`
-    ];
-    if (member) {
-      lines.push(`**Pseudo serveur :** ${member.displayName}`);
-      if (member.joinedTimestamp) lines.push(`**A rejoint :** <t:${Math.floor(member.joinedTimestamp / 1000)}:D> (<t:${Math.floor(member.joinedTimestamp / 1000)}:R>)`);
-      lines.push(`**Rôles (${member.roles.cache.size - 1}) :** ${roles}`);
-    }
-    return note(i, 'Informations du membre', lines.join('\n'));
+    const roles = member ? [...member.roles.cache.values()].filter(r => r.id !== i.guild.id).sort((a, b) => b.position - a.position) : [];
+    const plus = roles.length > 15 ? ` et ${roles.length - 15} de plus` : '';
+    return show(i, {
+      title: clean(member?.displayName || user.username, 80), side: photo((member || user).displayAvatarURL?.bind(member || user)),
+      parts: [
+        partie('Général', [`**Compte :** <@${user.id}> (${clean(user.tag, 60)})`, user.bot && '**Bot :** Oui', date('Compte créé le', user.createdTimestamp), `-# Identifiant : ${user.id}`]),
+        member ? partie('Sur le serveur', [member.joinedTimestamp && date('Arrivé le', member.joinedTimestamp)]) : 'Cette personne n’est pas sur le serveur.',
+        member && partie(`Rôles (${roles.length})`, [roles.length ? `${roles.slice(0, 15).map(r => `<@&${r.id}>`).join(' ')}${plus}` : '*aucun*']),
+      ],
+    });
   }
 };
 
@@ -315,7 +326,7 @@ defs.avatar = {
   name: 'avatar',
   description: 'Afficher l\'avatar d\'un membre',
   category: 'info',
-  options: b => b.addUserOption(o => o.setName('membre').setDescription('Membre (vous par défaut)')),
+  options: b => b.addUserOption(o => o.setName('membre').setDescription('Membre (toi par défaut)')),
   execute: i => {
     const user = i.options.getUser('membre') || i.user;
     const url = user.displayAvatarURL({ size: 1024, extension: 'png' });
@@ -333,7 +344,7 @@ defs.banner = {
   name: 'banner',
   description: 'Afficher la bannière d\'un utilisateur',
   category: 'info',
-  options: b => b.addUserOption(o => o.setName('membre').setDescription('Membre (vous par défaut)')),
+  options: b => b.addUserOption(o => o.setName('membre').setDescription('Membre (toi par défaut)')),
   execute: async i => {
     const target = i.options.getUser('membre') || i.user;
     const user = await i.client.users.fetch(target.id, { force: true }).catch(() => null);
@@ -357,17 +368,14 @@ defs.roleinfo = {
   execute: i => {
     const role = i.options.getRole('role');
     if (!role) return fail(i, 'Rôle introuvable.');
-    return note(i, 'Informations du rôle', [
-      `**Nom :** ${role.name} (<@&${role.id}>)`,
-      `**ID :** \`${role.id}\``,
-      `**Couleur :** \`${role.hexColor}\``,
-      `**Membres :** ${role.members.size}`,
-      `**Position :** ${role.position}`,
-      `**Affiché séparément :** ${role.hoist ? 'Oui' : 'Non'}`,
-      `**Mentionnable :** ${role.mentionable ? 'Oui' : 'Non'}`,
-      `**Géré par Discord :** ${role.managed ? 'Oui' : 'Non'}`,
-      `**Créé le :** <t:${Math.floor(role.createdTimestamp / 1000)}:D>`
-    ].join('\n'));
+    return show(i, {
+      title: clean(role.name, 100),
+      parts: [
+        partie('Général', [`**Rôle :** <@&${role.id}>`, `**Couleur :** \`${role.hexColor}\``, date('Créé le', role.createdTimestamp), `-# Identifiant : ${role.id}`]),
+        `**Membres :** ${role.members.size}\n**Position :** ${role.position}`,
+        partie('Réglages', [`**Affiché à part :** ${oui(role.hoist)}`, `**Mentionnable :** ${oui(role.mentionable)}`, `**Géré par Discord :** ${oui(role.managed)}`]),
+      ],
+    });
   }
 };
 
@@ -398,10 +406,7 @@ defs.roles = {
   name: 'roles',
   description: 'Lister les rôles du serveur',
   category: 'info',
-  execute: i => {
-    const list = i.guild.roles.cache.sort((a, b) => b.position - a.position).map(r => `<@&${r.id}> · \`${r.id}\``).slice(0, 45);
-    return note(i, `Rôles (${i.guild.roles.cache.size})`, list.join('\n') || 'Aucun rôle.');
-  }
+  execute: i => i.reply(quiet(rolesPage(i.guild, i.user.id)))
 };
 
 defs.emojis = {
@@ -410,7 +415,7 @@ defs.emojis = {
   category: 'info',
   execute: i => {
     const list = i.guild.emojis.cache.map(e => `${e} \`${e.name}\``).slice(0, 45);
-    return note(i, `Émojis (${i.guild.emojis.cache.size})`, list.join(' · ') || 'Aucun émoji personnalisé.');
+    return note(i, `Émojis (${i.guild.emojis.cache.size})`, list.join(' ') || '*aucun émoji personnalisé*');
   }
 };
 
@@ -422,7 +427,7 @@ defs.boosters = {
     const list = i.guild.members.cache.filter(m => m.premiumSince).sort((a, b) => a.premiumSinceTimestamp - b.premiumSinceTimestamp);
     const lines = list.first(40).map(m => `- <@${m.id}> depuis <t:${Math.floor(m.premiumSinceTimestamp / 1000)}:R>`);
     return note(i, 'Boosters du serveur', [
-      `**Niveau :** ${i.guild.premiumTier} · **Boosts :** ${i.guild.premiumSubscriptionCount || 0}`,
+      `**Niveau :** ${i.guild.premiumTier}\n**Boosts :** ${i.guild.premiumSubscriptionCount || 0}`,
       '',
       lines.join('\n') || '*Aucun booster actuellement.*'
     ].join('\n'));
@@ -457,7 +462,7 @@ defs.botinvite = {
   category: 'info',
   execute: i => {
     const url = `https://discord.com/oauth2/authorize?client_id=${i.client.user.id}&permissions=8&scope=bot+applications.commands`;
-    return note(i, 'Inviter le bot', `[Cliquez ici pour inviter le bot](${url})\n\n\`${url}\``);
+    return note(i, 'Inviter le bot', `[Inviter le bot](${url})\n\n\`${url}\``);
   }
 };
 
@@ -489,3 +494,5 @@ defs.graphique = { name: 'graphique', description: 'Graphique des commandes util
   execute: i => require('../cmdstats').graphique(i) };
 
 module.exports = defs;
+// Les boutons de pages de +roles (routés par container.js).
+Object.defineProperty(module.exports, 'rolesPage', { value: rolesPage });

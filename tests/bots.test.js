@@ -1400,3 +1400,26 @@ test('Gestion : le propriétaire du bot est prévenu une seule fois, et seulemen
     assert.deepEqual(await essai({ antiban: false }, false), []);
   } finally { globalThis.__glowSecur = avant; }
 });
+
+test('seul l’owner principal ajoute un bot Gestion, et un départ est toujours expliqué', async () => {
+  for (const produit of ['Gestion', 'Gestion publique', 'Gestion V4']) {
+    const ajout = require(path.join(copieBot(produit), 'src', 'ajout.js')), MOI = '1', CHEF = '400000000000000001', AUTRE = '400000000000000002';
+    const ligne = (targetId, executorId) => ({ targetId, executorId, createdTimestamp: Date.now() });
+    const essai = async (lignes, ownerId = '9') => {
+      const r = { parti: false, mp: '' };
+      const guild = {
+        id: '5', name: 'Serveur', ownerId, leave: async () => { r.parti = true; },
+        fetchAuditLogs: async () => { if (!lignes) throw Object.assign(new Error('x'), { code: 50013 }); return { entries: { find: f => lignes.find(f) } }; },
+        client: { user: { id: MOI }, users: { fetch: async id => ({ send: async p => { r.mp = id + JSON.stringify(p.components.map(c => c.toJSON())); } }) } },
+      };
+      r.reste = await ajout.check(guild, CHEF, { tries: 2, wait: 1 });
+      return r;
+    };
+    assert.equal((await essai([ligne('77', AUTRE), ligne(MOI, CHEF)])).parti, false, 'la ligne d’un autre bot n’accuse personne');
+    const refus = await essai([ligne(MOI, AUTRE)], CHEF);
+    assert.ok(refus.parti && !refus.reste);
+    assert.match(refus.mp, new RegExp(`^${CHEF}.*${AUTRE}`));
+    assert.equal((await essai(null, CHEF)).parti, false, 'sans les logs : son propre serveur est accepté');
+    assert.match((await essai(null)).mp, /Voir les logs du serveur/);
+  }
+});

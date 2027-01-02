@@ -269,7 +269,7 @@ add('roleboosters', P.Administrator, roleList('autoboost', 'roleboosters', 'Rôl
 // Rôle protégé : retiré tout de suite à tout membre hors whitelist qui le reçoit.
 add('protectrole', P.ManageRoles, async (message, args) => {
   const c = conf(message.guild.id);
-  const usage = 'Utilisation : `protectrole <@rôle>` · `protectrole remove <@rôle>` · `protectrole list` · `protectrole clear`';
+  const usage = 'Utilisation : `protectrole <@rôle>`, `protectrole remove <@rôle>`, `protectrole list`, `protectrole clear`';
   const known = ['add', 'remove', 'del', 'list', 'clear'];
   const first = String(args[0] || '').toLowerCase();
   const action = known.includes(first) ? (first === 'del' ? 'remove' : first) : 'add';
@@ -303,7 +303,7 @@ add('protectrole', P.ManageRoles, async (message, args) => {
 // Whitelist des rôles protégés (comme le bypass, mais pour +protectrole).
 add('wl', P.ManageRoles, async (message, args) => {
   const c = conf(message.guild.id);
-  const usage = 'Utilisation : `wl add @membre` · `wl remove @membre` · `wl list` · `wl clear`';
+  const usage = 'Utilisation : `wl add @membre`, `wl remove @membre`, `wl list`, `wl clear`';
   const known = ['add', 'remove', 'del', 'list', 'clear'];
   const first = String(args[0] || '').toLowerCase();
   const action = known.includes(first) ? (first === 'del' ? 'remove' : first) : (first ? 'add' : 'list');
@@ -354,7 +354,7 @@ add('deleterole', P.ManageRoles, async (message, args) => {
 function editPanel(role, userId) {
   const btn = (action, label) => new ButtonBuilder().setCustomId(`er_${action}:${userId}:${role.id}`).setLabel(label).setStyle(ButtonStyle.Secondary);
   return view(
-    `## ⚙️ Modifier un rôle\nRôle : ${role}\nNom : **${role.name}**\nCouleur : \`${role.hexColor}\`\nAffiché séparément : **${role.hoist ? 'oui' : 'non'}**\nMentionnable : **${role.mentionable ? 'oui' : 'non'}**`,
+    `## Modifier un rôle\nRôle : ${role}\nNom : **${role.name}**\nCouleur : \`${role.hexColor}\`\nAffiché séparément : **${role.hoist ? 'oui' : 'non'}**\nMentionnable : **${role.mentionable ? 'oui' : 'non'}**`,
     [new ActionRowBuilder().addComponents(btn('name', 'Nom'), btn('color', 'Couleur'), btn('hoist', 'Séparé'), btn('mention', 'Mentionnable'))],
   );
 }
@@ -413,13 +413,13 @@ add('rolesave', P.Administrator, async (message, [arg]) => {
   }
   const id = idOf(arg, /^<@!?(\d+)>$/);
   if (id) return say(message, `**Rôles sauvegardés de <@${id}>**\n${(c.saved[id] || []).map((r) => `<@&${r}>`).join(' ') || 'Aucun'}`);
-  return say(message, `Sauvegarde des rôles : **${c.rolesave ? 'activée' : 'désactivée'}**\n-# rolesave on/off · rolesave @membre`);
+  return say(message, `Sauvegarde des rôles : **${c.rolesave ? 'activée' : 'désactivée'}**\n-# rolesave on/off, rolesave @membre`);
 });
 
 add('temprole', P.ManageRoles, async (message, args) => {
   const c = conf(message.guild.id);
   if (args[0] === 'list') {
-    return say(message, `**Rôles temporaires**\n${c.temp.map((t) => `<@${t.user}> · <@&${t.role}> · fin <t:${Math.floor(t.until / 1000)}:R>`).join('\n') || 'Aucun'}`);
+    return say(message, `**Rôles temporaires**\n${c.temp.map((t) => `<@${t.user}> : <@&${t.role}>, fin <t:${Math.floor(t.until / 1000)}:R>`).join('\n') || 'Aucun'}`);
   }
   const usage = 'Utilisation : `temprole <@user/ID> <@role> <durée (s/m/h/j)>` ou `temprole list`';
   if (args.length < 3) stop(usage);

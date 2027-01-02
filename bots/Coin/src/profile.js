@@ -1,5 +1,5 @@
 const {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder,
   SectionBuilder, ThumbnailBuilder, TextDisplayBuilder, ModalBuilder, TextInputBuilder, TextInputStyle,
   LabelBuilder, FileUploadBuilder, ActivityType, MessageFlags, ContainerBuilder, SeparatorBuilder
 } = require('discord.js');
@@ -10,10 +10,8 @@ const sep = () => new SeparatorBuilder();
 const ephemeral = content => ({ components: [new ContainerBuilder().addTextDisplayComponents(td(content))], flags: V2 | MessageFlags.Ephemeral });
 
 const TYPES = { Custom: ActivityType.Custom, Playing: ActivityType.Playing, Listening: ActivityType.Listening, Watching: ActivityType.Watching, Competing: ActivityType.Competing };
-const TYPE_LABEL = { Playing: 'En jeu', Streaming: 'En stream', Listening: 'En écoute', Watching: 'Regarde', Competing: 'En compétition' };
-const PRESENCE_LABEL = { online: 'En ligne', idle: 'Inactif', dnd: 'Ne pas déranger', invisible: 'Hors ligne' };
-const PRESENCE_EMOJI = { online: '🟢', idle: '🟡', dnd: '🔴', invisible: '⚫' };
-const TYPE_EMOJI = { Playing: '🎮', Streaming: '🟣', Listening: '🎧', Watching: '👀', Competing: '🏆' };
+const TYPE_LABEL = { Playing: 'Joue à', Streaming: 'En stream', Listening: 'Écoute', Watching: 'Regarde', Competing: 'En compétition' };
+const PRESENCE_LABEL = { online: 'En ligne', idle: 'Inactif', dnd: 'Ne pas déranger', invisible: 'Invisible' };
 
 const timers = new Map();
 
@@ -77,33 +75,31 @@ function start(client) {
 function render(client) {
   const bc = state(client);
   const s = bc.status;
-  const name = client.user.username;
-  const bio = client.application?.description || 'Aucune biographie configurée';
-  const round = (id, emoji, locked = false) => new ButtonBuilder().setCustomId(id).setEmoji(emoji).setStyle(ButtonStyle.Secondary).setDisabled(locked);
-  const sectionBtn = (title, value, button) => new SectionBuilder()
-    .addTextDisplayComponents(td(`**${title}**\n${value}`)).setButtonAccessory(button);
-
-  const head = new SectionBuilder()
-    .addTextDisplayComponents(td(`## ${name} - Profile Builder`))
-    .addTextDisplayComponents(td("Configurez rapidement le profil, le statut et l'activité du bot."))
-    .setThumbnailAccessory(new ThumbnailBuilder().setURL(client.user.displayAvatarURL({ extension: 'png', size: 256 })));
+  const btn = (id, label) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(ButtonStyle.Secondary);
+  const side = (text, button) => new SectionBuilder().addTextDisplayComponents(td(text)).setButtonAccessory(button);
+  const choice = (id, placeholder, labels, current) => new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(id).setPlaceholder(placeholder)
+    .addOptions(Object.entries(labels).map(([value, label]) => ({ value, label, default: value === current }))));
+  const bio = client.application?.description;
 
   const c = new ContainerBuilder()
-    .addSectionComponents(head)
+    .addSectionComponents(new SectionBuilder()
+      .addTextDisplayComponents(td('## Profil du bot'))
+      .setThumbnailAccessory(new ThumbnailBuilder().setURL(client.user.displayAvatarURL({ extension: 'png', size: 256 }))))
     .addSeparatorComponents(sep())
-    .addSectionComponents(sectionBtn('Biographie', bio.slice(0, 300), round('ow_bc:bio', '✏️')))
-    .addSectionComponents(sectionBtn('Présence', PRESENCE_LABEL[s.presence] || s.presence, round('ow_bc:presence', PRESENCE_EMOJI[s.presence] || '🟢', true)))
-    .addSectionComponents(sectionBtn("Type d'activité", TYPE_LABEL[s.type] || s.type, round('ow_bc:type', TYPE_EMOJI[s.type] || '🎮', true)))
-    .addSectionComponents(sectionBtn('Rotation automatique', bc.rotation ? 'Activée' : 'Désactivée', round('ow_bc:rotation', bc.rotation ? '✅' : '❌')))
+    .addSectionComponents(side(`**Nom**\n${client.user.username}`, btn('ow_bc:name', 'Modifier')))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(`**Texte configuré**\n${s.text || 'Aucun texte'}`))
+    .addTextDisplayComponents(td('**Photo et bannière**'))
+    .addActionRowComponents(new ActionRowBuilder().addComponents(btn('ow_bc:avatar', 'Changer la photo'), btn('ow_bc:banner', 'Changer la bannière')))
     .addSeparatorComponents(sep())
-    .addActionRowComponents(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('ow_bc:name').setLabel('Modifier le nom').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('ow_bc:avatar').setLabel("Modifier l'avatar").setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('ow_bc:banner').setLabel('Modifier la bannière').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('ow_bc:status').setLabel('Modifier le statut').setStyle(ButtonStyle.Secondary),
-    ));
+    .addSectionComponents(side(`**Biographie**\n${bio ? bio.slice(0, 300) : '*à remplir*'}`, btn('ow_bc:bio', 'Modifier')))
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td('**Présence**'))
+    .addActionRowComponents(choice('ow_bc:presence', 'Choisis la présence', PRESENCE_LABEL, s.presence))
+    .addSeparatorComponents(sep())
+    .addTextDisplayComponents(td('**Activité**'))
+    .addActionRowComponents(choice('ow_bc:type', 'Choisis l’activité', TYPE_LABEL, s.type))
+    .addSectionComponents(side(`**Texte :** ${s.text || '*à remplir*'}`, btn('ow_bc:status', 'Modifier')))
+    .addSectionComponents(side(`**Rotation :** ${bc.rotation ? 'activée' : 'désactivée'}\n-# L’activité change toute seule toutes les 30 secondes.`, btn('ow_bc:rotation', bc.rotation ? 'Désactiver' : 'Activer')));
   return { components: [c], flags: V2, allowedMentions: { parse: [] } };
 }
 
@@ -131,17 +127,9 @@ function botConfigModal(kind, client) {
     case 'banner':
       return m('ow_bcm:banner', 'Profile builder').addLabelComponents(
         lbl('Nouvelle bannière').setFileUploadComponent(new FileUploadBuilder().setCustomId('file').setMinValues(1).setMaxValues(1).setRequired(true)));
-    case 'status': {
-      const s = state(client).status;
-      const opt = (v, l, cur) => new StringSelectMenuOptionBuilder().setValue(v).setLabel(l).setDefault(cur === v);
+    case 'status':
       return m('ow_bcm:status', 'Profil du bot').addLabelComponents(
-        lbl('Type de statut').setStringSelectMenuComponent(new StringSelectMenuBuilder().setCustomId('presence').setPlaceholder('Choisissez le statut')
-          .addOptions(...Object.entries(PRESENCE_LABEL).map(([v, l]) => opt(v, l, s.presence)))),
-        lbl("Type d'activité").setStringSelectMenuComponent(new StringSelectMenuBuilder().setCustomId('type').setPlaceholder("Choisissez l'activité")
-          .addOptions(...Object.entries(TYPE_LABEL).map(([v, l]) => opt(v, l, s.type)))),
-        lbl('Texte du statut').setTextInputComponent(shortInput('text', false, { max: 128, placeholder: 'Exemple : =help', value: s.text })),
-      );
-    }
+        lbl('Texte de l’activité').setTextInputComponent(shortInput('text', false, { max: 128, placeholder: 'Exemple : =help', value: state(client).status.text })));
   }
   return null;
 }
@@ -155,6 +143,14 @@ async function handleInteraction(i, client) {
   if (!id.startsWith('ow_bc:')) return;
   const action = id.split(':')[1];
   const bc = state(client);
+  if (action === 'presence' || action === 'type') {
+    const value = i.values?.[0];
+    if (action === 'presence' && PRESENCE_LABEL[value]) bc.status.presence = value;
+    if (action === 'type' && TYPE_LABEL[value]) bc.status.type = value;
+    applyStatus(client, bc.status);
+    client.saveDB?.();
+    return i.update(render(client));
+  }
   if (action === 'rotation') {
     bc.rotation = !bc.rotation;
     client.saveDB?.();
@@ -181,10 +177,6 @@ async function handleModal(i, client) {
       else await client.user.setBanner(file.url);
     } else if (kind === 'status') {
       const s = state(client).status;
-      const presence = f.getStringSelectValues('presence')[0];
-      const type = f.getStringSelectValues('type')[0];
-      if (PRESENCE_LABEL[presence]) s.presence = presence;
-      if (TYPE_LABEL[type]) s.type = type;
       s.text = (f.getTextInputValue('text') || '').trim();
       applyStatus(client, s);
       client.saveDB?.();

@@ -19,13 +19,13 @@ module.exports = {
       await msg.channel.send(v2([
         text('## Preuve reçue'),
         sep(),
-        text(`Votre preuve pour la commande \`${order.id}\` a été transmise à l'équipe. Vous recevrez un message dès qu'elle sera validée.`)
+        text(`Ta preuve pour la commande \`${order.id}\` a été transmise à l'équipe. Tu recevras un message dès qu'elle sera validée.`)
       ]));
     } catch (e) {
       console.error(e);
       order.status = 'awaiting_proof';
       save();
-      await msg.channel.send(v2([text("Impossible de transmettre la preuve pour le moment. Réessayez plus tard.")])).catch(() => {});
+      await msg.channel.send(v2([text("Impossible de transmettre la preuve pour le moment. Réessaie plus tard.")])).catch(() => {});
     }
   }
 };

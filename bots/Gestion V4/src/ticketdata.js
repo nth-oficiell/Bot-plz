@@ -15,7 +15,7 @@ const newOption = () => ({
   id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
   category: null, emoji: null, text: 'Ouvrir un ticket', description: '', color: 'grey', logChannel: null,
   mentionRoles: [], name: 'ticket-(memberName)',
-  openMessage: 'Merci d\'avoir contacté le support\nDécrivez votre problème puis attendez de recevoir une réponse.',
+  openMessage: 'Merci d’avoir contacté le support\nDécris ton problème puis attends de recevoir une réponse.',
   accessRoles: [], motifs: [],
 });
 

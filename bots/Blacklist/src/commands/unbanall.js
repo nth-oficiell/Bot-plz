@@ -1,14 +1,19 @@
 const { SlashCommandBuilder, PermissionsBitField, MessageFlags } = require('discord.js');
 const { error, success } = require('../utils/v2');
 
+// Discord donne les bannis par paquets de 1000 : on continue tant qu’il en reste.
 async function unbanAll(guild) {
-    const bans = await guild.bans.fetch().catch(() => null);
-    if (!bans || bans.size === 0) return null;
-    let ok = 0, fail = 0;
-    for (const ban of bans.values()) {
-        try { await guild.bans.remove(ban.user, 'Unban all'); ok++; } catch { fail++; }
+    let ok = 0, fail = 0, after;
+    for (;;) {
+        const bans = await guild.bans.fetch(after ? { limit: 1000, after } : { limit: 1000 }).catch(() => null);
+        if (!bans?.size) break;
+        for (const ban of bans.values()) {
+            try { await guild.bans.remove(ban.user, 'Unban all'); ok++; } catch { fail++; }
+        }
+        if (bans.size < 1000) break;
+        after = [...bans.keys()].reduce((a, b) => (BigInt(b) > BigInt(a) ? b : a));
     }
-    return { total: bans.size, ok, fail };
+    return ok + fail ? { total: ok + fail, ok, fail } : null;
 }
 
 function summary(r) {

@@ -341,7 +341,7 @@ const foundAs = (x, k) => (['ticketCat', 'logCat', 'temp'].includes(k) ? x.s[k] 
 function fixPage(guild, k) {
   const c = foundAs(context(guild), k);
   return card(null, [`## ${FIX[k]}`, c ? `En ce moment : ${link(c)}` : 'En ce moment : rien trouvé, je le créerai si j’en ai besoin.', 'Choisis le bon salon.'], [
-    row(new ChannelSelectMenuBuilder().setCustomId(`sua_set:${k}`).setPlaceholder('Choisir').setChannelTypes(...kindOf(k)).setMinValues(1).setMaxValues(1)),
+    row(new ChannelSelectMenuBuilder().setCustomId(`sua_set:${k}`).setPlaceholder('Choisis le bon salon').setChannelTypes(...kindOf(k)).setMinValues(1).setMaxValues(1)),
     new ActionRowBuilder().addComponents(btn(`sua_none:${k}`, 'Il n’existe pas'), btn('sua_back', 'Retour')),
   ]);
 }
@@ -354,9 +354,9 @@ function plan(guild) {
     return `**${m.label} :** ${text}${ok ? '' : off.has(k) ? ' (laissé de côté)' : ''}${rival && !ok ? `. Attention, <@${rival.id}> semble déjà s’en occuper` : ''}`;
   });
   const stop = auto.refusal({ memberPermissions: { has: () => true }, guild });
-  if (todo.length) rows.push(row(new StringSelectMenuBuilder().setCustomId('sua_pick').setPlaceholder('Ce que je règle').setMinValues(0).setMaxValues(todo.length)
+  if (todo.length) rows.push(row(new StringSelectMenuBuilder().setCustomId('sua_pick').setPlaceholder('Choisis ce que je règle').setMinValues(0).setMaxValues(todo.length)
     .addOptions(todo.map(([k, m]) => ({ value: k, label: m.label, description: m.desc, default: !off.has(k) })))));
-  if (todo.length) rows.push(row(new RoleSelectMenuBuilder().setCustomId('sua_staff').setPlaceholder('Choisir les rôles du staff').setMinValues(0).setMaxValues(20).setDefaultRoles(x.s.staff)));
+  if (todo.length) rows.push(row(new RoleSelectMenuBuilder().setCustomId('sua_staff').setPlaceholder('Choisis les rôles du staff').setMinValues(0).setMaxValues(20).setDefaultRoles(x.s.staff.slice(0, 20))));
   if (todo.length) rows.push(row(new StringSelectMenuBuilder().setCustomId('sua_fix').setPlaceholder('Corriger un salon mal reconnu')
     .addOptions(Object.entries(FIX).map(([value, label]) => ({ value, label, description: (foundAs(x, value)?.name || 'Rien trouvé').slice(0, 100) })))));
   const n = todo.filter(([k]) => !off.has(k)).length;

@@ -322,7 +322,7 @@ module.exports = core => {
   async function onInteraction(i) {
     const [, userId, kind, ref, what] = i.customId.split(':');
     if (i.user.id !== userId) return refuse(i, 'Ce panneau n’est pas à toi.');
-    if (i.message && Date.now() - i.message.createdTimestamp > MAX_AGE) return refuse(i, 'Ce panneau est trop ancien, ouvres-en un nouveau.');
+    if (i.message && Date.now() - i.message.createdTimestamp > MAX_AGE) return refuse(i, 'Ce panneau est trop ancien, ouvre-en un nouveau.');
     if (i.isModalSubmit?.()) return submit(i, userId, kind, ref, what);
     if (kind === 'launch') return launch(i, userId);
     if (kind === 'home') return show(i, view(i.guild, userId));

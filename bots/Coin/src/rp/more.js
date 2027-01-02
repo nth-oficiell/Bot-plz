@@ -1,5 +1,5 @@
 const { ContainerBuilder, TextDisplayBuilder } = require('discord.js');
-const { shop, V2, view, send, whisper, button, row, rand, stamp, amountOf, listen, cap, ButtonStyle } = require('./ui');
+const { shop, V2, view, send, whisper, button, row, rand, stamp, amountOf, listen, cap, ButtonStyle, nf, liste } = require('./ui');
 const { account, lock, save } = require('./store');
 const teams = require('./teams');
 
@@ -27,7 +27,7 @@ function free(ctx) {
 const perm = run => ctx => (ctx.hasPerm ? run(ctx) : say(ctx, 'Refusé', "Tu n'as pas la permission."));
 const pay = (ctx, price) => {
   const a = acc(ctx);
-  if (a.wallet < price) { err(ctx, `Il te faut **${price}** coins dans ton portefeuille.`); return false; }
+  if (a.wallet < price) { err(ctx, `Il te faut **${nf(price)}** coins dans ton portefeuille.`); return false; }
   a.wallet -= price;
   return true;
 };
@@ -69,7 +69,7 @@ function arrest(ctx) {
 
 function shopillegal(ctx) {
   const a = acc(ctx), item = ctx.args[0]?.toLowerCase();
-  if (!Object.hasOwn(TOOLS, item ?? '')) return say(ctx, 'Marché noir', Object.entries(TOOLS).map(([n, c]) => `\`${n}\` : ${c} coins (+5 %)`).join('\n') + `\n\n\`${ctx.p}shopillegal nom\``);
+  if (!Object.hasOwn(TOOLS, item ?? '')) return say(ctx, 'Marché noir', Object.entries(TOOLS).map(([n, c]) => `\`${n}\` : ${nf(c)} coins (+5 %)`).join('\n') + `\n\n\`${ctx.p}shopillegal nom\``);
   if ((a.tools ??= []).includes(item)) return err(ctx, "Tu l'as déjà.");
   if (!pay(ctx, TOOLS[item])) return;
   a.tools.push(item); save(ctx.client);
@@ -78,7 +78,7 @@ function shopillegal(ctx) {
 
 function securite(ctx) {
   const a = acc(ctx), type = ctx.args[0]?.toLowerCase();
-  if (!Object.hasOwn(SECU, type ?? '')) return say(ctx, 'Sécurité', Object.keys(SECU).map(n => `\`${n}\` : ${a.secu?.[n] ? 'active' : `${SECU[n]} coins`}`).join('\n') + `\n\n\`${ctx.p}securite physique|cyber\``);
+  if (!Object.hasOwn(SECU, type ?? '')) return say(ctx, 'Sécurité', Object.keys(SECU).map(n => `\`${n}\` : ${a.secu?.[n] ? 'active' : `${nf(SECU[n])} coins`}`).join('\n') + `\n\n\`${ctx.p}securite physique|cyber\``);
   if (a.secu?.[type]) return err(ctx, 'Déjà active.');
   if (!pay(ctx, SECU[type])) return;
   (a.secu ??= {})[type] = true; save(ctx.client);
@@ -103,7 +103,7 @@ function crypto(ctx) {
     if (action === 'buy') { if (!pay(ctx, n * c)) return; a.crypto += n; } else { a.crypto -= n; a.wallet += n * c; }
     save(ctx.client);
   }
-  return say(ctx, 'Crypto', `Cours : **${c}** coins\nTu possèdes : **${a.crypto}**\n\`${ctx.p}crypto buy|sell quantité\``);
+  return say(ctx, 'Crypto', `Cours : **${nf(c)}** coins\nTu possèdes : **${a.crypto}**\n\`${ctx.p}crypto buy|sell quantité\``);
 }
 
 const ASSETS = { kiosque: [3000, 25], usine: [15000, 140], hotel: [60000, 600] };
@@ -124,7 +124,7 @@ function passive(ctx, key, list, title, unit) {
     own.at = Date.now(); save(ctx.client);
     return say(ctx, title, `Achat : **${n} ${name}**.`);
   }
-  return say(ctx, title, Object.entries(list).map(([k, [c, g]]) => `\`${k}\` : ${c} coins, +${g} ${label}/h (tu en as ${own.n[k] ?? 0})`).join('\n') + `\n\nÀ récolter : **${hours * rate}** ${label}\n\`${ctx.p}${ctx.command} buy nom n\` · \`${ctx.p}${ctx.command} collect\``);
+  return say(ctx, title, Object.entries(list).map(([k, [c, g]]) => `\`${k}\` : ${nf(c)} coins, +${g} ${label}/h (tu en as ${own.n[k] ?? 0})`).join('\n') + `\n\nÀ récolter : **${hours * rate}** ${label}\n\`${ctx.p}${ctx.command} buy nom n\` · \`${ctx.p}${ctx.command} collect\``);
 }
 
 // ---------- Entreprise ----------
@@ -156,7 +156,7 @@ function salaire(ctx) {
   if (!mine) return err(ctx, "Tu n'es dans aucune entreprise.");
   if (!ready(ctx, 'salaire', H)) return;
   acc(ctx).wallet += wage(mine[1]); save(ctx.client);
-  return say(ctx, 'Salaire', `**+${wage(mine[1])}** coins.`);
+  return say(ctx, 'Salaire', `**+${nf(wage(mine[1]))}** coins.`);
 }
 function recruter(ctx) {
   const f = firms(ctx)[ctx.me];
@@ -204,12 +204,12 @@ const best = a => Math.max(-1, ...(a.cards ?? []).map(c => RANKS.findIndex(r => 
 function duel(ctx) {
   const v = foe(ctx), bet = int(ctx.args[1]);
   if (!v || !bet) return err(ctx, `\`${ctx.p}duel @membre mise\``);
-  return confirm(ctx, `<@${ctx.target.id}>, duel de cartes pour **${bet}** coins ?`, 'Duel', () => {
+  return confirm(ctx, `<@${ctx.target.id}>, duel de cartes pour **${nf(bet)}** coins ?`, 'Duel', () => {
     const l = lock(ctx.client, ctx.gid, [ctx.me, ctx.target.id], bet);
     if (l.error) return l.error;
     const x = best(acc(ctx)) * 10 + rand(0, 15), y = best(v) * 10 + rand(0, 15);
     l.settle(x === y ? { [ctx.me]: bet, [ctx.target.id]: bet } : { [x > y ? ctx.me : ctx.target.id]: bet * 2 });
-    return x === y ? 'Égalité : mises rendues.' : `<@${x > y ? ctx.me : ctx.target.id}> remporte **${bet * 2}** coins.`;
+    return x === y ? 'Égalité : mises rendues.' : `<@${x > y ? ctx.me : ctx.target.id}> remporte **${nf(bet * 2)}** coins.`;
   });
 }
 
@@ -238,7 +238,7 @@ async function giveaway(ctx) {
   runGiveaway(ctx.client, msg, g);
 }
 const GW_ROWS = () => [row(button('join', 'Participer', ButtonStyle.Success))];
-const gwBody = g => `**${g.n}** coins à gagner. Fin ${stamp(g.end)}.\nParticipants : **${g.players.length}**`;
+const gwBody = g => `**${nf(g.n)}** coins à gagner. Fin ${stamp(g.end)}.\nParticipants : **${g.players.length}**`;
 function runGiveaway(client, msg, g) {
   listen(msg, Math.max(1000, g.end - Date.now()), async i => {
     if (!g.players.includes(i.user.id)) { g.players.push(i.user.id); save(client); }
@@ -252,8 +252,8 @@ function runGiveaway(client, msg, g) {
     if (w) { account(client, g.gid, w).wallet += g.n; save(client); }
     else refund(client, g);
     save(client);
-    const back = g.by ? `\n<@${g.by}> récupère ses **${g.n}** coins.` : '';
-    await msg.edit(view('Giveaway terminé', w ? `<@${w}> gagne **${g.n}** coins.` : `Aucun participant.${back}`, [])).catch(() => {});
+    const back = g.by ? `\n<@${g.by}> récupère ses **${nf(g.n)}** coins.` : '';
+    await msg.edit(view('Giveaway terminé', w ? `<@${w}> gagne **${nf(g.n)}** coins.` : `Aucun participant.${back}`, [])).catch(() => {});
   });
 }
 function refund(client, g) {
@@ -283,7 +283,13 @@ async function enchere(ctx) {
   const step = () => (who ? bid + Math.max(1, Math.ceil(bid * 0.1)) : bid);
   const body = () => `Lot : **${item}**\n${who ? `Meilleure offre : **${bid}** par <@${who}>` : `Départ : **${bid}**`}`;
   const rows = () => [row(button('bid', `Miser ${step()}`, ButtonStyle.Success))];
-  const msg = await send(ctx.message, 'Enchère (60 s)', body(), rows());
+  // Envoi refusé : l’objet revient tout de suite.
+  const msg = await send(ctx.message, 'Enchère (60 s)', body(), rows()).catch(e => {
+    delete ctx.client.db.escrow[held];
+    (acc(ctx).items ??= []).push(item);
+    save(ctx.client);
+    throw e;
+  });
   listen(msg, 60000, async i => {
     if (i.user.id === ctx.me) return whisper(i, 'Refusé', "C'est ta vente.");
     if (acc(ctx, i.user.id).wallet < step()) return whisper(i, 'Refusé', 'Pas assez de coins.');
@@ -296,7 +302,7 @@ async function enchere(ctx) {
     if (sold) { buyer.wallet -= bid; acc(ctx).wallet += bid; (buyer.items ??= []).push(item); }
     else (acc(ctx).items ??= []).push(item);
     save(ctx.client);
-    await msg.edit(view('Enchère terminée', sold ? `<@${who}> remporte **${item}** pour **${bid}** coins.` : 'Invendu : objet rendu.', []));
+    await msg.edit(view('Enchère terminée', sold ? `<@${who}> remporte **${item}** pour **${nf(bid)}** coins.` : 'Invendu : objet rendu.', []));
   });
 }
 
@@ -311,7 +317,7 @@ function coffre(ctx) {
   if (!ready(ctx, 'coffre', 6 * H)) return;
   const n = rand(50, 250) * cfg.level;
   acc(ctx).wallet += n; save(ctx.client);
-  return say(ctx, 'Coffre mystère', `Tu trouves **${n}** coins.`);
+  return say(ctx, 'Coffre mystère', `Tu trouves **${nf(n)}** coins.`);
 }
 function bankupgrade(ctx) {
   const a = acc(ctx), lvl = a.bankLevel ?? 0, cost = 10000 * (lvl + 1);
@@ -325,7 +331,12 @@ const xp = ctx => {
   const a = acc(ctx, ctx.target?.id ?? ctx.me);
   return say(ctx, 'Expérience', `XP : **${a.xp ?? 0}**\nNiveau : **${Math.floor(Math.sqrt((a.xp ?? 0) / 10))}**`);
 };
-const casino = ctx => say(ctx, 'Casino', ['slots mise', 'roulette mise rouge|noir', 'blackjack mise', 'dice mise', 'coinflip mise pile|face', 'gift mise', 'gunfight @membre mise', 'pfc @membre mise', 'puissance4 @membre mise', 'duel @membre mise'].map(c => `\`${ctx.p}${c}\``).join('\n'));
+const casino = ctx => say(ctx, 'Casino', [
+  `**Ton portefeuille :** ${nf(acc(ctx).wallet)} coins`, '',
+  ...[['slots mise', 'Machine à sous'], ['roulette mise rouge|noir', 'Roulette'], ['blackjack mise', 'Blackjack'], ['dice mise', 'Dés contre le bot'], ['coinflip mise pile|face', 'Pile ou face'],
+    ['gift mise', 'Trois cartes, une gagnante'], ['gunfight @membre mise', 'Duel de rapidité'], ['pfc @membre mise', 'Pierre feuille ciseaux'], ['puissance4 @membre mise', 'Puissance 4'], ['duel @membre mise', 'Duel de cartes']]
+    .map(([c, d]) => `\`${ctx.p}${c}\` ${d}`),
+].join('\n'));
 const info = ctx => say(ctx, 'Informations', `Serveur : **${ctx.message.guild.name}**\nPréfixe : \`${ctx.p}\`\nServeurs du bot : **${ctx.client.guilds.cache.size}**\nLatence : **${Math.max(0, Math.round(ctx.client.ws.ping))} ms**\nEn ligne depuis ${stamp(Date.now() - (ctx.client.uptime ?? 0))}`);
 const tutoriel = ctx => say(ctx, 'Bien démarrer', `1. \`${ctx.p}daily\` et \`${ctx.p}work\`\n2. \`${ctx.p}dep all\` pour protéger tes coins\n3. \`${ctx.p}shop\` pour acheter des bâtiments\n4. \`${ctx.p}help\` pour tout le reste`);
 const changelog = ctx => say(ctx, 'Nouveautés', 'Illégal, crypto, entreprise, tycoon, cartes, enchères, giveaway, villes de team et commandes admin.');
@@ -339,7 +350,9 @@ function roleinfo(ctx) {
 // ---------- Administration ----------
 const repost = perm(ctx => {
   const text = ctx.args.join(' ').slice(0, 1800);
-  return text ? ctx.message.channel.send({ components: [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(text))], flags: V2, allowedMentions: { parse: [] } }) : err(ctx, `\`${ctx.p}say message\``);
+  const bloc = new TextDisplayBuilder().setContent(text || '-');
+  globalThis.__glowBrut?.(bloc); // texte du gérant, tel quel
+  return text ? ctx.message.channel.send({ components: [new ContainerBuilder().addTextDisplayComponents(bloc)], flags: V2, allowedMentions: { parse: [] } }) : err(ctx, `\`${ctx.p}say message\``);
 });
 const serverprofile = perm(async ctx => {
   const name = ctx.args.join(' ').slice(0, 32);
@@ -406,8 +419,8 @@ const teamList = ctx => Object.values(store(ctx, 'teams'));
 const myTeam = ctx => teams.teamOf(ctx.client, ctx.gid, ctx.me);
 const staff = (t, id) => t.owner === id || (t.officers ?? []).includes(id);
 const via = sub => ctx => teams.team({ ...ctx, args: [sub, ...ctx.args] });
-const allteams = ctx => say(ctx, 'Équipes', teamList(ctx).map(t => `\`${t.id}\` **${t.name}** (${t.members.length})`).join('\n') || 'Aucune équipe.');
-const ttop = ctx => say(ctx, 'Top équipes', teamList(ctx).sort((a, b) => b.coins - a.coins).slice(0, 10).map((t, i) => `**${i + 1}.** ${t.name} : ${t.coins} coins`).join('\n') || 'Aucune équipe.');
+const allteams = ctx => liste(ctx.message, 'Équipes', teamList(ctx).map(t => `\`${t.id}\` **${t.name}** (${t.members.length})`), 'Aucune équipe.');
+const ttop = ctx => say(ctx, 'Top équipes', teamList(ctx).sort((a, b) => b.coins - a.coins).slice(0, 10).map((t, i) => `**${i + 1}.** ${t.name} — ${nf(t.coins)} coins`).join('\n') || 'Aucune équipe.');
 function tinfos(ctx) {
   const t = ctx.target ? teams.teamOf(ctx.client, ctx.gid, ctx.target.id) : ctx.args[0] ? teamList(ctx).find(x => x.id === ctx.args[0]) : myTeam(ctx);
   if (!t) return err(ctx, 'Équipe introuvable.');
@@ -427,7 +440,7 @@ function twith(ctx) {
   const t = myTeam(ctx), n = t ? amountOf(ctx.args[0], t.coins) : 0;
   if (!t || !staff(t, ctx.me) || n <= 0 || n > t.coins) return err(ctx, `Officier ou chef : \`${ctx.p}twith montant\``);
   t.coins -= n; acc(ctx).wallet += n; save(ctx.client);
-  return say(ctx, t.name, `Retrait : **${n}** coins. Banque : **${t.coins}**.`);
+  return say(ctx, t.name, `Retrait : **${nf(n)}** coins. Banque : **${t.coins}**.`);
 }
 function tdelete(ctx) {
   const t = myTeam(ctx);
@@ -448,9 +461,9 @@ const BUILD = { caserne: [5000, '+20 troupes'], hopital: [4000, 'soigne les bles
 function teamShop(ctx) {
   const t = myTeam(ctx), item = ctx.args[0]?.toLowerCase();
   if (!t) return err(ctx, "Tu n'as pas d'équipe.");
-  if (!Object.hasOwn(BUILD, item ?? '')) return say(ctx, `Ville de ${t.name}`, Object.entries(BUILD).map(([k, [c, d]]) => `\`${k}\` : ${c} coins, ${d} (acheté ${t.town?.[k] ?? 0} fois)`).join('\n') + `\n\n\`${ctx.p}tbuy nom\``);
+  if (!Object.hasOwn(BUILD, item ?? '')) return say(ctx, `Ville de ${t.name}`, Object.entries(BUILD).map(([k, [c, d]]) => `\`${k}\` : ${nf(c)} coins, ${d} (acheté ${t.town?.[k] ?? 0} fois)`).join('\n') + `\n\n\`${ctx.p}tbuy nom\``);
   const [cost] = BUILD[item];
-  if (!staff(t, ctx.me) || t.coins < cost) return err(ctx, `Officier ou chef, avec **${cost}** coins en banque d'équipe.`);
+  if (!staff(t, ctx.me) || t.coins < cost) return err(ctx, `Officier ou chef, avec **${nf(cost)}** coins en banque d'équipe.`);
   t.coins -= cost; (t.town ??= {})[item] = (t.town[item] ?? 0) + 1;
   if (item === 'caserne') t.army += 20;
   if (item === 'hopital') { t.army += t.wounded; t.wounded = 0; }

@@ -32,7 +32,7 @@ const blacklist = {
 
 const unbl = {
   name: 'unbl', slash: false,
-  description: 'Retirer une blacklist que vous avez posée',
+  description: 'Retirer une blacklist que tu as posée',
   access: 'blacklist',
   args: [{ name: 'membre', type: 'user', required: true, description: 'Membre' }],
   async run(ctx) {

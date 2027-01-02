@@ -12,7 +12,12 @@ function load() {
   try {
     const d = JSON.parse(fs.readFileSync(FILE, 'utf8'));
     cache = d && typeof d === 'object' ? d : {};
-  } catch {
+  } catch (e) {
+    // La prochaine écriture effacerait tous les membres : on garde une copie du fichier illisible.
+    if (e.code !== 'ENOENT') {
+      console.error('[oauth2-restore] membres illisibles, copie gardée :', e.message);
+      try { fs.renameSync(FILE, `${FILE}.abime-${Date.now()}`); } catch {}
+    }
     cache = {};
   }
   return cache;

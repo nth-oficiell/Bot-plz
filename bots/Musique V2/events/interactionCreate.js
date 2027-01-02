@@ -8,7 +8,7 @@ const buttons = require('../src/buttons');
 module.exports = {
   name: Events.InteractionCreate,
   async execute(interaction) {
-    if (!interaction.isButton()) return;
+    if (!interaction.isButton() && !interaction.isStringSelectMenu()) return;
     if (!interaction.customId.startsWith('musique:')) return;
     const action = interaction.customId.slice('musique:'.length);
     try {

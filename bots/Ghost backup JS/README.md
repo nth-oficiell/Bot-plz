@@ -4,7 +4,7 @@ Bot Discord de **sauvegarde et restauration de serveur** compatible avec le **Bo
 
 ## Commandes
 
-- `/backup creer [nom]` : ouvre le panneau **Module de sauvegarde** (voir plus bas) pour choisir les modules à sauvegarder puis lancer la création. Une création toutes les 25 min par utilisateur.
+- `/backup creer [nom]` : ouvre le panneau **Nouvelle sauvegarde** (voir plus bas) pour choisir les modules à sauvegarder puis lancer la création. Une création toutes les 25 min par utilisateur.
 - `/backup lister` : liste tes sauvegardes (10 maximum).
 - `/backup info <id>` : affiche les détails d'une sauvegarde.
 - `/backup comparer <id>` : montre ce qui reviendrait, disparaîtrait ou changerait, sans rien modifier.
@@ -15,9 +15,9 @@ Bot Discord de **sauvegarde et restauration de serveur** compatible avec le **Bo
 - `/help` : aide du bot.
 - `/ping` : latence et uptime.
 
-## Panneau Module de sauvegarde
+## Panneau Nouvelle sauvegarde
 
-`/backup creer` affiche un panneau (visible par toi seul) avec un menu déroulant à choix multiple, `Modules actifs : n/9`, un bouton retour (affiche l'aide) et le bouton **Créer la sauvegarde**. Pendant la création, chaque module passe de l'emoji de chargement à l'emoji de validation, puis le récapitulatif affiche l'ID, la date, la taille et la durée. Le panneau expire après 10 min d'inactivité. Les interactions sont gérées par un collector dans la commande : aucun routage de composants à ajouter dans le manager.
+`/backup creer` affiche un panneau (visible par toi seul) avec un menu déroulant à choix multiple, le nombre de parties cochées, un bouton Retour (affiche l’aide) et le bouton **Créer la sauvegarde**. Pendant la création, chaque module passe de l'emoji de chargement à l'emoji de validation, puis le récapitulatif affiche l'ID, la date, la taille et la durée. Le panneau expire après 10 min d'inactivité. Les interactions sont gérées par un collector dans la commande : aucun routage de composants à ajouter dans le manager.
 
 | Module | Sauvegardé | Restauration |
 |---|---|---|
@@ -61,7 +61,7 @@ Un module non sélectionné n'est jamais touché à la restauration. Un module q
 - `commands/backup.js`, `commands/help.js`, `commands/ping.js` : commandes slash.
 - `src/backup.js` : capture, validation et restauration par module.
 - `src/modules.js` : liste des 9 modules.
-- `src/panel.js` : panneau Module de sauvegarde et écran de progression.
+- `src/panel.js` : panneau Nouvelle sauvegarde et écran de progression.
 - `src/store.js` : stockage JSON par utilisateur.
 - `src/ui.js` : containers Components V2 sans couleur.
 - `product.json` : configuration lue par le manager (statut par défaut `Watching /backup`).

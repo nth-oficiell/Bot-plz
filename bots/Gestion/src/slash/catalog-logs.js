@@ -1,7 +1,7 @@
 const { ChannelType, PermissionFlagsBits } = require('discord.js');
 const { P, fail, respond, hasPerm, td } = require('../slash-core');
 const logs = require('../logs');
-const { ContainerBuilder, sep, V2 } = require('../ui');
+const { ContainerBuilder, V2 } = require('../ui');
 
 const allowed = i => hasPerm(i.member, i.user, [P.ManageGuild]);
 const deny = i => fail(i, "Tu n'as pas la permission d'utiliser cette commande.");
@@ -11,7 +11,7 @@ const defs = {};
 function setter(name, type, label) {
   defs[name] = {
     name,
-    description: `Définir le ${label}`,
+    description: `Choisir le salon pour ${label}`,
     category: 'logs',
     perms: P.ManageGuild,
     options: b => b.addChannelOption(o => o.setName('salon').setDescription('Salon à utiliser').setRequired(true)
@@ -21,30 +21,28 @@ function setter(name, type, label) {
       const channel = i.options.getChannel('salon');
       if (!channel) return fail(i, 'Merci de mentionner un salon valide.');
       logs.setChannelId(i.guildId, type, channel.id);
-      await respond(i, { body: `**${label}** défini sur ${channel}`, ephemeral: false });
+      await respond(i, { body: `${label[0].toUpperCase()}${label.slice(1)} iront dans ${channel}.`, ephemeral: false });
       const c = new ContainerBuilder()
-        .addTextDisplayComponents(td(`## ${label} mis à jour`))
-        .addSeparatorComponents(sep())
-        .addTextDisplayComponents(td(`Ce salon est désormais utilisé pour __toutes__ les **${label}** du serveur.\n**Exécuteur :** <@${i.user.id}>`));
+        .addTextDisplayComponents(td(`Ce salon reçoit maintenant **${label}**.\n-# Choisi par <@${i.user.id}>`));
       await channel.send({ components: [c], flags: V2, allowedMentions: { parse: [] } }).catch(() => {});
     }
   };
 }
 
-setter('modlog', 'modlog', 'logs modération');
-setter('messagelog', 'messagelog', 'logs messages');
-setter('raidlog', 'raidlog', 'logs raid');
-setter('boostlog', 'boostlog', 'logs boost');
-setter('embedlog', 'embedlog', 'logs embeds');
-setter('setalerte', 'alerteperm', "salon d'alerte");
-setter('setsuggest', 'suggestions', 'salon suggestions');
-setter('joinlog', 'joinlog', 'logs arrivées et départs');
-setter('voicelog', 'voicelog', 'logs vocal');
-setter('rolelog', 'rolelog', 'logs rôles');
-setter('channellog', 'channellog', 'logs salons');
-setter('memberlog', 'memberlog', 'logs membres');
-setter('invitelog', 'invitelog', 'logs invitations');
-setter('serverlog', 'serverlog', 'logs serveur');
+setter('modlog', 'modlog', 'les logs de modération');
+setter('messagelog', 'messagelog', 'les logs des messages');
+setter('raidlog', 'raidlog', 'les logs des raids');
+setter('boostlog', 'boostlog', 'les logs des boosts');
+setter('embedlog', 'embedlog', 'les logs des embeds');
+setter('setalerte', 'alerteperm', 'les alertes');
+setter('setsuggest', 'suggestions', 'les suggestions');
+setter('joinlog', 'joinlog', 'les logs des arrivées et départs');
+setter('voicelog', 'voicelog', 'les logs des vocaux');
+setter('rolelog', 'rolelog', 'les logs des rôles');
+setter('channellog', 'channellog', 'les logs des salons');
+setter('memberlog', 'memberlog', 'les logs des membres');
+setter('invitelog', 'invitelog', 'les logs des invitations');
+setter('serverlog', 'serverlog', 'les logs du serveur');
 
 defs.presetlogs = {
   name: 'presetlogs',

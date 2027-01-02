@@ -968,7 +968,7 @@ async function actSuspend(s, reason, actor) {
     if (u?.send) {
       const { text, sep, v2 } = require('./ui');
       await u.send({
-        ...v2([text('## Bot suspendu'), sep(), text(`Votre bot n°${s.id} (**${s.product}**) a été suspendu par l'équipe.\n**Raison :** ${s.suspendedReason}\n\nContactez le support pour plus d'informations.`)]),
+        ...v2([text('## Bot suspendu'), sep(), text(`Ton bot n°${s.id} (**${s.product}**) a été suspendu par l'équipe.\n**Raison :** ${s.suspendedReason}\n\nContacte le support pour plus d'informations.`)]),
         allowedMentions: { parse: [] },
       });
     }
@@ -1012,7 +1012,7 @@ async function actDelete(s, actor) {
   try {
     const u = await clientRef?.users?.fetch?.(s.ownerId);
     const { text, sep, v2 } = require('./ui');
-    if (u?.send) await u.send({ ...v2([text('## Bot supprimé'), sep(), text(`Votre bot n°${s.id} (**${s.product}**) a été supprimé par l'équipe.`)]), allowedMentions: { parse: [] } });
+    if (u?.send) await u.send({ ...v2([text('## Bot supprimé'), sep(), text(`Ton bot n°${s.id} (**${s.product}**) a été supprimé par l'équipe.`)]), allowedMentions: { parse: [] } });
   } catch {}
   return { ok: true, message: `Bot n°${s.id} supprimé.` };
 }

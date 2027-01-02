@@ -91,7 +91,7 @@ defs.kick = {
     const reason = reasonOf(i);
     const member = await requireTarget(i, user);
     checkHierarchy(i, member);
-    await user.send(`Tu as été expulsé de **${i.guild.name}** par ${i.user} pour la raison suivante :\n\n${reason}`).catch(() => {});
+    await user.send(require('../kit').note(`Tu as été expulsé de **${i.guild.name}** par ${i.user} pour la raison suivante :\n\n${reason}`)).catch(() => {});
     await member.kick(`${i.user.tag} : ${reason}`);
     await say(i, `${user} a été expulsé du serveur`);
     await logs.record(i.guild, { type: 'kick', userId: user.id, moderatorId: i.user.id, reason });
@@ -119,7 +119,7 @@ defs.tempban = {
     if (member) { await requireTarget(i, user); checkHierarchy(i, member); }
     if (member && require('../salonsroles').banProtected(member)) return fail(i, 'Ce membre a un rôle protégé contre les bans.');
     else if (user.id === i.user.id) throw new Error("Tu ne peux pas t'appliquer cette action à toi-même.");
-    await user.send(`Tu as été banni temporairement de **${i.guild.name}** par ${i.user} pour la raison suivante :\n\n${reason}`).catch(() => {});
+    await user.send(require('../kit').note(`Tu as été banni temporairement de **${i.guild.name}** par ${i.user} pour la raison suivante :\n\n${reason}`)).catch(() => {});
     await i.guild.members.ban(user.id, { reason: `${i.user.tag} : ${reason}`, deleteMessageSeconds: require('../owner').defaultsState(i.guildId).ban });
     require('../tempbans').schedule(i.client, i.guildId, user.id, Date.now() + ms, reason);
     await say(i, `${user} a été banni temporairement pour ${fmtDuration(ms)}`);
@@ -422,7 +422,7 @@ defs.snipe = {
     const count = Math.min(Math.max(i.options.getInteger('nombre') || 5, 1), 10);
     const list = require('../snipe').getDeleted(i.channelId).slice(0, count);
     if (!list.length) return respond(i, { body: '*Aucun message supprimé récemment dans ce salon.*', ephemeral: false });
-    const body = list.map(m => `**${m.authorTag}** · <t:${Math.floor(m.at / 1000)}:R>\n${m.content ? String(m.content).slice(0, 500) : '*Aucun texte*'}${m.attachments?.length ? `\n**Pièces jointes :** ${m.attachments.length}` : ''}`).join('\n\n').slice(0, 3900);
+    const body = list.map(m => `**${m.authorTag}** <t:${Math.floor(m.at / 1000)}:R>\n${m.content ? String(m.content).slice(0, 500) : '*Aucun texte*'}${m.attachments?.length ? `\n**Pièces jointes :** ${m.attachments.length}` : ''}`).join('\n\n').slice(0, 3900);
     return respond(i, { body, ephemeral: false });
   }
 };
@@ -442,7 +442,7 @@ defs.massiverole = {
     if (!(isBotOwner(i.user) || isBotBuyer(i.user) || require('../permctx').isBypass() || i.member?.permissions?.has(P.Administrator))) return deny(i);
     const action = sub || i.options.getSubcommand();
     const role = i.options.getRole('role');
-    if (!role) return fail(i, 'Veuillez fournir un rôle valide.');
+    if (!role) return fail(i, 'Donne un rôle.');
     if (role.managed || role.id === i.guild.id) return fail(i, 'Ce rôle ne peut pas être attribué.');
     if (!role.editable) return fail(i, `Mon rôle n'est pas assez haut pour gérer le rôle **${role.name}**.`);
     if (!isBotOwner(i.user) && !isBotBuyer(i.user) && i.user.id !== i.guild.ownerId && i.member.roles.highest.position <= role.position) {
@@ -472,7 +472,7 @@ defs.emoji = {
   execute: async i => {
     if (!allowed(i, P.ManageGuildExpressions)) return deny(i);
     const found = [...i.options.getString('emojis').matchAll(/<(a?):(\w{2,32}):(\d{17,20})>/g)];
-    if (!found.length) return fail(i, 'Veuillez spécifier au moins un émoji personnalisé.');
+    if (!found.length) return fail(i, 'Donne au moins un émoji du serveur.');
     let added = 0;
     for (const [, animated, name, id] of found) {
       const url = `https://cdn.discordapp.com/emojis/${id}.${animated ? 'gif' : 'png'}`;
@@ -509,7 +509,7 @@ defs.warn = {
     const id = ++state.nextId;
     list.push({ id, reason, moderatorId: i.user.id, at: Date.now() });
     store.save();
-    await user.send(`Tu as reçu un avertissement sur **${i.guild.name}** par ${i.user} pour la raison suivante :\n\n${reason}`).catch(() => {});
+    await user.send(require('../kit').note(`Tu as reçu un avertissement sur **${i.guild.name}** par ${i.user} pour la raison suivante :\n\n${reason}`)).catch(() => {});
     const auto = await require('../warnsanctions').apply(i.guild, member, list.length, reason);
     await say(i, `${user} a été averti (avertissement n°${id}) : ${reason}${auto ? `\n**Sanction automatique (${list.length} avertissements) :** ${auto}` : ''}`);
     await logs.record(i.guild, { type: 'warn', userId: user.id, moderatorId: i.user.id, reason });
@@ -530,7 +530,7 @@ defs.warnings = {
     const state = warnState(i.guildId);
     const list = state.users[user.id] || [];
     if (!list.length) return say(i, `${user} n'a aucun avertissement.`);
-    return say(i, `**Avertissements de ${user} (${list.length})**\n${list.map(w => `**#${w.id}** · <t:${Math.floor(w.at / 1000)}:d> · <@${w.moderatorId}> · ${w.reason}`).join('\n')}`);
+    return say(i, `**Avertissements de ${user} (${list.length})**\n${list.map(w => `**#${w.id}** <t:${Math.floor(w.at / 1000)}:d> par <@${w.moderatorId}> : ${w.reason}`).join('\n')}`);
   }
 };
 

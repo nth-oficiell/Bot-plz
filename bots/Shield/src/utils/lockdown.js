@@ -42,10 +42,15 @@ async function off(guild, by) {
   return { done, total: todo.length };
 }
 
+// Deux clics de suite lançaient le blocage et la réouverture en même temps : des salons restaient fermés.
+const busy = new Set();
+
 // Bloque ou rouvre tout, et raconte ce qui s'est passé.
 async function run(guild, want, by) {
+  if (busy.has(guild.id)) return 'Je suis déjà en train de changer les salons, attends un instant.';
   if (want === active(guild.id)) return want ? 'Les salons sont déjà bloqués.' : 'Les salons ne sont pas bloqués.';
-  const { done, total } = await (want ? on : off)(guild, by);
+  busy.add(guild.id);
+  const { done, total } = await (want ? on : off)(guild, by).finally(() => busy.delete(guild.id));
   const s = done > 1 ? 's' : '', missed = total - done;
   if (!done && total) return `Aucun salon n’a pu être ${want ? 'bloqué' : 'rouvert'} : donne-moi les permissions « Gérer les rôles » et « Gérer les salons », puis recommence.`;
   return `**${done}** salon${s} ${want ? 'bloqué' : 'rouvert'}${s}.${missed ? ` ${missed} pas changé${missed > 1 ? 's' : ''} : il me manque la permission dessus.` : ''}`;

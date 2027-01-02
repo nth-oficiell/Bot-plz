@@ -1,5 +1,5 @@
 const {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, SectionBuilder, ChannelSelectMenuBuilder, RoleSelectMenuBuilder,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, RoleSelectMenuBuilder, StringSelectMenuBuilder,
   ChannelType, PermissionFlagsBits, MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags,
 } = require('discord.js');
 const store = require('./store');
@@ -30,39 +30,30 @@ const plain = (content, ephemeralMsg = true) => ({
 function render(guild, userId) {
   const s = settings(guild.id);
   const id = (action) => `pr_${action}:${userId}`;
-  const toggle = (action, on) => new ButtonBuilder().setCustomId(id(action)).setEmoji(on ? '✅' : '❌').setStyle(ButtonStyle.Secondary);
-  const channelRow = (action, channelId) => {
-    const m = new ChannelSelectMenuBuilder().setCustomId(id(action)).setPlaceholder('Fais un choix')
+  const row = (...x) => new ActionRowBuilder().addComponents(...x);
+  const btn = (action, label, off) => new ButtonBuilder().setCustomId(id(action)).setLabel(label).setStyle(ButtonStyle.Secondary).setDisabled(off);
+  const channelRow = (action, channelId, placeholder) => {
+    const m = new ChannelSelectMenuBuilder().setCustomId(id(action)).setPlaceholder(placeholder)
       .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setMinValues(0).setMaxValues(1);
     if (channelId && guild.channels.cache.has(channelId)) m.setDefaultChannels(channelId);
-    return new ActionRowBuilder().addComponents(m);
+    return row(m);
   };
-  const roleMenu = new RoleSelectMenuBuilder().setCustomId(id('role')).setPlaceholder('Fais un choix').setMinValues(0).setMaxValues(1);
+  const roleMenu = new RoleSelectMenuBuilder().setCustomId(id('role')).setPlaceholder('Choisis le rôle prisonnier').setMinValues(0).setMaxValues(1);
   if (s.roleId && guild.roles.cache.has(s.roleId)) roleMenu.setDefaultRoles(s.roleId);
   const ready = !!(s.jailChannelId && s.roleId);
+  const channel = (cid) => (cid && guild.channels.cache.has(cid) ? `<#${cid}>` : '*à choisir*');
 
-  const c = new ContainerBuilder()
-    .addTextDisplayComponents(td('## ⛔ Paramètres du système de prison'))
-    .addSeparatorComponents(sep())
-    .addSectionComponents(new SectionBuilder()
-      .addTextDisplayComponents(td('**Statut de la prison**'))
-      .setButtonAccessory(toggle('toggle', s.enabled)))
-    .addSectionComponents(new SectionBuilder()
-      .addTextDisplayComponents(td('**MP envoyés aux prisonniers**'))
-      .setButtonAccessory(toggle('dm', s.dmEnabled)))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('**Salon de prison**'))
-    .addActionRowComponents(channelRow('jail', s.jailChannelId))
-    .addTextDisplayComponents(td('**Rôle prisonnier**'))
-    .addActionRowComponents(new ActionRowBuilder().addComponents(roleMenu))
-    .addTextDisplayComponents(td('**Salon de logs**'))
-    .addActionRowComponents(channelRow('logs', s.logChannelId))
-    .addSeparatorComponents(sep())
-    .addActionRowComponents(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(id('sync')).setLabel('Synchroniser le rôle').setStyle(ButtonStyle.Secondary).setDisabled(!ready),
-      new ButtonBuilder().setCustomId(id('unsync')).setLabel('Désynchroniser le rôle').setStyle(ButtonStyle.Secondary).setDisabled(!s.roleId),
-    ));
-  return { components: [c], flags: V2 };
+  const c = new ContainerBuilder().addTextDisplayComponents(td('## Prison'));
+  const part = (text, menu) => c.addSeparatorComponents(sep()).addTextDisplayComponents(td(text)).addActionRowComponents(menu);
+  part('**Ce qui est allumé**', row(new StringSelectMenuBuilder().setCustomId(id('on')).setPlaceholder('Rien n’est allumé').setMinValues(0).setMaxValues(2)
+    .addOptions(
+      { value: 'enabled', label: 'Prison', description: 'Les commandes +jail et +unjail', default: !!s.enabled },
+      { value: 'dmEnabled', label: 'Message au prisonnier', description: 'Un message privé quand il est emprisonné', default: !!s.dmEnabled })));
+  part(`**Salon de prison**\n${channel(s.jailChannelId)}`, channelRow('jail', s.jailChannelId, 'Choisis le salon de prison'));
+  part(`**Rôle prisonnier**\n${s.roleId && guild.roles.cache.has(s.roleId) ? `<@&${s.roleId}>` : '*à choisir*'}`, row(roleMenu));
+  part(`**Salon des logs**\n${s.logChannelId ? channel(s.logChannelId) : '*aucun*'}`, channelRow('logs', s.logChannelId, 'Choisis le salon des logs'));
+  part('**Salons cachés aux prisonniers**\n-# Le rôle ne voit plus que le salon de prison.', row(btn('sync', 'Cacher les salons', !ready), btn('unsync', 'Tout réafficher', !s.roleId)));
+  return { components: [c], flags: V2, allowedMentions: NO_MENTIONS };
 }
 
 async function open(message) {
@@ -110,8 +101,6 @@ async function onInteraction(interaction) {
   const refresh = () => interaction.update(render(guild, ownerId));
 
   if (interaction.isButton()) {
-    if (action === 'toggle') { s.enabled = !s.enabled; store.save(); return refresh(); }
-    if (action === 'dm') { s.dmEnabled = !s.dmEnabled; store.save(); return refresh(); }
     if (action === 'sync' || action === 'unsync') {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       try {
@@ -122,10 +111,16 @@ async function onInteraction(interaction) {
         const { role, restored } = await unsyncRole(guild, s);
         return interaction.editReply(plain(`**${restored}** salons ont été restaurés pour le rôle ${role}.`));
       } catch (e) {
-        return interaction.editReply(plain(`Erreur : ${e.message}`));
+        return interaction.editReply(plain(`Ça n’a pas marché : ${e.message}`));
       }
     }
-    return;
+    return refresh();
+  }
+
+  if (interaction.isStringSelectMenu?.() && action === 'on') {
+    for (const k of ['enabled', 'dmEnabled']) s[k] = interaction.values.includes(k);
+    store.save();
+    return refresh();
   }
 
   if (interaction.isChannelSelectMenu()) {
@@ -219,7 +214,7 @@ async function jail(message, args) {
   if (s.dmEnabled) {
     const dm = new ContainerBuilder()
       .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(botconfig.get().helpGif || DM_GIF)))
-      .addTextDisplayComponents(td(`Vous avez été emprisonné par ${message.author}`));
+      .addTextDisplayComponents(td(`Tu as été emprisonné par ${message.author}`));
     await target.send({ components: [dm], flags: V2 }).catch(() => {});
   }
   await sendLog(guild, s, `${message.author} a **emprisonné** ${target}`);

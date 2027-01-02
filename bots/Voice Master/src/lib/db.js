@@ -8,7 +8,13 @@ let data = { generators: {}, temp: {}, stats: {} };
 try {
     const parsed = JSON.parse(fs.readFileSync(FILE, "utf8"));
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) data = { ...data, ...parsed };
-} catch {  }
+} catch (e) {
+    // Fichier abîmé : on le garde de côté, la prochaine sauvegarde l’écraserait.
+    if (e.code !== "ENOENT") {
+        console.log("[DB] base illisible, copie gardée :", e.message);
+        try { fs.renameSync(FILE, `${FILE}.abime-${Date.now()}`); } catch {}
+    }
+}
 for (const key of ["generators", "temp", "stats"]) {
     if (!data[key] || typeof data[key] !== "object" || Array.isArray(data[key])) data[key] = {};
 }

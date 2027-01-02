@@ -14,7 +14,7 @@ module.exports = {
       opt.setName('id').setDescription('ID de l\'utilisateur').setRequired(false)
     )
     .addStringOption(opt =>
-      opt.setName('raison').setDescription('Raison du mute').setRequired(false)
+      opt.setName('raison').setDescription('Raison du mute').setMaxLength(500).setRequired(false)
     ),
 
   async execute(interaction) {
@@ -23,7 +23,7 @@ module.exports = {
 
     let target = interaction.options.getUser('utilisateur');
     const idInput = interaction.options.getString('id');
-    const raison = interaction.options.getString('raison') || 'Aucune raison fournie.';
+    const raison = (interaction.options.getString('raison') || 'Aucune raison fournie.').slice(0, 500);
 
     if (!target && idInput) target = await interaction.client.users.fetch(idInput).catch(() => null);
     if (!target) return interaction.reply(error('Sélectionne un membre ou fournis un ID valide.', { ephemeral: true }));
@@ -31,7 +31,7 @@ module.exports = {
 
     const db = getDb();
     const muteRoleId = db.muteRole;
-    if (!muteRoleId) return interaction.reply(error('Aucun rôle mute configuré. Utilisez `/setmute` pour le configurer.', { ephemeral: true }));
+    if (!muteRoleId) return interaction.reply(error('Aucun rôle mute configuré. Choisis-le avec `/setmute`.', { ephemeral: true }));
 
     const member = await interaction.guild.members.fetch(target.id).catch(() => null);
     if (!member) return interaction.reply(error('Membre introuvable.', { ephemeral: true }));

@@ -1,6 +1,7 @@
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits: P } = require('discord.js');
+const { PermissionFlagsBits: P } = require('discord.js');
 const store = require('./store');
-const { payload, COLORS, hasPerm } = require('./core');
+const { hasPerm } = require('./core');
+const { fiche, note, quiet, btn, buttons } = require('./kit');
 
 const KEY = 'verify';
 const DEFAULTS = { enabled: false, roleId: null, panelChannelId: null, panelMessageId: null };
@@ -18,17 +19,10 @@ function setConfig(guildId, patch) {
 function renderPanel(guild) {
   const cfg = config(guild.id);
   const role = cfg.roleId ? guild.roles.cache.get(cfg.roleId) : null;
-  const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('verify_go').setLabel('Se vérifier').setStyle(ButtonStyle.Success).setDisabled(!cfg.enabled || !role)
-  );
-  return payload({
+  return fiche({
     title: 'Vérification',
-    body: cfg.enabled && role
-      ? `Clique sur le bouton ci-dessous pour recevoir le rôle ${role}.`
-      : 'La vérification n\'est pas encore activée.',
-    color: COLORS.gray,
-    rows: [row],
-    footer: '© Glow Bots'
+    parts: [cfg.enabled && role ? `Clique sur le bouton pour recevoir le rôle ${role}.` : 'La vérification n’est pas activée pour le moment.'],
+    rows: [buttons(btn('verify_go', 'Se vérifier', !cfg.enabled || !role))],
   });
 }
 
@@ -36,16 +30,17 @@ async function onInteraction(interaction) {
   if (interaction.customId !== 'verify_go') return;
   const cfg = config(interaction.guildId);
   const role = cfg.roleId ? interaction.guild.roles.cache.get(cfg.roleId) : null;
-  if (!cfg.enabled || !role) return interaction.reply(payload({ title: 'Vérification', body: 'Vérification désactivée.', color: COLORS.red, ephemeral: true }));
-  if (!role.editable || role.managed) return interaction.reply(payload({ title: 'Vérification', body: 'Rôle impossible à attribuer.', color: COLORS.red, ephemeral: true }));
+  const say = (text) => interaction.reply(quiet(note(text)));
+  if (!cfg.enabled || !role) return say('La vérification est désactivée.');
+  if (!role.editable || role.managed) return say('Je ne peux pas donner ce rôle : préviens un administrateur.');
   const member = interaction.member;
-  if (member.roles.cache.has(role.id)) return interaction.reply(payload({ title: 'Vérification', body: 'Déjà vérifié.', color: COLORS.blue, ephemeral: true }));
+  if (member.roles.cache.has(role.id)) return say('Tu es déjà vérifié.');
   try {
     await member.roles.add(role, 'Vérification');
   } catch {
-    return interaction.reply(payload({ title: 'Vérification', body: 'Attribution impossible.', color: COLORS.red, ephemeral: true }));
+    return say('Je n’ai pas pu te donner le rôle : préviens un administrateur.');
   }
-  return interaction.reply(payload({ title: 'Vérifié', body: `Rôle attribué : ${role}`, color: COLORS.green, ephemeral: true }));
+  return say(`C’est fait, tu as le rôle ${role}.`);
 }
 
 module.exports = { KEY, DEFAULTS, config, setConfig, renderPanel, onInteraction, canManage: (member, user) => hasPerm(member, user, [P.ManageRoles]) };

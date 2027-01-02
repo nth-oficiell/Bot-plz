@@ -27,7 +27,7 @@ async function runCommand(cmd, ctx) {
   // Un accès donné depuis Gestion vaut les droits du bot pour cette commande.
   if (!hasAccess(cmd.access, ctx.member) && !ctx.client.commandGranted?.(ctx, cmd.name)) return ctx.reply(errorPayload("Tu n'as pas la permission d'utiliser cette commande."));
   const missing = (cmd.args || []).find((a) => a.required && !ctx.args[a.name]);
-  if (missing) return ctx.reply(errorPayload(`Argument manquant : **${missing.name}**\nUsage : \`${usage(cmd)}\``));
+  if (missing) return ctx.reply(errorPayload(`Il manque **${missing.name}**.\n\`${usage(cmd)}\``));
   try { await cmd.run(ctx); } catch (err) {
     console.error(err);
     ctx.reply(errorPayload(globalThis.__glowWhy?.(err) || 'Une erreur est survenue.')).catch(() => {});

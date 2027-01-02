@@ -10,7 +10,7 @@ module.exports = {
     botOwnerOnly: true,
     hide: true,
     async executeSlash(client, interaction) {
-        interaction.reply(panelPayload()).catch(() => {});
+        interaction.reply(panelPayload(interaction.channel)).catch(() => {});
     },
     get data() {
         return new SlashCommandBuilder()

@@ -11,17 +11,17 @@ const INFOS = {
   'Gestion': ['Modération, tickets, soutien et plus', 'Le bot de gestion complet en commandes préfixe : modération, tickets, soutien et configuration du serveur.'],
   'Shield': ['Antiraid', 'Antinuke, antilink, antispam et antiraid avec sanction réglable, whitelist, blacklist et permissions.'],
   'Sanction': ['Syndicats et sanctions', 'Permissions par niveaux, mutes, avertissements, absences et suivi des invitations. Prévu pour un seul serveur.'],
-  'Blacklist': ['Bannissement sur tous vos serveurs', 'Blacklist appliquée à tous les serveurs où le bot est présent.'],
+  'Blacklist': ['Bannissement sur tous tes serveurs', 'Blacklist appliquée à tous les serveurs où le bot est présent.'],
   'Giveaway': ['Concours et tirages', 'Giveaways avec fin anticipée, nouveau tirage et mise en pause.'],
-  'Voice Master': ['Salons vocaux', 'Gestion des salons vocaux de votre serveur.'],
+  'Voice Master': ['Salons vocaux', 'Gestion des salons vocaux de ton serveur.'],
   'Stats': ['Statistiques du serveur', 'Statistiques en slash et en préfixe.'],
-  'Games': ['Mini-jeux dans les salons', 'Des parties qui arrivent toutes seules : le premier qui répond juste gagne des points. Classement, rôles de palier et vos propres questions.'],
+  'Games': ['Mini-jeux dans les salons', 'Des parties qui arrivent toutes seules : le premier qui répond juste gagne des points. Classement, rôles de palier et tes propres questions.'],
   'Musique': ['Musique en vocal', 'Recherche, file d’attente, boucle, mélange et volume.'],
   'Musique V2': ['Musique en vocal, via Lavalink', 'Recherche ou lien, file d’attente, boucle, mélange et volume, avec Lavalink.'],
-  'Manager': ['Revendez des bots', 'Votre propre manager pour donner et héberger les bots autorisés pour vos membres.'],
+  'Manager': ['Revends des bots', 'Ton propre manager pour donner et héberger les bots autorisés pour tes membres.'],
   'Coin': ['Bot coin', 'Bot coin avec commandes réparties par catégories dans l’aide.'],
 };
-const info = name => INFOS[name] || ['Bot Glow Bots', 'Contactez le support pour le détail des fonctions.'];
+const info = name => INFOS[name] || ['Bot Glow Bots', 'Contacte le support pour le détail des fonctions.'];
 
 // Mêmes bots que /buybot, relus à chaque affichage.
 const list = () => S.products().filter(n => !EXCLUDED.has(n)).slice(0, 25);
@@ -34,7 +34,7 @@ function panel() {
   const names = list();
   const select = new StringSelectMenuBuilder()
     .setCustomId('cat_pick')
-    .setPlaceholder('Choisissez un bot')
+    .setPlaceholder('Choisis un bot')
     .setDisabled(!names.length)
     .addOptions(names.length
       ? names.map(n => {
@@ -46,10 +46,10 @@ function panel() {
   return v2([
     text('## Catalogue des bots'),
     sep(),
-    text(`**${names.length}** offre${names.length > 1 ? 's' : ''} disponible${names.length > 1 ? 's' : ''}. Sélectionnez un bot dans le menu pour voir sa fiche et ses tarifs.`),
+    text(`**${names.length}** offre${names.length > 1 ? 's' : ''} disponible${names.length > 1 ? 's' : ''}. Choisis un bot dans le menu pour voir sa fiche et ses tarifs.`),
     row(select),
     sep(),
-    text('-# La fiche s’affiche uniquement pour vous.')
+    text('-# La fiche s’affiche uniquement pour toi.')
   ]);
 }
 
@@ -66,7 +66,7 @@ function sheet(name) {
   if (busy) parts.push(text('> **Maintenance en cours :** les achats sont temporairement suspendus.'));
   if (rows.length) parts.push(row(new StringSelectMenuBuilder()
     .setCustomId(`cat_add:${name}`)
-    .setPlaceholder('Ajouter au panier : choisissez la durée')
+    .setPlaceholder('Ajouter au panier : choisis la durée')
     .setDisabled(busy)
     .addOptions(rows.map(d => ({ label: d.label, description: S.fmt(d.price), value: String(d.months) })))));
   return v2eph(parts);

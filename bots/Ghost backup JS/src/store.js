@@ -34,7 +34,13 @@ function load() {
   let d = null;
   try {
     d = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-  } catch {}
+  } catch (e) {
+    // La prochaine sauvegarde écraserait le fichier : on en garde une copie.
+    if (e.code !== 'ENOENT') {
+      console.error('[backup] sauvegardes illisibles, copie gardée :', e.message);
+      try { fs.renameSync(FILE, `${FILE}.abime-${Date.now()}`); } catch {}
+    }
+  }
   if (!d || typeof d !== 'object' || Array.isArray(d)) {
     cache = { _v: 2 };
   } else if (d._v === 2) {

@@ -21,6 +21,7 @@ module.exports = {
     const cid = interaction.customId || '';
     try {
       if (cid.startsWith('hlp_')) return await help.onInteraction(interaction);
+      if (cid.startsWith('lst:')) return await require('../src/pages').onInteraction(interaction);
       if (cid.startsWith('pnl_')) return await panel.onInteraction(interaction);
       if (cid.startsWith('tkb_')) return await tickets.onInteraction(interaction);
       if (cid.startsWith('tk_')) return await ticketrun.onInteraction(interaction);

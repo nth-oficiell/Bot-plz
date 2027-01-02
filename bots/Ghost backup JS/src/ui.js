@@ -4,14 +4,6 @@ const {
 } = require('discord.js');
 
 const FOOTER = '© Glow Bots';
-const LOADING = '<a:857273loading:1584335868833955941>';
-const CHECK = '<:94550discordblurplecheckmark:1584335867307229287>';
-const TITLE = '<:864765silverscrollicon:1584337726096941079>';
-const TRASH = '<:66704trash:1584338117144486110>';
-const WARN = '<a:209331warning:1584338256277934190>';
-const ERROR = '<:233446highwarning:1584338550189465814>';
-const GEAR = '<:108994silversettingsgearicon:1584338748013813861>';
-
 const text = s => new TextDisplayBuilder().setContent(s);
 const sep = () => new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
 const linkRow = (label, url) => new ActionRowBuilder().addComponents(
@@ -51,4 +43,4 @@ function payload({ title, desc, thumb, body, file, footer = FOOTER, rows = [], e
   return { components: [c], flags, allowedMentions: { parse: [] } };
 }
 
-module.exports = { FOOTER, LOADING, CHECK, TITLE, TRASH, WARN, ERROR, GEAR, linkRow, imageOf, payload };
+module.exports = { FOOTER, linkRow, imageOf, payload };

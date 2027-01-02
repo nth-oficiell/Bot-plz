@@ -14,17 +14,17 @@ const TYPES = { bug: { label: 'Bug', slug: 'bug' }, suggestion: { label: 'Sugges
 const DEFAULT_FAQ = {
   reports:
     "**Reports**\nUn report sert à signaler un bug ou un problème rencontré avec un bot ou avec " + "Glow Bots.\n" +
-    "Cliquez sur **Signaler un bug**, décrivez le problème (ce qui s'est passé, ce que vous attendiez) et un membre du staff vous répondra dans votre ticket.",
+    "Clique sur **Signaler un bug**, décris le problème (ce qui s'est passé, ce que tu attendais) et un membre du staff te répondra dans ton ticket.",
   suggestions:
     "**Suggestions**\nUne idée pour améliorer nos bots ou nos services ?\n" +
-    "Cliquez sur **Proposer une suggestion**, expliquez votre idée en détail. Vérifiez d'abord qu'une idée similaire n'existe pas déjà.",
+    "Clique sur **Proposer une suggestion**, explique ton idée en détail. Vérifie d'abord qu'une idée similaire n'existe pas déjà.",
   bot:
     "**Mon bot**\n" +
-    "- Pour démarrer votre bot : faites `/changetoken`, choisissez le bot non setup puis collez le token.\n" +
-    "- Retrouvez et gérez vos bots avec `/mybots`.\n" +
+    "- Pour démarrer ton bot : fais `/changetoken`, choisis le bot non setup puis colle le token.\n" +
+    "- Retrouve et gère tes bots avec `/mybots`.\n" +
     "- Pour renouveler un abonnement : `/renewbot`.\n" +
-    "- Votre compte Discord est banni : `/recupbot` avec votre code de récupération.\n" +
-    "Si le problème persiste, ouvrez un ticket avec **Signaler un bug**."
+    "- Ton compte Discord est banni : `/recupbot` avec ton code de récupération.\n" +
+    "Si le problème persiste, ouvre un ticket avec **Signaler un bug**."
 };
 const faq = () => ({ ...DEFAULT_FAQ, ...(config.ticket?.faq || {}) });
 
@@ -37,7 +37,7 @@ const withAccent = (parts, extra = {}) => ({
 function supportPanel() {
   const select = new StringSelectMenuBuilder()
     .setCustomId('ticket_help')
-    .setPlaceholder('Choisissez une aide...')
+    .setPlaceholder('Choisis une aide...')
     .addOptions(
       { label: "J'ai des questions par rapport aux reports ?", value: 'reports' },
       { label: "J'ai des questions par rapport aux suggestions ?", value: 'suggestions' },
@@ -47,16 +47,16 @@ function supportPanel() {
   return withAccent([
     text(`## Centre de support ${brand()}`),
     sep(),
-    text('Bienvenue dans le **Support Center**.\nChoisissez le type de demande ou consultez notre FAQ ci-dessous.'),
+    text('Bienvenue dans le **Support Center**.\nChoisis le type de demande ou consulte notre FAQ ci-dessous.'),
     sep(),
     text('## Aide'),
     row(select),
     sep(),
-    text("## Effectuer une action\n> - Avant de signaler un bug, vérifiez qu'il n'a pas déjà été rapporté.\n> - Avant de suggérer, vérifiez qu'une idée similaire n'existe pas déjà."),
+    text("## Effectuer une action\n> - Avant de signaler un bug, vérifie qu'il n'a pas déjà été rapporté.\n> - Avant de suggérer, vérifie qu'une idée similaire n'existe pas déjà."),
     row(btn('ticket_open:bug', 'Signaler un bug')),
     row(btn('ticket_open:suggestion', 'Proposer une suggestion')),
     sep(),
-    text('-# Soyez clair, précis et structuré. Plus votre demande est détaillée, plus elle sera traitée rapidement.')
+    text('-# Sois clair, précis et structuré. Plus ta demande est détaillée, plus elle sera traitée rapidement.')
   ]);
 }
 
@@ -101,14 +101,22 @@ function ticketView(t) {
   ];
 }
 
-async function createTicket(i, type, fields) {
+// Deux envois du formulaire à la fois : un seul ticket, et jamais deux fois le même numéro.
+let queue = Promise.resolve();
+function createTicket(i, type, fields) {
+  const run = queue.then(() => openTicket(i, type, fields));
+  queue = run.catch(() => {});
+  return run;
+}
+
+async function openTicket(i, type, fields) {
   const guild = i.guild;
   const catId = data.settings?.[guild.id]?.ticketCategory;
   const category = catId ? (guild.channels.cache.get(catId) ?? await guild.channels.fetch(catId).catch(() => null)) : null;
   if (!category) return { error: "Le système de tickets n'est pas encore configuré. Un membre du staff doit utiliser `/setcategorie`." };
 
   const open = Object.entries(data.tickets).filter(([id, t]) => t.guildId === guild.id && t.userId === i.user.id && guild.channels.cache.has(id));
-  if (open.length >= maxOpen()) return { error: `Vous avez déjà un ticket ouvert : <#${open[0][0]}>.` };
+  if (open.length >= maxOpen()) return { error: `Tu as déjà un ticket ouvert : <#${open[0][0]}>.` };
 
   // Le numero n'est valide qu'une fois le salon cree : pas de trou ni d'ecriture en cas d'echec.
   const nextCounter = (data.ticketCounter || 0) + 1;

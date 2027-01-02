@@ -20,6 +20,17 @@ const back = (uid) => btn(`panel:home:${uid}`, 'Retour');
 const toggle = (id, on) => btn(id, on ? 'Désactiver' : 'Activer');
 const KICK = { kick: 'Expulsion', ban: 'Bannissement' };
 
+// Coupé entre deux mots : coupé au milieu, le dernier s’affichait en clair.
+function hidden(words) {
+  let out = '', n = 0;
+  for (const w of words) {
+    const next = `${out}${n ? ', ' : ''}||${w}||`;
+    if (next.length > 2500) return `${out} et ${words.length - n} autres`;
+    out = next; n++;
+  }
+  return out;
+}
+
 // ---------- Les parties ----------
 // state : une ligne pour l'accueil. view : la fiche. do : les actions de la fiche (renvoie une phrase à montrer, ou rien).
 const SECTIONS = {
@@ -45,7 +56,7 @@ const SECTIONS = {
       return fiche({
         title: 'Mots interdits', side: back(uid),
         parts: [
-          { text: `**Mots (${l.length}) :** ${l.length ? l.map((w) => `||${w}||`).join(', ').slice(0, 2500) : '*aucun*'}`, side: btn(`panel:motadd:${uid}`, 'Ajouter') },
+          { text: `**Mots (${l.length}) :** ${l.length ? hidden(l) : '*aucun*'}`, side: btn(`panel:motadd:${uid}`, 'Ajouter') },
           `**Sanctions sur 24 h**\n${mots.TIERS.map(([, t], n) => `${n + 1}. ${t}`).join('\n')}\n-# Le staff et les personnes de confiance ne sont pas concernés.`,
         ],
         rows: l.length ? [menu(`panel:motdel:${uid}`, 'Retirer des mots', l.slice(0, 25).map((w) => [w, w]), null, { max: 25 }), buttons(btn(`panel:motvide:${uid}`, 'Tout retirer'))] : [],
@@ -111,7 +122,7 @@ const SECTIONS = {
       return fiche({
         title: 'Personnes de confiance', side: back(uid),
         sub: 'Le propriétaire du serveur, les owners du bot et les autres bots Glow le sont toujours.',
-        parts: [l.length ? l.slice(0, 40).map(([id, mods]) => `<@${id}> : ${mods}`).join('\n') : '*Personne pour le moment.*'],
+        parts: [l.length ? [...l.slice(0, 25).map(([id, mods]) => `<@${id}> : ${mods}`), ...(l.length > 25 ? [`-# Et ${l.length - 25} autres : \`${require('../utils/botconfig').prefix()}bypass remove @membre\` pour en retirer.`] : [])].join('\n') : '*Personne pour le moment.*'],
         rows: [
           users(`panel:tradd:${uid}`, 'Ajouter quelqu’un', null, { max: 10 }),
           l.length && menu(`panel:trdel:${uid}`, 'Retirer quelqu’un', l.slice(0, 25).map(([id, mods]) => [id, g.members.cache.get(id)?.displayName || id, mods]), null, { max: Math.min(25, l.length) }),
@@ -129,7 +140,7 @@ const SECTIONS = {
     }),
   },
   logs: {
-    label: 'Salon de logs', hint: 'Où Shield raconte ce qu’il fait',
+    label: 'Salon de logs', hint: 'Où Shield raconte ce qu’il fait', owner: true,
     state: (g) => logs(g) || 'à choisir',
     view: (g, uid) => fiche({
       title: 'Salon de logs', side: back(uid),
@@ -217,10 +228,10 @@ const ACTIONS = {
     db.save();
     return moduleView(g, uid, id);
   },
-  log(i, g, uid) { db.guild(g.id).logChannel = i.values[0] || null; db.save(); return SECTIONS.logs.view(g, uid); },
 };
 // Réservées aux owners du bot, comme les commandes des protections.
 const OWNER = {
+  log(i, g, uid) { db.guild(g.id).logChannel = i.values[0] || null; db.save(); return SECTIONS.logs.view(g, uid); },
   motadd: (i, g, uid) => void i.showModal(form(`panel:motok:${uid}`, 'Mots interdits', [{ id: 'v', label: 'Mots à ajouter', hint: 'Séparés par des virgules', long: true, need: true, max: 1500 }])),
   motok(i, g, uid) { mots.add(g.id, i.fields.getTextInputValue('v')); return SECTIONS.mots.view(g, uid); },
   motdel(i, g, uid) { mots.remove(g.id, i.values.join(',')); return SECTIONS.mots.view(g, uid); },

@@ -6,6 +6,8 @@
 // Un texte reçoit une icône seulement s'il est écrit dans le code du bot : ce qu'un membre ou un client a tapé reste tel quel.
 const fs = require('fs');
 const path = require('path');
+const style = require('./style');
+const { raw: isRaw, RAW } = style;
 
 const ROOT = path.join(__dirname, '..');
 const MAX_TEXT = 4000; // limite de Discord pour tous les textes d'un message
@@ -24,14 +26,18 @@ const RULES = [
   ['non', "^([^ ]+ ){0,4}(?<!si )(refuse|rejete|annule)e?s?$|^mauvaise reponse|^(annuler|tout annuler|non\\b|refuser|abandonner|j'annule|ne rien|ne pas|aucune?$|pas d'|fermer$|il n'existe pas)"],
   ['ok', "^([^ ]+ ){0,4}(?<!si )(accepte|verifie|resolu)e?s?$|^bonne reponse|^aucun probleme|en bon etat|^(oui|confirmer|valider|accepter|autoriser|terminer$|marquer comme|j'ai paye|se verifier|verifier$|procede)"],
   ['magie', '^(je reglement tout|tout regler|auto-config|creer (la|les \\d+) configurations?)'],
+  // ---- présence d'un bot, interrupteurs, phrases courantes des réglages
+  ['activite', '^en ligne$'], ['lune', '^(inactif|absent)$'], ['silence', '^ne pas deranger'], ['masquer', '^invisible$'],
+  ['actif', '^(ce qui est allume|allumee?s?$|rien n.est allume)'], ['main', '^prise en charge$'], ['fusee', '^pour commencer'], ['maison', '^page d.accueil'],
   // ---- boutons : le verbe compte plus que le sujet
   ['maison', '^(accueil|home|page accueil)\\b'],
   ['retour', '^retour\\b(?! prevu)|mon retour$'],
   ['precedent', '^(precedent|plus recents)'],
   ['suivant', '^(suivant|plus anciens)'],
-  ['supprimer', '^(supprimer|tout supprimer|effacer|detruire|suppression|messages? supprime|salon supprime|bot supprime)'],
+  ['supprimer', '^(supprimee?s?$|supprimer|tout supprimer|effacer|detruire|suppression|messages? supprime|salon supprime|bot supprime)'],
   ['nettoyer', '^(vider|tout vider|nettoyer|clear)'],
   ['de', '^retirer au sort'], ['descendre', '^derank'],
+  ['ajouter', '^ajouter (un|une|des|le|la)\\b(?!.*a droite)'],
   ['retirer', '^(retirer|enlever|retiree?s?$|rang enleve|role enleve|fond enleve)'],
   ['inactif', '^(desactiver|tout desactiver|eteint)|desactivee?s?$'],
   ['actif', '^(activer|tout activer|activee?s?$|allume|serveur active|mp active)|activee?s?$'],
@@ -59,7 +65,7 @@ const RULES = [
   // ---- concours, cadeaux, jeux
   ['roue', '\\broue\\b'], ['cadeau', "cadeau|offre un|on t'offre|compensation|\\bdrops?\\b|^essai de"], ['sapin', "noel|calendrier de l'avent"],
   ['giveaway', 'giveaway|concours|gagnant|a gagner|^lots?\\b|son lot|mon lot|felicitations|tu as gagne|^participer|tirage|^gagne$|participation'],
-  ['lune', 'loup|^nuit'], ['soleil', '^jour \\d|^jour$'], ['quiz', 'quiz'], ['de', 'pile ou face|^de a |boule magique|hasard|\\bde\\b.*faces'],
+  ['lune', 'loup|^nuit'], ['soleil', '^jour \\d|^jour$'], ['quiz', 'quiz|devinette'], ['de', 'pile ou face|^de a |boule magique|hasard|\\bde\\b.*faces'],
   ['jeu', 'jeux?\\b|morpion|\\bpendu\\b|puissance 4|pierre-papier|partie\\b|^fun$|blague'],
   ['gateau', 'anniversaire'], ['rupture', 'divorce'], ['mariage', 'mariage|maries|couple|\\blove\\b|amour'], ['calin', 'calin|caresse'], ['main', 'claque'],
   ['epee', 'braqu|attaque|cambriolage|contrat|hack$|troupes|^tueur'], ['soin', 'soigner|blesses'], ['camp', '\\bcamp\\b'], ['batiment', 'batiments?'], ['gemme', 'minerais?\\b|^(charbon|fer|or|diamant)$'], ['ferme', 'recolte|^cultivateur'], ['coin', '^blanchisseur'], ['colis', 'inventaire|objets?\\b|wagon|article'],
@@ -71,15 +77,15 @@ const RULES = [
   ['whitelist', 'whitelist|membres epargnes|exceptions|exemptions'], ['interdit', 'blacklist|interdits?\\b|interdites|acces refuse|permission (manquante|refusee)|reserve'],
   ['ban', '\\b(un|de)?ban(s|nis?|nissements?|nir|ne|ned|nies?)?\\b|debanni|deban\\b'],
   ['attention', 'avert|\\bwarn|attention|\\baffiche «|n.arrive pas|ne marche pas|problemes? detecte|trop recent'], ['signaler', 'signal(er|ement|ements)|reports?\\b|plaintes?|\\babus\\b|rejet'],
-  ['filtre', 'filtre|mots? interdit'], ['alerte', "\\braid\\b|alertes?\\b|flood|spam|lockdown|vague|coordonne|securites"], ['bouclier', 'protection|protege|securite|antiraid|anti-|antiscam|automod|systemes?$|audit|^defense'],
+  ['filtre', 'filtre|mots? interdit'], ['alerte', "\\braid\\b|alertes?\\b|flood|spam|lockdown|vague|coordonne|securites"], ['bouclier', 'protection|protege|antili(en|nk)|securite|antiraid|anti-|antiscam|automod|systemes?$|audit|^defense'],
   ['sanction', 'sanctions?\\b|punition|fautes?'],
   // ---- rangs, statistiques, classements
   ['classement', 'classements?|^top\\b|les plus riches|cumuls'], ['trophee', 'records?\\b|bravo|meilleur|podium|recompenses?'], ['objectif', 'objectifs?|quotas?\\b'], ['diplome', 'integration|recrutement|candidatures?|questionnaire'],
-  ['rang', '\\brangs?\\b|hierarchie|\\brank\\b|\\bgrades?\\b|niveaux?\\b|paliers?|^il peut donner'], ['etoile', "\\bxp\\b|^experience$|etoiles?|starboard|\\bnotes? (de <|du staff)|notation|^note$|\\bavis\\b|moyenne|nombre de notes"],
+  ['rang', '\\brangs?\\b|hierarchie|\\brank\\b|\\bgrades?\\b|niveaux?\\b|paliers?|^il peut donner'], ['etoile', "reputation|\\bxp\\b|^experience$|etoiles?|starboard|\\bnotes? (de <|du staff)|notation|^note$|\\bavis\\b|moyenne|nombre de notes"],
   ['courbe', 'progression|evolution|pics|regularite|semaine par semaine'], ['activite', 'activite'], ['stats', 'statistiques?|\\bstats?\\b|graphique|ce qui compte|comparaison|resultats?$|ta semaine|ventes?\\b|revenus?'],
   // ---- argent et abonnements
   ['promo', 'codes? promo|coupons?|reduction'], ['panier', "panier|^ta commande|^commande (payee|livree|en attente)"], ['recu', '\\brecus?\\b|recapitulatif|reference de commande'], ['paiement', 'paiement|commande remboursee|\\bpay|paypal|virement|iban|total a payer'], ['boutique', 'boutique|catalogue|produit|achat|acheter|commander'],
-  ['abonnement', 'abonnement|renouvel|prolong'], ['coin', 'coins?\\b|solde|economie|gains?|^(miser|vendre)|argent|prix|euros?|points?\\b'],
+  ['abonnement', 'abonnement|renouvel|prolong'], ['coin', 'coins?\\b|portefeuille|^tu gagnes|solde|economie|gains?|^(miser|vendre)|argent|prix|euros?|points?\\b'],
   // ---- vocaux
   ['micro', 'panel de controle vocal|controle vocal|panneau de controle'], ['vocal', 'vocal|vocaux|\\bvocals\\b|\\bvoice\\b|generateur'],
   // ---- vie du serveur
@@ -103,7 +109,7 @@ const RULES = [
   ['identifiant', '\\bids?\\b|identifiants?'], ['pseudo', 'dehoist|pseudos?\\b|\\bnoms?\\b|renommer'],
   ['message', '^(twitter|reddit)|messages?\\b|discussions?|conversations?|reponses?|commentaire|contenu|suivi|\\bfils\\b|^mot qui'], ['salon', 'salons?\\b|textuel|a garder|nsfw|sujet'], ['message', 'bonne reponse|repond'],
   // ---- le temps
-  ['chrono', 'mode lent|slowmode|cooldown|delai|attente entre|compte a rebours|uptime|en ligne depuis|patiente|timestamp'], ['duree', "durees?|temps\\b|\\bfin\\b|expir|restante?s?|en cours|en attente|jusqu'au|presque fini|minutes? sans|^temporaire|se termine|\\bexpires?\\b"],
+  ['chrono', 'mode lent|slowmode|cooldown|delai|attente entre|attente la plus|compte a rebours|uptime|en ligne depuis|patiente|timestamp'], ['duree', "durees?|temps\\b|\\bfin\\b|expir|restante?s?|en cours|en attente|jusqu'au|presque fini|minutes? sans|^temporaire|se termine|\\bexpires?\\b"],
   ['horloge', "heures?\\b|horaires?|minutes?|secondes?|depuis|maintenant|dernieres 24"], ['calendrier', '\\bdates?\\b|\\bjours?\\b|quand|cree le|compte cree|\\bage\\b|anciennete|aujourd|ajoute le|semaines?|\\bmois\\b|annees?|\\b\\d ans?\\b|programme|sessions?|debut|retour prevu'],
   // ---- personnes
   ['membres', 'membres|\\bsocial\\b|utilisateurs|personnes|participants|clients|humains|boosters?|amis?|^contacts?|equipes?|teams?|destinataires|qui et ou|communaute|presents|partage'],
@@ -335,7 +341,6 @@ const sizeOf = list => list.reduce((n, c) => n + c.content.length, 0);
 
 // brut(bloc) ou brut(() => salon.send(…)) : un texte écrit par un client part tel quel, sans icône ajoutée.
 // Un bloc est marqué par son `id` Discord : il reste brut quand le message est relu puis modifié.
-const RAW = 77_000_000;
 const raw = new (require('async_hooks').AsyncLocalStorage)();
 let marks = Math.floor(Math.random() * 1_000_000); // au hasard : un message d'avant un redémarrage garde ses numéros, et chacun doit être unique
 function brut(x) {
@@ -344,7 +349,6 @@ function brut(x) {
   if (typeof x?.setId === 'function') x.setId(id); else if (x) x.id = id;
   return x;
 }
-const isRaw = c => c?.id >= RAW && c.id < RAW + 1_000_000;
 globalThis.__glowBrut = brut;
 const entry = e => ({ id: e.id, name: e.name, animated: Boolean(e.animated) });
 const real = label => typeof label === 'string' && /\p{L}{3}|^\d+ \p{L}/u.test(label) && !STARTED.test(label);
@@ -372,7 +376,7 @@ function menu(c, env) {
 }
 
 // Les composants d'un message, avec leurs icônes. Les mêmes objets reviennent quand rien ne change.
-function decorate(components, env) {
+function decorate(components, env, bad = false) {
   const all = texts(components), made = new Map();
   const fixed = sizeOf(texts(components, true)) - sizeOf(all); // les blocs laissés tels quels comptent dans la limite
   let titles = 0, fields = 0, icons = 0;
@@ -389,8 +393,8 @@ function decorate(components, env) {
   const alone = !titles && !icons && fields < 2 && !fixed && all.length < 4 && !/^\*\*[^*]+(:\s*\*\*|\*\*\s*:)/.test(line);
   if (head && alone && !STARTED.test(line) && !/^(-#|>|```|[-•\d])/.test(line)) {
     const about = /^([^*:]{3,40}) : /.exec(line)?.[1]; // « Couleur globale : **rose** »
-    const said = status(line), known = about && isKnown(env.known, about);
-    const e = !known && !isSentence(env.known, line) ? null : env.icon(known && said === 'info' && !/^Utilisation/.test(line) ? pick(about) || said : said);
+    const said = bad ? 'erreur' : status(line), known = about && isKnown(env.known, about);
+    const e = !bad && !known && !isSentence(env.known, line) ? null : env.icon(known && said === 'info' && !/^Utilisation/.test(line) ? pick(about) || said : said);
     if (e && sizeOf(all) + e.text.length + 1 <= MAX_TEXT) made.set(head, `${e.text} ${head.content}`);
   }
   const walk = c => {
@@ -463,13 +467,13 @@ function attach(client, product, chars) {
       line(s);
     },
     apply(route, body) {
-      if (!env || !s.have || raw.getStore() || !on()) return body;
+      if (raw.getStore()) return body;
       const hook = /^\/webhooks\/(\d+)\//.exec(route || '');
       // Un webhook du serveur recopie le message de quelqu'un : on n'y touche pas.
       if (!/^\/(channels\/\d+\/(messages|threads)|interactions\/|webhooks\/)/.test(route || '') || (hook && hook[1] !== client.application?.id)) return body;
       const at = body.data && (body.type === 4 || body.type === 7) ? 'data' : body.message?.components ? 'message' : null, box = at ? body[at] : body;
       if (!Array.isArray(box?.components) || !box.components.length || (body.type === 9 && body.data)) return body;
-      const components = decorate(box.components, env);
+      const r = style.apply(box.components), components = env && s.have && on() ? decorate(r.components, env, r.mal) : r.components;
       return at ? { ...body, [at]: { ...box, components } } : { ...box, components };
     },
     // Discord a refusé un message décoré : un emoji a sans doute été supprimé, on relit la liste.

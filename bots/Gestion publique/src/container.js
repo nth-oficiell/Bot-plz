@@ -26,6 +26,8 @@ const globalcfg = require('./globalcfg');
 const demenage = require('./demenage');
 const aliases = require('./aliases');
 const salonsroles = require('./salonsroles');
+const pages = require('./pages');
+const { fiche, buttons, btn } = require('./kit');
 const config = {
   get prefix() { return ownerMod.globalPrefix(); },
   get owners() { return owners.list(); },
@@ -142,7 +144,7 @@ function buildContainer(state, { final = false, counter = true } = {}) {
     }
   }
 
-  if (counter) c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${state.items.length}/${MAX_ITEMS} composants utilisés`));
+  if (counter) c.addTextDisplayComponents(new TextDisplayBuilder().setContent(state.items.length ? `-# ${state.items.length}/${MAX_ITEMS} éléments` : '*Aperçu vide. Choisis quoi ajouter dans le menu.*'));
   return { container: c, files };
 }
 
@@ -150,32 +152,18 @@ function renderBuilder(state) {
   const { container } = buildContainer(state, { counter: true });
   const empty = state.items.length === 0;
 
-  const menu = new StringSelectMenuBuilder()
-    .setCustomId('ctn_menu')
-    .setPlaceholder('Sélectionnez une option')
-    .addOptions(
-      new StringSelectMenuOptionBuilder().setLabel('» Actualiser le sélecteur').setValue('refresh').setEmoji('🔄'),
-      new StringSelectMenuOptionBuilder().setLabel('Ajouter une section').setValue('section').setEmoji('🏠'),
-      new StringSelectMenuOptionBuilder().setLabel('Ajouter un bouton').setValue('button').setEmoji('⚪'),
-      new StringSelectMenuOptionBuilder().setLabel('Ajouter un séparateur').setValue('separator').setEmoji('➖'),
-      new StringSelectMenuOptionBuilder().setLabel('Ajouter un texte').setValue('text').setEmoji('💬'),
-      new StringSelectMenuOptionBuilder().setLabel('Ajouter une image').setValue('image').setEmoji('🖼️'),
-      new StringSelectMenuOptionBuilder().setLabel('Modifier la couleur').setValue('color').setEmoji('🎨'),
-      new StringSelectMenuOptionBuilder().setLabel('Modifier le spoiler').setValue('spoiler').setEmoji('🙈'),
-      new StringSelectMenuOptionBuilder().setLabel('Copier un container').setValue('copy').setEmoji('📋'),
-    );
-
-  const row1 = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('ctn_valider').setLabel('Valider').setStyle(ButtonStyle.Success).setDisabled(empty),
-    new ButtonBuilder().setCustomId('ctn_retirer').setLabel('Retirer le dernier component').setStyle(ButtonStyle.Danger).setDisabled(empty),
+  const menu = new StringSelectMenuBuilder().setCustomId('ctn_menu').setPlaceholder('Ajouter').addOptions(
+    [['text', 'Un texte'], ['section', 'Un texte avec une image à droite'], ['image', 'Une image'], ['button', 'Un bouton lien'], ['separator', 'Un séparateur'],
+      ['color', 'Une couleur sur le côté', 'Ou la retirer'], ['spoiler', state.spoiler ? 'Ne plus masquer' : 'Masquer (spoiler)'], ['copy', 'Copier un container', 'Reprendre un message de ce salon'], ['refresh', 'Actualiser le menu']]
+      .map(([value, label, description]) => ({ value, label, ...(description ? { description } : {}) })),
   );
-  const row2 = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('ctn_annuler').setLabel('Annuler').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId('ctn_reset').setEmoji('🗑️').setStyle(ButtonStyle.Secondary),
+  const btn = (id, label, off) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(ButtonStyle.Secondary).setDisabled(off);
+  const actions = new ActionRowBuilder().addComponents(
+    btn('ctn_valider', 'Envoyer', empty), btn('ctn_retirer', 'Retirer le dernier', empty), btn('ctn_reset', 'Tout vider', empty && state.color === null && !state.spoiler), btn('ctn_annuler', 'Annuler', false),
   );
 
   return {
-    components: [container, new ActionRowBuilder().addComponents(menu), row1, row2],
+    components: [container, new ActionRowBuilder().addComponents(menu), actions],
     flags: MessageFlags.IsComponentsV2,
   };
 }
@@ -198,8 +186,8 @@ function radio(id, options) {
 
 const MODALS = {
   section: () => new ModalBuilder().setCustomId('ctn_modal_section').setTitle('Ajouter une section').addLabelComponents(
-    label('Texte de la section').setTextInputComponent(textInput('text', TextInputStyle.Paragraph, true, { max: 4000, placeholder: 'Entrez votre texte...' })),
-    label('Ajouter un thumbnail').setFileUploadComponent(fileUpload('thumb')),
+    label('Texte de la section').setTextInputComponent(textInput('text', TextInputStyle.Paragraph, true, { max: 4000, placeholder: 'Écris ton texte' })),
+    label('Image à droite').setFileUploadComponent(fileUpload('thumb')),
   ),
   button: () => new ModalBuilder().setCustomId('ctn_modal_button').setTitle('Ajouter une section bouton').addLabelComponents(
     label('Texte section (vide pour bouton classique)').setTextInputComponent(textInput('text', TextInputStyle.Paragraph, false, { max: 4000 })),
@@ -218,7 +206,7 @@ const MODALS = {
     ])),
   ),
   text: () => new ModalBuilder().setCustomId('ctn_modal_text').setTitle('Ajouter un texte').addLabelComponents(
-    label('Texte').setTextInputComponent(textInput('text', TextInputStyle.Paragraph, true, { max: 4000, placeholder: 'Entrez votre texte...' })),
+    label('Texte').setTextInputComponent(textInput('text', TextInputStyle.Paragraph, true, { max: 4000, placeholder: 'Écris ton texte' })),
   ),
   image: () => new ModalBuilder().setCustomId('ctn_modal_image').setTitle('Ajouter une image').addLabelComponents(
     label('Image').setFileUploadComponent(fileUpload('image')),
@@ -262,7 +250,7 @@ function convertContainer(raw) {
 
 const HELP_CATEGORIES = {
   home: {
-    label: 'Home',
+    label: 'Accueil',
     description: 'Accueil et présentation des catégories',
     home: true,
     commands: [],
@@ -446,29 +434,26 @@ const paint = (accent) => {
 
 function homeContainer(userId, ctx, accent, sep) {
   const prefix = ownerMod.guildPrefix(ctx.guild?.id) || config.prefix;
-  const cats = Object.values(HELP_CATEGORIES).filter((c) => !c.home);
-  const total = cats.reduce((n, c) => n + c.commands.length, 0);
+  const themes = Object.values(HELP_CATEGORIES).filter((c) => !c.home);
+  const total = themes.reduce((n, c) => n + c.commands.length, 0);
   const td = (t) => new TextDisplayBuilder().setContent(t);
 
   const head = new SectionBuilder().addTextDisplayComponents(
-    td(`# __${ownerMod.botName()}__\nBienvenue <@${userId}> ! Choisis un thème dans le menu ci-dessous.`),
-  );
-  // Le bouton liste prend la place de la photo du bot, en haut à droite.
-  head.setButtonAccessory(helpButton(userId, 'all', ctx.client));
+    td(`## ${ownerMod.botName()}\nBienvenue <@${userId}>. Choisis un thème dans le menu.`),
+  ).setButtonAccessory(helpButton(userId, 'all', ctx.client));
 
   const c = paint(accent)
     .addSectionComponents(head)
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(`**${cats.length}** thèmes · **${total}** commandes · préfixe \`${prefix}\``))
+    .addTextDisplayComponents(td(`**Préfixe :** \`${prefix}\`\n**Commandes :** ${total}, en ${themes.length} thèmes`))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td([
-      '### __・Commandes utiles__',
-      `> - \`${prefix}set <property>\``,
-      `> - \`${prefix}search <mots>\``,
-      `> - \`${prefix}help <commande>\``,
+      '**Pour commencer**',
+      `\`${prefix}help <commande>\` Voir à quoi sert une commande`,
+      `\`${prefix}search <mot>\` Chercher une commande`,
+      `\`${prefix}helpall\` Voir les commandes par permission`,
     ].join('\n')))
-    .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td(`-# Tape \`${prefix}helpall\` pour voir tes commandes`));
+    .addTextDisplayComponents(td(`-# © ${ownerMod.botName()}`));
 
   const links = [];
   if (ownerMod.SUPPORT) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Support').setURL(ownerMod.SUPPORT));
@@ -487,38 +472,38 @@ const HELP_HOME_EMOJI = '1585974509289087016';
 
 // Lien du bouton « Commander un bot ». Vide : le bouton n'est pas affiché.
 const ORDER_URL = '';
-// Bouton liste ('all') ou home.
+// Bouton liste ('all') ou accueil, avec l'emoji du bot s'il l'a.
 function helpButton(userId, target, client) {
   const e = client?.emo?.(target === 'home' ? HELP_HOME_EMOJI : HELP_LIST_EMOJI);
-  return new ButtonBuilder().setCustomId(`help_btn:${userId}:${target}:top`)
-    .setEmoji(e ? { id: e.id, name: e.name, animated: e.animated } : target === 'home' ? '🏠' : '📋')
-    .setStyle(ButtonStyle.Secondary);
+  const b = new ButtonBuilder().setCustomId(`help_btn:${userId}:${target}:top`)
+    .setLabel(target === 'home' ? 'Accueil' : 'Toutes les commandes').setStyle(ButtonStyle.Secondary);
+  return e ? b.setEmoji({ id: e.id, name: e.name, animated: e.animated }) : b;
 }
 
-// Pied de page avec un bouton à droite : liste, ou home quand la liste est affichée.
-function footerSection(userId, key, client, content) {
-  return new SectionBuilder()
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(content))
-    .setButtonAccessory(helpButton(userId, key === 'all' ? 'home' : 'all', client));
-}
-
-// Toutes les commandes sur une seule page : noms seuls, groupés par thème.
-function allCommandsText(prefix) {
-  return Object.values(HELP_CATEGORIES).filter((c) => !c.home && c.commands.length).map((c) => {
+// Toutes les commandes : les noms seuls, thème par thème, répartis en pages.
+function allPages(prefix, cats) {
+  const out = [[]];
+  let size = 0;
+  for (const c of Object.values(cats).filter((x) => !x.home && x.commands.length)) {
     const names = [...new Set(c.commands.map((x) => String(x.name).replace(/^\+/, '').split(' ')[0]))];
-    return `__**${c.label}**__\n${names.map((n) => (n.startsWith('/') ? n : prefix + n)).join(' · ')}`;
-  }).join('\n');
+    const bloc = `**${c.label}**\n${names.map((n) => `\`${n.startsWith('/') ? n : prefix + n}\``).join(' ')}`;
+    if (size && size + bloc.length > 1500) { out.push([]); size = 0; }
+    out.at(-1).push(bloc);
+    size += bloc.length;
+  }
+  return out.map((p) => p.join('\n\n'));
 }
 
-function renderHelp(userId, key = 'home', ctx = {}) {
+function renderHelp(userId, key = 'home', ctx = {}, page = 0) {
   fillHelp();
   const gc = globalcfg.get();
   if (key === 'home' && gc.homePage === false) key = Object.keys(HELP_CATEGORIES).find((k) => !HELP_CATEGORIES[k].home) || 'home';
   const cat = key === 'all' ? { label: 'Toutes les commandes', commands: [] } : HELP_CATEGORIES[key] || HELP_CATEGORIES.home;
   const prefix = ownerMod.guildPrefix(ctx.guild?.id) || config.prefix;
-  const list = key === 'all' ? allCommandsText(prefix) : cat.home ? '' : cat.commands.length
-    ? cat.commands.map((c) => `· **\`${String(c.name).startsWith('+') ? prefix + String(c.name).slice(1) : c.name}\`**\n-# └ **${c.desc}**`).join('\n')
-    : 'Aucune commande pour le moment.';
+  // Une commande par ligne, 15 lignes par page.
+  const blocs = key === 'all' ? allPages(prefix, HELP_CATEGORIES) : cat.commands.map((c) => `\`${String(c.name).startsWith('+') ? prefix + String(c.name).slice(1) : c.name}\` ${c.desc}`);
+  const t = pages.tranche(blocs, page, key === 'all' ? 1 : 15);
+  const list = t.list.join('\n') || '*Aucune commande pour le moment.*';
 
   const sep = () => new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true);
   const accent = ownerMod.accentFor(ctx.guild?.id); // couleur uniquement si +maincolor / +color
@@ -530,18 +515,23 @@ function renderHelp(userId, key = 'home', ctx = {}) {
     banner.addMediaGalleryComponents(
       new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(img)),
     );
-  } else {
-    banner.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## __${ownerMod.botName()}__`));
   }
 
-  const container = cat.home
-    ? homeContainer(userId, ctx, accent, sep)
-    : paint(accent)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## __${cat.label}__`))
+  let container;
+  if (cat.home) container = homeContainer(userId, ctx, accent, sep);
+  else {
+    const td = (x) => new TextDisplayBuilder().setContent(x);
+    container = paint(accent)
+      .addSectionComponents(new SectionBuilder()
+        .addTextDisplayComponents(td(`## ${cat.label}${cat.description ? `\n-# ${cat.description}` : ''}`))
+        .setButtonAccessory(helpButton(userId, key === 'all' ? 'home' : 'all', ctx.client)))
       .addSeparatorComponents(sep())
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(list.slice(0, 3900)))
-      .addSeparatorComponents(sep())
-      .addSectionComponents(footerSection(userId, key, ctx.client, `-# \`<x>\` obligatoire · \`[x]\` facultatif\n-# Préfixe actuel : ${prefix}  ·  © ${ownerMod.botName()}`));
+      .addTextDisplayComponents(td([list.slice(0, 3500), pages.numero(t)].filter(Boolean).join('\n')));
+    const nav = pages.nav((p) => `help_btn:${userId}:${key}:${p}`, t);
+    if (nav) container.addActionRowComponents(nav);
+    container.addSeparatorComponents(sep())
+      .addTextDisplayComponents(td(`-# \`<x>\` obligatoire, \`[x]\` facultatif. Préfixe : \`${prefix}\`\n-# © ${ownerMod.botName()}`));
+  }
 
   const entries = Object.entries(HELP_CATEGORIES).filter(([, c]) => !(c.home && gc.homePage === false));
   const rows = [];
@@ -554,17 +544,35 @@ function renderHelp(userId, key = 'home', ctx = {}) {
   } else {
     rows.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder()
       .setCustomId(`help_menu:${userId}`)
-      .setPlaceholder(cat.home ? 'Choisis un thème' : `• ${cat.label}`)
+      .setPlaceholder('Choisis un thème')
       .addOptions(entries.slice(0, 25).map(([value, c]) =>
-        new StringSelectMenuOptionBuilder().setLabel(`• ${c.label}`).setValue(value)))));
+        new StringSelectMenuOptionBuilder().setLabel(c.label).setValue(value).setDefault(value === key)))));
   }
 
   return {
     // La bannière a son propre bloc, au-dessus de la carte, sur toutes les pages.
-    components: [banner, container, ...rows],
+    components: [...(img ? [banner] : []), container, ...rows],
     flags: MessageFlags.IsComponentsV2,
     allowedMentions: { parse: [] },
   };
+}
+
+// +help <commande> : à quoi elle sert, comment l’écrire, ses autres noms.
+function renderCommand(userId, asked, guild) {
+  const prefix = ownerMod.guildPrefix(guild?.id) || config.prefix;
+  const found = commandIndex().get(aliases.resolve(asked.replace(/^[^\p{L}\p{N}]+/u, '').toLowerCase()));
+  if (!found) return null;
+  const level = require('./store').peek(guild?.id, 'perms')?.levels?.[found.name];
+  const alias = aliases.of(found.name).map((a) => `\`${prefix}${a}\``).join(' ');
+  return fiche({
+    title: `${prefix}${found.name}`,
+    parts: [
+      found.entries.map((e) => `\`${prefix}${found.name}${e.usage ? ` ${e.usage}` : ''}\` ${e.desc}`).join('\n'),
+      [`**Thème :** ${found.category}`, `**Autres noms :** ${alias || '*aucun*'}`, level !== undefined && `**Permission :** ${level === 0 ? 'pour tout le monde' : `niveau ${level}`}`].filter(Boolean).join('\n'),
+    ],
+    rows: [buttons(btn(`help_btn:${userId}:${found.key}:0`, 'Voir le thème'))],
+    foot: '`<x>` obligatoire, `[x]` facultatif',
+  });
 }
 
 // Index des commandes (nom -> usages, descriptions, catégorie) construit à partir du menu d'aide
@@ -640,7 +648,8 @@ async function runCommand(message, cmd, parts) {
     return prefixCmds.run(message, cmd, parts.slice(1), ownerMod.guildPrefix(message.guild.id)).catch((e) => console.error(`[+${cmd}]`, e));
   }
   if (cmd === 'help') {
-    return message.channel.send(renderHelp(message.author.id, 'home', { client: message.client, guild: message.guild })).catch((e) => console.error(e));
+    const page = parts[1] ? renderCommand(message.author.id, parts[1], message.guild) : null;
+    return message.channel.send(page || renderHelp(message.author.id, 'home', { client: message.client, guild: message.guild })).catch((e) => console.error(e));
   }
   if (cmd === 'variables') {
     return message.channel.send(joinsettings.renderVariables()).catch((e) => console.error(e));
@@ -684,6 +693,16 @@ async function runCommand(message, cmd, parts) {
 
 const ephemeral = (content) => ({ components: [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(content))], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
 
+// Un bouton que plus personne n’écoute (vieux panneau, partie perdue au redémarrage) : on laisse le temps à la partie
+// en cours de répondre, puis on le dit clairement au lieu de « Échec de l’interaction ».
+function perime(interaction) {
+  if (!interaction.isMessageComponent?.() && !interaction.isModalSubmit?.()) return;
+  setTimeout(() => {
+    if (interaction.replied || interaction.deferred) return;
+    interaction.reply(ephemeral('Ce panneau n’est plus actif. Relance la commande pour en avoir un neuf.')).catch(() => {});
+  }, 2200).unref?.();
+}
+
 async function onInteraction(interaction) {
   try {
     // Owners et buyers du bot : mêmes droits sur les boutons que sur les commandes
@@ -700,6 +719,13 @@ async function onInteraction(interaction) {
     if (interaction.customId?.startsWith('rec_')) return await require('./recrutement').onInteraction(interaction);
     if (interaction.customId?.startsWith('rp_')) return await require('./roleperso').onInteraction(interaction);
     if (interaction.isButton() && interaction.customId.startsWith('inv:')) return await require('./invites').onInteraction(interaction);
+    if (interaction.customId?.startsWith('prg:')) return await require('./programmes').onInteraction(interaction);
+    if (interaction.customId?.startsWith('lvp:')) return await require('./levelcmds').onInteraction(interaction);
+    if (interaction.customId?.startsWith('rolelist:')) {
+      const [, uid, page] = interaction.customId.split(':');
+      if (interaction.user.id !== uid) return interaction.reply(ephemeral('Ce menu ne t’appartient pas.'));
+      return interaction.update(require('./slash/catalog-info').rolesPage(interaction.guild, uid, page));
+    }
 
     if (interaction.isStringSelectMenu() && interaction.customId.startsWith('help_menu:')) {
       const ownerId = interaction.customId.split(':')[1];
@@ -708,9 +734,9 @@ async function onInteraction(interaction) {
     }
 
     if (interaction.isButton() && interaction.customId.startsWith('help_btn:')) {
-      const [, ownerId, key] = interaction.customId.split(':');
+      const [, ownerId, key, page] = interaction.customId.split(':');
       if (interaction.user.id !== ownerId) return interaction.reply(ephemeral('Ce menu ne t\'appartient pas.'));
-      return interaction.update(renderHelp(ownerId, key, { client: interaction.client, guild: interaction.guild }));
+      return interaction.update(renderHelp(ownerId, key, { client: interaction.client, guild: interaction.guild }, Number(page) || 0));
     }
     if (interaction.customId?.startsWith('vo_ping:') || interaction.customId === 'vo_pick') return await require('./vocal').onInteraction(interaction);
     if (interaction.customId?.startsWith('cap_')) return await require('./captcha').onInteraction(interaction);
@@ -732,8 +758,7 @@ async function onInteraction(interaction) {
     if (interaction.customId?.startsWith('sou_')) return await soutien.onInteraction(interaction);
     if (interaction.customId?.startsWith('jst_') || interaction.customId?.startsWith('jse_')) return await joinsettings.onInteraction(interaction);
 
-    const isCtn = interaction.customId?.startsWith('ctn_');
-    if (!isCtn) return;
+    if (!interaction.customId?.startsWith('ctn_')) return perime(interaction);
 
     const msgId = interaction.message?.id;
     const state = sessions.get(msgId);

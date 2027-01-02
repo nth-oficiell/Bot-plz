@@ -64,6 +64,9 @@ async function bulkPurge(ctx, limit, filterFn, label) {
   return ctx.ok('Messages supprimés', `${deleted.size} message(s) ${label || ''}supprimé(s).`);
 }
 
+const { clean, cut } = require('../kit');
+const pages = require('../pages');
+
 module.exports = [
   {
     name: 'ban', description: 'Bannir un membre du serveur', category: 'moderation', perms: [P.BanMembers], mod: true, usage: '<@membre> [raison]',
@@ -242,7 +245,7 @@ module.exports = [
       const user = ctx.args[0] ? await resolveUser(ctx.client, ctx.args[0]) : ctx.author;
       const list = warningList(ctx.guild.id)[user.id] || [];
       if (!list.length) return ctx.note(`Avertissements de ${user.username}`, '*Aucun avertissement.*');
-      return ctx.note(`Avertissements de ${user.username} (${list.length})`, list.map((w, n) => `**${n + 1}.** ${w.reason} — <@${w.by}> <t:${Math.floor(w.at / 1000)}:R>`).join('\n').slice(0, 3900));
+      return pages.liste(ctx, `Avertissements de ${user.username} (${list.length})`, list.map((w, n) => `**${n + 1}.** ${cut(String(w.reason), 180)}\n-# par <@${w.by}> <t:${Math.floor(w.at / 1000)}:R>`));
     }
   },
   {
@@ -297,9 +300,8 @@ module.exports = [
       if (!can(ctx, P.BanMembers)) return deny(ctx);
       const bans = await ctx.guild.bans.fetch().catch(() => null);
       if (!bans) return ctx.fail("Impossible de récupérer la liste des bannis.");
-      const list = bans.first(50) || [];
-      const lines = list.map(b => `- **${b.user.tag}** (\`${b.user.id}\`)${b.reason ? ` : ${b.reason}` : ''}`);
-      return ctx.note(`Bannis (${bans.size})`, lines.join('\n').slice(0, 3900) || '*Aucun utilisateur banni.*');
+      const lines = [...bans.values()].map(b => `**${clean(b.user.tag, 40)}** (\`${b.user.id}\`)${b.reason ? ` : ${clean(b.reason.replace(/\n/g, ' '), 100)}` : ''}`);
+      return pages.liste(ctx, `Bannis (${bans.size})`, lines, '*Aucun utilisateur banni.*');
     }
   },
   {
@@ -308,11 +310,11 @@ module.exports = [
       if (!can(ctx)) return deny(ctx);
       const rid = muteRoleId(ctx.guild.id);
       const members = ctx.guild.members.cache.filter(m => m.isCommunicationDisabled?.() || (rid && m.roles.cache.has(rid)));
-      const lines = members.first(50).map(m => {
+      const lines = [...members.values()].map(m => {
         const until = m.communicationDisabledUntilTimestamp;
-        return `- <@${m.id}> (\`${m.user.tag}\`)${until ? ` · fin <t:${Math.floor(until / 1000)}:R>` : ''}`;
+        return `<@${m.id}> (\`${m.user.tag}\`)${until ? `, fin <t:${Math.floor(until / 1000)}:R>` : ''}`;
       });
-      return ctx.note(`Membres mute (${members.size})`, lines.join('\n') || '*Aucun membre mute actuellement.*');
+      return pages.liste(ctx, `Membres mute (${members.size})`, lines, '*Aucun membre mute actuellement.*');
     }
   },
   {

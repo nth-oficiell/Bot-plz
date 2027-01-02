@@ -21,14 +21,14 @@ module.exports = {
     async execute(client, message, args) {
         const arg = args[0];
         const channel = message.mentions.channels.first() || (arg ? (message.guild.channels.cache.get(arg) || await message.guild.channels.fetch(arg).catch(() => null)) : null);
-        if (!channel || !channelType.includes(channel.type)) return message.channel.send(msg(fail("Veuillez mentionner un salon vocal valide")));
+        if (!channel || !channelType.includes(channel.type)) return message.channel.send(msg(fail("Indique un salon vocal.")));
 
         const i = await run(message.guild, channel);
         message.channel.send(msg(result(i, 'Membres déplacés', `**${i}** membre(s) déplacé(s) dans ${channel}`, 'Aucun membre déplacé : personne à déplacer, ou il me manque la permission « Déplacer des membres ».')));
     },
     async executeSlash(client, interaction) {
         const channel = interaction.options.getChannel('channel');
-        if (!channel || !channelType.includes(channel.type)) return interaction.reply(msg(fail("Veuillez mentionner un salon vocal valide"), { ephemeral: true }));
+        if (!channel || !channelType.includes(channel.type)) return interaction.reply(msg(fail("Indique un salon vocal."), { ephemeral: true }));
 
         await interaction.deferReply({ flags: 64 });
         const i = await run(interaction.guild, channel);

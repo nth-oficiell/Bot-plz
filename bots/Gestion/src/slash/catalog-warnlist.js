@@ -19,11 +19,11 @@ defs.warnlist = {
     const total = entries.reduce((n, [, l]) => n + l.length, 0);
     const lines = entries.slice(0, 30).map(([id, l]) => {
       const last = l[l.length - 1];
-      return `<@${id}> · **${l.length}** avertissement${l.length > 1 ? 's' : ''} · dernier : #${last.id} <t:${Math.floor(last.at / 1000)}:d> · ${String(last.reason || 'sans raison').replace(/\s+/g, ' ').slice(0, 70)}`;
+      return `<@${id}> : **${l.length}** avertissement${l.length > 1 ? 's' : ''}, dernier le <t:${Math.floor(last.at / 1000)}:d> (#${last.id}) : ${String(last.reason || 'sans raison').replace(/\s+/g, ' ').slice(0, 70)}`;
     });
     const more = entries.length > 30 ? `\n… et ${entries.length - 30} autre(s)` : '';
     return respond(i, {
-      body: `**Membres avertis (${entries.length})** · ${total} avertissement${total > 1 ? 's' : ''}\n${lines.join('\n')}${more}\n\n-# Détail et retrait : \`warnings @membre\`, \`unwarn @membre <numéro>\``,
+      body: `**Membres avertis : ${entries.length}**, ${total} avertissement${total > 1 ? 's' : ''}\n${lines.join('\n')}${more}\n\n-# Détail et retrait : \`warnings @membre\`, \`unwarn @membre <numéro>\``,
       ephemeral: false
     });
   }

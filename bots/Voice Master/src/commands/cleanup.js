@@ -21,7 +21,7 @@ module.exports = {
     async execute(client, message, args) {
         const arg = args[0];
         const channel = message.mentions.channels.first() || (arg ? (message.guild.channels.cache.get(arg) || await message.guild.channels.fetch(arg).catch(() => null)) : null);
-        if (!channel || !channelType.includes(channel.type)) return message.channel.send(msg(fail("Veuillez mentionner un salon vocal valide")));
+        if (!channel || !channelType.includes(channel.type)) return message.channel.send(msg(fail("Indique un salon vocal.")));
         if (channel.members.size === 0) return message.channel.send(msg(fail("Il n'y a aucun membre dans ce salon vocal")));
 
         const i = await run(channel);
@@ -29,7 +29,7 @@ module.exports = {
     },
     async executeSlash(client, interaction) {
         const channel = interaction.options.getChannel('channel');
-        if (!channel || !channelType.includes(channel.type)) return interaction.reply(msg(fail("Veuillez mentionner un salon vocal valide"), { ephemeral: true }));
+        if (!channel || !channelType.includes(channel.type)) return interaction.reply(msg(fail("Indique un salon vocal."), { ephemeral: true }));
         if (channel.members.size === 0) return interaction.reply(msg(fail("Il n'y a aucun membre dans ce salon vocal"), { ephemeral: true }));
 
         await interaction.deferReply({ flags: 64 });

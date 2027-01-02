@@ -20,7 +20,7 @@ function panel() {
   return brut(new ContainerBuilder())
     .addTextDisplayComponents(td('## Signalement de giveaway'))
     .addSeparatorComponents(sep())
-    .addTextDisplayComponents(td('> Un giveaway vous semble louche ? Arnaque, gain jamais reçu, tirage douteux... Prévenez le staff.\n- Cliquez sur **Signaler un giveaway**\n- Choisissez le giveaway concerné (uniquement ceux que vous avez gagnés)\n- Expliquez la situation et joignez vos preuves'))
+    .addTextDisplayComponents(td('Un giveaway te semble louche (arnaque, gain jamais reçu, tirage douteux) ? Préviens le staff.\n- Clique sur **Signaler un giveaway**\n- Choisis le giveaway (seulement ceux que tu as gagnés)\n- Explique ce qui s’est passé et joins tes preuves'))
     .addActionRowComponents(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('gvr_open').setLabel('Signaler un giveaway').setStyle(ButtonStyle.Danger)))
     .addSeparatorComponents(sep())
     .addTextDisplayComponents(td('-# Tout abus du système de signalement pourra être sanctionné.'));

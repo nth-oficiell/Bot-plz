@@ -7,7 +7,13 @@ const {
   buildAvertEmbed,
   buildBanListEmbed,
   buildMuteListEmbed,
+  gestionOf,
+  rankOf,
+  buildAbsenceEmbed,
+  buildRoleMembersEmbed,
+  buildOnepageEmbed,
 } = require('../utils/components.js');
+const { membersOf } = require('../utils/members.js');
 const { error, success } = require('../utils/ui.js');
 
 // Permission minimale requise pour utiliser les boutons et menus, comme pour les commandes.
@@ -20,12 +26,28 @@ const REQUIRED_PERM = {
   rank: 6,
   delsanction: 7,
   removeavert: 7,
+  absencelist: 5,
+  rolemembers: 1,
+  onepage: 0,
 };
 
 function toPage(value) {
   const n = parseInt(value, 10);
   return Number.isFinite(n) ? n : 1;
 }
+
+// Un avertissement est écrit deux fois (liste des avertissements et des sanctions) : les deux partent ensemble.
+const sameAvert = (sanction, avert) => (sanction.avertId !== undefined
+  ? String(sanction.avertId) === String(avert.id)
+  : sanction.type === 'Avertissement' && sanction.reason === avert.reason && sanction.date === avert.date);
+function dropLinked(list, match) {
+  const i = (list || []).findIndex(match);
+  if (i !== -1) list.splice(i, 1);
+}
+const done = (title, body) => {
+  const { components, flags } = success(title, body);
+  return { components, flags, allowedMentions: { parse: [] } };
+};
 
 function clampPage(page, total) {
   return Math.max(1, Math.min(Number.isFinite(page) ? page : 1, total));
@@ -70,13 +92,24 @@ async function handleComponent(interaction, client) {
     return interaction.reply(error(`Permission insuffisante (Perm ${need}).`, { ephemeral: true }));
   }
 
+  // Le menu de l’aide ; les boutons `help_<page>` des aides déjà envoyées répondent toujours.
+  if (action === 'help') {
+    const page = interaction.isStringSelectMenu() ? interaction.values[0] : parts[0];
+    const allCmds = getAllCommandsUpToPerm(userPerm, interaction);
+    const result = buildHelpEmbed(page, userPerm, allCmds, allCmds.length);
+    await interaction.update({ components: result.components, flags: result.flags });
+    return;
+  }
+
   if (interaction.isButton()) {
-    if (action === 'help') {
-      const page = parts[0];
-      const allCmds = getAllCommandsUpToPerm(userPerm, interaction);
-      const result = buildHelpEmbed(page, userPerm, allCmds, allCmds.length);
-      await interaction.update({ components: result.components, flags: result.flags });
-      return;
+    if (['absencelist', 'onepage', 'rolemembers'].includes(action)) {
+      const page = toPage(parts.at(-1)) + (parts[0] === 'next' ? 1 : -1);
+      if (action === 'absencelist') return interaction.update(buildAbsenceEmbed(Object.values(getDb().absences || {}), interaction.guild, page));
+      if (action === 'onepage') return interaction.update(buildOnepageEmbed(client, page));
+      await interaction.deferUpdate();
+      const members = await membersOf(interaction.guild, parts[1]);
+      if (!members) return interaction.followUp(error('Impossible de charger les membres du serveur.', { ephemeral: true }));
+      return interaction.editReply(buildRoleMembersEmbed(parts[1], members, page));
     }
 
     if (action === 'banlist') {
@@ -168,6 +201,7 @@ async function handleComponent(interaction, client) {
         ...(db.gestions?.animateur || []),
       ];
 
+      await interaction.deferUpdate();
       let failed = 0;
       for (const roleId of allGestionRoles) {
         if (member.roles.cache.has(roleId)) {
@@ -175,9 +209,13 @@ async function handleComponent(interaction, client) {
         }
       }
 
-      await interaction.reply(failed
-        ? error(`${failed} rôle(s) de gestion n'ont pas pu être retirés à <@${userId}> (permission ou hiérarchie du bot).`, { ephemeral: true })
-        : success('Gestion retirée', `Tous les rôles de gestion ont été retirés à <@${userId}>.`, { ephemeral: true }));
+      // La fiche se met à jour : le menu ne garde pas la gestion retirée.
+      const target = await client.users.fetch(userId).catch(() => null);
+      if (!target) { await interaction.followUp(error('Utilisateur introuvable.', { ephemeral: true })); return; }
+      const result = buildGestionEmbed(target, db, failed
+        ? `${failed} rôle(s) de gestion n'ont pas pu être retirés (permission ou hiérarchie du bot).`
+        : 'Tous ses rôles de gestion ont été retirés.', failed ? gestionOf(member, db) : null);
+      await interaction.editReply({ components: result.components, flags: result.flags });
       return;
     }
 
@@ -192,6 +230,15 @@ async function handleComponent(interaction, client) {
 
       const member = await interaction.guild.members.fetch(userId).catch(() => null);
       if (!member) { await interaction.reply(error('Membre introuvable.', { ephemeral: true })); return; }
+
+      // Personne ne donne plus que sa propre perm, ni ne touche à quelqu’un au-dessus de soi.
+      const own = Math.max(userPerm, need);
+      const held = (db.chefGestion || []).some(r => member.roles.cache.has(r)) ? 7 : 0;
+      if (own < 12 && (selectedPerm > own || Math.max(rankOf(member, db) || 0, held) > own)) {
+        await interaction.reply(error(`Tu es Perm ${own} : tu ne peux pas donner une perm plus haute, ni changer celle d’un membre au-dessus de toi.`, { ephemeral: true }));
+        return;
+      }
+      await interaction.deferUpdate(); // plusieurs rôles à changer : plus de 3 secondes possibles
 
       let failed = 0;
       for (let p = 1; p <= 12; p++) {
@@ -210,12 +257,12 @@ async function handleComponent(interaction, client) {
       }
 
       const target = await client.users.fetch(userId).catch(() => null);
-      if (!target) { await interaction.reply(error('Utilisateur introuvable.', { ephemeral: true })); return; }
+      if (!target) { await interaction.followUp(error('Utilisateur introuvable.', { ephemeral: true })); return; }
       let confirmationMsg = `<@${userId}> est maintenant **Perm ${selectedPerm}**. Rôle(s) appliqué(s) : ${rolesToAdd.map(r => `<@&${r}>`).join(', ') || 'Aucun'}`;
       if (failed) confirmationMsg += `\nAttention : ${failed} modification(s) de rôle ont échoué (permission ou hiérarchie du bot).`;
       const result = buildRankEmbed(target, selectedPerm, db, confirmationMsg);
 
-      await interaction.update({ components: result.components, flags: result.flags });
+      await interaction.editReply({ components: result.components, flags: result.flags });
       return;
     }
   }
@@ -246,8 +293,9 @@ async function handleComponent(interaction, client) {
       if (index >= 0 && index < sanctions.length) {
         const removed = sanctions.splice(index, 1)[0];
         db.sanctions[userId] = sanctions;
+        if (removed.type === 'Avertissement') dropLinked(db.avertissements?.[userId], a => sameAvert(removed, a));
         saveDb(db);
-        await interaction.reply(success('Sanction supprimée', `**${removed.type}** du ${removed.date}`, { ephemeral: true }));
+        await interaction.update(done('Sanction supprimée', `**${removed.type}** du ${removed.date} de <@${userId}>.`));
       } else {
         await interaction.reply(error('Sanction introuvable (déjà supprimée ?).', { ephemeral: true }));
       }
@@ -263,18 +311,9 @@ async function handleComponent(interaction, client) {
       if (index >= 0 && index < averts.length) {
         const removed = averts.splice(index, 1)[0];
         db.avertissements[userId] = averts;
-        if (db.sanctions?.[userId]) {
-          const list = db.sanctions[userId];
-          let sIdx = -1;
-          if (removed?.id !== undefined) sIdx = list.findIndex(s => s.avertId !== undefined && String(s.avertId) === String(removed.id));
-          if (sIdx === -1 && removed) {
-            sIdx = list.findIndex(s => s.type === 'Avertissement' && s.reason === removed.reason && s.date === removed.date);
-          }
-          if (sIdx === -1) sIdx = list.findIndex(s => s.type === 'Avertissement');
-          if (sIdx !== -1) list.splice(sIdx, 1);
-        }
+        dropLinked(db.sanctions?.[userId], x => sameAvert(x, removed));
         saveDb(db);
-        await interaction.reply(success('Avertissement retiré', `**Raison :** ${removed.reason || 'Aucune raison'}`, { ephemeral: true }));
+        await interaction.update(done('Avertissement retiré', `**Membre :** <@${userId}>\n**Raison :** ${removed.reason || 'Aucune raison'}`));
       } else {
         await interaction.reply(error('Avertissement introuvable (déjà retiré ?).', { ephemeral: true }));
       }
@@ -302,6 +341,7 @@ async function handleComponent(interaction, client) {
         ...(db.gestions?.abus || []),
         ...(db.gestions?.animateur || []),
       ];
+      await interaction.deferUpdate();
       let failed = 0;
       for (const roleId of allGestionRoles) {
         if (member.roles.cache.has(roleId)) {
@@ -318,14 +358,14 @@ async function handleComponent(interaction, client) {
 
       const target = await client.users.fetch(userId).catch(() => null);
       if (!target) {
-        await interaction.reply(error('Utilisateur introuvable.', { ephemeral: true }));
+        await interaction.followUp(error('Utilisateur introuvable.', { ephemeral: true }));
         return;
       }
       let confirmationMsg = `<@${userId}> a été placé dans **${label}**. Rôles appliqués : ${rolesToAdd.map(r => `<@&${r}>`).join(', ') || 'Aucun'}`;
       if (failed) confirmationMsg += `\nAttention : ${failed} modification(s) de rôle ont échoué (permission ou hiérarchie du bot).`;
-      const result = buildGestionEmbed(target, db, confirmationMsg);
+      const result = buildGestionEmbed(target, db, confirmationMsg, failed ? null : selectedType);
 
-      await interaction.update({
+      await interaction.editReply({
         components: result.components,
         flags: result.flags,
       });

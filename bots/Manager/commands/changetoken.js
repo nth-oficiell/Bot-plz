@@ -23,7 +23,7 @@ module.exports = {
       .setCustomId('mgr_token_select')
       .setPlaceholder('Choisis le bot')
       .addOptions(subs.map(s => ({
-        label: `${s.id}) ${s.name ?? 'Non setup'}`.slice(0, 100),
+        label: `${s.id}) ${s.name ?? 'sans nom'}`.slice(0, 100),
         description: s.product,
         value: String(s.id)
       })));

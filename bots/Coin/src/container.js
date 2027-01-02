@@ -119,7 +119,7 @@ function buildContainer(state, { final = false, counter = true } = {}) {
     }
   }
 
-  if (counter) c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${state.items.length}/${MAX_ITEMS} composants utilisés`));
+  if (counter) c.addTextDisplayComponents(new TextDisplayBuilder().setContent(state.items.length ? `-# ${state.items.length}/${MAX_ITEMS} éléments` : '*Aperçu vide. Choisis quoi ajouter dans le menu.*'));
   return { container: c, files };
 }
 
@@ -127,32 +127,18 @@ function renderBuilder(state) {
   const { container } = buildContainer(state, { counter: true });
   const empty = state.items.length === 0;
 
-  const menu = new StringSelectMenuBuilder()
-    .setCustomId('ctn_menu')
-    .setPlaceholder('Sélectionnez une option')
-    .addOptions(
-      new StringSelectMenuOptionBuilder().setLabel('» Actualiser le sélecteur').setValue('refresh').setEmoji('🔄'),
-      new StringSelectMenuOptionBuilder().setLabel('Ajouter une section').setValue('section').setEmoji('🏠'),
-      new StringSelectMenuOptionBuilder().setLabel('Ajouter un bouton').setValue('button').setEmoji('⚪'),
-      new StringSelectMenuOptionBuilder().setLabel('Ajouter un séparateur').setValue('separator').setEmoji('➖'),
-      new StringSelectMenuOptionBuilder().setLabel('Ajouter un texte').setValue('text').setEmoji('💬'),
-      new StringSelectMenuOptionBuilder().setLabel('Ajouter une image').setValue('image').setEmoji('🖼️'),
-      new StringSelectMenuOptionBuilder().setLabel('Modifier la couleur').setValue('color').setEmoji('🎨'),
-      new StringSelectMenuOptionBuilder().setLabel('Modifier le spoiler').setValue('spoiler').setEmoji('🙈'),
-      new StringSelectMenuOptionBuilder().setLabel('Copier un container').setValue('copy').setEmoji('📋'),
-    );
-
-  const row1 = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('ctn_valider').setLabel('Valider').setStyle(ButtonStyle.Success).setDisabled(empty),
-    new ButtonBuilder().setCustomId('ctn_retirer').setLabel('Retirer le dernier component').setStyle(ButtonStyle.Danger).setDisabled(empty),
+  const menu = new StringSelectMenuBuilder().setCustomId('ctn_menu').setPlaceholder('Ajouter').addOptions(
+    [['text', 'Un texte'], ['section', 'Un texte avec une image à droite'], ['image', 'Une image'], ['button', 'Un bouton lien'], ['separator', 'Un séparateur'],
+      ['color', 'Une couleur sur le côté', 'Ou la retirer'], ['spoiler', state.spoiler ? 'Ne plus masquer' : 'Masquer (spoiler)'], ['copy', 'Copier un container', 'Reprendre un message de ce salon'], ['refresh', 'Actualiser le menu']]
+      .map(([value, label, description]) => ({ value, label, ...(description ? { description } : {}) })),
   );
-  const row2 = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('ctn_annuler').setLabel('Annuler').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId('ctn_reset').setEmoji('🗑️').setStyle(ButtonStyle.Secondary),
+  const btn = (id, label, off) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(ButtonStyle.Secondary).setDisabled(off);
+  const actions = new ActionRowBuilder().addComponents(
+    btn('ctn_valider', 'Envoyer', empty), btn('ctn_retirer', 'Retirer le dernier', empty), btn('ctn_reset', 'Tout vider', empty && state.color === null && !state.spoiler), btn('ctn_annuler', 'Annuler', false),
   );
 
   return {
-    components: [container, new ActionRowBuilder().addComponents(menu), row1, row2],
+    components: [container, new ActionRowBuilder().addComponents(menu), actions],
     flags: MessageFlags.IsComponentsV2,
     allowedMentions: { parse: [] },
   };
@@ -176,8 +162,8 @@ function radio(id, options) {
 
 const MODALS = {
   section: () => new ModalBuilder().setCustomId('ctn_modal_section').setTitle('Ajouter une section').addLabelComponents(
-    label('Texte de la section').setTextInputComponent(textInput('text', TextInputStyle.Paragraph, true, { max: 4000, placeholder: 'Entrez votre texte...' })),
-    label('Ajouter un thumbnail').setFileUploadComponent(fileUpload('thumb')),
+    label('Texte de la section').setTextInputComponent(textInput('text', TextInputStyle.Paragraph, true, { max: 4000, placeholder: 'Écris ton texte' })),
+    label('Image à droite').setFileUploadComponent(fileUpload('thumb')),
   ),
   button: () => new ModalBuilder().setCustomId('ctn_modal_button').setTitle('Ajouter une section bouton').addLabelComponents(
     label('Texte section (vide pour bouton classique)').setTextInputComponent(textInput('text', TextInputStyle.Paragraph, false, { max: 4000 })),
@@ -196,7 +182,7 @@ const MODALS = {
     ])),
   ),
   text: () => new ModalBuilder().setCustomId('ctn_modal_text').setTitle('Ajouter un texte').addLabelComponents(
-    label('Texte').setTextInputComponent(textInput('text', TextInputStyle.Paragraph, true, { max: 4000, placeholder: 'Entrez votre texte...' })),
+    label('Texte').setTextInputComponent(textInput('text', TextInputStyle.Paragraph, true, { max: 4000, placeholder: 'Écris ton texte' })),
   ),
   image: () => new ModalBuilder().setCustomId('ctn_modal_image').setTitle('Ajouter une image').addLabelComponents(
     label('Image').setFileUploadComponent(fileUpload('image')),

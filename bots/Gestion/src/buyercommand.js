@@ -2,11 +2,10 @@ const buyers = require('./buyers');
 const owners = require('./owners');
 const botconfig = require('./botconfig');
 
-const NO_MENTIONS = { parse: [] };
 const mention = (id) => `<@${id}> (\`${id}\`)`;
 
 function reply(message, content) {
-  return message.channel.send({ content, allowedMentions: NO_MENTIONS }).catch((e) => console.error('[+buyer]', e));
+  return message.channel.send(require('./kit').note(content)).catch((e) => console.error('[+buyer]', e));
 }
 
 function parseId(token) {
@@ -37,7 +36,7 @@ async function handle(message, cmd, args) {
       return reply(message, `**Buyers du bot**\nAucun buyer enregistré.\n\n\`${prefix}buyeradd <@membre> [note]\` pour en ajouter un.`);
     }
     const lines = list.map((b, n) =>
-      `**${n + 1}.** ${mention(b.id)}${b.tag ? ` · ${b.tag}` : ''}${b.note ? ` — ${b.note}` : ''}${b.at ? ` · <t:${Math.floor(b.at / 1000)}:R>` : ''}`);
+      `**${n + 1}.** ${mention(b.id)}${b.tag ? ` ${b.tag}` : ''}${b.note ? ` : ${b.note}` : ''}${b.at ? `, ajouté <t:${Math.floor(b.at / 1000)}:R>` : ''}`);
     return reply(message, `**Buyers du bot (${list.length})**\n${lines.join('\n').slice(0, 3800)}`);
   }
 
@@ -90,7 +89,7 @@ async function handle(message, cmd, args) {
     return reply(message, `${count} buyer(s) retiré(s).`);
   }
 
-  return reply(message, `Commandes buyer : \`${prefix}buyer\` · \`${prefix}buyeradd <@membre> [note]\` · \`${prefix}buyerremove <@membre>\` · \`${prefix}buyerinfo <@membre>\` · \`${prefix}buyerclear confirmer\``);
+  return reply(message, `Commandes buyer : \`${prefix}buyer\`, \`${prefix}buyeradd <@membre> [note]\`, \`${prefix}buyerremove <@membre>\`, \`${prefix}buyerinfo <@membre>\`, \`${prefix}buyerclear confirmer\``);
 }
 
 module.exports = { handle };

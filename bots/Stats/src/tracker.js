@@ -19,7 +19,14 @@ const open = new Map();   // `${gid}:${uid}` -> { start, cid } : session vocale 
 
 function load() {
   if (db) return db;
-  try { db = JSON.parse(fs.readFileSync(FILE(), 'utf8')); } catch { db = {}; }
+  try { db = JSON.parse(fs.readFileSync(FILE(), 'utf8')); } catch (e) {
+    db = {};
+    // Fichier abîmé : on le garde de côté, la prochaine sauvegarde l’écraserait.
+    if (e.code !== 'ENOENT') {
+      console.error('[stats] données illisibles, copie gardée :', e.message);
+      try { fs.renameSync(FILE(), `${FILE()}.abime-${Date.now()}`); } catch {}
+    }
+  }
   if (!db.guilds) db.guilds = {};
   // Anciennes données (avant les cumuls) : on reconstruit cumuls et mois à partir des jours gardés.
   for (const g of Object.values(db.guilds)) {

@@ -4,6 +4,7 @@ const { PermissionFlagsBits } = require('discord.js');
 const lavalink = require('./lavalink');
 const botconfig = require('./botconfig');
 const { card, RED } = require('./v2');
+const player_ = require('./player');
 
 const MAX_QUEUE = 100;
 
@@ -185,7 +186,7 @@ function onTrackStart(player, track) {
   // Une deuxieme copie de la meme musique dans la file doit etre annoncee.
   if (t && t.id && t.id === s.lastAnnouncedId && (s.loop === 'track' || player.repeatMode === 'track')) return;
   s.lastAnnouncedId = t?.id || null;
-  if (t && confOf(player.guildId).announce !== false) send(s, 'Lecture en cours', trackLine(t), { thumb: trackArt(t) });
+  if (t && confOf(player.guildId).announce !== false) s.textChannel?.send?.(player_.playerCard(s))?.catch?.(() => {});
 }
 
 function onQueueEnd(player) {
