@@ -394,6 +394,13 @@ function saveProtections({ pro, proList }, gid, v) {
   if (Object.keys(patch).length || Object.keys(flags).length) pro.set(gid, { ...patch, flags });
 }
 
+// Les bots qui décrivent leurs réglages une seule fois (src/schema.js) : ils savent les montrer et les enregistrer.
+const parSchema = {
+  load: dir => ({ reg: req(dir, 'src/reglages.js') }),
+  sections: (m, guild) => m.reg.siteSections(guild),
+  save(m, guild, v) { const error = m.reg.siteSave(guild, v); if (error) throw fail(400, error); },
+};
+
 const GUILD_ADAPTERS = {
   ...more.GUILD,
 
@@ -765,6 +772,8 @@ const GUILD_ADAPTERS = {
       m.store.save();
     },
   },
+
+  Tribunal: parSchema,
 
   // ---------------------------------------------------------------- Voice Master
   'Voice Master': {

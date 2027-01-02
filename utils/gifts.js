@@ -7,7 +7,7 @@ const S = require('./shop');
 
 const DAY = 24 * 60 * 60 * 1000;
 // Ces bots ne sont jamais offerts en cadeau.
-const NOT_GIFTABLE = new Set(['Event', 'Raid', 'Dmall', 'Everyone', 'Boost']);
+const NOT_GIFTABLE = new Set(['Event', 'Raid', 'Dmall', 'Everyone', 'Boost', 'Tribunal']);
 const giftProducts = () => S.allProducts().filter(p => !NOT_GIFTABLE.has(p));
 
 function state() {

@@ -11,9 +11,10 @@ const botowners = require('./botowners');
 const guildconf = require('./guildconf');
 
 // Les bots réglables. Ghost et OAuth2 restent à part : une erreur de permission y coûterait un serveur entier.
-const TARGETS = new Set(['Sanction', 'Blacklist', 'Shield', 'Giveaway', 'Coin', 'Stats', 'Voice Master', 'Musique', 'Musique V2']);
+const TARGETS = new Set(['Sanction', 'Blacklist', 'Shield', 'Giveaway', 'Coin', 'Stats', 'Voice Master', 'Musique', 'Musique V2', 'Tribunal']);
 // Donner ou retirer des droits dans le bot lui-même reste réservé à ses owners.
 const NEVER = {
+  Tribunal: ['config', 'noms', 'tribunal', 'panneau', 'debloquer'],
   Sanction: ['setperm', 'setgest', 'setmute', 'setchefgestion'],
   Shield: ['permission', 'owners', 'systeme'],
   Coin: ['prefix', 'botconfig', 'container', 'owner', 'unowner', 'owners', 'clearowners', 'resetcoins', 'setperm', 'delperm', 'setmanager', 'serverlist'],

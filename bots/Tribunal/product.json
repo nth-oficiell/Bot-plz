@@ -1,0 +1,6 @@
+{
+  "intents": ["Guilds", "GuildMembers", "GuildMessages", "MessageContent", "GuildVoiceStates", "GuildModeration"],
+  "partials": ["GuildMember"],
+  "defaults": { "prefix": "T?" },
+  "defaultStatus": { "type": "Watching", "text": "/help | T?help", "presence": "online" }
+}
