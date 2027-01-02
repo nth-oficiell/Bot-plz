@@ -361,6 +361,7 @@ async function launch(sub, box) {
       const arrivee = require('./arrivee');
       if (!arrivee.OWN.has(sub.product)) arrivee.welcome(client, sub, dir);
     }
+    require('./oo').attach(client, sub, dir); // <préfixe>oo des bots Gestion
     client.slashNames = [...commands.keys()];
     client.supportNotice = (user, channel) => { sendSupportOnce(sub, user, channel).catch(() => {}); };
     client.on(Events.Error, e => {
