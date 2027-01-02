@@ -158,3 +158,19 @@ Depuis le 2 janvier 2027, tous les bots (sauf Raid, Dmall, Everyone et Boost) et
 - **Texte écrit par un client** (créateur de containers, ticket, bienvenue, panneau, annonce…) : le passer dans `globalThis.__glowBrut`, avec un bloc (`brut(new TextDisplayBuilder()…)`, gardé même si le message est modifié plus tard) ou une fonction (`brut(() => salon.send(…))`, pour tout ce qu'elle envoie). Dans un bot : `const { brut } = require('./ui')`.
 - **Ajouter une icône** : un PNG blanc de 128 × 128 en base64 dans `utils/icones.json` (Phosphor Icons, style « fill », licence dans `utils/icones-LICENCE.txt`), puis son nom dans une règle. Chaque bot l'ajoute lui-même à son application (`glow_<nom>`), au démarrage ou quand il en a besoin.
 - **Secours** : un message refusé par Discord repart sans ses icônes ; au-delà de 40 lignes d'infos, seuls les titres en ont ; au-delà de 4000 caractères, aucune. `decor: false` dans `config.js` (page « Manager » du site et de l'appli) coupe tout.
+
+## 8. Le style des fiches (2 janvier 2027)
+
+Demande de Mélanie : « refaire complètement tous les containers pour qu'ils soient mieux, toujours sans couleur ». Ce style vaut pour tous les bots et le manager. Modèle : `bots/Games/src/kit.js` (`fiche`, `note`, `menu`, `buttons`, `form`).
+
+1. **Un titre court**, `## Titre`, avec une phrase dessous si elle sert. À droite du titre : la photo du membre ou du bot, ou le bouton qui concerne toute la fiche.
+2. **Des parties séparées par un trait**, chacune avec une seule idée. Une partie qu'on peut changer a son bouton à sa droite (section avec bouton), pas en bas avec les autres.
+3. **Les infos** : `**Libellé :** valeur`, une par ligne. Le détail secondaire (qui, quand, numéro) va dessous en gris, `-# …`, sur une seule ligne.
+4. **Ce qui manque** est dit en italique à sa place : `*à remplir*`, avec le bouton pour le remplir à côté.
+5. **Réponse courte** (c'est fait, c'est refusé) : une phrase, sans titre ni trait, et au plus une ligne grise. Jamais de titre « Erreur », « Succès » ou « Action impossible » : la phrase dit déjà ce qui se passe et quoi faire.
+6. **Choisir = un menu**, surtout dans les réglages. Un bouton sert à agir. Cinq boutons au plus par fiche, hors pages. Le menu montre le choix en cours (`default`).
+7. **Aucune couleur** : pas de bande colorée, boutons tous gris (`Secondary`) ou liens. L'état se lit dans le texte (« Activé »), pas dans la couleur du bouton.
+8. **Aide** : une commande par ligne, `` `+ban <membre>` Bannir un membre ``, un thème par écran, un menu pour changer de thème. Pas de « · », pas de « └ ».
+9. **Pied de page** seulement s'il apprend quelque chose, en gris. Pas de « © Glow Bots » sur chaque réponse : il reste sur l'aide et le panneau principal d'un bot.
+10. **Mots simples, accents et apostrophes corrects** (« l’équipe », pas « l'equipe »), sans emoji écrit, sans MAJUSCULES, sans points d'exclamation partout.
+11. **Une liste longue se coupe en pages** de 10 à 15 lignes. Un panneau de réglages montre d'abord les parties, puis une seule partie à la fois.
