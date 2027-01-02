@@ -1057,3 +1057,206 @@ test('Voice Master : le panneau de statistiques ne s’arrête plus et ne modifi
   assert.equal(await tour(10), 'modifié');
   assert.equal(db.get().stats.g.messageId, 'm2');
 });
+
+// ---------- Protections : dans Shield depuis qu’elles ont quitté Gestion ----------
+// Un serveur de Shield où chaque action est notée. `par` : l'auteur que donne le journal d'audit.
+function serveurShield({ par = 'x', flags = {}, reglages = {}, notre = [] } = {}) {
+  const dir = copieBot('Shield');
+  const p = charge(dir, 'src/utils/protections.js'), db = charge(dir, 'src/utils/db.js');
+  const { AuditLogEvent: A } = require('discord.js');
+  const actes = [];
+  const note = (...a) => actes.push(a.join(' '));
+  const faire = (...a) => async () => note(...a);
+  const membre = id => ({ id, guild, manageable: true, user: { id, bot: false, tag: id }, roles: { cache: roles([{ id: 'r', editable: true }]), set: async () => note('derank', id), add: async r => note('rend', id, r), remove: async r => note('retire', id, r) }, kick: faire('kick', id), ban: faire('ban', id), send: faire('mp', id) });
+  const guild = {
+    id: 'g', name: 'Serveur', ownerId: 'o',
+    client: { user: { id: 'me' }, users: { send: faire('mp') }, botOwner: id => id === 'patron' },
+    members: { me: { permissions: { has: () => true } }, fetch: async id => (id ? membre(id) : note('tous les membres')), unban: async id => note('deban', id) },
+    bans: { create: async id => note('ban', id) },
+    channels: { cache: new Map(), create: async o => note('recrée salon', o.name) },
+    roles: { create: async o => note('recrée rôle', o.name) },
+    edit: async o => note('remet serveur', o.name),
+  };
+  // Le journal d’audit vise toujours ce que l’événement regarde (guild.cible).
+  guild.fetchAuditLogs = async ({ type }) => ({ entries: new Collection((type ? [type] : Object.values(A).filter(Number.isInteger)).map(action => [String(action), { executorId: par, action, targetId: guild.cible, createdTimestamp: Date.now() }])) });
+  const avant = globalThis.__glowSecur;
+  globalThis.__glowSecur = { ours: id => notre.includes(id), gestion: () => null, noderank: () => [] };
+  if (Object.keys(flags).length || Object.keys(reglages).length) p.set('g', { flags, ...reglages });
+  const fin = () => { globalThis.__glowSecur = avant; };
+  return { dir, p, db, guild, actes, membre, fin };
+}
+const perms = (...admin) => ({ bitfield: BigInt(admin.length), has: () => admin.length > 0 });
+
+const DECLENCHE = {
+  antichannelcreate: async s => { s.guild.cible = 'c'; await s.p.onChannelCreate({ id: 'c', name: 'spam', guild: s.guild, delete: async () => s.actes.push('supprime salon') }); return 'supprime salon'; },
+  antichanneldelete: async s => { s.guild.cible = 'c'; await s.p.onChannelDelete({ id: 'c', name: 'général', guild: s.guild }); return 'recrée salon général'; },
+  antichannelupdate: async s => { s.guild.cible = 'c'; await s.p.onChannelUpdate({ id: 'c', name: 'avant', guild: s.guild }, { id: 'c', name: 'après', guild: s.guild, edit: async o => s.actes.push(`remet salon ${o.name}`) }); return 'remet salon avant'; },
+  antirolecreate: async s => { s.guild.cible = 'n'; await s.p.onRoleCreate({ id: 'n', name: 'n', guild: s.guild, delete: async () => s.actes.push('supprime rôle') }); return 'supprime rôle'; },
+  antiroledelete: async s => { s.guild.cible = 'n'; await s.p.onRoleDelete({ id: 'n', name: 'modo', guild: s.guild }); return 'recrée rôle modo'; },
+  antiroleupdate: async s => { s.guild.cible = 'n'; await s.p.onRoleUpdate({ id: 'n', name: 'a', permissions: perms() }, { id: 'n', name: 'b', permissions: perms(), guild: s.guild, edit: async o => s.actes.push(`remet rôle ${o.name}`) }); return 'remet rôle a'; },
+  antiupdate: async s => { await s.p.onGuildUpdate({ name: 'Serveur', iconURL: () => null }, Object.assign(s.guild, { name: 'Raid' })); return 'remet serveur Serveur'; },
+  antiban: async s => { s.guild.cible = 'v'; await s.p.onBanAdd({ guild: s.guild, user: { id: 'v', tag: 'v' } }); return 'deban v'; },
+  antiwebhook: async s => { s.guild.cible = 'w'; await s.p.onWebhooksUpdate({ guild: s.guild, fetchWebhooks: async () => new Map([['w', { delete: async () => s.actes.push('supprime webhook') }]]) }); return 'supprime webhook'; },
+  antibot: async s => { s.guild.cible = 'robot'; const m = s.membre('robot'); m.user.bot = true; await s.p.onJoin(m); return 'kick robot'; },
+  antiadmin: async s => { s.guild.cible = 'y'; const m = s.membre('y'); m.roles.cache = roles([{ id: 'adm', permissions: perms('admin') }]); await s.p.onMemberUpdate({ roles: { cache: roles([]) } }, m); return 'retire y adm'; },
+  antidown: async s => { s.guild.cible = 'patron'; const m = s.membre('patron'); m.roles.cache = roles([]); await s.p.onMemberUpdate({ roles: { cache: roles([{ id: 'r', editable: true }]) } }, m); return 'rend patron r'; },
+  antieveryone: async s => { await s.p.onMessage({ guild: s.guild, author: { id: 'x' }, channelId: 'c', mentions: { everyone: true }, delete: async () => s.actes.push('efface') }); return 'efface'; },
+};
+
+test('Shield : chaque protection allumée répare et sanctionne celui qui n’est pas de confiance', async () => {
+  const { FLAGS } = charge(copieBot('Shield'), 'src/settings/protections.js');
+  assert.deepEqual(Object.keys(DECLENCHE).sort(), FLAGS.map(([k]) => k).sort(), 'une protection sans essai');
+  for (const [nom, declenche] of Object.entries(DECLENCHE)) {
+    const s = serveurShield({ flags: { [nom]: true } });
+    try {
+      const attendu = await declenche(s);
+      assert.ok(s.actes.includes(attendu), `${nom} : ${s.actes}`);
+      assert.ok(s.actes.includes('derank x'), `${nom} : pas de sanction (${s.actes})`);
+    } finally { s.fin(); }
+  }
+});
+
+test('Shield : ni un bot du manager, ni une personne de confiance ne sont punis', async () => {
+  for (const [par, prepare] of [['gestion', null], ['me', null], ['o', null], ['patron', null], ['1', null], ['ami', s => { s.db.guild('g').whitelist.ami = ['protections']; }]]) {
+    for (const nom of Object.keys(DECLENCHE).filter(n => n !== 'antidown')) {
+      const s = serveurShield({ par, flags: { [nom]: true }, notre: ['gestion'] });
+      try {
+        prepare?.(s);
+        if (nom === 'antieveryone') await s.p.onMessage({ guild: s.guild, author: { id: par }, mentions: { everyone: true }, delete: async () => s.actes.push('efface') });
+        else await DECLENCHE[nom](s);
+        assert.deepEqual(s.actes, [], `${nom} par ${par}`);
+      } finally { s.fin(); }
+    }
+  }
+  // Un bot du manager que quelqu'un ajoute n'est pas expulsé, même serveur verrouillé.
+  const s = serveurShield({ flags: { antibot: true }, reglages: { locked: true }, notre: ['robot'] });
+  try { await DECLENCHE.antibot(s); assert.deepEqual(s.actes, []); } finally { s.fin(); }
+});
+
+test('Shield : punition au choix, verrouillage du serveur et âge minimum du compte', async () => {
+  const s = serveurShield({ flags: { antiban: true }, reglages: { punition: 'kick' } });
+  try {
+    await DECLENCHE.antiban(s);
+    assert.ok(s.actes.includes('kick x'));
+    s.p.set('g', { locked: true });
+    assert.equal(await s.p.onJoin(s.membre('n')), true);
+    assert.ok(s.actes.includes('kick n'));
+    // L'âge minimum s'applique sans allumer la détection des vagues, et le membre est prévenu avant.
+    const jg = charge(s.dir, 'src/utils/joinguard.js');
+    jg.setAge('g', 7);
+    assert.equal(jg.config('g').vague, false);
+    const jeune = Object.assign(s.membre('jeune'), { kickable: true });
+    jeune.user.createdTimestamp = Date.now() - 86400000;
+    await jg.onJoin(jeune);
+    assert.deepEqual(s.actes.slice(-2), ['mp jeune', 'kick jeune']);
+  } finally { s.fin(); }
+});
+
+test('Shield : liens, invitations et arnaques sont effacés, sauf pour le staff', async () => {
+  const s = serveurShield({});
+  try {
+    const dit = async (content, staff = false, author = 'x') => {
+      let efface = false;
+      await s.p.onMessage({ guild: s.guild, author: { id: author }, content, channelId: 'c', mentions: {}, member: { permissions: { has: () => staff }, roles: { cache: roles([]) } }, client: {}, delete: async () => { efface = true; } });
+      return efface;
+    };
+    assert.equal(await dit('free nitro ici'), true, 'antiscam actif de base');
+    assert.equal(await dit('https://exemple.fr'), false);
+    s.p.set('g', { antilink: 'invite' });
+    assert.equal(await dit('discord.gg/abc'), true);
+    assert.equal(await dit('https://exemple.fr'), false);
+    s.p.set('g', { antilink: 'all' });
+    assert.equal(await dit('https://exemple.fr'), true);
+    assert.equal(await dit('https://exemple.fr', true), false);
+    assert.equal(await dit('https://exemple.fr', false, 'patron'), false);
+  } finally { s.fin(); }
+});
+
+test('Shield : les réglages de Gestion sont repris une seule fois, sauf si Shield a les siens', async () => {
+  const s = serveurShield({});
+  try {
+    const vieux = { flags: { antiban: true }, antilink: 'invite', antiscam: false, punition: 'ban', locked: false, minAge: 3, trusted: ['ami'] };
+    globalThis.__glowSecur.gestion = () => null;
+    assert.equal(s.p.read('g').flags.antiban, undefined);
+    assert.equal(s.db.guild('g').protect, undefined, 'rien à reprendre : on réessaiera');
+    globalThis.__glowSecur.gestion = () => structuredClone(vieux);
+    const r = s.p.read('g');
+    assert.deepEqual([r.flags.antiban, r.antilink, r.antiscam, r.punition], [true, 'invite', false, 'ban']);
+    assert.deepEqual(s.db.guild('g').whitelist.ami, ['protections']);
+    assert.equal(charge(s.dir, 'src/utils/joinguard.js').config('g').minAgeDays, 3);
+    globalThis.__glowSecur.gestion = () => ({ ...vieux, punition: 'kick' });
+    assert.equal(s.p.read('g').punition, 'ban', 'une seule fois');
+
+    const autre = serveurShield({ reglages: { punition: 'kick' } });
+    globalThis.__glowSecur.gestion = () => structuredClone(vieux);
+    assert.equal(autre.p.read('g').punition, 'kick', 'Shield garde le sien');
+    assert.equal(autre.p.read('g').flags.antiban, undefined);
+    autre.fin();
+  } finally { s.fin(); }
+});
+
+test('Shield : les commandes des protections règlent le serveur, « protections » est réservé aux Owners', async () => {
+  const s = serveurShield({});
+  try {
+    const list = charge(s.dir, 'src/commands/index.js');
+    const lance = async (nom, args, rank = 2) => {
+      let dit;
+      await list.find(c => c.name === nom).run({ guild: s.guild, user: { id: 'o' }, client: {}, rank, args, reply: async p => { dit = texte(p); } });
+      return dit;
+    };
+    await lance('secur', { etat: 'on' });
+    assert.equal(s.p.read('g').antilink, 'all');
+    await lance('antichannel', { action: 'off' });
+    await lance('antichannel', { action: 'delete', etat: 'on' });
+    assert.deepEqual(['create', 'delete', 'update'].map(k => s.p.isOn('g', `antichannel${k}`)), [false, true, false]);
+    await lance('antibot', { etat: 'off' });
+    assert.equal(s.p.isOn('g', 'antibot'), false);
+    await lance('server', { action: 'lock' });
+    assert.equal(s.p.read('g').locked, true);
+    assert.match(await lance('secur', {}), /Antibot.*désactivé[\s\S]*verrouillé/);
+    assert.match(await lance('whitelist', { membre: { id: 'm' }, module: 'protections' }, 1), /Seul un Owner/);
+    await lance('whitelist', { membre: { id: 'm' }, module: 'protections' });
+    assert.equal(s.p.isTrusted(s.guild, 'm'), true);
+    assert.match(await lance('whitelist', {}), /<@m> : les protections du serveur/);
+  } finally { s.fin(); }
+});
+
+test('Gestion : les anciennes commandes des protections renvoient vers Shield', async () => {
+  const client = { user: { id: 'me' }, ws: { destroyed: true } };
+  for (const nom of ['Gestion', 'Gestion publique']) {
+    const dir = copieBot(nom);
+    // Lire un message lance les minuteurs du bot : ils retiendraient la fin des essais.
+    for (const f of ['src/soutien.js', 'src/giveaway.js']) charge(dir, f).start = () => {};
+    const { onMessage } = charge(dir, 'src/container.js');
+    const defs = charge(dir, 'src/slash/index.js').defs, aliases = charge(dir, 'src/aliases.js'), demenage = charge(dir, 'src/demenage.js');
+    const guild = { id: 'g', ownerId: 'o', channels: { cache: new Map() } };
+    for (const cmd of ['secur', 'secu', 'antibot', 'antichannel', 'al', 'bypass', 'punish', 'server', 'securite']) {
+      const dits = [];
+      await onMessage({ content: `+${cmd} on`, guild, author: { id: 'x', bot: false }, member: null, client, channel: { send: async p => dits.push(texte(p)) }, attachments: new Map() });
+      assert.deepEqual(dits, [demenage.NOTICE], `${nom} +${cmd}`);
+    }
+    for (const cmd of demenage.OLD) assert.ok(!defs[cmd] && aliases.resolve(cmd) === cmd, `${nom} : ${cmd} existe encore`);
+    for (const garde of ['antiscam', 'lockdown', 'filtre', 'captcha', 'raidmode']) assert.ok(defs[garde], `${nom} : ${garde} a disparu`);
+  }
+});
+
+test('Gestion : le propriétaire du bot est prévenu une seule fois, et seulement s’il perd des protections', async () => {
+  const avant = globalThis.__glowSecur;
+  const essai = async (flags, avecShield) => {
+    const dir = copieBot('Gestion', { ownerId: '42' });
+    charge(dir, 'src/store.js').set('g', 'raid', { flags });
+    const { warn } = charge(dir, 'src/demenage.js');
+    const mps = [];
+    globalThis.__glowSecur = { shieldOn: () => avecShield };
+    const client = { guilds: { cache: new Map([['g', { id: 'g', name: 'Chez moi' }]]) }, users: { send: async (id, p) => mps.push(`${id} ${texte(p)}`) } };
+    await warn(client); await warn(client);
+    return mps;
+  };
+  try {
+    const mps = await essai({ antiban: true }, false);
+    assert.equal(mps.length, 1);
+    assert.match(mps[0], /^42 [\s\S]*dans le bot Shield[\s\S]*Chez moi/);
+    assert.deepEqual(await essai({ antiban: true }, true), []);
+    assert.deepEqual(await essai({ antiban: false }, false), []);
+  } finally { globalThis.__glowSecur = avant; }
+});

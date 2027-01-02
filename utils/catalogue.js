@@ -9,7 +9,7 @@ const EXCLUDED = new Set(['Raid', 'Dmall', 'Everyone', 'Boost']);
 const INFOS = {
   'Pack Complet': ['Plusieurs bots réunis à prix réduit', 'Les bots essentiels en une seule commande. Chaque bot devient un abonnement à part.'],
   'Gestion': ['Modération, tickets, soutien et plus', 'Le bot de gestion complet en commandes préfixe : modération, tickets, soutien et configuration du serveur.'],
-  'Shield': ['Antiraid', 'Protection antiraid avec sanction réglable par module, whitelist, blacklist et permissions.'],
+  'Shield': ['Antiraid', 'Antinuke, antilink, antispam et antiraid avec sanction réglable, whitelist, blacklist et permissions.'],
   'Sanction': ['Syndicats et sanctions', 'Permissions par niveaux, mutes, avertissements, absences et suivi des invitations. Prévu pour un seul serveur.'],
   'Blacklist': ['Bannissement sur tous vos serveurs', 'Blacklist appliquée à tous les serveurs où le bot est présent.'],
   'Giveaway': ['Concours et tirages', 'Giveaways avec fin anticipée, nouveau tirage et mise en pause.'],

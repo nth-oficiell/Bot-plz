@@ -1,5 +1,6 @@
 // Panel en anglais : traduit le texte affiché (phrases exactes) après chaque rendu. Le français reste la langue de base.
 window.GLOW_EN = {
+'Protections du serveur':'Server protections','Punition':'Punishment','Antiscam (liens d’arnaque)':'Antiscam (scam links)','Serveur verrouillé (les nouveaux membres sont expulsés)':'Server locked (new members are kicked)','Surveiller les vagues d’arrivées':'Watch for join waves','Tous les liens':'All links','Invitations de serveurs':'Server invites',
 'Catégories':'Categories','Catégorie':'Category','Salon des logs':'Log channel','Salon des annonces':'Announcement channel','Raison obligatoire':'Reason required',
 'Accueil':'Home','Tous les bots':'All bots','Serveurs':'Servers','Erreurs':'Errors','Blacklist':'Blacklist','Tickets':'Tickets','Fichiers':'Files','Ventes':'Sales','Manager':'Manager','En direct':'Live','Performances':'Performance','Historique':'History','Mon compte':'My account',
 'Panneau de gestion':'Control panel','Actualiser':'Refresh','Rechercher…':'Search…','Aurore':'Aurora','Clair':'Light','Animations':'Animations','Sans':'Off','Passer en mode client':'Switch to client view','Revenir en mode owner':'Back to owner view','Se déconnecter':'Log out','Déconnecter tous mes appareils':'Log out all my devices','Owner':'Owner','Client':'Client','Mode client':'Client view',
