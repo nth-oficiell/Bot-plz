@@ -966,8 +966,7 @@ test('Gestion : l’IA de +setupall aide à reconnaître les salons, sans rien r
 test('les bots perso n’ont plus de commande support ni de bouton Support', () => {
   for (const nom of ['Gestion', 'Gestion publique']) {
     const dir = copieBot(nom, { prefix: '+' });
-    const owner = charge(dir, 'src/owner.js'), slash = charge(dir, 'src/slash/index.js'), container = charge(dir, 'src/container.js');
-    assert.equal(owner.SUPPORT, '', nom);
+    const slash = charge(dir, 'src/slash/index.js'), container = charge(dir, 'src/container.js');
     assert.equal(slash.defs.support, undefined, `${nom} : commande +support retirée`);
     assert.equal(charge(dir, 'src/aliases.js').resolve('sup'), 'sup', `${nom} : alias retiré avec la commande`);
     const guild = { id: '100000000000000001', ownerId: 'x', roles: { cache: new Collection() }, channels: { cache: new Collection() } };

@@ -60,7 +60,6 @@ async function onPrefixMessage(message, client) {
   // Commande refusée ici : le message passe quand même dans la protection.
   if (typeof client.commandGate === 'function' && !(await client.commandGate(message, cmd.name))) return false;
   const args = await fromPrefix(cmd, tokens, client, message.guild);
-  if (typeof client.supportNotice === 'function') await client.supportNotice(message.author, message.channel);
   await runCommand(cmd, {
     client, guild: message.guild, member, user: message.author, channel: message.channel, args,
     reply: (p) => message.reply(p),

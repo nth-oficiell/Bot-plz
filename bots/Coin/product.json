@@ -1,6 +1,6 @@
 {
   "intents": ["Guilds", "GuildMessages", "MessageContent"],
   "partials": ["Channel", "Message", "User"],
-  "defaults": { "prefix": "=", "creatorID": "", "support": "" },
+  "defaults": { "prefix": "=", "creatorID": "" },
   "defaultStatus": { "type": "Watching", "text": "=help", "presence": "online" }
 }

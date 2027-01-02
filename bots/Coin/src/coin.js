@@ -248,9 +248,6 @@ async function onMessage(message, client) {
   if (!known.includes(command) && command !== 'help') return;
   if (db.blacklist?.[gid]?.includes(me) && !isOwner) return;
   if (typeof client.commandGate === 'function' && !(await client.commandGate(message, command))) return;
-  if (typeof client.supportNotice === 'function') {
-    try { await client.supportNotice(message.author, message.channel); } catch {}
-  }
 
   if (command === 'help') {
     return message.reply({ components: [helpView(client, null, me, p)], files: bannerFiles(), flags: V2, allowedMentions: { parse: [] } });

@@ -10,7 +10,6 @@ Bot Discord compatible avec le **Bot Manager**. Il sauvegarde les membres qui on
 - `/count` : nombre de membres sauvegardes et de jetons expires (administrateur).
 - `/forget` : supprime les donnees d'un utilisateur.
 - `/mybot` : informations du bot et temps restant de l'abonnement.
-- `/support` : serveur support.
 - `/help` : liste des commandes.
 
 Toutes les reponses sont publiques, dans un container Components V2, sans emoji.

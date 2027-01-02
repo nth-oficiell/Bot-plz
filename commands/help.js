@@ -5,7 +5,7 @@ const { text, sep, v2e } = require('../utils/ui');
 const CATEGORIES = [
   ['Boutique', ['buybot', 'catalogue', 'renewbot', 'coupon', 'drop', 'calendrier']],
   ['Mes bots', ['mybots', 'bot', 'changetoken', 'recupbot', 'stats-bot']],
-  ['Aide', ['help', 'faq', 'support', 'ticket', 'avis', 'site']],
+  ['Aide', ['help', 'faq', 'ticket', 'avis', 'site']],
 ];
 
 module.exports = {

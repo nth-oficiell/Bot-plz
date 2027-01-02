@@ -186,7 +186,6 @@ const BOT_FIELDS = {
   botName: { label: 'Nom affiché du bot', type: 'text', maxLength: 40 },
   helpGif: { label: 'GIF ou image du menu d’aide', type: 'url', maxLength: 500, hint: 'Lien direct (cdn.discordapp.com, imgur…). Vide = aucun.' },
   creatorID: { label: 'ID Discord du créateur', type: 'id' },
-  support: { label: 'Lien du serveur support', type: 'url', maxLength: 200 },
   ownerRoleId: { label: 'ID du rôle owner', type: 'id' },
   verifyRoleId: { label: 'ID du rôle donné après vérification', type: 'id' },
   clientId: { label: 'Client ID de l’application', type: 'id' },
@@ -208,8 +207,7 @@ const BOT_FIELDS = {
   tlsCert: { label: 'Fichier du certificat TLS', type: 'text', maxLength: 300, ownerOnly: true, restart: true },
   tlsKey: { label: 'Fichier de la clé TLS', type: 'text', maxLength: 300, ownerOnly: true, restart: true },
 };
-// Le lien du serveur support n'est pas modifiable (ni sur le site, ni par les clients).
-const BOT_SKIP = new Set(['allowedProducts', 'support']);
+const BOT_SKIP = new Set(['allowedProducts']);
 
 function readCopyConfig(sub, runner) {
   const file = path.join(runner.dirOf(sub), 'config.js');

@@ -26,7 +26,7 @@ Tape `/` dans Discord pour les voir. `/help` les affiche sous forme de commandes
 - `/volume niveau:<0-100>` : règle le volume (100 % par défaut).
 - `/remove position:<n>` : retire une musique de la file.
 - `/clear` : vide la file.
-- `/help`, `/ping`, `/support` (`https://discord.gg/glowbots`).
+- `/help`, `/ping`.
 - `/mybot` : abonnement et bouton **Inviter** (propriétaire uniquement).
 
 Les réponses utilisent les Components V2 de Discord. Les commandes de contrôle demandent d'être dans le même salon vocal que le bot. La file est limitée à 100 musiques.
