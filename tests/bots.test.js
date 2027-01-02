@@ -987,6 +987,185 @@ test('Rank : chaque rang a ses droits, et ses rôles ajoutés ou enlevés', asyn
   assert.deepEqual([mod.rk[r.helper], mod.rk[r.chef].can], [undefined, [r.chef]]);
 });
 
+// Un serveur dont les rôles sont donnés du plus haut au plus bas.
+function serveurPerm(noms, droits = {}) {
+  const w = staff(), id = {}, { P } = w;
+  for (const x of Object.values(w.r)) w.g.roles.cache.delete(x);
+  w.g.roles.cache.get(n(50)).managed = true;
+  noms.forEach((x, k) => { id[x] = w.role(600 + k, x, 45 - k, { perms: droits[x] || 0n }); });
+  w.g.members.me.permissions = new PermissionsBitField(P.ManageRoles | P.ManageChannels);
+  w.g.channels.create = async o => { const ch = w.salon(950 + w.g.channels.cache.size); return Object.assign(ch, o, { delete: async () => { w.g.channels.cache.delete(ch.id); } }); };
+  const nom = x => w.g.roles.cache.get(x)?.name, lire = (ai, fix) => { const r = w.M('perms').scan(w.g, { ai, fix }); return { ...r, plan: r.rows.map(x => [x.name, ...x.ranks.map(nom)]) }; };
+  return { ...w, id, nom, lire };
+}
+
+test('Rank : les rôles « Perm » se lisent, quelle que soit leur écriture', () => {
+  const w = serveurPerm([]), { level, isLine } = w.M('perms');
+  const niveaux = { 'Perm 1': 1, perm2: 2, 'Perm |': 1, 'Perm ||': 2, '・Perm |||・': 3, 'Perm II': 2, 'PERM IV': 4, 'Perm |V': 4, 'Perm V|': 6, 'Perm ll': 2, '𝐏𝐞𝐫𝐦 𝟑': 3, '𝐏𝐄𝐑𝐌 𝐈𝐈': 2, 'ᴘᴇʀᴍ ɪɪ': 2, 'Perm ②': 2, 'Perm Ⅳ': 4, 'Perm n°2': 2, '🔰│Perm 3': 3, 'Perm 1 | Helper': 1, 'Perm II | Modo': 2, '[2] Perm': 2, 'Permission 4': 4, 'P e r m 2': 2, '━━ Perm 3 ━━': 3, 'Perm │││': 3 };
+  for (const [nom, n] of Object.entries(niveaux)) assert.deepEqual(level(nom), { n, sure: true }, nom);
+  for (const nom of ['Super Modérateur', 'Permanent', 'Permis', 'Perm 18+', 'Hyper Modo', 'Modérateur']) assert.equal(level(nom), null, nom);
+  for (const nom of ['Perm Gif', '🔰│Perm Image', 'Perm | Gif']) assert.ok(!level(nom).sure, nom);
+  assert.deepEqual(['━━━━━━', '▬▬ Couleurs ▬▬', '・・・・', 'Perm |||', '★★★ Chef ★★★', '👑'].map(isLine), [true, true, true, false, false, false]);
+});
+
+test('Rank : chaque Perm retrouve ses rangs, par la place, les membres ou l’IA', () => {
+  // Souvent en dessous. Le fondateur, les traits, « Membre », « VIP » et « Perm Gif » ne sont pas des rangs.
+  let w = serveurPerm(['Fondateur', '・Perm ||・', 'Gérant', 'Responsable', 'Perm Gif', '・Perm |・', '━━━━━', 'Helper', 'Testeur', 'Staff absent', 'Animateur', '━━━━━━', 'Actif', 'Membre', 'VIP']);
+  assert.deepEqual(w.lire().plan, [['・Perm |・', 'Animateur', 'Testeur', 'Helper'], ['・Perm ||・', 'Responsable', 'Gérant']]);
+  assert.deepEqual(w.lire().loose.map(w.nom), ['Fondateur']);
+  // La Perm écrite sous ses rangs.
+  w = serveurPerm(['Gérant', 'Perm 2', 'Modérateur', 'Helper', 'Perm 1', 'Membre']);
+  assert.deepEqual(w.lire().plan, [['Perm 1', 'Helper', 'Modérateur'], ['Perm 2', 'Gérant']]);
+  // Les Perm toutes ensemble : autant de rangs, une chacune ; sinon, rien n'est deviné.
+  w = serveurPerm(['Perm 3', 'Perm 2', 'Perm 1', 'Gérant', 'Modérateur', 'Helper', 'Membre']);
+  assert.deepEqual(w.lire().plan, [['Perm 1', 'Helper'], ['Perm 2', 'Modérateur'], ['Perm 3', 'Gérant']]);
+  const noms = ['Perm 3', 'Perm 2', 'Perm 1', 'Staff', 'Gérant', 'Administrateur', 'Modérateur', 'Helper', 'Support', 'Membre'];
+  w = serveurPerm(noms);
+  assert.deepEqual(w.lire().plan, [['Perm 1'], ['Perm 2'], ['Perm 3']]);
+  assert.equal(w.lire().loose.length, 5);
+  // Avec l'IA, puis avec les membres, qui passent avant elle.
+  const { id } = w, ai = { perms: [], base: [], ranks: [[id.Gérant, id['Perm 3']], [id.Administrateur, id['Perm 3']], [id.Modérateur, id['Perm 2']], [id.Helper, id['Perm 1']], [id.Support, id['Perm 1']]] };
+  assert.deepEqual(w.lire(ai).plan, [['Perm 1', 'Support', 'Helper'], ['Perm 2', 'Modérateur'], ['Perm 3', 'Administrateur', 'Gérant']]);
+  w.membre(201, 0n, id['Perm 2'], id['Perm 1'], id.Staff, id.Administrateur); w.membre(202, 0n, id['Perm 2'], id['Perm 1'], id.Staff, id.Administrateur); w.membre(203, 0n, id['Perm 1'], id.Staff, id.Helper);
+  const lu = w.lire(ai);
+  assert.deepEqual(lu.plan, [['Perm 1', 'Support', 'Helper'], ['Perm 2', 'Modérateur', 'Administrateur'], ['Perm 3', 'Gérant']]);
+  assert.deepEqual([lu.cumul, lu.base.map(w.nom)], [true, ['Staff']], 'les Perm se cumulent, et tout le staff porte « Staff »');
+  // Corrigé à la main : la liste choisie est la seule qui compte, et un rôle ne va qu'avec une Perm.
+  assert.deepEqual(w.lire(ai, { ranks: { [id['Perm 1']]: [id.Modérateur, id.Helper] } }).plan, [['Perm 1', 'Helper', 'Modérateur'], ['Perm 2', 'Administrateur'], ['Perm 3', 'Gérant']]);
+  assert.deepEqual(w.lire(null, { perms: [id['Perm 3']] }).rows.length, 1);
+});
+
+test('Rank : /setup règle tout d’après les Perm, et s’annule', async () => {
+  const w = serveurPerm(['Fondateur', 'Perm III', 'Gérant', 'Perm II', 'Modérateur', 'Modérateur test', 'Perm I', 'Helper', 'Staff', 'Membre'], { 'Perm III': PermissionsBitField.Flags.ManageRoles }), { id } = w, boss = w.membre(100), S = w.M('store'), g = S.get(w.g.id), by = boss.id;
+  assert.match(await w.dit(w.membre(400), 'R?setup'), /réservée/);
+  const clic = (what, values, m = boss) => w.clic(m, `rk:setup:${m.id}:${what}`, { values });
+  const vu = await w.dit(boss, 'R?setup');
+  assert.match(vu, /une seule échelle, « Staff », de 4 rangs[\s\S]*« logs-rank » à créer/);
+  assert.ok(vu.includes(`**<@&${id['Perm II']}>** : <@&${id.Modérateur}>, <@&${id['Modérateur test']}>`) && vu.includes(`à partir de <@&${id['Perm III']}>`));
+  assert.deepEqual([g.cats.length, w.g.channels.cache.size], [0, 1], 'rien ne change avant « Tout régler »');
+  assert.match((await clic('run')).t, /## Tout est réglé[\s\S]*4, dont 4 nouveaux/);
+  const [c] = g.cats;
+  assert.deepEqual([g.cats.length, c.name, c.roles, c.base], [1, 'Staff', [id.Helper, id['Modérateur test'], id.Modérateur, id.Gérant], [id.Staff]]);
+  assert.deepEqual(c.roles.map(r => c.rk[r].add), [[id['Perm I']], [id['Perm II']], [id['Perm II']], [id['Perm III']]]);
+  assert.deepEqual(c.acc, [{ id: id['Perm III'], max: id.Modérateur }]);
+  const log = w.g.channels.cache.get(g.log);
+  assert.deepEqual([log.name, log.permissionOverwrites[0].deny], ['logs-rank', [w.P.ViewChannel]]);
+  // La Perm suit le rang, toute seule. Perm III donne les rangs du dessous, pas le sien.
+  const lea = w.membre(200, 0n, id.Membre), chef = w.membre(300, 0n, id['Perm III'], id.Gérant);
+  for (const [cmd, ...roles] of [['rankup', 'Helper', 'Perm I'], ['rankup', 'Modérateur test', 'Perm II'], ['rankup', 'Modérateur', 'Perm II'], ['derank', 'Modérateur test', 'Perm II']]) {
+    await w.dit(chef, `R?${cmd} <@${lea.id}>`); w.recu();
+    assert.deepEqual(w.a(200), ['Membre', 'Staff', ...roles].map(x => id[x]).sort(), cmd);
+  }
+  assert.match(await w.dit(chef, `R?rank <@${lea.id}> Gérant`), /jusqu’à/);
+  assert.match(await w.dit(boss, `R?rank <@${lea.id}>`), /Rank de m200/);
+  // Relancé avec un rang de plus : ce qui est réglé reste, seul le nouveau s'ajoute.
+  await w.dit(boss, 'R?rang ajoute Helper Membre');
+  id.Support = w.role(700, 'Support', 38.5);
+  const encore = await w.dit(boss, 'R?setup');
+  assert.match(encore, /déjà réglé, je n’y touche pas[\s\S]*déjà réglés dans[\s\S]*4 rangs, ils y restent/);
+  assert.match((await clic('run')).t, /5, dont 1 nouveau/);
+  assert.deepEqual([c.roles, c.rk[id.Helper].add, c.rk[id.Support].add], [[id.Support, id.Helper, id['Modérateur test'], id.Modérateur, id.Gérant].sort((a, b) => w.g.roles.cache.get(a).position - w.g.roles.cache.get(b).position), [id.Membre, id['Perm I']], [id['Perm I']]]);
+  assert.equal(g.cats.length, 1);
+  // Annulé : tout revient comme avant la première fois, et le salon créé part.
+  assert.match((await clic('undo')).t, /Tout annuler \?/);
+  assert.match((await clic('undo2')).t, /C’est annulé/);
+  assert.deepEqual([g.cats, g.log, w.g.channels.cache.has(log.id)], [[], null, false]);
+  assert.match((await clic('undo2')).t, /pendant une heure/);
+  assert.match((await w.clic(w.membre(401), `rk:setup:${n(401)}:run`)).refus, /réservée/);
+  assert.ok(JSON.parse(JSON.stringify(g)).setup, 'tout se garde en JSON');
+});
+
+test('Rank : /setup, une catégorie par Perm : un seul rang à la fois, d’une Perm à l’autre', async () => {
+  const w = serveurPerm(['Perm 3', 'Gérant', 'Perm 2', 'Modérateur', 'Modérateur test', 'Perm 1', 'Helper', 'Support', 'Membre']), { id } = w, boss = w.membre(100), g = w.M('store').get(w.g.id), K = w.M('ranks');
+  const clic = (what, values) => w.clic(boss, `rk:setup:${boss.id}:${what}`, { values });
+  await w.dit(boss, 'R?setup');
+  assert.match((await clic('mode', ['perm'])).t, /une catégorie par Perm/);
+  assert.match((await clic('from', [id['Perm 2']])).t, new RegExp(`à partir de <@&${id['Perm 2']}>`));
+  assert.match((await clic('more', [])).t, /\*\*Logs :\*\* non/);
+  assert.match((await clic('fix', [id['Perm 2']])).t, /Rangs de Perm 2/);
+  assert.match((await clic(`ranks:${id['Perm 2']}`, [id.Modérateur, id.Helper, id['Perm 1'], w.g.id])).t, /Corrigé/);
+  assert.match((await clic('run')).t, /Perm 3, Perm 2, Perm 1/);
+  assert.deepEqual(g.cats.map(c => [c.name, c.one, c.roles, c.acc.map(a => a.id).sort()]), [['Perm 3', true, [id.Gérant], []], ['Perm 2', true, [id.Helper, id.Modérateur], [id['Perm 3']]], ['Perm 1', true, [id.Support], [id['Perm 3'], id['Perm 2']]]]);
+  assert.equal(g.log, null);
+  const lea = w.membre(200, 0n, id.Membre), chef = w.membre(300, 0n, id['Perm 2'], id.Modérateur), a = (...x) => assert.deepEqual(w.a(200), ['Membre', ...x].map(y => id[y]).sort(), x.join(' '));
+  // Monter passe à la Perm du dessus, et l'ancienne part avec son rang.
+  await w.dit(boss, `R?rankup <@${lea.id}>`); w.recu(); a('Support', 'Perm 1');
+  await w.dit(boss, `R?rankup <@${lea.id}>`); w.recu(); a('Helper', 'Perm 2');
+  assert.match(await w.dit(boss, `R?unrank <@${lea.id}> Perm 1`), /n’a pas de rang dans \*\*Perm 1/);
+  assert.match(await w.dit(chef, `R?rank <@${lea.id}> Support`), /ne peux pas gérer/, 'il ne peut pas faire tomber un rang qu’il ne gère pas');
+  const vu = (await w.clic(boss, `rk:up:${boss.id}:${lea.id}:${g.cats[1].id}`)).t; w.recu(); a('Modérateur', 'Perm 2');
+  assert.match(vu, /\*\*Perm 2\*\* : <@&/);
+  assert.match((await w.clic(boss, `rk:up:${boss.id}:${lea.id}:${g.cats[1].id}`)).t, /### Perm 3/); w.recu(); a('Gérant', 'Perm 3');
+  assert.match(await w.dit(boss, `R?rankup <@${lea.id}>`), /le plus haut de \*\*Perm 3/);
+  await w.dit(boss, `R?derank <@${lea.id}>`); w.recu(); a('Modérateur', 'Perm 2');
+  // Un rang temporaire dans une autre Perm rend l'ancien.
+  await w.dit(boss, `R?rank <@${lea.id}> Support 7j`); w.recu(); a('Support', 'Perm 1');
+  g.temp[0].at = Date.now() - 1; await K.tick(w.client); w.recu(); a('Modérateur', 'Perm 2');
+  assert.equal(g.temp.length, 0);
+  await w.dit(boss, `R?unrank <@${lea.id}>`); w.recu(); a();
+  assert.match(await w.dit(boss, `R?rank <@${lea.id}>`), /\*\*Rang :\*\* aucun/);
+  assert.match((await w.clic(boss, `rk:open:${boss.id}`, { values: [g.cats[0].id] })).t, /Rangs, du plus haut/);
+  await w.clic(boss, `rk:one:${boss.id}:${g.cats[0].id}`, { values: ['0'] });
+  assert.equal(g.cats[0].one, false);
+});
+
+test('Rank : /setup reste clair quand il manque quelque chose', async () => {
+  // Plus de 25 rangs : une catégorie par Perm, sans le demander.
+  let w = serveurPerm(['Perm 3', ...Array.from({ length: 9 }, (_, k) => `Haut ${k}`), 'Perm 2', ...Array.from({ length: 9 }, (_, k) => `Milieu ${k}`), 'Perm 1', ...Array.from({ length: 9 }, (_, k) => `Modo ${k}`), 'Membre']), boss = w.membre(100);
+  const clic = (what, values, m = boss) => w.clic(m, `rk:setup:${m.id}:${what}`, { values });
+  assert.match(await w.dit(boss, 'R?setup'), /plus de 25 rangs/);
+  assert.match((await clic('run')).t, /27, dont 27 nouveaux/);
+  // Le rôle du bot trop bas : dit clairement, et rien n'est faussé.
+  w = serveurPerm(['Perm 2', 'Gérant', 'Perm 1', 'Helper', 'Membre']); boss = w.membre(100);
+  w.g.roles.cache.get(n(50)).position = 3;
+  assert.match(await w.dit(boss, 'R?setup'), /Mon rôle est trop bas[\s\S]*tout en haut/);
+  // Quelqu'un de moins haut ne se donne pas plus de droits par /setup.
+  w.g.roles.cache.get(n(50)).position = 50;
+  const adm = w.membre(301, w.P.Administrator, w.id['Perm 1']);
+  assert.match(await w.dit(adm, 'R?setup'), /Trop hauts pour toi/);
+  const fait = (await clic('run', undefined, adm)).t, g = w.M('store').get(w.g.id);
+  assert.match(fait, /Presque fini[\s\S]*plus haut que ton propre rôle/);
+  assert.deepEqual([g.cats[0].roles, g.cats[0].rk], [[w.id.Helper], {}]);
+  // Aucune Perm : le staff reconnu par ses noms. Des Perm sans aucun rang : elles servent de rangs.
+  w = serveurPerm(['Fondateur', 'Gérant', 'Modérateur', 'Helper', 'Membre']); boss = w.membre(100);
+  assert.match(await w.dit(boss, 'R?setup'), /Je ne vois pas de rôle « Perm »/); await clic('run');
+  assert.deepEqual(w.M('store').get(w.g.id).cats[0].roles.map(w.nom), ['Helper', 'Modérateur', 'Gérant']);
+  w = serveurPerm(['Perm 2 | Modo', 'Perm 1 | Helper', 'Membre']); boss = w.membre(100);
+  assert.match(await w.dit(boss, 'R?setup'), /donnera directement la Perm/); await clic('run');
+  assert.deepEqual(w.M('store').get(w.g.id).cats[0].roles.map(w.nom), ['Perm 1 | Helper', 'Perm 2 | Modo']);
+  // Des Perm et des rangs que rien ne relie : on demande, au lieu de deviner. Aucun rôle utile : on le dit.
+  w = serveurPerm(['Perm 3', 'Perm 2', 'Perm 1', 'Gérant', 'Admin', 'Modérateur', 'Helper', 'Membre']); boss = w.membre(100);
+  assert.match(await w.dit(boss, 'R?setup'), /rien ne dit lesquels vont ensemble/);
+  await clic(`ranks:${w.id['Perm 1']}`, [w.id.Helper]); assert.ok(!/rien ne dit/.test((await clic('plan')).t));
+  w = serveurPerm(['Membre', 'VIP']); boss = w.membre(100);
+  assert.match(await w.dit(boss, 'R?setup'), /Je ne trouve ni rôle/);
+  await clic('perms', [w.id.VIP]); assert.match((await clic('ranks:x', [w.id.Membre])).t, /<@&/);
+});
+
+test('Rank : /setup avec l’IA : seuls les noms des rôles partent, et sa réponse est vérifiée', async t => {
+  const noms = ['Perm 2', 'Perm 1', 'Roi', 'Duc', 'Baron', 'Écuyer', 'Valet', 'Membre'], w = serveurPerm(noms), boss = w.membre(100, 0n, w.id.Roi), envoye = [], avant = globalThis.__glowAI;
+  let reponse, heure = 0;
+  globalThis.__glowAI = { ready: () => true, ask: async q => { envoye.push(q); if (reponse instanceof Error) throw reponse; return reponse; } };
+  t.after(() => { globalThis.__glowAI = avant; });
+  const M = w.M('setup'), lance = async r => { reponse = r; heure += 120e3; const vrai = Date.now, pas = heure; Date.now = () => vrai() + pas; try { return await w.dit(boss, 'R?setup'); } finally { Date.now = vrai; } };
+  const bon = { perms: [{ role: 1, niveau: 2, rangs: [3, '4'] }, { role: 2, niveau: 1, rangs: [5, 6, 7, 99, 8] }], commun: [], rangs_sans_perm: [], conseils: ['Le rôle [3] est très haut <@123> https://x.fr.', 5] };
+  const vu = await lance(bon), id = w.id;
+  assert.equal(envoye.length, 1);
+  assert.match(envoye[0].user, /^1 Perm 2 = Perm 2\n2 Perm 1 = Perm 1\n3 Roi\n/, 'le rôle du bot n’est pas dans la liste');
+  assert.ok(!envoye[0].user.includes(w.g.id) && !envoye[0].user.includes(boss.id) && !envoye[0].user.includes('m100'));
+  assert.match(vu, /Conseils de l’IA/);
+  assert.ok(vu.includes(`**<@&${id['Perm 2']}>** :`));
+  // En panne, ou à côté : le bot continue sans elle, et le dit.
+  assert.match(await lance(Object.assign(new Error('L’IA a atteint sa limite gratuite pour l’instant.'), { ia: true })), /limite gratuite[\s\S]*sans elle/);
+  assert.match(await lance({ perms: [{ role: 7, niveau: 1, rangs: [1] }] }), /s’est trompée[\s\S]*sans elle/);
+  assert.match(await lance({}), /sans elle/);
+  // Décochée : plus rien ne part.
+  const total = envoye.length;
+  await w.clic(boss, `rk:setup:${boss.id}:more`, { values: ['log'] }); await w.dit(boss, 'R?setup');
+  assert.equal(envoye.length, total);
+  assert.ok(M.look(w.g, boss));
+});
+
 test('Rank : les données d’avant les réglages de rang restent utilisables', async () => {
   const w = staff(), { r } = w, f = path.join(w.dir, 'data/rank.json');
   require('fs').writeFileSync(f, JSON.stringify({ [w.g.id]: { n: 1, cats: [{ id: 'c1', name: 'Modération', desc: '', roles: [r.helper, r.modo], base: [r.commun], keep: false, acc: [{ id: r.bas, max: r.helper }] }] } }));

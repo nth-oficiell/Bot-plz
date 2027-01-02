@@ -6,6 +6,7 @@ const reglages = require('./reglages');
 const ecrans = require('./ecrans');
 const annonces = require('./annonces');
 const cmds = require('./cmds');
+const setup = require('./setup');
 const ui = require('./ui');
 const botconfig = require('./botconfig');
 
@@ -169,13 +170,14 @@ async function interaction(i) {
       if (done?.ok) reasons.delete(`${gid}:${by}:${a}`); // une raison sert à un seul changement
       const said = done?.text || (act === 'cat' ? null : 'Cette catégorie n’existe plus.');
       const target = await ranks.member(guild, a);
-      return target ? ecrans.rank({ guild, actor: i.member, granted: ok, target, c, said }) : ui.note('Cette personne n’est plus sur le serveur.');
+      return target ? ecrans.rank({ guild, actor: i.member, granted: ok, target, c: done?.c || c, said }) : ui.note('Cette personne n’est plus sur le serveur.');
     });
   }
 
   // Tout le reste règle le bot.
   if (!ranks.manager(i.member)) return i.reply(ui.quiet(ui.note(NO_STAFF)));
   if (act === 'mng' && !ranks.admin(i.member)) return i.reply(ui.quiet(ui.note(NO_ADMIN)));
+  if (act === 'setup') return show(() => setup.act({ guild, member: i.member, by, what: a, arg: b, values: [...(i.values || [])], wait: t => i.editReply(ui.note(t)) }));
   const g = store.get(gid), field = k => i.fields.getTextInputValue(k).trim(), form = Boolean(i.isModalSubmit?.());
   if (act === 'new' && !form) return i.showModal(ui.modal(ecrans.id('new', by), 'Créer une catégorie', [['n', 'Nom', { max: reglages.NAME, placeholder: 'Modération' }], ['d', 'Description', { max: 200, optional: true }]]));
   if (act === 'txt' && !form) return i.showModal(ui.modal(ecrans.id('txt', by), 'Texte des annonces', [['t', '{membre} {rang} {categorie} {serveur}', { long: true, max: 1000, optional: true, value: g.annText || annonces.DEFAULT }]]));
@@ -226,7 +228,7 @@ async function interaction(i) {
       case 'roles': return back(problems(reglages.setRoles(guild, i.member, c, [...i.values])) || 'Rangs enregistrés.');
       case 'base': return back(problems(reglages.setBase(guild, i.member, c, [...i.values])) || 'Rôles communs enregistrés. Ils seront donnés aux prochains changements de rang.');
       case 'acc': reglages.setAccess(guild, c, [...i.values]); return back('Accès enregistrés.');
-      case 'keep': c.keep = i.values[0] === '1'; store.save(); return back('Enregistré, pour les prochains changements de rang.');
+      case 'keep': case 'one': c[act] = i.values[0] === '1'; store.save(); return back('Enregistré, pour les prochains changements de rang.');
       case 'cup': reglages.move(gid, c, g.cats.indexOf(c) - 1); return back();
       case 'lim': return ecrans.limit(guild, by, c, i.values[0]);
       case 'max': if (c.acc.some(p => p.id === b)) reglages.grant(guild, c, b, i.values[0] === '*' ? null : i.values[0]); return ecrans.limit(guild, by, c, b);

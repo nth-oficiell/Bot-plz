@@ -1,16 +1,17 @@
 // Les données du bot, par serveur, dans data/rank.json.
-//   cats  : [{ id, name, desc, roles: [du plus bas au plus haut], base: [rôles donnés avec chaque rang], keep, acc: [{ id, max }], rk }]
+//   cats  : [{ id, name, desc, roles: [du plus bas au plus haut], base: [rôles donnés avec chaque rang], keep, one, acc: [{ id, max }], rk }]
+//           one : liée aux autres catégories « one » : un seul rang parmi elles, la première de la liste est la plus haute
 //           rk : { <rôle d'un rang>: { add: [rôles donnés avec lui], del: [rôles enlevés avec lui], can: [rangs qu'il peut donner, de toutes les catégories] } }
 //   all   : rôles et membres qui peuvent utiliser /rank dans toutes les catégories
 //   managers : rôles et membres qui peuvent aussi régler le bot
-//   temp  : rangs temporaires en cours ; hist : derniers changements
+//   temp  : rangs temporaires en cours ; hist : derniers changements ; setup : les choix faits dans /setup et de quoi l'annuler (setup.js)
 const fs = require('fs');
 const path = require('path');
 const { dataDir } = require('./botconfig');
 
 const HIST = 500;
 const FILE = path.join(dataDir(), 'rank.json');
-const fresh = () => ({ n: 0, cats: [], all: [], managers: [], log: null, ann: null, annText: '', dm: true, reason: false, hier: true, board: null, temp: [], hist: [] });
+const fresh = () => ({ n: 0, cats: [], all: [], managers: [], log: null, ann: null, annText: '', dm: true, reason: false, hier: true, board: null, temp: [], hist: [], setup: null });
 
 const ready = new WeakSet(); // serveurs déjà complétés : toujours le même objet, pour ne perdre aucun changement
 let db = null, timer = null;

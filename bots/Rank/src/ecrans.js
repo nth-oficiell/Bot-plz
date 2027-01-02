@@ -9,7 +9,10 @@ const id = (act, by, ...rest) => ['rk', act, by, ...rest].join(':');
 const who = (guild, x) => (guild.roles.cache.has(x) ? `<@&${x}>` : `<@${x}>`);
 const nameOf = (guild, x) => guild.roles.cache.get(x)?.name || guild.members.cache.get(x)?.displayName || x;
 const photo = m => m.displayAvatarURL?.({ extension: 'png', size: 128 }) || null;
-const steps = c => (c.roles.length ? [...c.roles].reverse().map(r => `**${c.roles.indexOf(r) + 1}.** <@&${r}>`).join('\n') : 'Aucun rang pour l’instant.');
+const extra = (c, r) => { const add = ranks.rule(c, r).add; return add.length ? ` avec ${add.slice(0, 2).map(x => `<@&${x}>`).join(', ')}${add.length > 2 ? '…' : ''}` : ''; };
+const steps = c => (c.roles.length ? [...c.roles].reverse().map(r => `**${c.roles.indexOf(r) + 1}.** <@&${r}>${extra(c, r)}`).join('\n') : 'Aucun rang pour l’instant.');
+// Dans un menu : « Rang 3 sur 12, avec Perm 2 ».
+const place = (guild, c, r) => { const add = ranks.rule(c, r).add; return `Rang ${c.roles.indexOf(r) + 1} sur ${c.roles.length}${add.length ? `, avec ${add.map(x => ranks.roleName(guild, x)).join(', ')}` : ''}`; };
 // Les rangs, de toutes les catégories, qui permettent de donner un rang de celle-ci.
 const givers = (guild, c) => store.get(guild.id).cats.flatMap(x => x.roles.filter(r => ranks.rule(x, r).can.some(y => c.roles.includes(y))));
 function access(guild, c) {
@@ -20,21 +23,24 @@ function access(guild, c) {
 // ---------- /rank ----------
 function rank({ guild, actor, granted, target, c = null, said = null }) {
   const g = store.get(guild.id), by = actor.id, mine = ranks.catsFor(actor, granted);
-  if (!g.cats.length) return ui.note('Il n’y a pas encore de catégorie de rangs. Crée la première avec `/config` ou `/categorie creer`.');
+  if (!g.cats.length) return ui.note('Il n’y a pas encore de catégorie de rangs. Lance `/setup` : je trouve tes rôles « Perm » et leurs rangs, et je règle tout. Ou crée la première avec `/config`.');
   if (!mine.length) return ui.note(g.cats.some(x => x.roles.length) ? 'Tu n’as accès à aucune catégorie de rangs. Un gérant peut t’en donner avec `/acces ajouter`.' : 'Les catégories n’ont pas encore de rang. Ajoute des rôles avec `/config` ou `/role ajouter`.');
-  if (!mine.includes(c)) c = mine.length === 1 ? mine[0] : null;
-  const now = g.cats.map(x => [x, ranks.level(target, x)]).filter(([x, n]) => n >= 0 || mine.includes(x));
-  const blocks = [said, now.map(([x, n]) => {
+  if (!mine.includes(c)) c = mine.length === 1 ? mine[0] : mine.find(x => x.one && ranks.level(target, x) >= 0) || null;
+  // Des catégories liées ne font qu'une ligne : le membre n'a qu'un rang parmi elles.
+  const now = g.cats.map(x => [x, ranks.level(target, x)]).filter(([x, n]) => n >= 0 || (mine.includes(x) && !x.one));
+  const none = mine.some(x => x.one) && !now.some(([x]) => x.one) ? ['**Rang :** aucun'] : [];
+  const blocks = [said, none.concat(now.map(([x, n]) => {
     const t = n >= 0 && g.temp.find(y => y.u === target.id && y.c === x.id && y.to === x.roles[n]);
     return `**${x.name}** : ${n < 0 ? 'aucun rang' : `<@&${x.roles[n]}>`}${t ? `, jusqu’au ${when(t.at, 'f')}` : ''}`;
-  }).join('\n')];
+  })).join('\n')];
   if (mine.length > 1) blocks.push(select(id('cat', by, target.id), 'Choisir une catégorie', mine.map(x => [x.id, x.name, x.desc || plural(x.roles.length, 'rang'), x === c])));
   if (c) {
-    const n = ranks.level(target, c), list = ranks.allowed(actor, c, granted), locked = n >= 0 && !list.includes(c.roles[n]);
+    const n = ranks.level(target, c), list = ranks.allowed(actor, c, granted), all = ranks.ladder(guild.id, c), at = ranks.spot(target, all);
+    const can = k => Boolean(all[k]) && ranks.allowed(actor, all[k].c, granted).includes(all[k].id), locked = at >= 0 && !can(at);
     blocks.push([
       `### ${c.name}${c.desc ? `\n${c.desc}` : ''}`,
-      select(id('set', by, target.id, c.id), 'Choisir un rang', list.map(r => [r, ranks.roleName(guild, r), r === c.roles[n] ? 'Son rang actuel' : `Rang ${c.roles.indexOf(r) + 1} sur ${c.roles.length}`, r === c.roles[n]]).reverse()),
-      buttons(btn(id('up', by, target.id, c.id), 'Monter', locked || !list.includes(c.roles[n + 1])), btn(id('down', by, target.id, c.id), 'Descendre', locked || !list.includes(c.roles[n - 1])), btn(id('off', by, target.id, c.id), 'Enlever le rang', locked || n < 0)),
+      select(id('set', by, target.id, c.id), 'Choisir un rang', list.map(r => [r, ranks.roleName(guild, r), r === c.roles[n] ? 'Son rang actuel' : place(guild, c, r), r === c.roles[n]]).reverse()),
+      buttons(btn(id('up', by, target.id, c.id), 'Monter', locked || !can(ranks.step(all, at, c, 'up'))), btn(id('down', by, target.id, c.id), 'Descendre', locked || !can(at - 1)), btn(id('off', by, target.id, c.id), 'Enlever le rang', locked || n < 0)),
     ]);
   }
   return screen({ title: `Rank de ${target.displayName}`, thumb: photo(target), blocks, foot: c ? null : 'Choisis une catégorie pour voir ses rangs' });
@@ -86,10 +92,10 @@ function config(guild, by, said = null) {
     title: 'Configuration des rangs',
     blocks: [
       said,
-      g.cats.length ? ui.lines(g.cats.map(c => `**${c.name}** : ${plural(c.roles.length, 'rang')}, accès : ${access(guild, c)}`), 2200) : 'Commence par créer une catégorie, par exemple « Modération » ou « Animation ». Tu y mettras ensuite ses rôles, du plus bas au plus haut.',
+      g.cats.length ? ui.lines(g.cats.map(c => `**${c.name}** : ${plural(c.roles.length, 'rang')}, accès : ${access(guild, c)}`), 2200) : 'Commence par créer une catégorie, par exemple « Modération » ou « Animation ». Tu y mettras ensuite ses rôles, du plus bas au plus haut.\nOu clique sur **Tout régler** : je lis tes rôles, je trouve tes « Perm 1 », « Perm 2 » et leurs rangs, et je fais tout.',
       [
         g.cats.length ? select(id('open', by), 'Ouvrir une catégorie', g.cats.map(c => [c.id, c.name, c.desc || plural(c.roles.length, 'rang')])) : null,
-        buttons(btn(id('new', by), 'Créer une catégorie'), btn(id('gen', by), 'Réglages'), btn(id('ppl', by), 'Accès généraux')),
+        buttons(btn(id('setup', by, 'open'), 'Tout régler'), btn(id('new', by), 'Créer une catégorie'), btn(id('gen', by), 'Réglages'), btn(id('ppl', by), 'Accès généraux')),
       ],
       `**Logs :** ${ch(g.log)}\n**Annonces :** ${ch(g.ann)}\n**Liste du staff :** ${ch(g.board?.ch)}\n**Raison obligatoire :** ${yes(g.reason)}\n**Message privé au membre :** ${yes(g.dm)}`,
     ],
@@ -102,11 +108,12 @@ function category(guild, by, c, said = null) {
     blocks: [
       said,
       [`### Rangs, du plus haut au plus bas\n${steps(c)}`, ui.roles(id('roles', by, c.id), 'Choisir les rôles de cette catégorie', c.roles),
-        c.roles.length ? select(id('pick', by, c.id), 'Régler un rang : qui il peut ranker, ses rôles, sa place', [...c.roles].reverse().map(r => [r, ranks.roleName(guild, r), `Rang ${c.roles.indexOf(r) + 1} sur ${c.roles.length}`])) : null],
+        c.roles.length ? select(id('pick', by, c.id), 'Régler un rang : qui il peut ranker, ses rôles, sa place', [...c.roles].reverse().map(r => [r, ranks.roleName(guild, r), place(guild, c, r)])) : null],
       [`### Qui peut utiliser /rank ici\n${ui.short(access(guild, c), 700)}`, ui.people(id('acc', by, c.id), 'Choisir des rôles ou des membres', c.acc.map(a => a.id), guild),
         c.acc.length && c.roles.length ? select(id('lim', by, c.id), 'Limiter quelqu’un à un rang', c.acc.map(a => [a.id, nameOf(guild, a.id), a.max ? `Jusqu’à ${ranks.roleName(guild, a.max)}` : 'Tous les rangs'])) : null],
       [`### Rôles communs\nDonnés avec n’importe quel rang d’ici, par exemple un rôle « Staff ».`, ui.roles(id('base', by, c.id), 'Choisir les rôles communs', c.base),
-        select(id('keep', by, c.id), 'Rangs du dessous', [['0', 'Un seul rang à la fois', 'Le nouveau rang remplace l’ancien', !c.keep], ['1', 'Garder les rangs du dessous', 'Le rang 3 donne aussi les rangs 1 et 2', c.keep]])],
+        select(id('keep', by, c.id), 'Rangs du dessous', [['0', 'Un seul rang à la fois', 'Le nouveau rang remplace l’ancien', !c.keep], ['1', 'Garder les rangs du dessous', 'Le rang 3 donne aussi les rangs 1 et 2', c.keep]]),
+        cats.length > 1 ? select(id('one', by, c.id), 'Lien avec les autres catégories', [['0', 'Catégorie à part', 'Un membre peut aussi avoir un rang dans une autre catégorie', !c.one], ['1', 'Liée aux autres catégories liées', 'Un seul rang parmi elles. La première de la liste est la plus haute', c.one]]) : null],
       buttons(btn(id('conf', by), 'Retour'), btn(id('ren', by, c.id), 'Nom et description'), btn(id('cup', by, c.id), 'Monter dans la liste', cats.indexOf(c) < 1), btn(id('del', by, c.id), 'Supprimer')),
     ],
   });

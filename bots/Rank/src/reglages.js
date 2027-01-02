@@ -15,7 +15,7 @@ function create(gid, rawName, desc = '') {
   const g = store.get(gid), name = clean(rawName, NAME), bad = badName(gid, name);
   if (bad) return { error: bad };
   if (g.cats.length >= MAX_CATS) return { error: `${MAX_CATS} catégories au maximum.` };
-  const c = { id: `c${(++g.n).toString(36)}`, name, desc: clean(desc, 200), roles: [], base: [], keep: false, acc: [], rk: {} };
+  const c = { id: `c${(++g.n).toString(36)}`, name, desc: clean(desc, 200), roles: [], base: [], keep: false, one: false, acc: [], rk: {} };
   g.cats.push(c);
   store.save();
   return { c };
