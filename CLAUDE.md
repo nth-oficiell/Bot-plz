@@ -16,7 +16,7 @@ appli Windows en Rust. Règles du projet : `.specify/memory/constitution.md` (à
 - `bots/<Nom>/` : un dossier par bot. Gestion : `src/ui.js` (`card`), `src/container.js`
   (routage des boutons par customId), catalogues slash = commandes préfixe.
   `bots/Tribunal`, `bots/Games` : même socle, fichiers de `src/` identiques (`kit.js` fiches, `run.js` commandes et boutons,
-  `schema.js` + `reglages.js` tous les réglages pour `/config` et le site, `noms.js` chaque commande se renomme avec `/noms`).
+  `schema.js` + `reglages.js` tous les réglages pour `/config` et le site, `noms.js` chaque commande se renomme avec `/noms`, `setupall.js` installe tout d'après le `plan.js` de chaque bot).
   Tribunal est caché de `/buybots` (`HIDDEN_PRODUCTS`), présent dans `/add bot` : ne jamais l'annoncer aux clients.
 - `appli/source/` : appli Windows (Rust, egui). `appli/version.json` : version servie à l'auto-update.
 - `appli/ios/` : appli iOS native (SwiftUI, iOS 16+), indépendante : adresse du manager intégrée, connexion Discord directe avec relais GitHub puis échange PKCE sur `POST /api/app/discord` (flux `/auth/login` gardé pour les managers à redirection propre), uniquement l'API (pas de webview). IPA construit par GitHub Actions dans la branche `ios-build` (`dist/` : `version.json` + `GlowBots.ipa`, servi par `/api/app/ios/version` et `/api/app/ios/ipa` via `utils/iosupdate.js`) ; signé dans le workflow (`appli/ios/signer.sh`) si les secrets `IOS_P12`, `IOS_P12_PASSWORD`, `IOS_PROFILE` existent, avec `manifest.plist` + `install.html` pour l'installation par lien (`itms-services`, GitHub Pages).

@@ -73,6 +73,7 @@ function tribunal(guild) {
       partie('Demandes de bannissement', g.dem_on, manque(guild, g.dem_salon, [['BanMembers', 'Bannir']])),
       partie('Fiches de preuves', g.fic_on, fic),
     ].join('\n')],
+    foot: (g.sig_on && sig.length) || [g.cls_on && g.cls_salon, g.dem_on && g.dem_salon, g.fic_on && g.fic_salon].some(x => x === null) ? `Pour installer ce qui manque : \`${run.usage(run.C.setupall)}\`` : null,
   });
 }
 run.def('tribunal', { cat: 'Tribunal', desc: 'Voir ce qui est prêt et ce qui manque', level: 'gerant', hidden: true, run: ctx => ctx.say(tribunal(ctx.guild)) });

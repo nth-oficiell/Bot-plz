@@ -102,14 +102,14 @@ const RULES = [
   ['avatar', 'avatar|photo de profil|photos? uniquement|selfie|icone|thumbnail|petite image'], ['banniere', 'banniere|\\bfonds?\\b'], ['image', 'images?\\b|\\bgif\\b|\\bmedias?\\b'], ['emoji', 'emojis?|reactions?\\b'], ['sticker', 'stickers?'],
   ['titre', '\\btitres?\\b'], ['lien', '\\bliens?\\b|webhook|redirect|\\burl\\b'], ['texte', 'textes?\\b|majuscules|descriptions?|footer|bas de page|embed|field|container|composants?'], ['variable', 'variables?|placeholder'],
   // ---- objets de Discord
-  ['staff', 'staffs?\\b|moderat|gerants?|animateur|\\bgestions?( abus)?$|chef gestion|^gestions? \\('],
+  ['balance', '\\bjuges?\\b|tribunal'], ['staff', 'staffs?\\b|moderat|gerants?|animateur|\\bgestions?( abus)?$|chef gestion|^gestions? \\('],
   ['owner', 'owners?\\b|proprietaires?|createur|organise|couronne'], ['permission', 'permissions?|\\bperms?\\b|\\bacces\\b|qui peut|peuvent utiliser|administrateur|\\badmins?\\b|niveau de verif|^autorise'], ['role', 'roles?\\b'],
   ['bot', '\\bbots?\\b|application|manager'], ['site', '^public$|\\bsite\\b|\\bweb\\b|adresse|\\bports?\\b|https|hote|relais|certificat|tls'], ['serveur', 'serveurs?\\b|guilde|hebergeur'],
   ['prefixe', 'prefixe?s?\\b'], ['commande', 'commandes?\\b|slash'], ['module', 'modules?\\b|fonctions?$|panels?$|panneaux?'], ['categorie', 'categories?|dossiers?'], ['epingle', 'epingle|sticky'],
   ['identifiant', '\\bids?\\b|identifiants?'], ['pseudo', 'dehoist|pseudos?\\b|\\bnoms?\\b|renommer'],
   ['message', '^(twitter|reddit)|messages?\\b|discussions?|conversations?|reponses?|commentaire|contenu|suivi|\\bfils\\b|^mot qui'], ['salon', 'salons?\\b|textuel|a garder|nsfw|sujet'], ['message', 'bonne reponse|repond'],
   // ---- le temps
-  ['chrono', 'mode lent|slowmode|cooldown|delai|attente entre|attente la plus|compte a rebours|uptime|en ligne depuis|patiente|timestamp'], ['duree', "durees?|temps\\b|\\bfin\\b|expir|restante?s?|en cours|en attente|jusqu'au|presque fini|minutes? sans|^temporaire|se termine|\\bexpires?\\b"],
+  ['chrono', '\\brythme\\b|mode lent|slowmode|cooldown|delai|attente entre|attente la plus|compte a rebours|uptime|en ligne depuis|patiente|timestamp'], ['duree', "durees?|temps\\b|\\bfin\\b|expir|restante?s?|en cours|en attente|jusqu'au|presque fini|minutes? sans|^temporaire|se termine|\\bexpires?\\b"],
   ['horloge', "heures?\\b|horaires?|minutes?|secondes?|depuis|maintenant|dernieres 24"], ['calendrier', '\\bdates?\\b|\\bjours?\\b|quand|cree le|compte cree|\\bage\\b|anciennete|aujourd|ajoute le|semaines?|\\bmois\\b|annees?|\\b\\d ans?\\b|programme|sessions?|debut|retour prevu'],
   // ---- personnes
   ['membres', 'membres|\\bsocial\\b|utilisateurs|personnes|participants|clients|humains|boosters?|amis?|^contacts?|equipes?|teams?|destinataires|qui et ou|communaute|presents|partage'],
@@ -123,7 +123,7 @@ const RULES = [
   ['compteur', 'nombre|total|compteurs?|comptage|limite|places|positions?|maximum|max$|minimum|taille|\\d+ sur|utilisations?|quantite|combien|pages?\\b'],
   ['note', 'raisons?|motifs?|explications?|details?|preuves?|causes?|resume|exemple|numero|condition|note'],
   ['attention', 'obligatoire'], ['lieu', 'region|endroit|ou ca|destination'], ['code', '\\bcodes?\\b'], ['fichier', 'fichiers?|pieces jointes'],
-  ['info', 'infos?|informations?|etat|statuts?|presence|bon a savoir|avant|apres|source|service|valeur|type|resultat'],
+  ['info', 'infos?|informations?|etat|statuts?|presence|a savoir$|avant|apres|source|service|valeur|type|resultat'],
   ['ajouter', '^(ajouter|creer|donner|nouveau|nouvelle|autre)|^(cree|ajoutee?)s?\\b'],
   ['modifier', '^(modifier|changer|choisir|selectionner|corriger|ecrire|renseigner|edit)|modifiee?$|changee?$'],
   ['ouvrir', '^(ouvrir|aller sur|ouverture)'], ['voir', '^(voir|afficher|regarder|apercu|visible|mentionnable|affiche)|^separe$'],

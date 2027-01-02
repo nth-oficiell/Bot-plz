@@ -72,6 +72,7 @@ function home(guild, by, client) {
     title: 'Réglages', sub: `Tout se règle ici pour **${kit.clean(guild.name, 60)}**.`, side: client?.user?.displayAvatarURL?.({ extension: 'png', size: 128 }),
     parts: [parts.join('\n')],
     rows: [kit.menu(`cfg:part:${by}`, 'Choisis ce que tu veux régler', schema.map(s => [s.id, s.title, s.desc]))],
+    foot: `Pour tout installer d’un coup : \`${run.usage(run.C.setupall)}\``,
   });
 }
 function control(guild, by, f) {
