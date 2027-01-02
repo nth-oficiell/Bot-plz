@@ -37,6 +37,7 @@ async function command(i) {
   if (typeof i.token === 'string') return i.reply(secret(`Panneau envoyé. Les signalements arriveront dans <#${c.staff}>.`));
 }
 
+const reported = (c, user, gw) => Object.values(c.reports || {}).some(r => r.user === user && r.gw === gw);
 const won = (gid, uid) => giveaway.list(gid).filter(g => g.ended && g.winners?.includes(uid)).sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0)).slice(0, 25);
 
 function staffCard(r, state) {
@@ -77,9 +78,12 @@ async function onInteraction(i) {
     if (!gw || !gw.winners?.includes(i.user.id)) return i.reply(secret('Ce giveaway n’est plus disponible.'));
     const staff = i.guild.channels.cache.get(c.staff);
     if (!staff) return i.reply(secret('Le salon du staff n’est pas réglé. Préviens un administrateur.'));
-    await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
+    // Un seul signalement par personne et par giveaway.
+    if (reported(c, i.user.id, gw.id)) return i.reply(secret('Tu as déjà signalé ce giveaway. Le staff a ton signalement.'));
     c.n = (c.n || 0) + 1;
     const r = { n: c.n, user: i.user.id, gw: gw.id, prize: gw.prize, host: gw.hostId, link: giveaway.link(gw), text: i.fields.getTextInputValue('text').trim(), thread: null, at: Date.now() };
+    (c.reports ??= {})[r.n] = r; // noté avant d’attendre Discord : un double envoi ne passe pas deux fois
+    await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
     // Fil privé pour les preuves.
     const th = i.channel?.threads ? await i.channel.threads.create({ name: `Signalement ${r.n} - ${i.user.username}`.slice(0, 90), type: ChannelType.PrivateThread, invitable: false, autoArchiveDuration: 4320, reason: 'Signalement de giveaway' }).catch(() => null) : null;
     if (th) {
@@ -87,7 +91,6 @@ async function onInteraction(i) {
       await th.members.add(i.user.id).catch(() => {});
       await th.send({ components: [card(null, ['## Tes preuves', `<@${i.user.id}>, envoie ici tes captures et tes preuves pour le signalement n°${r.n} (${gw.prize}). Le staff va regarder.`])], flags: V2, allowedMentions: { users: [i.user.id] } }).catch(() => {});
     }
-    (c.reports ??= {})[r.n] = r;
     store.save();
     await staff.send({ components: [staffCard(r)], flags: V2, allowedMentions: NONE }).catch(() => {});
     return i.editReply({ components: [card(null, ['## Signalement envoyé', th ? `Le staff est prévenu. Mets tes preuves dans <#${th.id}>.` : 'Le staff est prévenu. Envoie tes preuves à un membre du staff.'])], flags: V2 });

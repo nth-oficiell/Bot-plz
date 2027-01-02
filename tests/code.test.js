@@ -88,3 +88,12 @@ test('chaque réglage du site est bien lu par son bot', () => {
   }
   assert.deepEqual(oublis, []);
 });
+
+test('le moteur des giveaways est le même dans les quatre bots', () => {
+  for (const f of ['gwcore.js', 'gwpanel.js']) {
+    const ref = fs.readFileSync(path.join(ROOT, 'bots/Giveaway/src', f));
+    for (const bot of ['Gestion', 'Gestion publique', 'Gestion V4']) {
+      assert.ok(ref.equals(fs.readFileSync(path.join(ROOT, 'bots', bot, 'src', f))), `${bot}/src/${f} : à recopier`);
+    }
+  }
+});
