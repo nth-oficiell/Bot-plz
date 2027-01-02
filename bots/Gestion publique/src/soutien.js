@@ -187,6 +187,7 @@ async function onInteraction(interaction) {
     if (role) {
       if (role.id === guild.id || role.managed) return interaction.reply(ephemeral('Je ne peux pas donner ce rôle.'));
       if (!role.editable) return interaction.reply(ephemeral('Ce rôle est au-dessus du mien : je ne peux pas le donner.'));
+      if (role.permissions.any(require('./msgrole').DANGEROUS)) return interaction.reply(ephemeral('Ce rôle a des permissions de modération : n’importe qui pourrait l’avoir avec son statut. Choisis un rôle sans ces permissions.'));
     }
     if (action === 'rstatus') s.statusRole = role?.id || null;
     else if (action === 'rtag') s.tagRole = role?.id || null;

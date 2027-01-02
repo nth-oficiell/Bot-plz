@@ -367,4 +367,4 @@ async function onReaction(reaction, user, added) {
   await apply(member, menu, [opt], action).catch((e) => console.error('[rolemenu]', e));
 }
 
-module.exports = { open, openWithImage, onInteraction, onReaction, _test: { autoPayload } };
+module.exports = { open, openWithImage, onInteraction, onReaction, DANGEROUS, _test: { autoPayload } };

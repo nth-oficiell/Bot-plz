@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
 const path = require('path');
-const { Collection, PermissionFlagsBits } = require('discord.js');
+const { Collection, PermissionFlagsBits, PermissionsBitField } = require('discord.js');
 const { copieBot, texte } = require('./outils');
 
 const BOTS = ['Gestion', 'Gestion publique', 'Gestion V4'];
@@ -221,6 +221,39 @@ test('compte à rebours : une date qui avance seule, et @everyone réservé à q
   await lance(false, false);
   assert.match(dit.at(-1), /Fin <t:\d+:R>/);
   assert.equal(store.peek('g', 'programmes')[0].auto, true, 'plus rien à modifier avant la fin');
+});
+
+test('prison : partir et revenir ne libère pas, sauf si le rôle a été retiré avant', async () => {
+  for (const bot of BOTS) {
+    const dir = copieBot(bot), prison = charge(dir, 'src/prison.js'), store = charge(dir, 'src/store.js');
+    const R = '300000000000000001', role = { id: R, editable: true }, guild = { id: 'g', roles: { cache: new Collection([[R, role]]) }, channels: { cache: new Collection() } }, donnes = [];
+    Object.assign(store.get('g', 'prison', {}), { enabled: true, jailChannelId: 'c', roleId: R });
+    const membre = (...roles) => ({ id: 'u', guild, roles: { cache: new Collection(roles.map(r => [r, { id: r }])), add: async r => { donnes.push(r.id); } } });
+    store.set('g', 'prisoners', { u: ['ancien'] });
+    prison.onLeave(membre(R));
+    assert.equal(await prison.onJoin(membre()), true, bot); assert.deepEqual(donnes, [R]);
+    assert.deepEqual(store.peek('g', 'prisoners').u, ['ancien'], 'les anciens rôles attendent la libération');
+    prison.onUpdate(membre(R), membre()); // un admin retire le rôle à la main
+    assert.equal(await prison.onJoin(membre()), false);
+    store.set('g', 'prisoners', { u: [] });
+    prison.onLeave(membre()); // parti sans le rôle
+    assert.equal(await prison.onJoin(membre()), false); assert.equal(donnes.length, 1);
+  }
+});
+
+test('soutien : un rôle qui a des permissions de modération est refusé', async () => {
+  for (const bot of BOTS) {
+    const dir = copieBot(bot), sou = charge(dir, 'src/soutien.js'), store = charge(dir, 'src/store.js');
+    const essai = async droits => {
+      let dit = '';
+      const role = { id: '5', managed: false, editable: true, permissions: new PermissionsBitField(droits) }, guild = { id: 'g', name: 'S', roles: { cache: new Collection([['5', role]]) }, members: { cache: new Collection(), fetch: async () => new Collection() } };
+      await sou.onInteraction({ customId: 'sou_rstatus:1', user: { id: '1' }, guild, guildId: 'g', member: membre, memberPermissions: { has: () => true }, client: { user: { id: '9' } }, roles: new Collection([['5', role]]), values: ['5'], isButton: () => false, isRoleSelectMenu: () => true, isStringSelectMenu: () => false, isModalSubmit: () => false, update: async () => {}, deferUpdate: async () => {}, editReply: async () => {}, reply: async p => { dit = JSON.stringify(p); }, message: { edit: async () => {} } });
+      return dit;
+    };
+    assert.match(await essai([PermissionFlagsBits.BanMembers]), /permissions de modération/);
+    assert.equal(JSON.stringify(store.peek('g', 'soutien') || {}).includes('"statusRole":"5"'), false);
+    assert.doesNotMatch(await essai([]), /permissions de modération/);
+  }
 });
 
 test('réponses automatiques : pages, réponse vide refusée, suppression par le mot', async () => {

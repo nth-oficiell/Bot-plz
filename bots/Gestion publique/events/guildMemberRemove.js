@@ -6,6 +6,7 @@ module.exports = {
   name: 'guildMemberRemove',
   async execute(member) {
     require('../src/morelogs').leave(member);
+    try { require('../src/prison').onLeave(member); } catch (e) { console.error('[prison]', e); }
     try { require('../src/salonsroles').onLeave(member); } catch (e) { console.error('[rolesave]', e); }
     try { require('../src/invites').onLeave(member); } catch (e) { console.error('[invites]', e); }
     try { require('../src/absences').onLeave(member); await require('../src/roleperso').onLeave(member); } catch (e) { console.error('[panneaux]', e); }
